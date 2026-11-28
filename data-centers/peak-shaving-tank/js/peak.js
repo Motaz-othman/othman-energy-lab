@@ -2,6 +2,8 @@
 // Uses the shared hourly plant model (shared/js/cooling-model.js: OPTIONS, hourModel), shared/js/tank.js and the station weather.
 // same basis as the Cooling Plant Selector (shared BASIS): chillers sized as whole units of the same unit sizes, derated by capFactor; limits relaxed
 const TES_P={...BASIS,unitWL:null,unitWA:null,unitA:null,nCh:4,acMax:60,wcMax:50};
+// White Paper 1 settings (default on): continuous chiller capacity, 4 equal duty chillers, no CDU pump / fan-wall power; set per study from i.wp1
+let WP1=true;
 // loop: 25 °C supply and above is the liquid loop (CDU pumps counted), below it the air loop (fan walls counted), as in the Cooling Plant Selector
 // day and night hours are inputs (i.day0, i.night0; default 07:00 and 19:00): full IT load by day, the night IT load at night
 const isDay=(i,t)=>i.day0<i.night0?(t>=i.day0&&t<i.night0):(t>=i.day0||t<i.night0);
@@ -15,12 +17,12 @@ function capFactor(hm,db,k){ return Math.max(0.3, hm.kind==='wc' ? 1-k.w*(hm.ecw
 
 // one hour of the plant: chiller capacity available, and the electrical power for a cooling load
 function plantAt(o,L,db,wb,capRated,k){
-  const hm0=hourModel(o,{...L,Qd:1},db,wb,TES_P), cap=capRated*capFactor(hm0,db,k), n=Math.max(1,Math.round(capRated/unitFor(hm0,L)));
-  const hm=hourModel(o,{...L,Qd:cap},db,wb,{...TES_P,nCh:n});
+  const hm0=hourModel(o,{...L,Qd:1},db,wb,TES_P), cap=capRated*capFactor(hm0,db,k), n=WP1?4:Math.max(1,Math.round(capRated/unitFor(hm0,L)));
+  const hm=hourModel(o,{...L,Qd:cap},db,wb,{...TES_P,wp1:WP1,nCh:n});
   return {hm,cap,ff:hm.ff,power:q=>hm.calc(Math.max(0,q)).P};
 }
 // rated chiller capacity needed to carry the full load q at design condition (db, wb)
-function capRatedFor(o,L,q,db,wb,k){ const hm=hourModel(o,{...L,Qd:1},db,wb,TES_P), u=unitFor(hm,L); return Math.max(1,Math.ceil(q*(1-hm.ff)/capFactor(hm,db,k)/u-1e-9))*u; }
+function capRatedFor(o,L,q,db,wb,k){ const hm=hourModel(o,{...L,Qd:1},db,wb,TES_P), u=unitFor(hm,L), c=q*(1-hm.ff)/capFactor(hm,db,k); return WP1?c:Math.max(1,Math.ceil(c/u-1e-9))*u; }
 
 // hottest-day profile from the ASHRAE extremes and the site's typical hot-day range; 15:00 peak, 05:00 low
 function hotDay(A,DR){
@@ -92,7 +94,7 @@ function studyCase(o,L,i,base,DR,Td,k,yr){
 // typical-year check: the whole measured year at the same day / night load, with the usable tank and the new power limit.
 // The tank covers the year when its deepest draw stays within the usable storage (the reserve is never used).
 function yearCheck(st,i,wx,k,c){
-  const o=st.sys, L={name:i.Ts>=25?'LC':'Air',Ts:i.Ts,Tr:i.Tr}, yr=wx.T.map((t,h)=>({db:t,wb:wx.Twb[h]}));
+  const o=st.sys, L={name:(WP1=i.wp1!==false)?'CHW':(i.Ts>=25?'LC':'Air'),Ts:i.Ts,Tr:i.Tr}, yr=wx.T.map((t,h)=>({db:t,wb:wx.Twb[h]}));
   const load=h=>isDay(i,h%24)?i.Q:i.Q*i.night;
   const r=runPlant(o,L,yr,c.capT,k,c.E,load,c.Prated);
   const hours=r.prof.filter(x=>x.dis>1e-6).length, draw=c.E-Math.min(...r.prof.map(x=>x.soc));
@@ -103,7 +105,7 @@ function yearCheck(st,i,wx,k,c){
 // the lowest design temperature whose tank recharges within the safe time (default 4 h),
 // plus an optional extra margin (default 0 K)
 function peakStudy(i,wx,k){
-  const o=OPTIONS.find(x=>x.id===i.sys), L={name:i.Ts>=25?'LC':'Air',Ts:i.Ts,Tr:i.Tr}, base=designBasis(wx), DR=hotDayRange(wx);
+  const o=OPTIONS.find(x=>x.id===i.sys), L={name:(WP1=i.wp1!==false)?'CHW':(i.Ts>=25?'LC':'Air'),Ts:i.Ts,Tr:i.Tr}, base=designBasis(wx), DR=hotDayRange(wx);
   const lo=Math.max(base.db04-3,base.extDB-8), cases=[], yr=wx.T.map((t,h)=>({db:t,wb:wx.Twb[h]}));
   for(let Td=Math.round((base.extDB-0.5)*2)/2; Td>=lo-1e-9; Td-=0.5) cases.push(studyCase(o,L,i,base,DR,Td,k,yr));
   let low=null; for(const c of cases){ if(c.safe&&c.E>0) low=c; else if(low) break; }   // cases run from hot to cool

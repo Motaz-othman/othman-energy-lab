@@ -50,7 +50,8 @@ const REFRIGERANTS={r513a:{name:'R-513A',gwp:631},r134a:{name:'R-134a',gwp:1430}
 const BASIS={
   copA:2.866, copW:6.018, copMax:14,          // ASHRAE 90.1-2025 Table 6.8.1-3, Path B full load; COPmax = assumption (low-lift limit; public manufacturer data are scarce; tested by sensitivity 10 / 14 / 20 / none)
   unitWL:7000, unitWA:5500, unitA:1500, derA:0.0135,   // chiller unit sizes (kW): water-cooled liquid / air loop, air-cooled; air-cooled capacity loss per K above 35 °C (Trane RTAC public data)
-  acMax:52, wcMax:43,                         // air-cooled max ambient; condenser-water warning limit (chillers staged for least power each hour)
+  wp1:true, stage:0.90,                       // White Paper 1 settings (default): next chiller above 90% PLR, constant pump efficiency; off = least-power staging, pump efficiency falls at low speed
+  acMax:52, wcMax:43,                         // air-cooled max ambient; condenser-water warning limit
   acApp:15, wcApp:7,                          // condensing: ambient + 15 K; condenser water + 5 K range (AHRI) + 2 K
   aCT:5.56, aDC:5.56, aAD:9.4, aHX:1.5, rangeCW:5.56,   // ASHRAE 90.1-2025 Table 6.8.1-7 rating approaches; adiabatic: coil approach above the air after the pads
                                               // (rating 95 °F leaving water, 95 / 75 °F air: pad air 78 °F, so 17 °F = 9.4 K); plate HX
@@ -131,10 +132,12 @@ function hourModel(o,L,db,wb,p){
   const minT=L.name==='Air'?p.minFan:p.minPump;
   const calc=q=>{
     const x=L.Qd>0?q/L.Qd:0;
-    const Pt=term*L.Qd*(L.name==='Air'?affinity(x,minT):pumpAff(x,minT)), Pl=pk*L.Qd*pumpAff(x,p.minPump);
+    const PA=p.wp1?affinity:pumpAff;
+    const Pt=term*L.Qd*(L.name==='Air'?affinity(x,minT):PA(x,minT)), Pl=pk*L.Qd*PA(x,p.minPump);
     const qL=q+Pt+Pl, Qch=qL*(1-ff);
     let Pc=0,nOn=0,plr=0;
-    if(Qch>0){ // staging: run the number of chillers that draws the least power this hour (at least enough to carry the load)
+    if(Qch>0&&p.wp1){ nOn=Math.min(N,Math.max(1,Math.ceil(Qch/(p.stage*capH)-1e-9))); plr=Qch/(nOn*capH); Pc=nOn*capH/cop*partLoad(kind,Math.min(plr,1.2)); }
+    else if(Qch>0){ // staging: run the number of chillers that draws the least power this hour (at least enough to carry the load)
       const nMin=Math.min(N,Math.max(1,Math.ceil(Qch/capH-1e-9)));
       for(let n=nMin;n<=N;n++){ const x=Qch/(n*capH), P=n*capH/cop*partLoad(kind,Math.min(x,1.2)); if(!nOn||P<Pc){ nOn=n; plr=x; Pc=P; } } }
     const Qr=qL+Pc, QrRef=des?des.Qr:Qr, f=(share,k)=>share>0?k*QrRef*affinity(Math.min(1,Qr*share/QrRef),p.minFan):0;   // fans: full speed at most
@@ -143,7 +146,7 @@ function hourModel(o,L,db,wb,p){
     else if(o.id==='adia') Pf=f(1,p.kAD);
     else if(o.id==='wcc') Pf=f(1,p.kCT);
     else if(o.id==='hyb') Pf=f(wet,p.kCT)+f(dShare,p.kDC);
-    const Pcw=kind==='wc'?pumpK(p.dpCW,p.rangeCW,p.etaP)*QrRef*pumpAff(Math.min(1,Qr/QrRef),p.minPump):0;
+    const Pcw=kind==='wc'?pumpK(p.dpCW,p.rangeCW,p.etaP)*QrRef*PA(Math.min(1,Qr/QrRef),p.minPump):0;
     return {Pc,Pf,Pp:Pl+Pcw,Pt,Qr,qL,Qch,nOn,plr,cop:Qch>0?Qch/Pc:null,P:Pc+Pf+Pl+Pcw+Pt};
   };
   // limits: air-cooled max ambient fails the design; condenser water above the standard range only warns
