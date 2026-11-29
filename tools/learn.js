@@ -57,8 +57,8 @@ const ROADMAP=[
    rules:['Choose hot or cold aisle containment, or chimney racks.','Choose slab floor or raised floor supply.','Seal every gap.'],docs:['Containment and air distribution layout'],std:['ASHRAE Design Considerations for Datacom Equipment Centers','EU Code of Conduct for Data Centres'],
  left:[
   {id:'m2-l1',t:'Hot aisle containment',type:'opt',badge:'Common for new builds',sum:'Encloses the hot aisle and returns hot air straight to the coolers; the room stays cool.',
-   src:['Rack layout','Fire protection engineer'],
-   rules:['Allows high return temperatures and more free cooling.','Comfortable room for staff.','Coordinate fire detection inside the enclosed aisle.'],docs:['Containment drawings'],std:['NFPA 75','NFPA 76']},
+   src:['Rack layout','IT vendor: airflow per rack'],
+   rules:['Size the aisle and coolers for the rack airflow.','Allows high return temperatures and more free cooling; the room stays comfortable.','Extend fire detection and sprinklers into the enclosed aisle (or use drop-away panels).'],docs:['Containment drawings'],std:['ASHRAE Design Considerations for Datacom Equipment Centers','NFPA 75 (fire protection inside the aisle)']},
   {id:'m2-l2',t:'Cold aisle containment',type:'opt',sum:'Encloses the cold aisle; the hot exhaust fills the room. The simplest retrofit for raised floors.',
    src:['Survey of the existing room'],
    rules:['Easy to add to an existing raised floor.','The room runs hot: check staff areas.','Keep the cold aisle slightly above room pressure.'],docs:['Retrofit containment layout'],std:['ASHRAE Design Considerations for Datacom Equipment Centers']},
