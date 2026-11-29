@@ -31,7 +31,7 @@ const ROADMAP=[
    src:['Owner / client brief','IT vendor data and site climate data'],
    rules:['Confirm the IT load, rack density, climate, Tier and targets before any design.','Record every input and assumption in one place.','Get the owner / client to agree them.'],docs:['Basis of Design (BoD), agreed with the owner / client'],std:['ASHRAE 90.4','ASHRAE Thermal Guidelines','Uptime Institute Tier Standard'],
  left:[
-  {id:'m1-l1',t:'IT load and phasing',type:'sub',sum:'IT load is the starting point. Equipment is sized from the calculated cooling load, site conditions, system temperatures, redundancy and vendor requirements.',
+  {id:'m1-l1',t:'IT load and phasing',type:'sub',sum:'IT load is the starting point. Calculate the total cooling load, then size equipment for site conditions, system temperatures, redundancy and vendor requirements.',
    src:['Owner / client brief: the critical IT load (kW or MW) and its phases'],
    rules:['Confirm the IT load with the owner / client before any sizing.','It feeds the cooling load (step 5), which sizes the equipment together with the other inputs.','Size for the full build-out and add equipment in phases.'],docs:['IT load schedule, agreed with the owner / client'],std:['ASHRAE 90.4 (annualized MLC, edition adopted for the project)','ASHRAE IT Equipment Power Trends']},
   {id:'m1-l2',t:'Rack density',type:'sub',sum:'Rack kW can help narrow the options, but it does not decide the cooling method by itself. Confirm the choice using rack airflow, the air / liquid heat split, the layout and IT-vendor limits. Any ranges shown are screening examples only.',
@@ -244,7 +244,7 @@ const ROADMAP=[
 ];
 
 const START={id:'start',title:'Starting point: the project brief',
- sum:'Every design starts from the owner / client brief. It tells you which cooling the data hall needs: air, liquid, or both.',
+ sum:'Every design starts from the owner / client brief. The brief sets the project requirements; the design team evaluates the cooling approach (air, liquid or both) using the IT vendor data.',
  src:['Owner / client brief (Owner’s Project Requirements)','IT vendor data for the planned racks'],
  rules:['Air-cooled racks only: follow step 2, then steps 4–8.','Liquid-cooled racks (AI / GPU, direct-to-chip or immersion): follow step 3 for the liquid, and step 2 for the heat still removed by air.','Steps 1 and 4–8 apply to every project. The steps are iterative: revisit earlier decisions when calculations or vendor submittals change the loads, temperatures or equipment.'],
  docs:['Signed project brief: IT load, rack types, Tier and site'],std:['ASHRAE Guideline 0 (Owner’s Project Requirements)']};
