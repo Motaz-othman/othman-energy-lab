@@ -97,7 +97,7 @@ const ROADMAP=[
    rules:['Very high densities, very low fan power.','Needs handling equipment and floor loading checks.','Check PFAS rules for two-phase fluids.'],docs:['Fluid and floor loading study'],std:['OCP Advanced Cooling Solutions (immersion)']},
  ],
  right:[
-  {id:'m3-r3',t:'Coolant distribution units (CDUs)',type:'sub',sum:'The CDU pumps the rack coolant, controls it, and passes the heat to the facility water.',
+  {id:'m3-r3',t:'Coolant distribution units (CDUs)',type:'sub',sum:'A CDU is the link between the racks and the building water. Inside it, a heat exchanger passes the rack heat to the facility water, pumps circulate the coolant to the racks, and filters and controls keep the coolant clean and at the right temperature and flow. Most are in-row or end-of-row units serving several racks.',
    src:['IT vendor: rack flow and pressure','CDU manufacturer data'],
    rules:['Duty and standby pumps, fine filtration.','Supply above the room dew point.','Check the response to a load jump or pump trip.'],docs:['CDU sizing and selection'],std:['ASHRAE Liquid Cooling Guidelines for Datacom Equipment Centers','OCP Advanced Cooling Solutions']},
   {id:'m4-r2',t:'Coolant quality and materials',type:'sub',sum:'The coolant must stay clean: cold plates and CDUs have very small passages.',
