@@ -108,10 +108,10 @@ const ROADMAP=[
    rules:['Use the connector type the IT vendor specifies.','Size the manifolds for equal flow to every server.','Leak detection under the manifolds and CDUs.'],docs:['Manifold and connector specification'],std:['ASHRAE Liquid Cooling Guidelines for Datacom Equipment Centers','OCP Advanced Cooling Solutions']},
  ]},
 
-{id:'m3',title:'Cooling plant and heat rejection',leftLabel:'Outdoor plant',rightLabel:'Facility water',
- sum:'Choose how the heat leaves the building: the plant is sized from the IT load and the site climate.',
+{id:'m3',title:'Facility water system (FWS)',leftLabel:'Heat rejection plant',rightLabel:'Water distribution',
+ sum:'The building water loop that collects the heat from the air units (step 2) and the CDUs (step 3) and rejects it outdoors. The heat rejection plant (chillers, towers or dry coolers) is part of this loop.',
    src:['Step 1: IT load, climate and water availability','Steps 2–3: water temperatures for the air units and CDUs'],
-   rules:['Compare options over a full year: energy, peak power, water and cost.','Use free cooling wherever the climate allows.','Size for the extreme design condition.'],docs:['Selected cooling plant and schematic'],std:['ASHRAE 90.1','ASHRAE 90.4'],link:'plant',
+   rules:['Compare options over a full year: energy, peak power, water and cost.','Use free cooling wherever the climate allows.','Size for the extreme design condition.'],docs:['FWS schematic: heat rejection plant, pumps, pipes and water temperatures'],std:['ASHRAE 90.1','ASHRAE 90.4'],link:'plant',
  left:[
   {id:'m3-l1',t:'Air-cooled chillers with free cooling',type:'opt',badge:'Zero water',sum:'An air-cooled chiller is a packaged unit with compressors, an evaporator that chills the water and condenser coils with fans that reject the heat to the outdoor air. With free-cooling coils (or separate dry coolers), the water is cooled by the outdoor air alone when it is cold enough. No water is used.',
    src:['Step 1: site extreme dry-bulb','Chiller manufacturer data'],
@@ -127,7 +127,7 @@ const ROADMAP=[
    rules:['Works best in dry climates.','Hall air stays separate from outdoor air.','Needs large units and openings.'],docs:['Unit selection and filtration specification'],std:['ASHRAE Particulate and Gaseous Contamination in Datacom Environments','ASHRAE Handbook — HVAC Applications (evaporative cooling)']},
  ],
  right:[
-  {id:'m3-r5',t:'Facility water system (FWS)',type:'sub',sum:'The facility water system (FWS) is the building chilled-water loop: pipes and pumps that carry water from the chillers and free-cooling heat exchangers to the CDUs and the air cooling units, and back.',
+  {id:'m3-r5',t:'Pumps, pipes and temperature loops',type:'sub',sum:'The facility water system (FWS) is the building chilled-water loop: pipes and pumps that carry water from the chillers and free-cooling heat exchangers to the CDUs and the air cooling units, and back.',
    src:['Step 3: CDU water temperatures and flows','Step 2: air unit water temperatures and flows'],
    rules:['Warm water to the CDUs, cooler water to the air units: often two temperature loops.','Size for the full build-out with a large ΔT.','Primary / secondary or variable primary pumping.'],docs:['FWS schematic and water temperatures'],std:['ASHRAE Handbook — HVAC Systems and Equipment','ASHRAE liquid cooling W classes']},
   {id:'m3-r6',t:'Water-side free cooling',type:'sub',sum:'Water-side free cooling uses a plate heat exchanger to cool the facility water with condenser water or dry-cooler water when the outdoor air is cool enough. The chillers then slow down (partial free cooling) or switch off (full free cooling).',
