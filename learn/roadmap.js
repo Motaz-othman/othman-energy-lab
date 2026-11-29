@@ -37,7 +37,6 @@
   function lines(){
     const sr=stage.getBoundingClientRect(), W=stage.scrollWidth, H=stage.scrollHeight;
     svg.setAttribute('width',W); svg.setAttribute('height',H); svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
-    if(innerWidth<=960){ svg.innerHTML=''; return; }
     const box=el=>{ const r=el.getBoundingClientRect(); return {l:r.left-sr.left,r:r.right-sr.left,t:r.top-sr.top,b:r.bottom-sr.top,cy:r.top-sr.top+r.height/2,cx:r.left-sr.left+r.width/2}; };
     const sp=[...stage.querySelectorAll('.rspine')].map(box); let p='';
     for(let i=0;i<sp.length-1;i++) p+=`<path class="sp" d="M${sp[i].cx} ${sp[i].b}V${sp[i+1].t}"/>`;
