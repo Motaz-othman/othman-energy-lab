@@ -84,7 +84,31 @@ const ROADMAP=[
    rules:['Blank every empty rack position.','Seal cable openings.','Seal gaps around and between racks.'],docs:['Sealing checklist'],std:['EU Code of Conduct for Data Centres']},
  ]},
 
-{id:'m3',title:'Cooling plant and heat rejection',leftLabel:'Outdoor plant',rightLabel:'Liquid cooling',
+{id:'mt',title:'Technology cooling loop (TCS)',leftLabel:'Heat capture at the rack',rightLabel:'Loop design',
+ sum:'The liquid loop that takes heat from the racks to the CDUs; it is sized from the IT vendor’s flow and temperature needs.',
+   src:['IT vendor liquid-cooling specification','Rack density and air / liquid split (step 1)'],
+   rules:['Set the supply temperature and flow per rack from the IT vendor.','Keep the TCS separate from the facility water, through the CDUs.','Keep the coolant clean and the supply above the room dew point.'],docs:['TCS schematic: racks, manifolds and CDUs'],std:['ASHRAE Liquid Cooling Guidelines for Datacom Equipment Centers','ASHRAE liquid cooling W classes'],
+ left:[
+  {id:'m3-r2',t:'Direct-to-chip liquid cooling',type:'sub',badge:'For AI / GPU racks',sum:'Coolant flows through cold plates on the processors and removes most of the rack heat.',
+   src:['IT vendor liquid-cooling specification'],
+   rules:['About 90% of the heat to liquid for an NVIDIA GB300 NVL72 rack.','A separate rack loop (TCS) and facility water (FWS).','Air cooling for the remaining heat.'],docs:['Rack flow, supply temperature and air / liquid split'],std:['ASHRAE Liquid Cooling Guidelines for Datacom Equipment Centers','ASHRAE liquid cooling W classes'],link:'rack'},
+  {id:'m3-r4',t:'Immersion cooling',type:'opt',sum:'Servers sit in tanks of dielectric fluid that take almost all the heat.',
+   src:['IT vendor: immersion-ready servers','Fluid manufacturer data'],
+   rules:['Very high densities, very low fan power.','Needs handling equipment and floor loading checks.','Check PFAS rules for two-phase fluids.'],docs:['Fluid and floor loading study'],std:['OCP Advanced Cooling Solutions (immersion)']},
+ ],
+ right:[
+  {id:'m3-r3',t:'Coolant distribution units (CDUs)',type:'sub',sum:'The CDU pumps the rack coolant, controls it, and passes the heat to the facility water.',
+   src:['IT vendor: rack flow and pressure','CDU manufacturer data'],
+   rules:['Duty and standby pumps, fine filtration.','Supply above the room dew point.','Check the response to a load jump or pump trip.'],docs:['CDU sizing and selection'],std:['ASHRAE Liquid Cooling Guidelines for Datacom Equipment Centers','OCP Advanced Cooling Solutions']},
+  {id:'m4-r2',t:'Coolant quality and materials',type:'sub',sum:'The coolant must stay clean: cold plates and CDUs have very small passages.',
+   src:['IT vendor: approved coolant, filtration and materials'],
+   rules:['Use the vendor-approved coolant (often treated water or PG25).','Filter the loop from commissioning on.','Check every wetted material is compatible.'],docs:['Coolant specification'],std:['ASHRAE Liquid Cooling Guidelines for Datacom Equipment Centers','OCP Advanced Cooling Solutions']},
+  {id:'mt-r3',t:'Rack manifolds and quick connectors',type:'sub',sum:'Manifolds share the coolant between the servers in each rack; dripless quick connectors let a server be removed without draining.',
+   src:['IT vendor: rack manifold and connector type'],
+   rules:['Use the connector type the IT vendor specifies.','Size the manifolds for equal flow to every server.','Leak detection under the manifolds and CDUs.'],docs:['Manifold and connector specification'],std:['ASHRAE Liquid Cooling Guidelines for Datacom Equipment Centers','OCP Advanced Cooling Solutions']},
+ ]},
+
+{id:'m3',title:'Cooling plant and heat rejection',leftLabel:'Outdoor plant',rightLabel:'Facility water',
  sum:'Choose how the heat leaves the building: the plant is sized from the IT load and the site climate.',
    src:['IT load and limits from step 1','Climate data and water availability'],
    rules:['Compare options over a full year: energy, peak power, water and cost.','Use free cooling wherever the climate allows.','Size for the extreme design condition.'],docs:['Selected cooling plant and schematic'],std:['ASHRAE 90.1','ASHRAE 90.4'],link:'plant',
@@ -103,20 +127,17 @@ const ROADMAP=[
    rules:['Works best in dry climates.','Hall air stays separate from outdoor air.','Needs large units and openings.'],docs:['Unit selection and filtration specification'],std:['ASHRAE Particulate and Gaseous Contamination in Datacom Environments','ASHRAE Handbook — HVAC Applications (evaporative cooling)']},
  ],
  right:[
-  {id:'m3-r2',t:'Direct-to-chip liquid cooling',type:'sub',badge:'For AI / GPU racks',sum:'Coolant flows through cold plates on the processors and removes most of the rack heat.',
-   src:['IT vendor liquid-cooling specification'],
-   rules:['About 90% of the heat to liquid for an NVIDIA GB300 NVL72 rack.','A separate rack loop (TCS) and facility water (FWS).','Air cooling for the remaining heat.'],docs:['Rack flow, supply temperature and air / liquid split'],std:['ASHRAE Liquid Cooling Guidelines for Datacom Equipment Centers','ASHRAE liquid cooling W classes'],link:'rack'},
-  {id:'m3-r3',t:'Coolant distribution units (CDUs)',type:'sub',sum:'The CDU pumps the rack coolant, controls it, and passes the heat to the facility water.',
-   src:['IT vendor: rack flow and pressure','CDU manufacturer data'],
-   rules:['Duty and standby pumps, fine filtration.','Supply above the room dew point.','Check the response to a load jump or pump trip.'],docs:['CDU sizing and selection'],std:['ASHRAE Liquid Cooling Guidelines for Datacom Equipment Centers','OCP Advanced Cooling Solutions']},
-  {id:'m3-r4',t:'Immersion cooling',type:'opt',sum:'Servers sit in tanks of dielectric fluid that take almost all the heat.',
-   src:['IT vendor: immersion-ready servers','Fluid manufacturer data'],
-   rules:['Very high densities, very low fan power.','Needs handling equipment and floor loading checks.','Check PFAS rules for two-phase fluids.'],docs:['Fluid and floor loading study'],std:['OCP Advanced Cooling Solutions (immersion)']},
+  {id:'m3-r5',t:'Facility water system (FWS)',type:'sub',sum:'The water loop between the cooling plant and the CDUs and air coolers.',
+   src:['CDU water needs (step 3)','Air cooler water needs (step 2)'],
+   rules:['Warm water to the CDUs, cooler water to the air units: often two temperature loops.','Size for the full build-out with a large ΔT.','Primary / secondary or variable primary pumping.'],docs:['FWS schematic and water temperatures'],std:['ASHRAE Handbook — HVAC Systems and Equipment','ASHRAE liquid cooling W classes']},
+  {id:'m3-r6',t:'Water-side free cooling',type:'sub',sum:'A plate heat exchanger cools the facility water from the condenser water or dry coolers, so the chillers can slow down or switch off.',
+   src:['Climate data (step 1)','Facility water temperatures'],
+   rules:['The warmer the facility water, the more free-cooling hours.','Partial free cooling: pre-cool the return, the chillers trim the rest.','Size the heat exchanger for a small approach.'],docs:['Free-cooling hours and heat exchanger selection'],std:['ASHRAE 90.1 (economizers)','ASHRAE 90.4']},
  ]},
 
 {id:'m4',title:'Calculations and verification',
  sum:'Turn the design into numbers: heat, flows, pipes, pumps, airflow and storage.',
-   src:['Results of steps 1–3','Equipment manufacturers’ data'],
+   src:['Results of steps 1–4','Equipment manufacturers’ data'],
    rules:['Count every source of heat.','Size flows and pipes for a large ΔT.','Check airflow and failure cases before construction.'],docs:['Calculation package'],std:['ASHRAE Handbook — Fundamentals','ASME B31.9'],
  left:[
   {id:'m4-l1',t:'Heat balance',type:'sub',sum:'The total heat the plant must reject: the IT load plus every other source inside the building.',
@@ -133,9 +154,6 @@ const ROADMAP=[
   {id:'m4-r1',t:'Airflow modelling (CFD)',type:'sub',badge:'Key check',sum:'A computer model of the airflow shows rack inlet temperatures before anything is built.',
    src:['Room and rack layout','IT vendor: rack airflow'],
    rules:['Model normal operation.','Model the loss of one cooling unit.','Every rack inlet within the ASHRAE range.'],docs:['CFD report'],std:['ASHRAE Thermal Guidelines (5th ed.)','ASHRAE Design Considerations for Datacom Equipment Centers']},
-  {id:'m4-r2',t:'Coolant quality and materials',type:'sub',sum:'The coolant must stay clean: cold plates and CDUs have very small passages.',
-   src:['IT vendor: approved coolant, filtration and materials'],
-   rules:['Use the vendor-approved coolant (often treated water or PG25).','Filter the loop from commissioning on.','Check every wetted material is compatible.'],docs:['Coolant specification'],std:['ASHRAE Liquid Cooling Guidelines for Datacom Equipment Centers','OCP Advanced Cooling Solutions']},
   {id:'m4-r3',t:'Ride-through tank',type:'sub',sum:'A chilled-water tank keeps cooling running while the generators start and the chillers restart.',
    src:['Electrical design: generator start and transfer time','Chiller manufacturer: restart time'],
    rules:['Volume = load × time ÷ (water heat capacity × ΔT × efficiency), plus a margin.','Typically 5–15 minutes at full load.','Pumps and CDUs on UPS.'],docs:['Tank sizing'],std:['Uptime Institute Tier Standard'],link:'ride'},
@@ -143,7 +161,7 @@ const ROADMAP=[
 
 {id:'m5',title:'Controls and monitoring',
  sum:'Controls make the plant reach its efficiency and reliability targets.',
-   src:['Design from steps 1–4','Owner / client operations team'],
+   src:['Design from steps 1–5','Owner / client operations team'],
    rules:['Variable speed on fans and pumps.','Automatic free-cooling changeover.','Automatic changeover to standby on any failure.'],docs:['Sequence of operations'],std:['ASHRAE Guideline 36','ASHRAE 135 (BACnet)'],
  left:[
   {id:'m5-l1',t:'Air pressure and fan control',type:'sub',sum:'Fan speed follows the real airflow need, measured as pressure across the containment.',
@@ -174,7 +192,7 @@ const ROADMAP=[
    rules:['All disciplines coordinated.','3D clash detection before fabrication.','Clear specifications for tender.'],docs:['Issued-for-construction package'],std:['ISO 19650','CSI MasterFormat'],
  left:[
   {id:'m6-l1',t:'Basis of design report',type:'sub',sum:'The record of every design input, assumption and decision; commissioning tests against it.',
-   src:['Owner / client brief and steps 1–5'],
+   src:['Owner / client brief and steps 1–6'],
    rules:['Keep it up to date through the project.','Record every design choice and why.','Get the owner / client to sign it off.'],docs:['Basis of design report'],std:['ASHRAE Guideline 0']},
   {id:'m6-l2',t:'Piping and instrumentation diagrams',type:'sub',sum:'Show every pipe, valve, pump, sensor and control loop.',
    src:['Plant and controls design'],
@@ -188,23 +206,23 @@ const ROADMAP=[
    src:['Equipment selections from manufacturers'],
    rules:['Full and part-load efficiency.','Electrical data, weights and noise.','Factory test requirements.'],docs:['Equipment schedules and specifications'],std:['CSI MasterFormat Division 23']},
   {id:'m6-r2',t:'Layouts and CFD report',type:'sub',sum:'Coordinated plans and sections of the white space, with the final airflow model.',
-   src:['Architect, structural and electrical models','CFD results (step 4)'],
+   src:['Architect, structural and electrical models','CFD results (step 5)'],
    rules:['Maintenance access around equipment.','Clash-free services.','Attach the final CFD report.'],docs:['Coordinated layouts'],std:['ISO 19650']},
   {id:'m6-r3',t:'Control matrix',type:'sub',sum:'A table of every alarm or event and how each piece of equipment responds.',
-   src:['Sequence of operations (step 5)'],
+   src:['Sequence of operations (step 6)'],
    rules:['Normal, free cooling, power loss and generator modes.','Fire and leak responses.','The script for the integrated tests.'],docs:['Cause-and-effect matrix'],std:['ASHRAE Guideline 0','Uptime Institute Tier Standard']},
  ]},
 
 {id:'m7',title:'Commissioning and testing',
  sum:'Prove the built system works as designed, at full load and through failures, before the IT goes live.',
-   src:['Design documents (step 6)','Commissioning authority'],
+   src:['Design documents (step 7)','Commissioning authority'],
    rules:['An independent commissioning authority.','Clean water systems before connecting CDUs.','Test through a full power loss.'],docs:['Commissioning sign-off'],std:['ASHRAE Guideline 0','ASHRAE Guideline 1.1'],
  left:[
   {id:'m7-l1',t:'Factory tests, pressure tests and flushing',type:'sub',sum:'Check the equipment, piping and water cleanliness before start-up.',
    src:['Manufacturers’ test procedures','Piping code and specification'],
    rules:['Witness factory tests of chillers and CDUs.','Pressure-test the piping.','Flush until the water meets the coolant limits.'],docs:['Test certificates and water quality reports'],std:['ASME B31.9','BSRIA BG 29']},
   {id:'m7-l2',t:'Functional tests and balancing',type:'sub',sum:'Test each system against the sequence of operations and balance the flows.',
-   src:['Design flows (step 4)','Sequence of operations (step 5)'],
+   src:['Design flows (step 5)','Sequence of operations (step 6)'],
    rules:['Balance water and air flows.','Calibrate sensors and test alarms.','Force failures to prove changeover.'],docs:['Balancing and functional test reports'],std:['ASHRAE Guideline 1.1']},
  ],
  right:[
@@ -212,7 +230,7 @@ const ROADMAP=[
    src:['Design load (step 1)','Commissioning authority test scripts'],
    rules:['Run at full load until steady.','Fail one unit and confirm temperatures hold.','Record all results.'],docs:['Integrated test report'],std:['Uptime Institute Tier Certification']},
   {id:'m7-r2',t:'Power-loss test',type:'sub',sum:'Cut utility power at full load to prove cooling continues through the changeover.',
-   src:['Ride-through design (step 4)','Electrical sequences'],
+   src:['Ride-through design (step 5)','Electrical sequences'],
    rules:['Confirm the tank and UPS-backed pumps hold the temperatures.','Record temperatures through the event.','Confirm the chillers restart.'],docs:['Power-loss test record'],std:['ASHRAE Guideline 1.1']},
  ]},
 ];
@@ -272,7 +290,7 @@ ${extra||''}
   <div class="rhead">
     <nav class="crumbs" aria-label="Breadcrumb"><a href="${root}index.html">Home</a> / <a href="../index.html">Learn</a> / Data Center Cooling Design Roadmap</nav>
     <h1>${title}</h1>
-    <p class="lead">Seven steps from the first design inputs to the final tests. Click any step for details.</p>
+    <p class="lead">Eight steps from the first design inputs to the final tests. Click any step for details.</p>
     <div class="rtools">
       <div class="rkey"><span><i class="k1"></i>Main step</span><span><i class="k2"></i>Design step</span><span><i class="k3"></i>Design option</span></div>
       <label class="rsearch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="rq" type="search" placeholder="Search: CDU, CFD, hot aisle…" aria-label="Search the roadmap"></label>
@@ -326,7 +344,7 @@ ${[70,112,154].map((y,i)=>`<rect x="160" y="${y}" width="80" height="22" rx="6" 
       <div class="thumb" aria-hidden="true">${thumb}</div>
       <div class="tbody"><div class="tmeta"><span class="tag top">Roadmap</span><span>Data Centers</span></div>
         <h3>Data Center Cooling Design Roadmap</h3>
-        <p>Seven steps from basis of design to commissioning, with the design rules, deliverables and standards for each.</p>
+        <p>Eight steps from basis of design to commissioning, with the design rules, deliverables and standards for each.</p>
         <span class="open">Open roadmap →</span></div>
     </a>
   </div>
