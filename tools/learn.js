@@ -51,34 +51,46 @@ const ROADMAP=[
    rules:['PUE = facility energy ÷ IT energy.','WUE = site water (litres) ÷ IT energy (kWh).','Check the cooling plant against the ASHRAE 90.4 MLC.'],docs:['Annual energy and water estimate'],std:['ISO/IEC 30134-2 (PUE)','ISO/IEC 30134-9 (WUE)','ASHRAE 90.4'],link:'mlc'},
  ]},
 
-{id:'m2',title:'White space and containment',
- sum:'Keep cold supply air and hot exhaust apart, so the coolers get warm return air and the racks get cool air.',
-   src:['Rack layout from the owner / IT team','IT vendor airflow data'],
-   rules:['Choose hot or cold aisle containment, or chimney racks.','Choose slab floor or raised floor supply.','Seal every gap.'],docs:['Containment and air distribution layout'],std:['ASHRAE Design Considerations for Datacom Equipment Centers','EU Code of Conduct for Data Centres'],
+{id:'m2',title:'Air distribution and containment',leftLabel:'Cooling units',rightLabel:'Air paths',
+ sum:'How the air is cooled in the data hall and how it travels: cold air to the racks, hot air back to the coolers.',
+   src:['Rack layout and IT load (step 1)','IT vendor airflow data'],
+   rules:['Choose the cooling unit by rack density: room, row or rack level.','Choose the supply and the return air path.','Contain one aisle and seal every gap.'],docs:['Air distribution and containment layout'],std:['ASHRAE Design Considerations for Datacom Equipment Centers','EU Code of Conduct for Data Centres'],
  left:[
-  {id:'m2-l1',t:'Hot aisle containment',type:'opt',badge:'Common for new builds',sum:'Encloses the hot aisle and returns hot air straight to the coolers; the room stays cool.',
-   src:['Rack layout','IT vendor: airflow per rack'],
-   rules:['Size the aisle and coolers for the rack airflow.','Allows high return temperatures and more free cooling; the room stays comfortable.','Extend fire detection and sprinklers into the enclosed aisle (or use drop-away panels).'],docs:['Containment drawings'],std:['ASHRAE Design Considerations for Datacom Equipment Centers','NFPA 75 (fire protection inside the aisle)']},
-  {id:'m2-l2',t:'Cold aisle containment',type:'opt',sum:'Encloses the cold aisle so the racks get only cool air; the hot exhaust returns through the open room. Common in raised-floor rooms.',
-   src:['Rack layout','IT vendor: airflow per rack'],
-   rules:['Size the aisle and the supply air for the rack airflow.','Keep the cold aisle slightly above room pressure.','The open room runs hot: check staff areas and other equipment in the room.'],docs:['Containment layout'],std:['ASHRAE Design Considerations for Datacom Equipment Centers']},
-  {id:'m2-l3',t:'Chimney racks',type:'opt',sum:'A chimney on each rack sends hot air into a sealed ceiling return.',
-   src:['Architect: ceiling height'],
-   rules:['Very little mixing of hot and cold air.','Needs a high ceiling for the return plenum.','Check rack vendor chimney options.'],docs:['Ceiling plenum detail'],std:['ASHRAE Design Considerations for Datacom Equipment Centers']},
+  {id:'m2-l1',t:'Perimeter CRAH / CRAC units (room level)',type:'opt',sum:'Air handlers along the room walls: chilled water (CRAH) or direct expansion (CRAC).',
+   src:['Rack layout','IT load per room'],
+   rules:['Suits up to about 10–15 kW per rack.','Supply through a raised floor or into the room.','Spare units around the room for redundancy.'],docs:['CRAH / CRAC selection and layout'],std:['ASHRAE Design Considerations for Datacom Equipment Centers']},
+  {id:'m2-l2',t:'Fan walls in a gallery (room level)',type:'opt',badge:'Common in hyperscale',sum:'Large coil and fan arrays in a corridor beside the hall supply the whole room.',
+   src:['Rack layout','IT vendor airflow data'],
+   rules:['Very large airflow with low fan power.','Keeps the cooling equipment out of the white space.','Pairs with hot aisle containment.'],docs:['Fan wall selection and gallery layout'],std:['ASHRAE Design Considerations for Datacom Equipment Centers','ASHRAE Best Practices for Datacom Facility Energy Efficiency']},
+  {id:'m2-l3',t:'In-row coolers (row level)',type:'opt',sum:'Cooling units placed between the racks, close to the heat.',
+   src:['IT vendor: rack load and airflow'],
+   rules:['For high-density rows, about 15–30 kW per rack.','Short air path, usually with containment.','Needs chilled-water piping into the row.'],docs:['In-row cooler selection'],std:['ASHRAE Design Considerations for Datacom Equipment Centers']},
+  {id:'m2-l4',t:'Rear-door heat exchangers (rack level)',type:'opt',sum:'A cooling coil on the back of the rack removes the heat before it reaches the room.',
+   src:['IT vendor: rack load and airflow'],
+   rules:['About 20–50 kW per rack, passive or with fans.','No change to the servers.','Needs chilled-water hoses to each rack.'],docs:['Rear-door selection and piping'],std:['ASHRAE Design Considerations for Datacom Equipment Centers','ASHRAE Liquid Cooling Guidelines for Datacom Equipment Centers']},
  ],
  right:[
-  {id:'m2-r1',t:'Slab floor with overhead return',type:'opt',badge:'Suits heavy AI racks',sum:'No raised floor: air is supplied into the room and returns overhead. Suits heavy AI racks.',
+  {id:'m2-r1',t:'Supply: into the room (slab floor)',type:'opt',badge:'Suits heavy AI racks',sum:'No raised floor: cold air is supplied into the room and hot air returns overhead.',
    src:['Structural engineer: floor loading','IT vendor: rack weights'],
    rules:['No floor loading limit for heavy racks.','Nothing to block air under the floor.','Coordinate overhead power, trays and pipes.'],docs:['Overhead services coordination drawing'],std:['ASHRAE Design Considerations for Datacom Equipment Centers']},
-  {id:'m2-r2',t:'Raised floor supply',type:'opt',sum:'The floor void carries the cold air to perforated tiles in front of the racks.',
+  {id:'m2-r2',t:'Supply: raised floor',type:'opt',sum:'The floor void carries the cold air to perforated tiles in front of the racks.',
    src:['Architect: floor void depth','IT vendor: airflow per rack'],
    rules:['Deeper floors for higher densities.','Choose tiles for the airflow each rack needs.','Keep pipes and cables out of the air path.'],docs:['Tile and airflow schedule'],std:['ASHRAE Design Considerations for Datacom Equipment Centers']},
-  {id:'m2-r3',t:'Blanking panels and sealing',type:'sub',sum:'Blanking panels and seals stop hot air leaking back to the server inlets.',
+  {id:'m2-r4',t:'Supply: cold aisle containment',type:'opt',sum:'Encloses the cold aisle so the racks get only cool air; the hot exhaust returns through the open room. Common in raised-floor rooms.',
+   src:['Rack layout','IT vendor: airflow per rack'],
+   rules:['Size the aisle and the supply air for the rack airflow.','Keep the cold aisle slightly above room pressure.','The open room runs hot: check staff areas and other equipment in the room.'],docs:['Containment layout'],std:['ASHRAE Design Considerations for Datacom Equipment Centers']},
+  {id:'m2-r3',t:'Return: hot aisle containment',type:'opt',badge:'Common for new builds',sum:'Encloses the hot aisle and returns hot air straight to the coolers; the room stays cool.',
+   src:['Rack layout','IT vendor: airflow per rack'],
+   rules:['Size the aisle and coolers for the rack airflow.','Allows high return temperatures and more free cooling; the room stays comfortable.','Extend fire detection and sprinklers into the enclosed aisle (or use drop-away panels).'],docs:['Containment drawings'],std:['ASHRAE Design Considerations for Datacom Equipment Centers','NFPA 75 (fire protection inside the aisle)']},
+  {id:'m2-r5',t:'Return: chimney racks',type:'opt',sum:'A chimney on each rack sends hot air into a sealed ceiling return.',
+   src:['Architect: ceiling height','Rack vendor: chimney options'],
+   rules:['Very little mixing of hot and cold air.','Needs a high ceiling for the return plenum.','Size the ceiling plenum for the return airflow.'],docs:['Ceiling plenum detail'],std:['ASHRAE Design Considerations for Datacom Equipment Centers']},
+  {id:'m2-r6',t:'Blanking panels and sealing',type:'sub',sum:'Blanking panels and seals stop hot air leaking back to the server inlets; needed with every option.',
    src:['Site survey of racks and gaps'],
    rules:['Blank every empty rack position.','Seal cable openings.','Seal gaps around and between racks.'],docs:['Sealing checklist'],std:['EU Code of Conduct for Data Centres']},
  ]},
 
-{id:'m3',title:'Cooling plant and heat rejection',
+{id:'m3',title:'Cooling plant and heat rejection',leftLabel:'Outdoor plant',rightLabel:'Liquid cooling',
  sum:'Choose how the heat leaves the building: the plant is sized from the IT load and the site climate.',
    src:['IT load and limits from step 1','Climate data and water availability'],
    rules:['Compare options over a full year: energy, peak power, water and cost.','Use free cooling wherever the climate allows.','Size for the extreme design condition.'],docs:['Selected cooling plant and schematic'],std:['ASHRAE 90.1','ASHRAE 90.4'],link:'plant',
@@ -97,9 +109,6 @@ const ROADMAP=[
    rules:['Works best in dry climates.','Hall air stays separate from outdoor air.','Needs large units and openings.'],docs:['Unit selection and filtration specification'],std:['ASHRAE Particulate and Gaseous Contamination in Datacom Environments','ASHRAE Handbook — HVAC Applications (evaporative cooling)']},
  ],
  right:[
-  {id:'m3-r1',t:'In-row coolers and rear-door heat exchangers',type:'opt',sum:'Puts the cooling coil next to or on the back of the rack, for higher-density air-cooled racks.',
-   src:['IT vendor: rack load and airflow'],
-   rules:['No change to the servers.','Size coils for the rack load.','Needs chilled-water hoses to each rack.'],docs:['Rack cooler selection and piping'],std:['ASHRAE Design Considerations for Datacom Equipment Centers','ASHRAE Liquid Cooling Guidelines for Datacom Equipment Centers']},
   {id:'m3-r2',t:'Direct-to-chip liquid cooling',type:'sub',badge:'For AI / GPU racks',sum:'Coolant flows through cold plates on the processors and removes most of the rack heat.',
    src:['IT vendor liquid-cooling specification'],
    rules:['About 90% of the heat to liquid for an NVIDIA GB300 NVL72 rack.','A separate rack loop (TCS) and facility water (FWS).','Air cooling for the remaining heat.'],docs:['Rack flow, supply temperature and air / liquid split'],std:['ASHRAE Liquid Cooling Guidelines for Datacom Equipment Centers','ASHRAE liquid cooling W classes'],link:'rack'},
@@ -258,9 +267,9 @@ ${extra||''}
     {'@type':'BreadcrumbList',itemListElement:[['Home',''],['Learn','learn/'],[title,'learn/data-center-cooling-roadmap/']].map(([n,u],i)=>({'@type':'ListItem',position:i+1,name:n,item:B+u}))}]};
   const body=ROADMAP.map((m,i)=>`
   <section class="rm" id="${m.id}">
-    <div class="rcol rleft">${m.left.map(b=>branch(b,m.title,'left')).join('')}</div>
+    <div class="rcol rleft">${m.leftLabel?`<p class="rcap">${m.leftLabel}</p>`:''}${m.left.map(b=>branch(b,m.title,'left')).join('')}</div>
     <div class="rcol rmid"><button class="rn rspine" type="button" data-id="${m.id}"><span class="rnum">${i+1}</span><span class="rt">${m.title}</span></button>${detail(m)}</div>
-    <div class="rcol rright">${m.right.map(b=>branch(b,m.title,'right')).join('')}</div>
+    <div class="rcol rright">${m.rightLabel?`<p class="rcap">${m.rightLabel}</p>`:''}${m.right.map(b=>branch(b,m.title,'right')).join('')}</div>
   </section>`).join('');
   const html=`${head(title,desc,url,root,`<link rel="stylesheet" href="../roadmap.css">\n<script type="application/ld+json">${JSON.stringify(ld)}</script>`)}
 <body>
