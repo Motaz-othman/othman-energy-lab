@@ -9,6 +9,7 @@ const SITE={name:'Othman Energy Lab', tagline:'Choose the right system.', email:
 const NAV=[
   {id:'about',l:'About',href:'about/index.html'},
   {id:'data-centers',l:'Data Centers',href:'data-centers/index.html'},
+  {id:'learn',l:'Learn',href:'learn/index.html'},
   {id:'articles',l:'Articles',href:'articles/index.html'},
   {id:'contact',l:'Contact',href:'contact/index.html'},
 ];
@@ -18,7 +19,7 @@ const MARK=r=>`<img class="mark" src="${r}shared/img/logo.png?v=2" alt="" width=
   const bar=document.querySelector('header.sitebar');
   if(bar){ const r=bar.dataset.root||'';
     // top bar: logo, the Lab's message and the main pages (also in the footer)
-    const TOP=[['home','Home','index.html'],['data-centers','Data Centers','data-centers/index.html'],['articles','Articles','articles/index.html'],['about','About','about/index.html'],['contact','Contact','contact/index.html']], cur=bar.dataset.page;
+    const TOP=[['home','Home','index.html'],['data-centers','Data Centers','data-centers/index.html'],['learn','Learn','learn/index.html'],['articles','Articles','articles/index.html'],['about','About','about/index.html'],['contact','Contact','contact/index.html']], cur=bar.dataset.page;
     bar.innerHTML=`<div class="sitebar-in"><a class="brand" href="${r}index.html" aria-label="${SITE.name} home">${MARK(r)}<span class="bn">Othman Energy <b>Lab</b></span></a>
       <nav class="topnav" aria-label="Main">${TOP.map(([id,l,h])=>`<a href="${r}${h}"${id===cur?' aria-current="page"':''}>${l}</a>`).join('')}</nav></div>`;
     // soft shadow under the bar once the page has scrolled
