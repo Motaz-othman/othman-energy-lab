@@ -199,9 +199,9 @@ const ROADMAP=[
   {id:'m6-l2',t:'Piping and instrumentation diagrams',type:'sub',sum:'Show every pipe, valve, pump, sensor and control loop.',
    src:['Steps 3–4: plant design','Step 6: controls design'],
    rules:['Pipe sizes and flow directions.','Valve failure positions.','Standard instrument tags.'],docs:['P&ID drawings'],std:['ISA-5.1']},
-  {id:'m6-l3',t:'Mechanical and electrical single-line diagrams',type:'sub',sum:'Show how the mechanical redundancy matches the electrical supply paths.',
-   src:['Step 1: redundancy schematic','Electrical single-line diagram'],
-   rules:['Redundant units on separate electrical paths.','Controls, CDUs and critical pumps on UPS.','Match the selected Tier.'],docs:['Mechanical and electrical single-line diagrams'],std:['Uptime Institute Tier Standard']},
+  {id:'m6-l3',t:'Detailed design: layouts and single-line diagrams',type:'sub',sum:'The detailed drawings of the whole cooling system: where every duct, pipe and piece of equipment goes, and how they connect.',
+   src:['Steps 2–6: selected equipment, flows and sizes','Architect, structural and electrical models'],
+   rules:['Layouts: ducting, piping and equipment on every floor and in the plant areas, with the cooling zones (data halls, support rooms, plant rooms).','Single-line diagrams for the piping and the ducting: every piece of equipment, pipe and duct size, flow direction and valve or damper.','Redundant units on separate electrical paths, to the selected Tier; controls, CDUs and critical pumps on UPS.'],docs:['Ducting, piping and zoning layouts','Piping and ducting single-line diagrams, with the equipment'],std:['ISO 19650 (BIM coordination)','Uptime Institute Tier Standard','ASME B31.9']},
  ],
  right:[
   {id:'m6-r1',t:'Equipment schedules and specifications',type:'sub',sum:'The tables and specifications used to buy the equipment.',
