@@ -19,6 +19,8 @@ const L={
   ride:['Ride-Through Tank','../../data-centers/ride-through-tank/index.html'],
   rack:['Liquid Rack Cooling','../../data-centers/rack-cooling/index.html'],
   hr:['Cooling towers vs adiabatic vs dry coolers','../../articles/cooling-towers-vs-adiabatic-vs-dry-coolers/index.html'],
+  peak:['Peak Shaving Tank','../../data-centers/peak-shaving-tank/index.html'],
+  co2:['Low-Carbon Cooling Selector','../../data-centers/low-carbon-cooling/index.html'],
   mlc:['ASHRAE 90.4 MLC explained','../../articles/ashrae-90-4-mlc/index.html'],
 };
 
@@ -115,13 +117,13 @@ const ROADMAP=[
  left:[
   {id:'m3-l1',t:'Air-cooled chillers with free cooling',type:'opt',badge:'Zero water',sum:'An air-cooled chiller is a packaged unit with compressors, an evaporator that chills the water and condenser coils with fans that reject the heat to the outdoor air. With free-cooling coils (or separate dry coolers), the water is cooled by the outdoor air alone when it is cold enough. No water is used.',
    src:['Step 1: site extreme dry-bulb','Chiller manufacturer data'],
-   rules:['The choice where water is not available.','Highest energy and peak power in hot climates.','Size for the capacity at the hottest hour.'],docs:['Chiller selection at the extreme ambient'],std:['AHRI 550/590','ASHRAE 90.1']},
+   rules:['The choice where water is not available.','Highest energy and peak power in hot climates.','Size for the capacity at the hottest hour.'],docs:['Chiller selection at the extreme ambient'],std:['AHRI 550/590','ASHRAE 90.1'],link:['plant','peak']},
   {id:'m3-l2',t:'Water-cooled chillers with cooling towers',type:'opt',badge:'Lowest energy and peak',sum:'A water-cooled chiller rejects its heat to condenser water instead of air. The cooling tower cools that water by evaporating part of it into the outdoor air, close to the wet-bulb temperature. This gives the lowest condensing temperature, so the most efficient chillers and the most free-cooling hours, but it uses the most water.',
    src:['Step 1: wet-bulb design data and water availability','Tower manufacturer data'],
-   rules:['Best where reliable water exists, ideally TSE.','Add a plate heat exchanger for free cooling.','Plan water treatment and Legionella control.'],docs:['Water balance and tower selection'],std:['CTI STD-201','ASHRAE 188'],link:'hr'},
+   rules:['Best where reliable water exists, ideally TSE.','Add a plate heat exchanger for free cooling.','Plan water treatment and Legionella control.'],docs:['Water balance and tower selection'],std:['CTI STD-201','ASHRAE 188'],link:['plant','hr']},
   {id:'m3-l3',t:'Adiabatic and hybrid coolers',type:'opt',badge:'Less water',sum:'An adiabatic cooler is a dry cooler (finned coil and fans) with wetted pads or sprays in front of the coil; on hot days the water pre-cools the air by evaporation. A hybrid plant uses dry coolers and cooling towers together: dry most of the year, water only when needed.',
    src:['Step 1: climate and water availability','Manufacturer data'],
-   rules:['Hybrid (dry coolers + towers) comes close to tower energy.','Adiabatic pads need maintenance.','Plan Legionella control.'],docs:['Annual water and energy comparison'],std:['ASHRAE 188']},
+   rules:['Hybrid (dry coolers + towers) comes close to tower energy.','Adiabatic pads need maintenance.','Plan Legionella control.'],docs:['Annual water and energy comparison'],std:['ASHRAE 188'],link:['plant','hr']},
   {id:'m3-l4',t:'Indirect evaporative air units',type:'opt',sum:'An indirect evaporative unit is an air handler with an air-to-air heat exchanger. Outdoor air, cooled by spraying water on it, passes on one side; the data hall air passes on the other, so the two never mix. A small coil or compressor trims on the hottest days.',
    src:['Step 1: climate data','Manufacturer data and outdoor air quality survey'],
    rules:['Works best in dry climates.','Hall air stays separate from outdoor air.','Needs large units and openings.'],docs:['Unit selection and filtration specification'],std:['ASHRAE Particulate and Gaseous Contamination in Datacom Environments','ASHRAE Handbook — HVAC Applications (evaporative cooling)']},
@@ -244,7 +246,7 @@ const list=a=>`<ul>${a.map(x=>`<li>${x}</li>`).join('')}</ul>`;
 const tags=a=>`<div class="rstd">${a.map(x=>`<span>${x}</span>`).join('')}</div>`;
 // detail block: shown in the side panel; also in the page for search engines and without JavaScript
 const detail=(n,parent)=>`<div class="rd" id="d-${n.id}">${parent?`<p class="rpar">${parent}</p>`:''}<h3>${n.title||n.t}</h3><p>${n.sum}</p>
-${n.src?`<h4>Where the inputs come from</h4>${list(n.src)}`:''}<h4>Design rules</h4>${list(n.rules)}<h4>Deliverables</h4>${list(n.docs)}<h4>Standards</h4>${n.std.length?tags(n.std):`<p class="rnote">${n.stdNote||''}</p>`}${n.link?`<p class="rlink">Try it: <a href="${L[n.link][1]}">${L[n.link][0]} →</a></p>`:''}</div>`;
+${n.src?`<h4>Where the inputs come from</h4>${list(n.src)}`:''}<h4>Design rules</h4>${list(n.rules)}<h4>Deliverables</h4>${list(n.docs)}<h4>Standards</h4>${n.std.length?tags(n.std):`<p class="rnote">${n.stdNote||''}</p>`}${n.link?`<p class="rlink">Try it: ${[].concat(n.link).map(k=>`<a href="${L[k][1]}">${L[k][0]} →</a>`).join(' · ')}</p>`:''}</div>`;
 const SC={air:'Air cooling',liq:'Liquid cooling'};
 const scopeTag=s=>s?`<span class="rsc ${s}">${SC[s]}</span>`:'';
 const branch=(b,parent,side,ps)=>`<button class="rn ${b.type==='opt'?'ropt':'rsub'}" type="button" data-id="${b.id}" data-side="${side}">${(b.badge||b.scope||ps)?`<span class="rtags">${scopeTag(b.scope||ps)}${b.badge?`<span class="rbadge">${b.badge}</span>`:''}</span>`:''}<span class="rt">${b.t}</span></button>${detail(b,parent)}`;
