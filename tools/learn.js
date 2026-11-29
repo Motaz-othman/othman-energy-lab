@@ -30,7 +30,7 @@ const ROADMAP=[
  docs:['Basis of Design (BoD)','IT load and phasing schedule'],std:['ASHRAE 90.4','ASHRAE Thermal Guidelines','Uptime Institute Tier Standard'],
  left:[
   {id:'m1-l1',t:'IT load and phasing',type:'sub',sum:'Most data halls open far below full load. Plan the plant in modules so it runs efficiently on day one and grows with the IT load.',
-   rules:['Size the main headers and underground pipes for the full build-out.','Add chillers, pumps and air handlers in modules as the halls fill.','Check the chillers can turn down to the lowest day-one load.'],docs:['Load ramp by phase','Plant expansion plan'],std:['ASHRAE 90.4']},
+   rules:['Size the main headers and underground pipes for the full build-out.','Add chillers, pumps and air handlers in modules as the halls fill.','Check the chillers can turn down to the lowest day-one load.'],docs:['Load ramp by phase','Plant expansion plan'],std:[],stdNote:'No governing standard: the phasing is planned with the owner / client.'},
   {id:'m1-l2',t:'Rack density',type:'sub',sum:'Rack power decides how the heat is captured. Air alone reaches its practical limit at about 20–30 kW per rack, even with containment.',
    rules:['Up to about 10–15 kW per rack: air cooling with containment.','About 15–50 kW: in-row coolers or rear-door heat exchangers.','Above that (AI / GPU racks): direct-to-chip liquid cooling plus air for the remaining heat.'],docs:['Rack density map','Air / liquid heat split'],std:['ASHRAE Thermal Guidelines']},
   {id:'m1-l3',t:'Site climate and free cooling',type:'sub',sum:'The local climate sets how many hours a year the plant can cool without compressors, and whether evaporative cooling makes sense.',
@@ -176,7 +176,7 @@ const list=a=>`<ul>${a.map(x=>`<li>${x}</li>`).join('')}</ul>`;
 const tags=a=>`<div class="rstd">${a.map(x=>`<span>${x}</span>`).join('')}</div>`;
 // detail block: shown in the side panel; also in the page for search engines and without JavaScript
 const detail=(n,parent)=>`<div class="rd" id="d-${n.id}">${parent?`<p class="rpar">${parent}</p>`:''}<h3>${n.title||n.t}</h3><p>${n.sum}</p>
-<h4>Design rules</h4>${list(n.rules)}<h4>Deliverables</h4>${list(n.docs)}<h4>Standards</h4>${tags(n.std)}${n.link?`<p class="rlink">Try it: <a href="${L[n.link][1]}">${L[n.link][0]} →</a></p>`:''}</div>`;
+<h4>Design rules</h4>${list(n.rules)}<h4>Deliverables</h4>${list(n.docs)}<h4>Standards</h4>${n.std.length?tags(n.std):`<p class="rnote">${n.stdNote||''}</p>`}${n.link?`<p class="rlink">Try it: <a href="${L[n.link][1]}">${L[n.link][0]} →</a></p>`:''}</div>`;
 const branch=(b,parent,side)=>`<button class="rn ${b.type==='opt'?'ropt':'rsub'}" type="button" data-id="${b.id}" data-side="${side}">${b.badge?`<span class="rbadge">${b.badge}</span>`:''}<span class="rt">${b.t}</span></button>${detail(b,parent)}`;
 const order=[];ROADMAP.forEach(m=>{order.push(m.id);m.left.forEach(b=>order.push(b.id));m.right.forEach(b=>order.push(b.id));});
 

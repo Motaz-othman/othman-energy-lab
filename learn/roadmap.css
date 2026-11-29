@@ -71,3 +71,4 @@
 }
 @media (prefers-reduced-motion:reduce){.rn,.rpanel,.rback{transition:none}}
 @media (max-width:640px){.rtools{flex-direction:column;align-items:stretch}.rsearch{width:100%}}
+.rpb .rnote{font-size:14px;color:var(--text2)}
