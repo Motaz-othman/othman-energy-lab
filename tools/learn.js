@@ -33,10 +33,10 @@ const ROADMAP=[
  left:[
   {id:'m1-l1',t:'IT load and phasing',type:'sub',sum:'The IT load is the starting number: every chiller, pump, cooler and pipe is sized from it.',
    src:['Owner / client brief: the critical IT load (kW or MW) and its phases'],
-   rules:['Confirm the IT load with the owner / client before any sizing.','Use it to size all the related equipment: chillers, pumps, coolers and pipes.','Size for the full build-out and add equipment in phases.'],docs:['IT load schedule, agreed with the owner / client'],std:['ASHRAE 90.4 (MLC checked at 25–100% IT load)','ASHRAE IT Equipment Power Trends']},
-  {id:'m1-l2',t:'Rack density',type:'sub',sum:'Rack power decides how the heat is removed: air, close-coupled coolers or liquid.',
+   rules:['Confirm the IT load with the owner / client before any sizing.','Use it to size all the related equipment: chillers, pumps, coolers and pipes.','Size for the full build-out and add equipment in phases.'],docs:['IT load schedule, agreed with the owner / client'],std:['ASHRAE 90.4 (annualized MLC, edition adopted for the project)','ASHRAE IT Equipment Power Trends']},
+  {id:'m1-l2',t:'Rack density',type:'sub',sum:'Rack power is one input to the cooling method, not the only one: airflow, rack inlet limits, the air / liquid heat split, the layout and the vendor requirements decide it.',
    src:['IT vendor data: maximum rack power, airflow per rack and the air / liquid split'],
-   rules:['Up to about 10–15 kW per rack: air with containment.','About 15–50 kW: in-row coolers or rear-door heat exchangers.','Above that (AI / GPU): direct-to-chip liquid plus air for the rest.'],docs:['Rack density map with the air / liquid split'],std:['ASHRAE IT Equipment Power Trends','ASHRAE Liquid Cooling Guidelines for Datacom Equipment Centers']},
+   rules:['Up to about 10–15 kW per rack: air with containment (initial screening range; validate against the rack and equipment data).','About 15–50 kW: in-row coolers or rear-door heat exchangers (initial screening range; validate against the rack and equipment data).','Liquid-cooled platforms (AI / GPU): direct-to-chip liquid plus air for the rest, as the IT vendor specifies.'],docs:['Rack density map with the air / liquid split'],std:['ASHRAE IT Equipment Power Trends','ASHRAE Liquid Cooling Guidelines for Datacom Equipment Centers']},
   {id:'m1-l3',t:'Site climate and free cooling',type:'sub',sum:'The site climate sets the design temperatures and how many hours a year the plant can free cool.',
    src:['ASHRAE climatic design data for the nearest station','An hourly weather year (TMY / TMYx)'],
    rules:['Use the ASHRAE extreme and 0.4% dry-bulb and wet-bulb values for sizing.','Count free-cooling hours over the full year (8,760 h).','Check water availability before choosing evaporative equipment.'],docs:['Design conditions and annual free-cooling hours'],std:['ASHRAE Handbook — Fundamentals'],link:'plant'},
@@ -44,13 +44,13 @@ const ROADMAP=[
  right:[
   {id:'m1-r1',t:'Redundancy and Tier level',type:'sub',sum:'The owner / client selects the Tier. It sets how many spare units the cooling plant has, how many distribution paths, and whether cooling must continue through a power cut.',
    src:['Owner / client brief: the required Tier or availability','Operator or insurer requirements'],
-   rules:['Tier I, basic capacity: one distribution path and no spare units (N). Any failure or maintenance stops cooling.','Tier II, redundant components: spare chillers, pumps and coolers (typically N+1) on one distribution path. A failed unit can be replaced; work on a pipe or valve still stops cooling.','Tier III, concurrently maintainable: spare units plus a second distribution path, so any unit, pipe or valve can be taken out for maintenance without stopping cooling.','Tier IV, fault tolerant: any single failure, of a unit or a path, does not affect the IT; systems are separated so one event cannot take out both; continuous cooling through a power cut.','ANSI/TIA-942 Rated-1 to Rated-4 follow the same four levels.'],docs:['Redundancy schematic built for the selected Tier: duty and spare units, distribution paths and isolation valves'],std:['Uptime Institute Tier Standard: Topology','ANSI/TIA-942']},
+   rules:['Tier I, basic capacity: no redundant capacity components; planned work needs a shutdown.','Tier II, redundant capacity components (for example N+1) on a single distribution path; work on the path still needs a shutdown.','Tier III, concurrently maintainable: redundant components and independent distribution paths, so every component and path can be taken out for planned work without affecting the IT.','Tier IV, fault tolerant: a single failure of any component or path does not affect the IT; systems are separated (compartmentalised) and cooling is continuous.','ANSI/TIA-942 uses its own Rated-1 to Rated-4 levels: similar four-level resilience ideas, but a separate rating system. Use the exact definitions of the system the project adopts; one does not certify the other.'],docs:['Redundancy schematic built for the selected Tier: duty and spare units, distribution paths and isolation valves'],std:['Uptime Institute Tier Standard: Topology (current edition)','ANSI/TIA-942 (adopted edition)']},
   {id:'m1-r2',t:'Air and liquid temperature limits',type:'sub',sum:'The allowed air and liquid temperatures set the chilled-water temperatures: warmer means more efficient.',
    src:['IT vendor data: allowable inlet temperature and coolant class'],
-   rules:['Air: 18–27 °C recommended at the server inlet.','Liquid: use the ASHRAE W class the IT vendor allows.','Keep liquid supply above the room dew point.'],docs:['Supply temperature schedule'],std:['ASHRAE Thermal Guidelines (5th ed.)','ASHRAE liquid cooling W classes']},
+   rules:['Air: 18–27 °C is the ASHRAE recommended server-inlet range, not the full allowable range for every device; final limits, including moisture, come from the IT vendor and the applicable ASHRAE class.','Liquid: ASHRAE W classes set the facility-water supply temperature. The rack-loop (TCS) supply is warmer by the CDU heat-exchanger approach, so the two are not the same number.','Keep liquid supply above the room dew point.'],docs:['Supply temperature schedule'],std:['ASHRAE Thermal Guidelines (5th ed.)','ASHRAE liquid cooling W classes']},
   {id:'m1-r3',t:'Energy and water targets',type:'sub',sum:'Energy and water targets guide every equipment choice and are checked at the end.',
    src:['Owner / client targets','Local energy code'],
-   rules:['PUE = facility energy ÷ IT energy.','WUE = site water (litres) ÷ IT energy (kWh).','Check the cooling plant against the ASHRAE 90.4 MLC.'],docs:['Annual energy and water estimate'],std:['ISO/IEC 30134-2 (PUE)','ISO/IEC 30134-9 (WUE)','ASHRAE 90.4'],link:'mlc'},
+   rules:['PUE = facility energy ÷ IT energy.','WUE = site water (litres) ÷ IT energy (kWh).','Calculate the annualized MLC with the method and load points of the ASHRAE 90.4 edition and addenda adopted for the project.'],docs:['Annual energy and water estimate'],std:['ISO/IEC 30134-2 (PUE)','ISO/IEC 30134-9 (WUE)','ASHRAE 90.4'],link:'mlc'},
  ]},
 
 {id:'m2',title:'Air cooling: distribution and containment',scope:'air',leftLabel:'Cooling units',rightLabel:'Air paths (supply and return)',
@@ -60,16 +60,16 @@ const ROADMAP=[
  left:[
   {id:'m2-l1',t:'CRAH / CRAC units (room level)',type:'opt',sum:'A CRAH (computer room air handler) is a cabinet with a chilled-water coil and fans; a CRAC (computer room air conditioner) has its own compressor and refrigerant instead. Both draw warm room air in, cool it and blow it back. Mainly used for the support rooms (telecom, ELV and electrical / UPS rooms) and smaller data halls.',
    src:['Electrical engineer: heat from the UPS and electrical equipment in each room','Room layouts'],
-   rules:['Telecom (MMR), ELV and electrical / UPS rooms: size for the equipment heat in each room.','Smaller data halls: suits up to about 10–15 kW per rack, supply through a raised floor or into the room.','Spare units in every room for redundancy, to the selected Tier.'],docs:['CRAH / CRAC selection and layout per room'],std:['ASHRAE Design Considerations for Datacom Equipment Centers']},
+   rules:['Telecom (MMR), ELV and electrical / UPS rooms: size for the equipment heat in each room.','Smaller data halls: about 10–15 kW per rack (initial screening range; validate against the rack and equipment data).','Spare units in every room for redundancy, to the selected Tier.'],docs:['CRAH / CRAC selection and layout per room'],std:['ASHRAE Design Considerations for Datacom Equipment Centers']},
   {id:'m2-l2',t:'Fan walls in a gallery (room level)',type:'opt',badge:'Common in hyperscale',sum:'A fan wall is a large array of fans and chilled-water coils built into a wall of a corridor (gallery) beside the data hall. It supplies cold air to the whole hall at low speed and takes the hot air back, keeping the cooling equipment out of the white space.',
    src:['Step 1: IT load and airflow per rack','Step 2: rack layout'],
    rules:['Very large airflow with low fan power.','Keeps the cooling equipment out of the white space.','Pairs with hot aisle containment.'],docs:['Fan wall selection and gallery layout'],std:['ASHRAE Design Considerations for Datacom Equipment Centers','ASHRAE Best Practices for Datacom Facility Energy Efficiency']},
   {id:'m2-l3',t:'In-row coolers (row level)',type:'opt',sum:'An in-row cooler is a cooling unit the size of a rack, placed between the racks. It takes hot air from the hot aisle, cools it with a chilled-water or refrigerant coil and blows it into the cold aisle, close to the heat.',
    src:['Step 1: rack power and airflow'],
-   rules:['For high-density rows, about 15–30 kW per rack.','Short air path, usually with containment.','Needs chilled-water piping into the row.'],docs:['In-row cooler selection'],std:['ASHRAE Design Considerations for Datacom Equipment Centers']},
+   rules:['High-density rows, about 15–30 kW per rack (initial screening range; validate against the rack and equipment data).','Short air path, usually with containment.','Needs chilled-water piping into the row.'],docs:['In-row cooler selection'],std:['ASHRAE Design Considerations for Datacom Equipment Centers']},
   {id:'m2-l4',t:'Rear-door heat exchangers (rack level)',type:'opt',sum:'A rear-door heat exchanger replaces the back door of the rack with a chilled-water coil. The server fans push the hot exhaust through the coil (passive), or fans in the door help (active), so the air leaves the rack already cooled.',
    src:['Step 1: rack power and airflow'],
-   rules:['About 20–50 kW per rack, passive or with fans.','No change to the servers.','Needs chilled-water hoses to each rack.'],docs:['Rear-door selection and piping'],std:['ASHRAE Design Considerations for Datacom Equipment Centers','ASHRAE Liquid Cooling Guidelines for Datacom Equipment Centers']},
+   rules:['About 20–50 kW per rack, passive or with fans (initial screening range; validate against the rack and equipment data).','No change to the servers.','Needs chilled-water hoses to each rack.'],docs:['Rear-door selection and piping'],std:['ASHRAE Design Considerations for Datacom Equipment Centers','ASHRAE Liquid Cooling Guidelines for Datacom Equipment Centers']},
  ],
  right:[
   {id:'m2-r1',t:'Hot aisle containment: room supply, hot aisle return',type:'opt',badge:'Common for new builds',sum:'Cold air fills the room from the cooling units, with no raised floor; the enclosed hot aisle returns hot air straight to the coolers.',
@@ -93,7 +93,7 @@ const ROADMAP=[
  left:[
   {id:'m3-r2',t:'Direct-to-chip liquid cooling',type:'sub',badge:'For AI / GPU racks',sum:'Direct-to-chip cooling fixes cold plates (metal blocks with fine internal channels) onto the processors and memory. Coolant flows through the plates and carries the heat to the CDU; the rest of the server is still cooled by air.',
    src:['Step 1: liquid heat per rack and supply temperature','IT vendor: cold plate flow and pressure drop'],
-   rules:['About 90% of the heat to liquid for an NVIDIA GB300 NVL72 rack.','A separate rack loop (TCS) and facility water (FWS).','Air cooling for the remaining heat.'],docs:['Rack flow, supply temperature and air / liquid split'],std:['ASHRAE Liquid Cooling Guidelines for Datacom Equipment Centers','ASHRAE liquid cooling W classes'],link:'rack'},
+   rules:['The liquid share depends on the platform: for example about 90% for an NVIDIA GB300 NVL72 rack in the vendor’s published configuration (Lenovo product guide). Confirm for the actual equipment.','A separate rack loop (TCS) and facility water (FWS).','Air cooling for the remaining heat.'],docs:['Rack flow, supply temperature and air / liquid split'],std:['ASHRAE Liquid Cooling Guidelines for Datacom Equipment Centers','ASHRAE liquid cooling W classes'],link:'rack'},
   {id:'m3-r4',t:'Immersion cooling',type:'opt',sum:'Immersion cooling puts the servers inside tanks of dielectric fluid (it does not conduct electricity). The fluid takes the heat from every component and is cooled through a heat exchanger. Single-phase fluid stays liquid; two-phase fluid boils and condenses.',
    src:['IT vendor: immersion-ready servers','Fluid manufacturer data'],
    rules:['Very high densities, very low fan power.','Needs handling equipment and floor loading checks.','Check PFAS rules for two-phase fluids.'],docs:['Fluid and floor loading study'],std:['OCP Advanced Cooling Solutions (immersion)']},
@@ -117,13 +117,13 @@ const ROADMAP=[
  left:[
   {id:'m3-l1',t:'Air-cooled chillers with free cooling',type:'opt',badge:'Zero water',sum:'An air-cooled chiller is a packaged unit with compressors, an evaporator that chills the water and condenser coils with fans that reject the heat to the outdoor air. With free-cooling coils (or separate dry coolers), the water is cooled by the outdoor air alone when it is cold enough. No water is used.',
    src:['Step 1: site extreme dry-bulb','Chiller manufacturer data'],
-   rules:['The choice where water is not available.','Highest energy and peak power in hot climates.','Size for the capacity at the hottest hour.'],docs:['Chiller selection at the extreme ambient'],std:['AHRI 550/590','ASHRAE 90.1'],link:['plant','peak']},
+   rules:['The choice where water is not available.','Usually the highest energy use and peak power in hot climates; compare for the site.','Size for the capacity at the hottest hour.'],docs:['Chiller selection at the extreme ambient'],std:['AHRI 550/590','ASHRAE 90.1'],link:['plant','peak']},
   {id:'m3-l2',t:'Water-cooled chillers with cooling towers',type:'opt',badge:'Lowest energy and peak',sum:'A water-cooled chiller rejects its heat to condenser water instead of air. The cooling tower cools that water by evaporating part of it into the outdoor air, close to the wet-bulb temperature. This gives the lowest condensing temperature, so the most efficient chillers and the most free-cooling hours, but it uses the most water.',
    src:['Step 1: wet-bulb design data and water availability','Tower manufacturer data'],
-   rules:['Best where reliable water exists, ideally TSE.','Add a plate heat exchanger for free cooling.','Plan water treatment and Legionella control.'],docs:['Water balance and tower selection'],std:['CTI STD-201','ASHRAE 188'],link:['plant','hr']},
+   rules:['Usually the lowest energy and peak power where reliable water exists (ideally TSE); confirm for the site.','Add a plate heat exchanger for free cooling.','Plan water treatment and Legionella control.'],docs:['Water balance and tower selection'],std:['CTI STD-201','ASHRAE 188'],link:['plant','hr']},
   {id:'m3-l3',t:'Adiabatic and hybrid coolers',type:'opt',badge:'Less water',sum:'An adiabatic cooler is a dry cooler (finned coil and fans) with wetted pads or sprays in front of the coil; on hot days the water pre-cools the air by evaporation. A hybrid plant uses dry coolers and cooling towers together: dry most of the year, water only when needed.',
    src:['Step 1: climate and water availability','Manufacturer data'],
-   rules:['Hybrid (dry coolers + towers) comes close to tower energy.','Adiabatic pads need maintenance.','Plan Legionella control.'],docs:['Annual water and energy comparison'],std:['ASHRAE 188'],link:['plant','hr']},
+   rules:['Hybrid (dry coolers + towers) can come close to tower energy with much less water; compare for the site.','Adiabatic pads need maintenance.','Plan Legionella control.'],docs:['Annual water and energy comparison'],std:['ASHRAE 188'],link:['plant','hr']},
   {id:'m3-l4',t:'Indirect evaporative air units',type:'opt',sum:'An indirect evaporative unit is an air handler with an air-to-air heat exchanger. Outdoor air, cooled by spraying water on it, passes on one side; the data hall air passes on the other, so the two never mix. A small coil or compressor trims on the hottest days.',
    src:['Step 1: climate data','Manufacturer data and outdoor air quality survey'],
    rules:['Works best in dry climates.','Hall air stays separate from outdoor air.','Needs large units and openings.'],docs:['Unit selection and filtration specification'],std:['ASHRAE Particulate and Gaseous Contamination in Datacom Environments','ASHRAE Handbook — HVAC Applications (evaporative cooling)']},
@@ -140,22 +140,25 @@ const ROADMAP=[
 {id:'m4',title:'Calculations and verification',
  sum:'Turn the design into numbers: heat, flows, pipes, pumps, airflow and storage.',
    src:['Results of steps 1–4','Equipment manufacturers’ data'],
-   rules:['Count every source of heat: IT, electrical and mechanical equipment, and the building.','Size flows and pipes for a large ΔT.','Check airflow and failure cases before construction.'],docs:['Calculation package'],std:['ASHRAE Handbook — Fundamentals','ASME B31.9'],
+   rules:['Count every source of heat: IT, electrical and mechanical equipment, and the building.','Calculate design, part-load, phased and failure cases.','Gate: update steps 1–4 if the results or vendor submittals change the loads, temperatures or equipment.'],docs:['Calculation package: design, part-load, phased build-out and failure cases, with the assumptions'],std:['ASHRAE Handbook — Fundamentals','ASME B31.9'],
  left:[
   {id:'m4-l1',t:'Heat load',type:'sub',sum:'The total cooling load: every source of heat in the building, not only the IT. The cooling equipment is sized from it.',
    src:['Step 1: IT load','Electrical engineer: UPS, transformer and switchgear losses','Architect: building envelope data'],
    rules:['IT load: the critical load from step 1.','Electrical equipment: UPS, transformer, switchgear and battery room losses; mechanical equipment: fan, pump and CDU heat.','Building envelope: walls, roof and solar gains, plus lighting and people. Add them all to size the cooling equipment.'],docs:['Heat load calculation by room'],std:['ASHRAE Handbook — Fundamentals']},
   {id:'m4-l2',t:'Flow and temperature difference',type:'sub',sum:'The flow each loop needs, from its heat and its supply / return difference.',
    src:['Step 5: heat load','Steps 2–4: supply and return temperatures'],
-   rules:['Flow (L/s) = heat (kW) ÷ (4.18 × ΔT in K), for water.','A larger ΔT means less flow and smaller pipes.','Use two-way valves to avoid “low ΔT”.'],docs:['Flow schedule'],std:['ASHRAE Handbook — HVAC Systems and Equipment']},
+   rules:['Flow (L/s) ≈ heat (kW) ÷ (4.18 × ΔT in K): an approximation for water; use the actual fluid properties for glycol mixtures and other coolants.','A larger ΔT means less flow and smaller pipes.','Use two-way valves to avoid “low ΔT”.'],docs:['Flow schedule'],std:['ASHRAE Handbook — HVAC Systems and Equipment']},
   {id:'m4-l3',t:'Pipe sizing and pump head',type:'sub',sum:'Pipe sizes and pump head, balancing pipe cost against pump energy.',
    src:['Pipe routes from the layout','Manufacturers: equipment pressure drops'],
    rules:['Size pipes for a moderate velocity and friction loss.','Pump head from the worst circuit.','Select pumps near their best efficiency, on VFDs.'],docs:['Pressure drop calculation and pump selections'],std:['ASME B31.9','Hydraulic Institute standards']},
  ],
  right:[
+  {id:'m4-r4',t:'Failure analysis (FMEA and common-mode review)',type:'sub',sum:'A spare unit alone does not make the plant resilient. A failure review checks what happens when anything fails, including shared parts that could take out more than one path.',
+   src:['Step 1: redundancy schematic and Tier','Steps 2–4: the selected systems'],
+   rules:['Review cooling paths, power supplies, controls, sensors, valves, CDUs and shared pipes or headers.','Find common-mode failures: one event that takes out both a unit and its spare.','Fix each finding in the design and record it.'],docs:['FMEA and common-mode review report'],std:['IEC 60812 (FMEA)','Uptime Institute Tier Standard: Topology']},
   {id:'m4-r1',scope:'air',t:'Airflow modelling (CFD)',type:'sub',badge:'Key check',sum:'A computer model of the airflow shows rack inlet temperatures before anything is built.',
    src:['Step 2: room layout and air strategy','Step 1: rack power and airflow'],
-   rules:['Model normal operation.','Model the loss of one cooling unit.','Every rack inlet within the ASHRAE range.'],docs:['CFD report'],std:['ASHRAE Thermal Guidelines (5th ed.)','ASHRAE Design Considerations for Datacom Equipment Centers']},
+   rules:['Define the cases: normal operation, part load and the loss of each cooling unit.','Pass criteria: every rack inlet within the agreed limit, read at the defined points (typically bottom, middle and top of the rack front).','CFD supports, and does not replace, vendor data, field measurements and functional tests.'],docs:['CFD report'],std:['ASHRAE Thermal Guidelines (5th ed.)','ASHRAE Design Considerations for Datacom Equipment Centers']},
   {id:'m4-r3',t:'Ride-through tank',type:'sub',sum:'A ride-through tank is an insulated, stratified chilled-water tank: cold water at the bottom, warm at the top. During a power cut, UPS-backed pumps draw the stored cold water to keep the data hall cooled until the generators run and the chillers restart.',
    src:['Step 1: IT load and Tier','Electrical design: generator start time; chiller manufacturer: restart time'],
    rules:['Volume = load × time ÷ (water heat capacity × ΔT × efficiency), plus a margin.','Typically 5–15 minutes at full load.','Pumps and CDUs on UPS.'],docs:['Tank sizing'],std:['Uptime Institute Tier Standard'],link:'ride'},
@@ -191,7 +194,7 @@ const ROADMAP=[
 {id:'m6',title:'Design deliverables',
  sum:'Bring the design into one coordinated, clash-free construction package.',
    src:['All previous steps','Owner / client drawing and BIM standards'],
-   rules:['All disciplines coordinated.','3D clash detection before fabrication.','Clear specifications for tender.'],docs:['Issued-for-construction package'],std:['ISO 19650','CSI MasterFormat'],
+   rules:['All disciplines coordinated.','3D clash detection before fabrication.','Gate: confirm the vendor submittals match the design before issue.'],docs:['Issued-for-construction package'],std:['ISO 19650','CSI MasterFormat'],
  left:[
   {id:'m6-l1',t:'Basis of design report',type:'sub',sum:'The record of every design input, assumption and decision; commissioning tests against it.',
    src:['Owner / client brief and steps 1–6'],
@@ -230,17 +233,17 @@ const ROADMAP=[
  right:[
   {id:'m7-r1',t:'Integrated systems test with load banks',type:'sub',badge:'Final sign-off',sum:'Load banks create the full design heat so the whole system is tested together.',
    src:['Step 1: design IT load','Commissioning authority test scripts'],
-   rules:['Run at full load until steady.','Fail one unit and confirm temperatures hold.','Record all results.'],docs:['Integrated test report'],std:['Uptime Institute Tier Certification']},
-  {id:'m7-r2',t:'Power-loss test',type:'sub',sum:'Cut utility power at full load to prove cooling continues through the changeover.',
+   rules:['Approved test scripts with pass / fail limits for every case.','Run at full load until steady; then fail one unit at a time and confirm temperatures hold.','Measure rack inlets and coolant temperatures at the defined points, and record all results.'],docs:['Integrated test report'],std:['Uptime Institute Tier Certification']},
+  {id:'m7-r2',t:'Power-loss test',type:'sub',sum:'A controlled integrated test of the full power-loss sequence at load, run to an approved plan, to prove cooling continues from the power cut to the chiller restart.',
    src:['Step 5: ride-through tank design','Electrical sequences'],
-   rules:['Confirm the tank and UPS-backed pumps hold the temperatures.','Record temperatures through the event.','Confirm the chillers restart.'],docs:['Power-loss test record'],std:['ASHRAE Guideline 1.1']},
+   rules:['Approved test plan, risk review and acceptance criteria before the test; load applied in stages.','Test the whole sequence together: UPS, generators and transfer, controls, pumps, CDUs, valve positions, the ride-through tank and the chiller restart.','Pass only if rack-inlet and coolant temperatures stay within the agreed limits for the whole event; record every reading.'],docs:['Approved test plan and signed power-loss test report'],std:['ASHRAE Guideline 1.1']},
  ]},
 ];
 
 const START={id:'start',title:'Starting point: the project brief',
  sum:'Every design starts from the owner / client brief. It tells you which cooling the data hall needs: air, liquid, or both.',
  src:['Owner / client brief (Owner’s Project Requirements)','IT vendor data for the planned racks'],
- rules:['Air-cooled racks only (up to about 20–30 kW per rack): follow step 2, then steps 4–8.','Liquid-cooled racks (AI / GPU, direct-to-chip or immersion): follow step 3 for the liquid, and step 2 for the heat still removed by air.','Steps 1 and 4–8 apply to every project.'],
+ rules:['Air-cooled racks only: follow step 2, then steps 4–8.','Liquid-cooled racks (AI / GPU, direct-to-chip or immersion): follow step 3 for the liquid, and step 2 for the heat still removed by air.','Steps 1 and 4–8 apply to every project. The steps are iterative: revisit earlier decisions when calculations or vendor submittals change the loads, temperatures or equipment.'],
  docs:['Signed project brief: IT load, rack types, Tier and site'],std:['ASHRAE Guideline 0 (Owner’s Project Requirements)']};
 const list=a=>`<ul>${a.map(x=>`<li>${x}</li>`).join('')}</ul>`;
 const tags=a=>`<div class="rstd">${a.map(x=>`<span>${x}</span>`).join('')}</div>`;
@@ -308,7 +311,7 @@ ${extra||''}
   <div class="rstage" id="rstage"><svg class="rlines" id="rlines" aria-hidden="true"></svg>
   <div class="rm rmstart"><div class="rcol rleft"></div><div class="rcol rmid"><button class="rn rspine rstart" type="button" data-id="start"><span class="rnum">▶</span><span class="rt">Starting point: the project brief</span></button>${detail(START)}</div><div class="rcol rright"></div></div>${body}
   </div>
-  <p class="toolfoot" style="padding:0">Screening guidance for engineers; follow the project’s codes, standards and the equipment vendors’ requirements.</p>
+  <p class="toolfoot" style="padding:0">An orientation roadmap, not a complete engineered design. Use the editions of the standards adopted for the project, and follow local codes, the project requirements and the equipment vendors’ limits.</p>
 </main>
 <div class="rback" id="rback" hidden></div>
 <aside class="rpanel" id="rpanel" aria-label="Step details" aria-hidden="true">
