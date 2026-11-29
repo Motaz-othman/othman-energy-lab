@@ -84,3 +84,14 @@
 .rsc.air{background:color-mix(in srgb,var(--s1) 14%,transparent);color:color-mix(in srgb,var(--s1) 75%,var(--text))}
 .rsc.liq{background:color-mix(in srgb,var(--s3) 16%,transparent);color:color-mix(in srgb,var(--s3) 70%,var(--text))}
 .rkey .rsc{padding:2px 9px}
+
+/* panel: decision, key inputs and deliverable first; details expandable */
+.rpb .rkey3{display:grid;gap:4px;margin-top:6px}
+.rpb .rkey3>div{padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:var(--bg)}
+.rpb .rkey3 h4{margin:0 0 6px}
+.rpb .rkey3 p{margin:0;color:var(--text);font-size:15px}
+.rpb .rkey3 ul{margin:0}
+.rpb .rwarn{margin:12px 0 0;padding:10px 14px;border-radius:12px;border-left:3px solid var(--warn);background:color-mix(in srgb,var(--warn) 9%,var(--surface));color:var(--text);font-size:14px}
+.rpb .rdet{margin-top:16px;border-top:1px solid var(--border);padding-top:6px}
+.rpb .rdet summary{font-size:14px;font-weight:700;color:var(--brand-ink);margin:6px 0;cursor:pointer}
+.rpb .rdet[open] summary{margin-bottom:10px}
