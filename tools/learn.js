@@ -51,7 +51,7 @@ const ROADMAP=[
    rules:['PUE = facility energy ÷ IT energy.','WUE = site water (litres) ÷ IT energy (kWh).','Check the cooling plant against the ASHRAE 90.4 MLC.'],docs:['Annual energy and water estimate'],std:['ISO/IEC 30134-2 (PUE)','ISO/IEC 30134-9 (WUE)','ASHRAE 90.4'],link:'mlc'},
  ]},
 
-{id:'m2',title:'Air distribution and containment',leftLabel:'Cooling units',rightLabel:'Air paths (supply and return)',
+{id:'m2',title:'Air cooling: distribution and containment',scope:'air',leftLabel:'Cooling units',rightLabel:'Air paths (supply and return)',
  sum:'How the air is cooled in the data hall and how it travels: cold air to the racks, hot air back to the coolers.',
    src:['Step 1: IT load, rack density and air / liquid split','Rack layout from the owner / IT team'],
    rules:['Choose the cooling unit by rack density: room, row or rack level.','Choose one air strategy: how cold air is supplied and how hot air returns.','Contain one aisle and seal every gap.'],docs:['Air distribution and containment layout'],std:['ASHRAE Design Considerations for Datacom Equipment Centers','EU Code of Conduct for Data Centres'],
@@ -84,7 +84,7 @@ const ROADMAP=[
    rules:['Blank every empty rack position.','Seal cable openings.','Seal gaps around and between racks.'],docs:['Sealing checklist'],std:['EU Code of Conduct for Data Centres']},
  ]},
 
-{id:'mt',title:'Technology cooling loop (TCS)',leftLabel:'Heat capture at the rack',rightLabel:'Loop design',
+{id:'mt',title:'Liquid cooling: technology cooling loop (TCS)',scope:'liq',leftLabel:'Heat capture at the rack',rightLabel:'Loop design',
  sum:'The liquid loop that takes heat from the racks to the CDUs; it is sized from the IT vendor’s flow and temperature needs.',
    src:['Step 1: rack density, air / liquid split and liquid supply temperature','IT vendor liquid-cooling specification: flow, pressure drop and coolant'],
    rules:['Set the supply temperature and flow per rack from the IT vendor.','Keep the TCS separate from the facility water, through the CDUs.','Keep the coolant clean and the supply above the room dew point.'],docs:['TCS schematic: racks, manifolds and CDUs'],std:['ASHRAE Liquid Cooling Guidelines for Datacom Equipment Centers','ASHRAE liquid cooling W classes'],
@@ -151,7 +151,7 @@ const ROADMAP=[
    rules:['Size pipes for a moderate velocity and friction loss.','Pump head from the worst circuit.','Select pumps near their best efficiency, on VFDs.'],docs:['Pressure drop calculation and pump selections'],std:['ASME B31.9','Hydraulic Institute standards']},
  ],
  right:[
-  {id:'m4-r1',t:'Airflow modelling (CFD)',type:'sub',badge:'Key check',sum:'A computer model of the airflow shows rack inlet temperatures before anything is built.',
+  {id:'m4-r1',scope:'air',t:'Airflow modelling (CFD)',type:'sub',badge:'Key check',sum:'A computer model of the airflow shows rack inlet temperatures before anything is built.',
    src:['Step 2: room layout and air strategy','Step 1: rack power and airflow'],
    rules:['Model normal operation.','Model the loss of one cooling unit.','Every rack inlet within the ASHRAE range.'],docs:['CFD report'],std:['ASHRAE Thermal Guidelines (5th ed.)','ASHRAE Design Considerations for Datacom Equipment Centers']},
   {id:'m4-r3',t:'Ride-through tank',type:'sub',sum:'A ride-through tank is an insulated, stratified chilled-water tank: cold water at the bottom, warm at the top. During a power cut, UPS-backed pumps draw the stored cold water to keep the data hall cooled until the generators run and the chillers restart.',
@@ -164,13 +164,13 @@ const ROADMAP=[
    src:['Design from steps 1–5','Owner / client operations team'],
    rules:['Variable speed on fans and pumps.','Automatic free-cooling changeover.','Automatic changeover to standby on any failure.'],docs:['Sequence of operations'],std:['ASHRAE Guideline 36','ASHRAE 135 (BACnet)'],
  left:[
-  {id:'m5-l1',t:'Air pressure and fan control',type:'sub',sum:'Fan speed follows the real airflow need, measured as pressure across the containment.',
+  {id:'m5-l1',scope:'air',t:'Air pressure and fan control',type:'sub',sum:'Fan speed follows the real airflow need, measured as pressure across the containment.',
    src:['Step 2: containment layout','Fan manufacturer data'],
    rules:['Measure the pressure across the containment.','Hold a small positive pressure in the cold aisle.','Control fan speed and coil valves separately.'],docs:['Fan control sequence'],std:['ASHRAE Best Practices for Datacom Facility Energy Efficiency','ASHRAE Design Considerations for Datacom Equipment Centers']},
-  {id:'m5-l2',t:'Rack temperature and humidity sensors',type:'sub',sum:'Rack inlet sensors confirm the room stays in range and let the supply temperature rise safely.',
+  {id:'m5-l2',scope:'air',t:'Rack temperature and humidity sensors',type:'sub',sum:'Rack inlet sensors confirm the room stays in range and let the supply temperature rise safely.',
    src:['Step 2: rack layout','Owner / client monitoring needs'],
    rules:['Sensors at several heights on the rack fronts.','Use the warmest inlet to reset the supply temperature.','Alarm on any inlet out of range.'],docs:['Sensor layout'],std:['ASHRAE Thermal Guidelines']},
-  {id:'m5-l3',t:'Leak detection and metering',type:'sub',sum:'Find leaks early around liquid cooling, and meter energy and water to track performance.',
+  {id:'m5-l3',scope:'liq',t:'Leak detection and metering',type:'sub',sum:'Find leaks early around liquid cooling, and meter energy and water to track performance.',
    src:['Step 3: CDU and pipe layout','Owner / client metering needs'],
    rules:['Leak detection around CDUs and pipes.','Valves that isolate a leaking branch.','Meters on the main systems.'],docs:['Leak detection and metering layout'],std:['ASHRAE Liquid Cooling Guidelines for Datacom Equipment Centers','ASHRAE Real-Time Energy Consumption Measurements in Data Centers']},
  ],
@@ -235,13 +235,20 @@ const ROADMAP=[
  ]},
 ];
 
+const START={id:'start',title:'Starting point: the project brief',
+ sum:'Every design starts from the owner / client brief. It tells you which cooling the data hall needs: air, liquid, or both.',
+ src:['Owner / client brief (Owner’s Project Requirements)','IT vendor data for the planned racks'],
+ rules:['Air-cooled racks only (up to about 20–30 kW per rack): follow step 2, then steps 4–8.','Liquid-cooled racks (AI / GPU, direct-to-chip or immersion): follow step 3 for the liquid, and step 2 for the heat still removed by air.','Steps 1 and 4–8 apply to every project.'],
+ docs:['Signed project brief: IT load, rack types, Tier and site'],std:['ASHRAE Guideline 0 (Owner’s Project Requirements)']};
 const list=a=>`<ul>${a.map(x=>`<li>${x}</li>`).join('')}</ul>`;
 const tags=a=>`<div class="rstd">${a.map(x=>`<span>${x}</span>`).join('')}</div>`;
 // detail block: shown in the side panel; also in the page for search engines and without JavaScript
 const detail=(n,parent)=>`<div class="rd" id="d-${n.id}">${parent?`<p class="rpar">${parent}</p>`:''}<h3>${n.title||n.t}</h3><p>${n.sum}</p>
 ${n.src?`<h4>Where the inputs come from</h4>${list(n.src)}`:''}<h4>Design rules</h4>${list(n.rules)}<h4>Deliverables</h4>${list(n.docs)}<h4>Standards</h4>${n.std.length?tags(n.std):`<p class="rnote">${n.stdNote||''}</p>`}${n.link?`<p class="rlink">Try it: <a href="${L[n.link][1]}">${L[n.link][0]} →</a></p>`:''}</div>`;
-const branch=(b,parent,side)=>`<button class="rn ${b.type==='opt'?'ropt':'rsub'}" type="button" data-id="${b.id}" data-side="${side}">${b.badge?`<span class="rbadge">${b.badge}</span>`:''}<span class="rt">${b.t}</span></button>${detail(b,parent)}`;
-const order=[];ROADMAP.forEach(m=>{order.push(m.id);m.left.forEach(b=>order.push(b.id));m.right.forEach(b=>order.push(b.id));});
+const SC={air:'Air cooling',liq:'Liquid cooling'};
+const scopeTag=s=>s?`<span class="rsc ${s}">${SC[s]}</span>`:'';
+const branch=(b,parent,side,ps)=>`<button class="rn ${b.type==='opt'?'ropt':'rsub'}" type="button" data-id="${b.id}" data-side="${side}">${(b.badge||b.scope||ps)?`<span class="rtags">${scopeTag(b.scope||ps)}${b.badge?`<span class="rbadge">${b.badge}</span>`:''}</span>`:''}<span class="rt">${b.t}</span></button>${detail(b,parent)}`;
+const order=['start'];ROADMAP.forEach(m=>{order.push(m.id);m.left.forEach(b=>order.push(b.id));m.right.forEach(b=>order.push(b.id));});
 
 const head=(title,desc,url,root,extra)=>`<!DOCTYPE html>
 <html lang="en">
@@ -279,9 +286,9 @@ ${extra||''}
     {'@type':'BreadcrumbList',itemListElement:[['Home',''],['Learn','learn/'],[title,'learn/data-center-cooling-roadmap/']].map(([n,u],i)=>({'@type':'ListItem',position:i+1,name:n,item:B+u}))}]};
   const body=ROADMAP.map((m,i)=>`
   <section class="rm" id="${m.id}">
-    <div class="rcol rleft">${m.leftLabel?`<p class="rcap">${m.leftLabel}</p>`:''}${m.left.map(b=>branch(b,m.title,'left')).join('')}</div>
+    <div class="rcol rleft">${m.leftLabel?`<p class="rcap">${m.leftLabel}</p>`:''}${m.left.map(b=>branch(b,m.title,'left',m.scope)).join('')}</div>
     <div class="rcol rmid"><button class="rn rspine" type="button" data-id="${m.id}"><span class="rnum">${i+1}</span><span class="rt">${m.title}</span></button>${detail(m)}</div>
-    <div class="rcol rright">${m.rightLabel?`<p class="rcap">${m.rightLabel}</p>`:''}${m.right.map(b=>branch(b,m.title,'right')).join('')}</div>
+    <div class="rcol rright">${m.rightLabel?`<p class="rcap">${m.rightLabel}</p>`:''}${m.right.map(b=>branch(b,m.title,'right',m.scope)).join('')}</div>
   </section>`).join('');
   const html=`${head(title,desc,url,root,`<link rel="stylesheet" href="../roadmap.css">\n<script type="application/ld+json">${JSON.stringify(ld)}</script>`)}
 <body>
@@ -290,13 +297,14 @@ ${extra||''}
   <div class="rhead">
     <nav class="crumbs" aria-label="Breadcrumb"><a href="${root}index.html">Home</a> / <a href="../index.html">Learn</a> / Data Center Cooling Design Roadmap</nav>
     <h1>${title}</h1>
-    <p class="lead">Eight steps from the first design inputs to the final tests. Click any step for details.</p>
+    <p class="lead">Start from the project brief, then eight steps to the final tests. Click any step for details.</p>
     <div class="rtools">
-      <div class="rkey"><span><i class="k1"></i>Main step</span><span><i class="k2"></i>Design step</span><span><i class="k3"></i>Design option</span></div>
+      <div class="rkey"><span><i class="k1"></i>Main step</span><span><i class="k2"></i>Design step</span><span><i class="k3"></i>Design option</span><span class="rsc air">Air cooling</span><span class="rsc liq">Liquid cooling</span></div>
       <label class="rsearch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="rq" type="search" placeholder="Search: CDU, CFD, hot aisle…" aria-label="Search the roadmap"></label>
     </div>
   </div>
-  <div class="rstage" id="rstage"><svg class="rlines" id="rlines" aria-hidden="true"></svg>${body}
+  <div class="rstage" id="rstage"><svg class="rlines" id="rlines" aria-hidden="true"></svg>
+  <div class="rm rmstart"><div class="rcol rleft"></div><div class="rcol rmid"><button class="rn rspine rstart" type="button" data-id="start"><span class="rnum">▶</span><span class="rt">Starting point: the project brief</span></button>${detail(START)}</div><div class="rcol rright"></div></div>${body}
   </div>
   <p class="toolfoot" style="padding:0">Screening guidance for engineers; follow the project’s codes, standards and the equipment vendors’ requirements.</p>
 </main>

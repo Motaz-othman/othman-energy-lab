@@ -8,7 +8,7 @@
     const d=$('d-'+id), n=nodeOf(id); if(!d||!n) return;
     cur=id; history.replaceState(null,'','#step-'+id);
     $('rpb').innerHTML=d.innerHTML; $('rpb').scrollTop=0;
-    $('rptag').textContent=n.classList.contains('rspine')?'Main step':n.classList.contains('ropt')?'Design option':'Design step';
+    $('rptag').textContent=n.classList.contains('rstart')?'Starting point':n.classList.contains('rspine')?'Main step':n.classList.contains('ropt')?'Design option':'Design step';
     back.hidden=false; requestAnimationFrame(()=>{ back.classList.add('on'); panel.classList.add('on'); });
     panel.setAttribute('aria-hidden','false'); $('rclose').focus({preventScroll:true});
   }

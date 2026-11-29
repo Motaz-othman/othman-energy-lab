@@ -73,3 +73,14 @@
 @media (max-width:640px){.rtools{flex-direction:column;align-items:stretch}.rsearch{width:100%}}
 .rpb .rnote{font-size:14px;color:var(--text2)}
 .rcap{margin:0 0 2px 4px;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--brand-ink)}
+
+/* starting point and air / liquid tags */
+.rmstart{margin-bottom:46px}
+.rstart{background:var(--surface);color:var(--text);border:2px solid var(--brand);box-shadow:none}
+.rstart .rt{color:var(--brand-ink)}
+.rstart .rnum{background:var(--brand);color:#fff;font-size:11px}
+.rtags{display:flex;flex-wrap:wrap;gap:6px}
+.rsc{align-self:flex-start;font-size:11px;font-weight:700;letter-spacing:.02em;border-radius:999px;padding:2px 9px}
+.rsc.air{background:color-mix(in srgb,var(--s1) 14%,transparent);color:color-mix(in srgb,var(--s1) 75%,var(--text))}
+.rsc.liq{background:color-mix(in srgb,var(--s3) 16%,transparent);color:color-mix(in srgb,var(--s3) 70%,var(--text))}
+.rkey .rsc{padding:2px 9px}
