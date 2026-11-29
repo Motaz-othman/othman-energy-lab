@@ -210,9 +210,9 @@ const ROADMAP=[
   {id:'m6-r2',t:'Layouts and CFD report',type:'sub',sum:'Coordinated plans and sections of the white space, with the final airflow model.',
    src:['Step 5: CFD results','Architect, structural and electrical models'],
    rules:['Maintenance access around equipment.','Clash-free services.','Attach the final CFD report.'],docs:['Coordinated layouts'],std:['ISO 19650']},
-  {id:'m6-r3',t:'Control matrix',type:'sub',sum:'A table of every alarm or event and how each piece of equipment responds.',
+  {id:'m6-r3',t:'Sequence of operations (SoO) and control matrix',type:'sub',sum:'The issued SoO describes how every unit runs in each mode; the control matrix lists every alarm or event and how each piece of equipment responds.',
    src:['Step 6: sequence of operations'],
-   rules:['Normal, free cooling, power loss and generator modes.','Fire and leak responses.','The script for the integrated tests.'],docs:['Cause-and-effect matrix'],std:['ASHRAE Guideline 0','Uptime Institute Tier Standard']},
+   rules:['SoO: normal, free cooling, partial free cooling, power loss and generator modes, and the change between them.','Control matrix: fire, leak and equipment failure responses.','Together they are the script for the commissioning tests (step 8).'],docs:['Issued sequence of operations (SoO)','Cause-and-effect control matrix'],std:['ASHRAE Guideline 0','Uptime Institute Tier Standard']},
  ]},
 
 {id:'m7',title:'Commissioning and testing',
