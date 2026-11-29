@@ -38,10 +38,10 @@
     const sr=stage.getBoundingClientRect(), W=stage.scrollWidth, H=stage.scrollHeight;
     svg.setAttribute('width',W); svg.setAttribute('height',H); svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
     const box=el=>{ const r=el.getBoundingClientRect(); return {l:r.left-sr.left,r:r.right-sr.left,t:r.top-sr.top,b:r.bottom-sr.top,cy:r.top-sr.top+r.height/2,cx:r.left-sr.left+r.width/2}; };
-    const sp=[...stage.querySelectorAll('.rspine')].map(box); let p='';
-    for(let i=0;i<sp.length-1;i++) p+=`<path class="sp" d="M${sp[i].cx} ${sp[i].b}V${sp[i+1].t}"/>`;
+    const els=[...stage.querySelectorAll('.rspine,.rend')], sp=els.map(box); let p='';
+    for(let i=0;i<sp.length-1;i++) p+=`<path class="sp${els[i+1].classList.contains('rend')?' cont':''}" d="M${sp[i].cx} ${sp[i].b}V${sp[i+1].t}"/>`;
     stage.querySelectorAll('.rm').forEach(m=>{
-      const s=box(m.querySelector('.rspine'));
+      const sn=m.querySelector('.rspine'); if(!sn) return; const s=box(sn);
       m.querySelectorAll('.rleft .rn').forEach(el=>{ const b=box(el), c=(s.l-b.r)*.5; p+=`<path class="br" d="M${s.l} ${s.cy}C${s.l-c} ${s.cy} ${b.r+c} ${b.cy} ${b.r} ${b.cy}"/>`; });
       m.querySelectorAll('.rright .rn').forEach(el=>{ const b=box(el), c=(b.l-s.r)*.5; p+=`<path class="br" d="M${s.r} ${s.cy}C${s.r+c} ${s.cy} ${b.l-c} ${b.cy} ${b.l} ${b.cy}"/>`; });
     });

@@ -218,35 +218,15 @@ const ROADMAP=[
    rules:['Maintenance access around equipment.','Clash-free services.','Attach the final CFD report.'],docs:['Coordinated layouts'],std:['ISO 19650']},
   {id:'m6-r3',dec:'Issue the SOO and the control matrix.',t:'Sequence of operations (SOO) and control matrix',type:'sub',sum:'The issued SOO describes how every unit runs in each mode; the control matrix lists every alarm or event and how each piece of equipment responds.',
    src:['Step 6: sequence of operations'],
-   rules:['SOO: normal, free cooling, partial free cooling, power loss and generator modes, and the change between them.','Control matrix: fire, leak and equipment failure responses.','Together they are the script for the commissioning tests (step 8).'],docs:['Issued sequence of operations (SOO)','Cause-and-effect control matrix'],std:['ASHRAE Guideline 0','Uptime Institute Tier Standard']},
- ]},
+   rules:['SOO: normal, free cooling, partial free cooling, power loss and generator modes, and the change between them.','Control matrix: fire, leak and equipment failure responses.','Together they become the script for commissioning during construction.'],docs:['Issued sequence of operations (SOO)','Cause-and-effect control matrix'],std:['ASHRAE Guideline 0','Uptime Institute Tier Standard']},
+ ]}
 
-{id:'m7',dec:'Prove the built system works before the IT goes live.',title:'Commissioning and testing',
- sum:'Prove the built system works as designed, at full load and through failures, before the IT goes live.',
-   src:['Step 7: design documents','Commissioning authority'],
-   rules:['An independent commissioning authority.','Clean water systems before connecting CDUs.','Test through a full power loss.'],docs:['Commissioning sign-off'],std:['ASHRAE Guideline 0','ASHRAE Guideline 1.1'],
- left:[
-  {id:'m7-l1',dec:'Prove the equipment and piping are sound and clean.',t:'Factory tests, pressure tests and flushing',type:'sub',sum:'Check the equipment, piping and water cleanliness before start-up.',
-   src:['Manufacturers’ test procedures','Piping code and specification'],
-   rules:['Witness factory tests of chillers and CDUs.','Pressure-test the piping.','Flush until the water meets the coolant limits.'],docs:['Test certificates and water quality reports'],std:['ASME B31.9','BSRIA BG 29']},
-  {id:'m7-l2',dec:'Prove each system follows the SOO.',t:'Functional tests and balancing',type:'sub',sum:'Test each system against the sequence of operations and balance the flows.',
-   src:['Step 5: design flows','Step 6: sequence of operations'],
-   rules:['Balance water and air flows.','Calibrate sensors and test alarms.','Force failures to prove changeover.'],docs:['Balancing and functional test reports'],std:['ASHRAE Guideline 1.1']},
- ],
- right:[
-  {id:'m7-r1',dec:'Prove the whole system at full load and through failures.',t:'Integrated systems test with load banks',type:'sub',badge:'Final sign-off',sum:'Load banks create the full design heat so the whole system is tested together.',
-   src:['Step 1: design IT load','Commissioning authority test scripts'],
-   rules:['Approved test scripts with pass / fail limits for every case.','Run at full load until steady; then fail one unit at a time and confirm temperatures hold.','Measure rack inlets and coolant temperatures at the defined points, and record all results.'],docs:['Integrated test report'],std:['Uptime Institute Tier Certification']},
-  {id:'m7-r2',dec:'Prove cooling continues through a power loss.',warn:'Only with an approved test plan, risk review and acceptance criteria.',t:'Power-loss test',type:'sub',sum:'A controlled integrated test of the full power-loss sequence at load, run to an approved plan, to prove cooling continues from the power cut to the chiller restart.',
-   src:['Step 5: ride-through tank design','Electrical sequences'],
-   rules:['Approved test plan, risk review and acceptance criteria before the test; load applied in stages.','Test the whole sequence together: UPS, generators and transfer, controls, pumps, CDUs, valve positions, the ride-through tank and the chiller restart.','Pass only if rack-inlet and coolant temperatures stay within the agreed limits for the whole event; record every reading.'],docs:['Approved test plan and signed power-loss test report'],std:['ASHRAE Guideline 1.1']},
- ]},
 ];
 
 const START={id:'start',dec:'Confirm the project requirements before any design.',title:'Starting point: the project brief',
  sum:'Every design starts from the owner / client brief. The brief sets the project requirements; the design team evaluates the cooling approach (air, liquid or both) using the IT vendor data.',
  src:['Owner / client brief (Owner’s Project Requirements)','IT vendor data for the planned racks'],
- rules:['Air-cooled racks only: follow step 2, then steps 4–8.','Liquid-cooled racks (AI / GPU, direct-to-chip or immersion): follow step 3 for the liquid, and step 2 for the heat still removed by air.','Steps 1 and 4–8 apply to every project. The steps are iterative: revisit earlier decisions when calculations or vendor submittals change the loads, temperatures or equipment.'],
+ rules:['Air-cooled racks only: follow step 2, then steps 4–7.','Liquid-cooled racks (AI / GPU, direct-to-chip or immersion): follow step 3 for the liquid, and step 2 for the heat still removed by air.','Steps 1 and 4–7 apply to every project. The steps are iterative: revisit earlier decisions when calculations or vendor submittals change the loads, temperatures or equipment.'],
  docs:['Signed project brief: IT load, rack types, Tier and site'],std:['ASHRAE Guideline 0 (Owner’s Project Requirements)']};
 const list=a=>`<ul>${a.map(x=>`<li>${x}</li>`).join('')}</ul>`;
 const tags=a=>`<div class="rstd">${a.map(x=>`<span>${x}</span>`).join('')}</div>`;
@@ -289,7 +269,7 @@ ${extra||''}
 {
   const url=B+'learn/data-center-cooling-roadmap/', root='../../';
   const title='Data Center Cooling Design Roadmap';
-  const desc='Step-by-step roadmap for designing a data center cooling system: basis of design, containment, cooling plant and heat rejection, calculations, controls, deliverables and commissioning.';
+  const desc='Step-by-step roadmap for designing a data center cooling system: basis of design, containment, cooling plant and heat rejection, calculations, controls and design deliverables, up to the construction stage.';
   const ld={'@context':'https://schema.org','@graph':[{'@type':'LearningResource',name:title,description:desc,url,learningResourceType:'Roadmap',inLanguage:'en',
     author:{'@id':B+'about/#mutaz-othman'},publisher:{'@id':B+'#org'}},
     {'@type':'BreadcrumbList',itemListElement:[['Home',''],['Learn','learn/'],[title,'learn/data-center-cooling-roadmap/']].map(([n,u],i)=>({'@type':'ListItem',position:i+1,name:n,item:B+u}))}]};
@@ -306,7 +286,7 @@ ${extra||''}
   <div class="rhead">
     <nav class="crumbs" aria-label="Breadcrumb"><a href="${root}index.html">Home</a> / <a href="../index.html">Learn</a> / Data Center Cooling Design Roadmap</nav>
     <h1>${title}</h1>
-    <p class="lead">Start from the project brief, then eight steps to the final tests. Click any step for details.</p>
+    <p class="lead">Start from the project brief, then seven design steps to the construction stage. Click any step for details.</p>
     <div class="rtools">
       <div class="rkey"><span><i class="k1"></i>Main step</span><span><i class="k2"></i>Design step</span><span><i class="k3"></i>Design option</span><span class="rsc air">Air cooling</span><span class="rsc liq">Liquid cooling</span></div>
       <label class="rsearch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="rq" type="search" placeholder="Search: CDU, CFD, hot aisle…" aria-label="Search the roadmap"></label>
@@ -314,6 +294,7 @@ ${extra||''}
   </div>
   <div class="rstage" id="rstage"><svg class="rlines" id="rlines" aria-hidden="true"></svg>
   <div class="rm rmstart"><div class="rcol rleft"></div><div class="rcol rmid"><button class="rn rspine rstart" type="button" data-id="start"><span class="rnum">▶</span><span class="rt">Starting point: the project brief</span></button>${detail(START)}</div><div class="rcol rright"></div></div>${body}
+  <div class="rm rmend"><div class="rcol rleft"></div><div class="rcol rmid"><div class="rend"><span>End of the design stage</span><b>Construction stage</b></div></div><div class="rcol rright"></div></div>
   </div>
   <p class="toolfoot" style="padding:0">An orientation roadmap, not a complete engineered design. Use the editions of the standards adopted for the project, and follow local codes, the project requirements and the equipment vendors’ limits.</p>
 </main>
@@ -354,14 +335,14 @@ ${[70,112,154].map((y,i)=>`<rect x="160" y="${y}" width="80" height="22" rx="6" 
   <div class="lhead">
     <nav class="crumbs" aria-label="Breadcrumb"><a href="${root}index.html">Home</a> / Learn</nav>
     <h1>Learn</h1>
-    <p>Step-by-step roadmaps for designing cooling systems, from the first inputs to commissioning.</p>
+    <p>Step-by-step roadmaps for designing cooling systems, from the project brief to the construction stage.</p>
   </div>
   <div class="lgrid">
     <a class="card tcard" href="data-center-cooling-roadmap/index.html">
       <div class="thumb" aria-hidden="true">${thumb}</div>
       <div class="tbody"><div class="tmeta"><span class="tag top">Roadmap</span><span>Data Centers</span></div>
         <h3>Data Center Cooling Design Roadmap</h3>
-        <p>Eight steps from basis of design to commissioning, with the design rules, deliverables and standards for each.</p>
+        <p>Seven design steps from the project brief to the construction stage, with the decisions, inputs and deliverables for each.</p>
         <span class="open">Open roadmap →</span></div>
     </a>
   </div>
