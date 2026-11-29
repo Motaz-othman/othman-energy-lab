@@ -56,9 +56,9 @@ const ROADMAP=[
    src:['Rack layout and IT load (step 1)','IT vendor airflow data'],
    rules:['Choose the cooling unit by rack density: room, row or rack level.','Choose one air strategy: how cold air is supplied and how hot air returns.','Contain one aisle and seal every gap.'],docs:['Air distribution and containment layout'],std:['ASHRAE Design Considerations for Datacom Equipment Centers','EU Code of Conduct for Data Centres'],
  left:[
-  {id:'m2-l1',t:'Perimeter CRAH / CRAC units (room level)',type:'opt',sum:'Air handlers along the room walls: chilled water (CRAH) or direct expansion (CRAC).',
-   src:['Rack layout','IT load per room'],
-   rules:['Suits up to about 10–15 kW per rack.','Supply through a raised floor or into the room.','Spare units around the room for redundancy.'],docs:['CRAH / CRAC selection and layout'],std:['ASHRAE Design Considerations for Datacom Equipment Centers']},
+  {id:'m2-l1',t:'CRAH / CRAC units (room level)',type:'opt',sum:'Air handlers in the room: chilled water (CRAH) or direct expansion (CRAC). Mainly used for the support rooms (telecom, ELV and electrical / UPS rooms) and smaller data halls.',
+   src:['Room layouts and heat loads (IT, UPS and electrical losses)','Electrical engineer: equipment heat in each room'],
+   rules:['Telecom (MMR), ELV and electrical / UPS rooms: size for the equipment heat in each room.','Smaller data halls: suits up to about 10–15 kW per rack, supply through a raised floor or into the room.','Spare units in every room for redundancy, to the selected Tier.'],docs:['CRAH / CRAC selection and layout per room'],std:['ASHRAE Design Considerations for Datacom Equipment Centers']},
   {id:'m2-l2',t:'Fan walls in a gallery (room level)',type:'opt',badge:'Common in hyperscale',sum:'Large coil and fan arrays in a corridor beside the hall supply the whole room.',
    src:['Rack layout','IT vendor airflow data'],
    rules:['Very large airflow with low fan power.','Keeps the cooling equipment out of the white space.','Pairs with hot aisle containment.'],docs:['Fan wall selection and gallery layout'],std:['ASHRAE Design Considerations for Datacom Equipment Centers','ASHRAE Best Practices for Datacom Facility Energy Efficiency']},
