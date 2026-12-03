@@ -1,4 +1,4 @@
-const SYS={acc:{},accfc:{},adia:{},hyb:{},wcc:{},wcdc:{},acad:{},iec:{}};
+const SYS={acc:{},accfc:{},adia:{},hyb:{},wcc:{},wcdc:{},acad:{}};
 
 // ---------- schematic: one panel per loop (liquid / air cooling), piping as in the energy model ----------
 // water-cooled: outdoor heat rejection -> condenser water, in parallel to the plate HX and the chiller condensers, common return;
@@ -18,26 +18,15 @@ function schematic(id){
     wcc:['Cooling towers (shared by both loops)'],
     adia:['Adiabatic coolers (shared by both loops)'],
     wcdc:['Dry coolers (closed loop, shared by both loops)'],
-    iec:['Dry coolers (closed loop)'],
   };
   const panel=({L,i},k)=>{
     const liquid=L.name==='LC', u=d.units.find(x=>x.loop===L.name)||{N:0,unit:0};
     // design pump power, kW (same equations as the energy model)
     const kPri=pumpK(P.dpPri,L.Tr-L.Ts,P.etaP)*L.Qd, kSec=pumpK(P.dpSec,L.Tr-L.Ts,P.etaP)*L.Qd, kTerm=termShare(L,P)*L.Qd;
-    const kCW=pumpK(id==='wcdc'||id==='iec'?P.dpCWd:P.dpCW,P.rangeCW,P.etaP)*((P.des&&P.des[id]&&P.des[id][L.name])?P.des[id][L.name].Qr:0);
+    const kCW=pumpK(id==='wcdc'?P.dpCWd:P.dpCW,P.rangeCW,P.etaP)*((P.des&&P.des[id]&&P.des[id][L.name])?P.des[id][L.name].Qr:0);
     let g=t(0,16,liquid?'Liquid cooling loop':'Air cooling loop','h','start')
       ;
     g+=`<rect class="zone" x="0" y="40" width="${W}" height="80" rx="8"/>`+t(10,115,'Outdoors','t2','start');
-    if(id==='iec'&&!liquid){ // air loop: hall air through the indirect evaporative units, outdoor air on the other side, DX trim after it
-      g+=box(20,58,390,48,['Outdoor air, wetted when needed']);
-      g+=`<path class="heat" d="M120 106V150" marker-end="url(#ar-heat)"/>`+t(130,134,'cools the exchanger','t2','start');
-      g+=box(20,152,200,62,['Indirect evaporative units','air-to-air heat exchanger and fans']);
-      g+=box(290,160,120,46,['DX trim','when needed']);
-      g+=pipe('M120 377H70V216','ret')+t(78,290,'Hot hall air','t2','start');
-      g+=pipe('M220 183H288','sup')+pipe('M350 206V377H312','sup')+t(342,290,'Cold air','t2','end');
-      g+=box(120,352,190,50,['Air-cooled IT'],'bx it');
-      return `<g transform="translate(${k*(W+G)},0)">${g}</g>`;
-    }
     // loop end: chiller evaporators -> tank -> pumps -> supply to IT; IT return
     const chil=ac?box(240,150,170,82,['Air-cooled chillers'])
       :box(240,140,170,36,['Chiller condensers'])+box(240,192,170,50,['Chiller evaporators']);

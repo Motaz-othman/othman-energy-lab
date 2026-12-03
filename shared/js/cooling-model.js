@@ -9,10 +9,9 @@ const OPTIONS=[
  {id:'hyb',  name:'Water-cooled + hybrid dry coolers and cooling towers + free cooling', short:'Water-cooled + hybrid (dry coolers + towers) + free cooling', water:true, comp:['wcch','dc','ct','hx']},
  {id:'wcdc', name:'Water-cooled + dry coolers + free cooling', short:'Water-cooled + dry coolers', water:false, comp:['wchl','dcf','hx']},
  {id:'acad', name:'Air-cooled + adiabatic pre-cooling + free-cooling dry coolers', short:'Air-cooled + adiabatic pre-cooling', water:true, comp:['acch','adk','dc']},
- {id:'iec',  name:'Indirect evaporative units (air) + water-cooled with dry coolers (liquid)', short:'IEC + water-cooled + dry coolers', water:true, comp:['iecu','wchl','dcf','hx']},
 ];
 // plants added after White Paper 1: placed on the paper's five-plant score scale, never setting it
-const ADDED=['wcdc','acad','iec'];
+const ADDED=['wcdc','acad'];
 const RATES=[
  {id:'acch',l:'Air-cooled chillers',lo:180,hi:280},
  {id:'wcch',l:'Water-cooled chillers',lo:120,hi:200},
@@ -20,7 +19,6 @@ const RATES=[
  {id:'dc',  l:'Dry coolers',lo:60,hi:110},
  {id:'dcf', l:'Dry coolers for full heat rejection',lo:90,hi:165},   // water-cooled chillers + dry coolers: all the heat at the hottest hour
  {id:'adk', l:'Adiabatic pre-cooling kit (air-cooled chillers)',lo:20,hi:40},
- {id:'iecu',l:'Indirect evaporative units (air loop)',lo:250,hi:400},      // assumption, per kW of air-loop capacity
  {id:'adc', l:'Adiabatic coolers',lo:90,hi:150},
  {id:'ct',  l:'Cooling towers + CW pumps + treatment',lo:50,hi:90},
  {id:'hx',  l:'Economiser plate HX',lo:15,hi:30},
@@ -66,7 +64,6 @@ const BASIS={
                                               // (rating 95 °F leaving water, 95 / 75 °F air: pad air 78 °F, so 17 °F = 9.4 K); plate HX
   padOn:32, padEff:0.75,                      // air-cooled chillers with pads: pads on above (°C dry-bulb; hottest hours only), pad effectiveness (thinner pads or mist than adiabatic coolers; replace with the vendor's figure)
   padDP:1.03,                                 // air-cooled chillers with pads: compressor power factor when the pads are on (extra air pressure drop)
-  iecTs:25, iecDT:12, iecDry:0.55, iecWet:0.70, iecTe:17, iecFan:0.04, iecEvap:0.85,   // indirect evaporative units: supply °C, air rise K, dry / wet effectiveness, DX trim evaporating °C, fan kW per kW at full airflow, share of the wet-mode heat leaving as evaporated water (the rest warms the outdoor air)
   swAD:24, cwSet:30, eAD:0.85, coc:4,         // adiabatic pads allowed above (°C); hybrid condenser-water setpoint (AHRI 30 °C); pad effectiveness; cycles of concentration
   evapK:0.0020, evapLo:0.0015, evapHi:0.0027, // tower evaporation per kg circulated per K of range: EnergyPlus default 0.2 %/K, band 0.15–0.27 %/K
   kCT:0.012, kDC:0.030, kAD:0.030,            // fan kW per kW rejected at full speed: towers ASHRAE 2025 minimum; dry / adiabatic public data sheets
@@ -111,25 +108,10 @@ const loopPumpShare=(L,p)=>pumpK(p.dpPri+p.dpSec,L.Tr-L.Ts,p.etaP);   // primary
 // air entering the condenser coil of an air-cooled chiller with pads: pads on above the switch temperature
 const padAirAt=(db,wb,p)=>db>p.padOn?db-p.padEff*(db-wb):db;
 
-// air loop on indirect evaporative units: no chilled water, fan walls or loop pumps on this loop (the units' own fans replace them)
-function iecHour(L,db,wb,p){
-  const Tr=p.iecTs+p.iecDT, share=t=>Math.max(0,Math.min(1,(t-p.iecTs)/p.iecDT));
-  const dryOut=d=>Tr-p.iecDry*(Tr-d), wetOut=w=>Tr-p.iecWet*(Tr-w);
-  const trimAt=(d,w)=>dryOut(d)<=p.iecTs?0:share(wetOut(w));                // DX trim share of the air-loop heat
-  const wet=dryOut(db)>p.iecTs?1:0, Tout=wet?wetOut(wb):dryOut(db), trim=trimAt(db,wb);
-  const Tc=db+p.acApp, cop=copAt('ac',p.iecTe+2,Tc,p);                     // copAt evaporates at supply − 2 K
-  const unit=L.Qd*Math.max(0,...(p.cases?[p.cases.A,p.cases.B]:[{db,wb}]).map(c=>trimAt(c.db,c.wb)));   // DX trim capacity, design cases
-  const calc=q=>{ const Qch=q*trim, Pc=Qch/cop, Pt=p.iecFan*L.Qd*affinity(L.Qd>0?q/L.Qd:0,p.minFan);
-    return {Pc,Pf:0,Pp:0,Pt,Qr:q+Pc,qL:q,Qch,Qw:wet?(q-Qch)*p.iecEvap:0,nOn:Qch>0?1:0,plr:0,cop:Qch>0?Qch/Pc:null,P:Pc+Pt}; };   // Qw: heat removed by evaporation
-  const limit=trim>0&&db>p.acMax?`ambient ${db.toFixed(1)} °C > DX trim limit ${p.acMax} °C`:null;
-  return {Tout,Tc,ecw:null,kind:'dx',ff:1-trim,wet,dShare:0,N:1,unit,cop,calc,limit,warn:null};
-}
-
 // one hour of one option on one loop at dry-bulb db / wet-bulb wb
 function hourModel(o,L,db,wb,p){
-  if(o.id==='iec'&&L.name==='Air') return iecHour(L,db,wb,p);
   let Tout,ecw=null,kind,wet=0,dShare=0,dbc=db;                            // dbc: air entering the air-cooled condenser
-  const dcw=o.id==='wcdc'||o.id==='iec';                                   // water-cooled chillers on a closed dry-cooler loop
+  const dcw=o.id==='wcdc';                                                 // water-cooled chillers on a closed dry-cooler loop
   if(o.id==='acc'){ Tout=Infinity; kind='ac'; }
   else if(o.id==='accfc'){ Tout=db+p.aDC; kind='ac'; }                     // dry coolers directly on the loop
   else if(o.id==='acad'){ Tout=db+p.aDC; kind='ac'; wet=db>p.padOn?1:0; dbc=padAirAt(db,wb,p); }   // as accfc, with wetted pads in front of the condensers
@@ -195,7 +177,6 @@ function hourModel(o,L,db,wb,p){
 // adiabatic pads (air-side balance), only in wet-mode hours
 function waterKgH(o,Qr,db,wb,p,wet){
   if(o.id==='wcc'||o.id==='hyb') return wet*Qr*p.evapK/4.18*3600*(p.coc/(p.coc-1));
-  if(o.id==='iec') return wet*Qr/2430*3600*(p.coc/(p.coc-1));                // air loop only: Qr = heat removed by evaporation (0 on the liquid loop)
   if((o.id==='adia'||o.id==='acad')&&wet){                                  // acad: Qr = heat of the chillers' condensers, which the pads pre-cool
     const Tpad=db-(o.id==='acad'?p.padEff:p.eAD)*(db-wb); return Qr*(db-Tpad)/(12*2430)*1.15*3600; }
   return 0;
@@ -266,7 +247,7 @@ function simulate(wx,p,des){
     r.cwMax=Math.max(r.cwMax,des[o.id].cwMax);        // highest condenser water: design cases and the typical year
     // warnings of the dry-cooler plant (never fail the design)
     r.warns=[];
-    if((o.id==='wcdc'||o.id==='iec')&&r.cwMax>p.wcMax){ const X=r.cwMax.toFixed(1);
+    if(o.id==='wcdc'&&r.cwMax>p.wcMax){ const X=r.cwMax.toFixed(1);
       r.warns.push(`Condenser water reaches ${X} °C ${Math.round(r.hotCW)>0?`and is above ${p.wcMax} °C for ${Math.round(r.hotCW).toLocaleString('en-US')} hours a year`:`in the extreme design hour only (never above ${p.wcMax} °C in the typical year)`}: high-lift water-cooled chillers rated for at least ${X} °C entering condenser water are required.`);
       if(r.cwMax>p.wcMax2) r.warns.push(`Condenser water above ${p.wcMax2} °C: beyond the usual high-lift range; confirm with the chiller manufacturer.`); }
     // design peak: the highest of Case A, Case B and the typical-year maximum, all at 100% IT load
@@ -289,13 +270,10 @@ function simulate(wx,p,des){
     // initial cost
     const cap=p.Qd*(1+p.red);
     r.capLo=0; r.capHi=0; r.capParts=[];
-    const capOf=c=>o.id!=='iec'?cap:loops.filter(L=>(L.name==='Air')===(c==='iecu')).reduce((s,L)=>s+L.Qd,0)*(1+p.red);   // iec: units on the air loop, the rest on the liquid loop
-    for(const c of o.comp){ const rt=p.rates[c], k=capOf(c); r.capLo+=k*rt.lo; r.capHi+=k*rt.hi; r.capParts.push(c); }
+    for(const c of o.comp){ const rt=p.rates[c]; r.capLo+=cap*rt.lo; r.capHi+=cap*rt.hi; r.capParts.push(c); }
     // carbon, t CO2e per year: electricity × grid factor; water × supply energy × grid factor; refrigerant charge (duty + 1 standby per loop) × leak × GWP
-    // (DX trim of the indirect evaporative units: its capacity, no standby)
-    const uCap=u=>u.kind==='dx'?u.unit:(u.N+1)*u.unit;
-    r.chCap=d.units.reduce((s,u)=>s+uCap(u),0);
-    r.charge=d.units.reduce((s,u)=>s+uCap(u)*(u.kind==='wc'?p.chW:p.chA),0);
+    r.chCap=d.units.reduce((s,u)=>s+(u.N+1)*u.unit,0);
+    r.charge=r.chCap*(d.units.some(u=>u.kind==='ac')?p.chA:p.chW);
     // water carbon, kg/m³: the utility's own figure where given (band low–high), else supply energy × grid factor
     const wc=p.wco2||[p.wkwh*p.ef,p.wkwh*p.ef,p.wkwh*p.ef];
     r.co2E=r.E*p.ef; r.co2W=r.W*wc[1]/1000; r.co2Wlo=r.Wlo*wc[0]/1000; r.co2Whi=r.Whi*wc[2]/1000; r.co2R=r.charge*p.leak*(REFRIGERANTS[p.refr]||REFRIGERANTS.r513a).gwp/1000;
