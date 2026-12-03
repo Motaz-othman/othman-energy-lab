@@ -1213,7 +1213,7 @@ function score(res,p,des){
   });
   const ok=ids.filter(id=>!res[id].excluded);
   // White Paper 1 settings: the best-to-worst scale comes from the paper's five plants; the sixth is placed on it, so it never changes the other scores
-  const five=ok.filter(i=>i!=='wcdc'), ref=p.wp1&&five.length?five:ok;
+  const five=ok.filter(i=>i!=='wcdc'), ref=p.wp1&&p.water!=='none'&&five.length?five:ok;   // no water: the three dry plants are compared directly
   const norm=(k,id)=>{ const v=ref.map(i=>res[i][k]); const mn=Math.min(...v), mx=Math.max(...v); return mx-mn<1e-9?0:(res[id][k]-mn)/(mx-mn); };
   const wW=p.water==='limited'?p.w_water*2:p.w_water, wC=p.w_carbon||0, tot=(p.w_energy+wW+p.w_peak+p.w_capex+wC)||1;
   ok.forEach(id=>{ res[id].score=100*(1-(p.w_energy*norm('E',id)+wW*norm('W',id)+p.w_peak*norm('peak',id)+p.w_capex*norm('capMid',id)+wC*norm('co2',id))/tot); });
