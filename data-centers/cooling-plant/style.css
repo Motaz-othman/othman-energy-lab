@@ -14,19 +14,6 @@
 .kpis.k6{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
 #sysSvg{overflow-x:auto}
 .schem{display:block;width:100%;min-width:720px;max-width:1000px;height:auto;margin:4px 0 4px}
-.schem text.h{font-size:14px;font-weight:700}
-.schem .bx.tes{stroke-dasharray:5 3}
-.schem .bx.it{fill:color-mix(in srgb,var(--brand) 8%,var(--bg))}
-.schem .pump{fill:var(--surface);stroke:var(--text2);stroke-width:1.5}
-.schem .pumpv{fill:var(--text2)}
-.schem text{fill:var(--text);font-size:12.5px;font-weight:600}
-.schem text.t2{fill:var(--text2);font-size:11px;font-weight:400}
-.schem .bx{fill:var(--bg);stroke:var(--grey2);stroke-width:1.2}
-.schem .zone{fill:color-mix(in srgb,var(--s1) 5%,transparent);stroke:var(--border);stroke-dasharray:4 3}
-.schem .pipe{fill:none;stroke:var(--text2);stroke-width:2}
-.schem .pipe.sup{stroke:var(--s1)}.schem .pipe.ret{stroke:var(--s2)}.schem .pipe.cw{stroke:var(--s3)}.schem .pipe.cwr{stroke:var(--s3);stroke-dasharray:5 3}
-.schem .refr{fill:none;stroke:var(--grey2);stroke-width:2;stroke-dasharray:2 2}
-.schem .heat{fill:none;stroke:var(--grey2);stroke-width:1.5;stroke-dasharray:4 3}
 .mode{display:grid;grid-template-columns:170px 1fr;gap:4px 12px;align-items:center;margin:10px 0}
 .mode .mbar{display:flex;gap:2px;height:14px}
 .mode .mbar span{min-width:2px}

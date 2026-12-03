@@ -1,75 +1,98 @@
-const SYS={acc:{},accfc:{},adia:{},hyb:{},wcc:{},wcdc:{},acad:{}};
+// ---------- schematic of each system, drawn as in White Paper 1, Figure A1 ----------
+// data hall | plant | outdoors; one row per loop (liquid, air), each with its own chillers and plate heat exchanger
+// water-cooled: loop return -> plate HX (free cooling) -> chiller evaporator -> supply; condenser water in parallel to the HXs and the condensers
+// air-cooled: loop return -> (free-cooling dry cooler) -> chiller evaporator -> supply
+const SCHEM_CSS=`.schem text{fill:var(--text);font-size:20px;font-weight:400}
+.schem .b{font-weight:700;font-size:22px}.schem .m{fill:var(--text2)}.schem .z{fill:var(--text2);font-weight:700;font-size:22px}
+.schem .it{font-style:italic;fill:var(--text2)}.schem .bg{fill:color-mix(in srgb,#2f7f95 8%,var(--surface))}
+.schem .halo{stroke:color-mix(in srgb,#2f7f95 8%,var(--surface));stroke-width:17;fill:none}
+.schem .wall{stroke:var(--text2);stroke-width:6}.schem .fr{fill:none;stroke:var(--grey2);stroke-width:3}
+.schem .eq{fill:var(--surface);stroke:var(--text);stroke-width:3;stroke-linejoin:round}.schem .hx{stroke:var(--grey2);stroke-width:3}
+.schem .ln{fill:none;stroke-width:7;stroke-linejoin:round}.schem .ln.th{stroke-width:5}
+.schem .ret{stroke:#dc4438}.schem .sup{stroke:#1f6fd0}.schem .cool{stroke:#d6339b}.schem .warm{stroke:#e98a22}.schem .rf{stroke:#22a06b;stroke-width:4}
+.schem .fret{fill:#dc4438}.schem .fsup{fill:#1f6fd0}.schem .fcool{fill:#d6339b}.schem .fwarm{fill:#e98a22}.schem .frf{fill:#22a06b}
+.schem text.fret,.schem text.fsup,.schem text.fcool,.schem text.fwarm{font-weight:700}
+.schem .heat{fill:none;stroke:#f0988f;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}.schem .air{fill:none;stroke:#7cc4e6;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+.schem .blade{fill:var(--text2)}.schem .basin{fill:#cfe8f6;stroke:var(--text);stroke-width:3}.schem .pad{fill:#cfe8f6;stroke:#7f93a5;stroke-width:2}
+.schem .spray{stroke:#3aa7dc;stroke-width:3;stroke-dasharray:3 4}.schem .drop{fill:#3fb0ea;stroke:#1f6fd0;stroke-width:2}`;
 
-// ---------- schematic: one panel per loop (liquid / air cooling), piping as in the energy model ----------
-// water-cooled: outdoor heat rejection -> condenser water, in parallel to the plate HX and the chiller condensers, common return;
-//   loop: IT return -> plate HX (free cooling) -> chiller evaporators -> buffer tank -> pumps -> supply to IT
-// air-cooled: loop return -> (dry coolers, direct) -> chiller evaporators -> tank -> pumps -> supply; condenser fans reject to outdoor air
+const WATER_TAG={acc:'No water',accfc:'No water',adia:'Water: pads',wcc:'Water: evaporation',hyb:'Water: tower share',wcdc:'No water',acad:'Water: pads, hot hours'};
+
 function schematic(id){
-  const s=SYS[id], r=RES[id], d=DES[id], ac=id==='acc'||id==='accfc'||id==='acad', W=430, G=24, H=446;
-  const loops=P.loops.map((L,i)=>({L,i})).filter(x=>x.L.Q>0);
-  const t=(x,y,txt,c='',a='middle')=>`<text class="${c}" x="${x}" y="${y}" text-anchor="${a}">${txt}</text>`;
-  const box=(x,y,w,h,lines,c='bx')=>`<rect class="${c}" x="${x}" y="${y}" width="${w}" height="${h}" rx="6"/>`
-    +lines.map((l,k)=>t(x+w/2,y+(h-(lines.length-1)*15)/2+4+k*15,l,k?'t2':'')).join('');
-  const pipe=(d,c)=>`<path class="pipe ${c}" d="${d}" marker-end="url(#ar-${c})"/>`;
-  const line=(d,c)=>`<path class="pipe ${c}" d="${d}"/>`;
-  const hx=P.aHX;
-  const pmp=(x,y)=>`<circle class="pump" cx="${x}" cy="${y}" r="8"/><path class="pumpv" d="M${x-4} ${y-5}L${x+6} ${y}L${x-4} ${y+5}z"/>`;
-  const heatRej={
-    wcc:['Cooling towers (shared by both loops)'],
-    adia:['Adiabatic coolers (shared by both loops)'],
-    wcdc:['Dry coolers (closed loop, shared by both loops)'],
-  };
-  const panel=({L,i},k)=>{
-    const liquid=L.name==='LC', u=d.units.find(x=>x.loop===L.name)||{N:0,unit:0};
-    // design pump power, kW (same equations as the energy model)
-    const kPri=pumpK(P.dpPri,L.Tr-L.Ts,P.etaP)*L.Qd, kSec=pumpK(P.dpSec,L.Tr-L.Ts,P.etaP)*L.Qd, kTerm=termShare(L,P)*L.Qd;
-    const kCW=pumpK(id==='wcdc'?P.dpCWd:P.dpCW,P.rangeCW,P.etaP)*((P.des&&P.des[id]&&P.des[id][L.name])?P.des[id][L.name].Qr:0);
-    let g=t(0,16,liquid?'Liquid cooling loop':'Air cooling loop','h','start')
-      ;
-    g+=`<rect class="zone" x="0" y="40" width="${W}" height="80" rx="8"/>`+t(10,115,'Outdoors','t2','start');
-    // loop end: chiller evaporators -> tank -> pumps -> supply to IT; IT return
-    const chil=ac?box(240,150,170,82,['Air-cooled chillers'])
-      :box(240,140,170,36,['Chiller condensers'])+box(240,192,170,50,['Chiller evaporators']);
-    g+=chil;
-    if(!ac) g+=`<path class="refr" d="M325 176V192"/>`+t(332,188,'compressors','t2','start');
-    const evapY=ac?191:217, evapB=ac?232:242;
-    g+=box(260,264,130,34,['Buffer tank'],'bx tes');
-    g+=pipe(`M325 ${evapB}V262`,'sup')+line('M325 298V318','sup');
-    g+=pmp(325,326)+t(338,324,'secondary pumps','t2','start');
-    g+=pipe('M325 334V376H312','sup')+t(333,360,'Supply','t2','start');
-    g+=box(120,352,190,50,[liquid?'Liquid-cooled IT (CDUs)':'Air-cooled IT (fan wall units)'],'bx it');
-    g+=liquid?pmp(130,424)+t(144,428,'CDU pumps','t2','start'):t(120,428,'FWU fans','t2','start');
-    if(ac){
-      g+=box(240,58,170,48,id==='acad'?['Air-cooled condensers','wetted pads in front']:['Air-cooled condensers'])+`<path class="heat" d="M325 150V108" marker-end="url(#ar-heat)"/>`+t(332,132,'heat to air','t2','start');
-      if(id==='accfc'||id==='acad'){
-        g+=box(20,58,170,48,['Dry coolers (on the loop)']);
-        g+=pipe('M120 377H105V108','ret')+t(112,262,'Return','t2','start')+pmp(105,318)+t(117,322,'primary pumps','t2','start');
-        g+=pipe(`M190 92H215V${evapY}H238`,'ret')+t(222,140,'free cooling','t2','start');
-      } else {
-        g+=pipe(`M120 377H105V${evapY}H238`,'ret')+t(112,262,'Return','t2','start')+pmp(105,318)+t(117,322,'primary pumps','t2','start');
-      }
+  const ac=id==='acc'||id==='accfc'||id==='acad', W=1560, Y1=ac?128:110, STEP=298;
+  const loops=P.loops.filter(L=>L.Q>0), tot=loops.reduce((s,L)=>s+L.Q,0), Yend=Y1+(loops.length-1)*STEP;
+  const H=ac?Yend+(id==='acad'?298:250):Y1+STEP+340;
+  const t=(x,y,s,c='',a='start')=>`<text class="${c}" x="${x}" y="${y}" text-anchor="${a}">${s}</text>`;
+  const ln=(d,c)=>`<path class="ln ${c}" d="${d}"/>`;
+  const over=(d,c)=>`<path class="halo" d="${d}"/>`+ln(d,c);                  // line that passes over others, with a gap
+  const arR=(x,y,c)=>`<path class="${c}" d="M${x} ${y-13}L${x+25} ${y}L${x} ${y+13}z"/>`, arL=(x,y,c)=>`<path class="${c}" d="M${x} ${y-13}L${x-25} ${y}L${x} ${y+13}z"/>`;
+  const coil=(x,y,w,h)=>`<rect class="hx" fill="url(#sc-h)" x="${x}" y="${y}" width="${w}" height="${h}"/>`;
+  const poly=p=>`<path class="hx" fill="url(#sc-h)" d="M${p.map(q=>q.join(' ')).join('L')}z"/>`;
+  const fan=(x,y,r=23)=>`<circle class="eq" cx="${x}" cy="${y}" r="${r}"/>`+[20,140,260].map(a=>`<path class="blade" transform="translate(${x},${y}) rotate(${a})" d="M0 0L${r-5} -6L${r-5} 6z"/>`).join('');
+  const heat=(x,y,h=46)=>[-16,0,16].map(k=>`<path class="heat" d="M${x+k} ${y}c-9 ${-h/4} 9 ${-h/4} 0 ${-h/2}s9 ${-h/4} 0 ${-h/2}M${x+k-7} ${y-h+7}L${x+k} ${y-h}L${x+k+7} ${y-h+7}"/>`).join('');
+  const airL=(x,y)=>`<path class="air" d="M${x+50} ${y}c-8 -9 -16 -9 -24 0s-16 8 -24 0M${x+11} ${y-8}L${x+1} ${y}L${x+12} ${y+7}"/>`;
+  const airR=(x,y)=>`<path class="air" d="M${x-50} ${y}c8 -9 16 -9 24 0s16 8 24 0M${x-11} ${y-8}L${x-1} ${y}L${x-12} ${y+7}"/>`;
+  const pad=(x,y,h)=>`<rect class="pad" x="${x}" y="${y}" width="13" height="${h}"/><rect fill="url(#sc-d)" x="${x}" y="${y}" width="13" height="${h}"/>`;
+  const drop=(x,y,s)=>`<path class="drop" d="M${x} ${y-24}C${x+5} ${y-13} ${x+12} ${y-8} ${x+12} ${y}A12 12 0 0 1 ${x-12} ${y}C${x-12} ${y-8} ${x-5} ${y-13} ${x} ${y-24}z"/>`+t(x+22,y+4,s,'fsup');
+  const comp=(x,y)=>`<circle class="eq" cx="${x}" cy="${y}" r="17"/><path fill="none" style="stroke:var(--text);stroke-width:2.5;stroke-linejoin:round" d="M${x-7} ${y-9}L${x+11} ${y}L${x-7} ${y+9}z"/>`;
+  // V-shaped coils in a casing x..x+w, y..y+h (c = coil thickness)
+  const vee=(x,y,w,h,c)=>poly([[x,y],[x+c,y],[x+w/2-5,y+h],[x+w/2-5-c,y+h]])+poly([[x+w-c,y],[x+w,y],[x+w/2+5+c,y+h],[x+w/2+5,y+h]]);
+  const cooler=(x,y,w,h)=>`<rect class="eq" x="${x}" y="${y}" width="${w}" height="${h}"/>`;
+  const tower=(cx,top,bot,ht,hb,bas)=>{ const fy=top+(bot-top)*0.46, fh=(bot-top)*0.33, hw=ht+(hb-ht)*0.46-5;
+    return `<path class="eq" d="M${cx-ht} ${top}H${cx+ht}L${cx+hb} ${bot}H${cx-hb}z"/><rect class="hx" fill="url(#sc-x)" x="${cx-hw}" y="${fy}" width="${2*hw}" height="${fh}"/>`
+      +[-.8,-.4,0,.4,.8].map(k=>`<path class="spray" d="M${cx+k*ht*0.95} ${fy-12}v${-(bot-top)*0.1}"/>`).join('')
+      +`<rect class="basin" x="${cx-hb-9}" y="${bot}" width="${2*hb+18}" height="${bas}"/>`+fan(cx,top,25); };
+
+  const w2=ac?(id==='acc'?660:640):1085, yR=i=>Y1+i*STEP+62, yS=i=>Y1+i*STEP+150;
+  let g=`<rect class="bg" width="${W}" height="${H}" rx="22"/><path class="wall" d="M338 14V${H-16}M${w2} 14V${H-16}"/>`
+    +t(30,40,'Data hall','z')+t(362,40,'Plant','z')+t(w2+24,40,'Outdoors','z')+t(W-24,40,WATER_TAG[id],WATER_TAG[id]==='No water'?'z':'b fsup','end');
+  const cx0=id==='acc'?900:1150;                                              // air-cooled chiller casing
+  const hxX=i=>520+i*70, evX=ac?cx0+33:724;
+  // loop pipes
+  loops.forEach((L,i)=>{ g+=ln(`M247 ${yR(i)}H${evX}`,'ret')+ln(`M247 ${yS(i)}H${evX}`,'sup')+arR(290,yR(i),'fret')+arL(316,yS(i),'fsup')
+    +t(364,yR(i)-13,`Return ${L.Tr} °C`,'b fret')+t(364,yS(i)+27,`Supply ${L.Ts} °C`,'b fsup'); });
+  if(!ac){
+    // condenser water: cool headers first, then the warm ones over them
+    const xw=1010, xc=1055, fs=Y1+STEP+268, fr=fs+36, cr=Y1+105, cs=id==='hyb'?Y1+STEP+143:Y1+STEP+95, ex=id==='hyb'?1445:1350;
+    loops.forEach((L,i)=>{ g+=over(`M${hxX(i)+11} ${yR(i)}V${fs}`,'cool th'); });
+    loops.forEach((L,i)=>{ g+=ln(`M940 ${yS(i)}H${xc}`,'cool'); });
+    g+=ln(`M${hxX(0)+8.5} ${fs}H${xc}`,'cool th')+ln(`M${xc} ${yS(0)-3.5}V${fs+2.5}`,'cool')+ln(`M${xc} ${cs}H${ex}`,'cool');
+    loops.forEach((L,i)=>{ g+=over(`M${hxX(i)+37} ${yR(i)}V${fr}`,'warm th'); });
+    g+=over(`M${xw} ${yR(0)+12}V${fr}`,'warm')+ln(`M${xw} ${yR(0)-3.5}V${yR(0)+16}`,'warm')+ln(`M${xw} ${cr}H${id==='hyb'?1280:1350}`,'warm')+ln(`M${hxX(0)+34.5} ${fr}H${xw+3.5}`,'warm th');
+    loops.forEach((L,i)=>{ g+=ln(`M940 ${yR(i)}H${xw}`,'warm'); });
+    g+=arR(id==='hyb'?1190:1200,cr,'fwarm')+arL(1210,cs,'fcool')+t(1098,cr-15,'CW return','fwarm')+t(1098,cs+29,'CW supply','fcool')
+      +t(800,fs-11,'Free-cooling supply (cool)','fcool','middle')+t(800,fr+25,'Free-cooling return (warm)','fwarm','middle');
+    // outdoor heat rejection
+    const note=(x,s)=>drop(x,Y1+STEP+215,s);
+    if(id==='wcc') g+=tower(1350,180,485,95,122,50)+heat(1350,148)+t(1385,125,'Heat and vapour','fret')+airR(1228,455)+airL(1474,455)+t(1350,570,'Cooling tower','b','middle')+note(1262,'Make-up water');
+    if(id==='adia'||id==='wcdc'){ const wet=id==='adia';
+      g+=cooler(1240,180,245,360)+vee(1260,206,205,306,9)+fan(1300,180)+fan(1425,180)+heat(1362,148)+t(1394,125,'Heat to ambient','fret')+airL(wet?1503:1490,400)
+        +(wet?pad(1227,186,348)+pad(1485,186,348):'')+t(1362,575,wet?'Adiabatic cooler':'Dry cooler (closed loop)','b','middle')+(wet?note(1262,'Pad water in hot hours'):''); }
+    if(id==='hyb') g+=ln('M1335 345H1362V398H1420','warm')+cooler(1225,170,115,195)+vee(1236,188,93,160,8)+fan(1282,170)+heat(1282,138)+t(1282,392,'Dry section','','middle')+airL(1346,270)
+        +tower(1445,325,530,62,80,36)+arR(1366,398,'fwarm')+heat(1445,292)+t(1445,594,'Tower','','middle')+drop(1130,Y1+STEP+225,'Make-up, tower only');
+  }
+  // equipment of each loop
+  loops.forEach((L,i)=>{ const Y=Y1+i*STEP, liq=L.name==='LC';
+    g+=`<rect class="fr" x="30" y="${Y}" width="254" height="210" rx="8"/>`+t(46,Y+32,liq?'CDUs (liquid)':'Fan walls (air)','b')+t(46,Y+66,`${Math.round(100*L.Q/tot)}% of IT heat`,'m')+coil(199,Y+48,48,115);
+    if(!ac){
+      const x=hxX(i); g+=`<rect class="hx" fill="url(#sc-v)" x="${x}" y="${Y+26}" width="48" height="71"/>`+t(x+24,Y+16,'Plate HX','','middle')
+        +`<rect class="fr" x="690" y="${Y+6}" width="288" height="198" rx="8"/>`+t(834,Y+33,'Water-cooled chiller','b','middle')
+        +ln(`M758 ${Y+71}H911`,'rf')+ln(`M758 ${Y+142}H911`,'rf')+comp(834,Y+71)+arL(846,Y+142,'frf')+coil(724,Y+48,34,115)+coil(911,Y+48,34,115)+t(741,Y+188,'Evap.','m','middle')+t(928,Y+188,'Cond.','m','middle');
     } else {
-      // outdoor heat rejection (hybrid: dry coolers then towers, in series)
-      if(id==='hyb'){
-        g+=box(20,58,180,48,['Dry coolers'])+box(230,58,180,48,['Cooling towers']);
-        g+=pipe('M200 82H228','cw')+line('M8 50H422','cwr')+pipe('M110 50V56','cwr')+line('M320 106V128','cw')+pmp(320,117)+t(332,121,'CW pumps','t2','start');
-      } else {
-        const hr=heatRej[id]; g+=box(20,58,390,48,hr);
-        g+=line('M8 50H422','cwr')+pipe('M215 50V56','cwr')+line('M215 106V128','cw')+pmp(215,117)+t(227,121,'condenser pumps','t2','start');
-      }
-      // condenser water supply in parallel to the plate HX and the condensers; returns to the common header
-      g+=line('M105 128H325','cw')+pipe('M105 128V148','cw')+pipe('M325 128V138','cw');
-      g+=line('M20 180H8V50','cwr')+line('M410 158H422V50','cwr');
-      g+=box(20,150,170,62,['Plate heat exchanger','free cooling']);
-      // loop: return -> plate HX -> evaporators
-      g+=pipe('M120 377H105V214','ret')+t(112,262,'Return','t2','start')+pmp(105,318)+t(117,322,'primary pumps','t2','start');
-      g+=pipe(`M190 196H215V${evapY}H238`,'ret')+t(196,246,'pre-cooled','t2','start');
+      const x=cx0;
+      if(id!=='acc') g+=cooler(700,Y+24,172,78)+vee(714,Y+32,144,62,10)+fan(786,Y+24)+heat(786,Y-10,44)+airL(880,Y+84)+t(786,Y+126,'Free-cooling dry cooler','','middle');
+      g+=`<rect class="fr" x="${x}" y="${Y+6}" width="300" height="198" rx="8"/>`+ln(`M${x+67} ${Y+71}H${x+170}`,'rf')+ln(`M${x+67} ${Y+142}H${x+188}`,'rf')+comp(x+116,Y+71)+arL(x+128,Y+142,'frf')
+        +coil(x+33,Y+48,34,115)+vee(x+160,Y+30,112,156,18)+fan(x+216,Y+6)+heat(x+216,Y-26,42)+(id==='acad'?pad(x+280,Y+36,152):'')+airL(x+306,Y+105)
+        +t(x+50,Y+188,'Evap.','m','middle')+t(x,Y+232,'Air-cooled chiller','b');
     }
-    return `<g transform="translate(${k*(W+G)},0)">${g}</g>`;
-  };
-  const vw=loops.length*W+(loops.length-1)*G;
-  const mk=(n,c)=>`<marker id="ar-${n}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" style="fill:var(${c})"/></marker>`;
-  return `<div class="legend"><span><i style="background:var(--s2)"></i>Loop return (warm)</span><span><i style="background:var(--s1)"></i>Loop supply (cooled)</span>${ac?'':'<span><i style="background:var(--s3)"></i>Condenser water (dashed: return to outdoors)</span>'}<span><i style="background:var(--grey2)"></i>Heat to outdoor air</span></div>
-<svg class="schem" viewBox="-2 0 ${vw+4} ${H}" style="--vw:${vw}" role="img" aria-label="Schematic of ${r.o.name}, one panel per cooling loop">
-<defs>${mk('sup','--s1')}${mk('ret','--s2')}${mk('cw','--s3')}${mk('cwr','--s3')}${mk('heat','--grey2')}</defs>${loops.map(panel).join('')}</svg>`;
+  });
+  if(id==='acc') g+=t(499,Yend>Y1?380:Y1+101,'No free cooling:','it','middle')+t(499,Yend>Y1?404:Y1+125,'compressors run all year','it','middle');
+  if(id==='acad') g+=drop(1164,Yend+272,'Pads on chiller condensers, hot hours');
+  const key=(c,s)=>`<span><i style="background:${c}"></i>${s}</span>`;
+  return `<div class="legend">${key('#1f6fd0','Chilled water supply (cold)')}${key('#dc4438','Chilled water return (warm)')}${ac?'':key('#d6339b','Condenser water, cool')+key('#e98a22','Condenser water, warm')}${key('#22a06b','Refrigerant')}</div>
+<svg class="schem" viewBox="0 0 ${W} ${H}" role="img" aria-label="Schematic of ${RES[id].o.name}: data hall, plant and outdoors, one row per cooling loop"><style>${SCHEM_CSS}</style>
+<defs><pattern id="sc-h" width="13" height="13" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="13" height="13" style="fill:var(--surface)"/><path d="M0 0V13" style="stroke:var(--grey2);stroke-width:5"/></pattern>
+<pattern id="sc-v" width="9" height="9" patternUnits="userSpaceOnUse"><rect width="9" height="9" style="fill:var(--surface)"/><path d="M4 0V9" style="stroke:var(--grey2);stroke-width:3"/></pattern>
+<pattern id="sc-x" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" style="fill:var(--surface)"/><path d="M0 0L24 24M24 0L0 24" style="stroke:var(--grey2);stroke-width:2.5"/></pattern>
+<pattern id="sc-d" width="13" height="16" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="1.6" fill="#5b7c93"/><circle cx="9" cy="12" r="1.6" fill="#5b7c93"/></pattern></defs>${g}</svg>`;
 }
