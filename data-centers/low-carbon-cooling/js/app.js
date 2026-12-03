@@ -59,7 +59,7 @@ const yrs=()=>lim(Math.round(num('cYrs',15)),1,40);
 const t=v=>v<0.05?"0":fmt(v,v<10?1:0);
 function renderEst(f){
   const R=refr(), Y=yrs();
-  const all=OPTIONS.map(o=>RES[o.id]), ok=all.filter(r=>DES[r.o.id].ok);
+  const all=plants(P).map(o=>RES[o.id]), ok=all.filter(r=>DES[r.o.id].ok);
   const ids=[...ok.sort((a,b)=>a.co2-b.co2),...all.filter(r=>!DES[r.o.id].ok)].map(r=>r.o.id);
   const best=RES[ids[0]], base=RES.acc, save=base.co2-best.co2;
   $('cStatus').textContent='';

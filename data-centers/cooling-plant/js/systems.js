@@ -23,7 +23,7 @@ function schematic(id){
     const liquid=L.name==='LC', u=d.units.find(x=>x.loop===L.name)||{N:0,unit:0};
     // design pump power, kW (same equations as the energy model)
     const kPri=pumpK(P.dpPri,L.Tr-L.Ts,P.etaP)*L.Qd, kSec=pumpK(P.dpSec,L.Tr-L.Ts,P.etaP)*L.Qd, kTerm=termShare(L,P)*L.Qd;
-    const kCW=pumpK(P.dpCW,P.rangeCW,P.etaP)*((P.des&&P.des[id]&&P.des[id][L.name])?P.des[id][L.name].Qr:0);
+    const kCW=pumpK(id==='wcdc'?P.dpCWd:P.dpCW,P.rangeCW,P.etaP)*((P.des&&P.des[id]&&P.des[id][L.name])?P.des[id][L.name].Qr:0);
     let g=t(0,16,liquid?'Liquid cooling loop':'Air cooling loop','h','start')
       ;
     g+=`<rect class="zone" x="0" y="40" width="${W}" height="80" rx="8"/>`+t(10,115,'Outdoors','t2','start');

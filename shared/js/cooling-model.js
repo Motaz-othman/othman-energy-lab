@@ -7,13 +7,16 @@ const OPTIONS=[
  {id:'adia', name:'Water-cooled chillers + adiabatic coolers + free cooling', short:'Chillers + adiabatic + free cooling', water:true, comp:['wcch','adc','hx']},
  {id:'wcc',  name:'Water-cooled chillers + cooling towers + free cooling', short:'Chillers + towers + free cooling',     water:true, comp:['wcch','ct','hx']},
  {id:'hyb',  name:'Water-cooled chillers + hybrid dry coolers and cooling towers + free cooling', short:'Chillers + hybrid (dry coolers + towers) + free cooling', water:true, comp:['wcch','dc','ct','hx']},
- {id:'wcdc', name:'Water-cooled chillers + dry coolers + free cooling', short:'Water-cooled chillers + dry coolers', water:false, comp:['wchl','dc','hx']},
+ {id:'wcdc', name:'Water-cooled chillers + dry coolers + free cooling', short:'Water-cooled chillers + dry coolers', water:false, comp:['wchl','dcf','hx']},
 ];
+// the plants compared: the White Paper 1 settings leave out the sixth (water-cooled chillers + dry coolers)
+const plants=p=>OPTIONS.filter(o=>!(p.wp1&&o.id==='wcdc'));
 const RATES=[
  {id:'acch',l:'Air-cooled chillers',lo:180,hi:280},
  {id:'wcch',l:'Water-cooled chillers',lo:120,hi:200},
  {id:'wchl',l:'High-lift water-cooled chillers',lo:150,hi:260},   // assumption: 25–30% above standard water-cooled chillers (condenser water to about 52 °C)
  {id:'dc',  l:'Dry coolers',lo:60,hi:110},
+ {id:'dcf', l:'Dry coolers for full heat rejection',lo:90,hi:165},   // water-cooled chillers + dry coolers: all the heat at the hottest hour
  {id:'adc', l:'Adiabatic coolers',lo:90,hi:150},
  {id:'ct',  l:'Cooling towers + CW pumps + treatment',lo:50,hi:90},
  {id:'hx',  l:'Economiser plate HX',lo:15,hi:30},
@@ -53,14 +56,14 @@ const BASIS={
   copA:2.866, copW:6.018, copMax:14,          // ASHRAE 90.1-2025 Table 6.8.1-3, Path B full load; COPmax = assumption (low-lift limit; public manufacturer data are scarce; tested by sensitivity 10 / 14 / 20 / none)
   unitWL:7000, unitWA:5500, unitA:1500, derA:0.0135,   // chiller unit sizes (kW): water-cooled liquid / air loop, air-cooled; air-cooled capacity loss per K above 35 °C (Trane RTAC public data)
   wp1:true, stage:0.90,                       // White Paper 1 settings (default): next chiller above 90% PLR, constant pump efficiency; off = least-power staging, pump efficiency falls at low speed
-  acMax:52, wcMax:43,                         // air-cooled max ambient; condenser-water warning limit
+  acMax:52, wcMax:43, wcMax2:55,              // air-cooled max ambient; condenser-water warning limit; wcMax2 = usual high-lift chiller range
   acApp:15, wcApp:7,                          // condensing: ambient + 15 K; condenser water + 5 K range (AHRI) + 2 K
   aCT:5.56, aDC:5.56, aAD:9.4, aHX:1.5, rangeCW:5.56,   // ASHRAE 90.1-2025 Table 6.8.1-7 rating approaches; adiabatic: coil approach above the air after the pads
                                               // (rating 95 °F leaving water, 95 / 75 °F air: pad air 78 °F, so 17 °F = 9.4 K); plate HX
   swAD:24, cwSet:30, eAD:0.85, coc:4,         // adiabatic pads allowed above (°C); hybrid condenser-water setpoint (AHRI 30 °C); pad effectiveness; cycles of concentration
   evapK:0.0020, evapLo:0.0015, evapHi:0.0027, // tower evaporation per kg circulated per K of range: EnergyPlus default 0.2 %/K, band 0.15–0.27 %/K
   kCT:0.012, kDC:0.030, kAD:0.030,            // fan kW per kW rejected at full speed: towers ASHRAE 2025 minimum; dry / adiabatic public data sheets
-  dpCDU:320, dtCDU:10, dpPri:200, dpSec:400, dpCW:211, etaP:0.70,   // pump heads (kPa), CDU coolant ΔT, pump × motor × VFD efficiency
+  dpCDU:320, dtCDU:10, dpPri:200, dpSec:400, dpCW:211, dpCWd:280, etaP:0.70,   // pump heads (kPa; dpCWd = condenser pumps of the dry-cooler plant), CDU coolant ΔT, pump × motor × VFD efficiency
   dpFWU:0.30, dtAir:12, etaF:0.65,            // fan wall units: static pressure (kPa), air rise across IT (K), fan efficiency
   minPump:0.5, minFan:0.3,                    // VFD minimum speed
   ef:0.45, wkwh:0.5, refr:'r513a', chW:0.3, chA:0.4, leak:0.02,   // grid t CO2/MWh; water kWh/m³; refrigerant; charge kg per kW (water-cooled / air-cooled); leak per year
@@ -150,7 +153,7 @@ function hourModel(o,L,db,wb,p){
     else if(o.id==='wcc') Pf=f(1,p.kCT);
     else if(o.id==='hyb') Pf=f(wet,p.kCT)+f(dShare,p.kDC);
     else if(o.id==='wcdc') Pf=f(1,p.kDC);
-    const Pcw=kind==='wc'?pumpK(p.dpCW,p.rangeCW,p.etaP)*QrRef*PA(Math.min(1,Qr/QrRef),p.minPump):0;
+    const Pcw=kind==='wc'?pumpK(o.id==='wcdc'?p.dpCWd:p.dpCW,p.rangeCW,p.etaP)*QrRef*PA(Math.min(1,Qr/QrRef),p.minPump):0;
     return {Pc,Pf,Pp:Pl+Pcw,Pt,Qr,qL,Qch,nOn,plr,cop:Qch>0?Qch/Pc:null,P:Pc+Pf+Pl+Pcw+Pt};
   };
   // limits: air-cooled max ambient fails the design; condenser water above the standard range only warns
@@ -183,20 +186,20 @@ function designCases(wx,A,dbIn,wbIn){
 // design check at both cases, 100% load; also records each option's design heat rejected (sets fan / pump speeds hourly)
 function designCheck(p){
   const out={}, des={}; p.des=null;   // design cases at full fan / pump speed
-  for(const o of OPTIONS){
-    const cs={}, issues=[], warns=[], units=[]; des[o.id]={};
+  for(const o of plants(p)){
+    const cs={}, issues=[], warns=[], units=[]; let cwMax=0; des[o.id]={};
     for(const k of ['A','B']){ const {db,wb}=p.cases[k]; let P=0,Qr=0,W=0;
       p.loops.forEach(L=>{ if(L.Qd<=0) return; const hm=hourModel(o,L,db,wb,p), d=hm.calc(L.Qd);
         P+=d.P; Qr+=d.Qr; W+=waterKgH(o,d.Qr,db,wb,p,hm.wet)/1000;
         des[o.id][L.name]={Qr:Math.max(d.Qr,(des[o.id][L.name]||{}).Qr||0)};
-        if(hm.limit&&hm.ff<1) issues.push(hm.limit); if(hm.warn&&hm.ff<1) warns.push(hm.warn);
+        if(hm.limit&&hm.ff<1) issues.push(hm.limit); if(hm.warn&&hm.ff<1) warns.push(hm.warn); if(hm.ecw!=null) cwMax=Math.max(cwMax,hm.ecw);
         if(k==='A') units.push({loop:L.name,N:hm.N,unit:hm.unit,kind:hm.kind});
       });
       cs[k]={P,Qr,W};
     }
     const worst=cs.A.P>=cs.B.P?'A':'B', Wd=Math.max(cs.A.W,cs.B.W);
     out[o.id]={cases:cs,worst,P:cs[worst].P,Qr:Math.max(cs.A.Qr,cs.B.Qr),W:Wd,Wlo:Wd*evapScale(o,p,p.evapLo),Whi:Wd*evapScale(o,p,p.evapHi),units,
-      ok:issues.length===0,issues:[...new Set(issues)],warns:[...new Set(warns)],ratio:cs[worst].P/p.Qd};
+      ok:issues.length===0,issues:[...new Set(issues)],warns:[...new Set(warns)],cwMax,ratio:cs[worst].P/p.Qd};
   }
   p.des=des;
   return out;
@@ -205,9 +208,9 @@ function designCheck(p){
 // 8,760-hour simulation; call designCheck first (design heat rejected, design peak)
 function simulate(wx,p,des){
   const n=wx.T.length, hs=8760/n, loops=p.loops, out={};
-  for(const o of OPTIONS){
+  for(const o of plants(p)){
     const r={o,E:0,Ec:0,Ef:0,Ep:0,Et:0,W:0,yMax:0,yAbove:0,free:[0,0],part:[0,0],mech:[0,0],hotCW:0,
-      mFree:[new Array(12).fill(0),new Array(12).fill(0)],mPart:[new Array(12).fill(0),new Array(12).fill(0)],mMech:[new Array(12).fill(0),new Array(12).fill(0)],copSum:0,copN:0};
+      mFree:[new Array(12).fill(0),new Array(12).fill(0)],mPart:[new Array(12).fill(0),new Array(12).fill(0)],mMech:[new Array(12).fill(0),new Array(12).fill(0)],copSum:0,copN:0,cwMax:0};
     const dP=des[o.id].P, capped=new Set((wx.station&&wx.station.capH)||[]);
     for(let h=0;h<n;h++){
       const db=wx.T[h], wb=wx.Twb[h], m=wx.mon[h]; let P100=0;
@@ -219,6 +222,7 @@ function simulate(wx,p,des){
         if(a.cop){r.copSum+=a.cop; r.copN++;}
         r.W+=waterKgH(o,a.Qr,db,wb,p,hm.wet);
         if(hm.warn&&ff<1&&li===0) r.hotCW++;
+        if(hm.ecw!=null&&hm.ecw>r.cwMax) r.cwMax=hm.ecw;
         if(ff>=1){r.free[li]++; r.mFree[li][m]++;} else if(ff>0){r.part[li]++; r.mPart[li][m]++;} else {r.mech[li]++; r.mMech[li][m]++;}
       });
       if(!capped.has(h)){ if(P100>r.yMax) r.yMax=P100; if(P100>dP+1e-6) r.yAbove+=hs; }   // flagged (capped) hours are not design hours
@@ -228,6 +232,12 @@ function simulate(wx,p,des){
     r.W*=hs/1000;                                     // m3
     r.Wlo=r.W*evapScale(o,p,p.evapLo); r.Whi=r.W*evapScale(o,p,p.evapHi);   // evaporation-factor band
     r.hotCW*=hs;                                      // h/yr above the condenser-water limit
+    r.cwMax=Math.max(r.cwMax,des[o.id].cwMax);        // highest condenser water: design cases and the typical year
+    // warnings of the dry-cooler plant (never fail the design)
+    r.warns=[];
+    if(o.id==='wcdc'&&r.cwMax>p.wcMax){ const X=r.cwMax.toFixed(1);
+      r.warns.push(`Condenser water reaches ${X} °C and is above ${p.wcMax} °C for ${Math.round(r.hotCW).toLocaleString('en-US')} hours a year: high-lift water-cooled chillers rated for at least ${X} °C entering condenser water are required.`);
+      if(r.cwMax>p.wcMax2) r.warns.push(`Condenser water above ${p.wcMax2} °C: beyond the usual high-lift range; confirm with the chiller manufacturer.`); }
     // design peak: the highest of Case A, Case B and the typical-year maximum, all at 100% IT load
     r.peak=Math.max(d.P,r.yMax); r.peakCase=r.yMax>d.P+1e-6?'year':d.worst; r.yExcess=Math.max(0,r.yMax-d.P);
     r.Wpeak=d.W; r.WpeakLo=d.Wlo; r.WpeakHi=d.Whi;
@@ -262,7 +272,7 @@ function simulate(wx,p,des){
 }
 
 function score(res,p,des){
-  const ids=OPTIONS.map(o=>o.id);
+  const ids=plants(p).map(o=>o.id);
   ids.forEach(id=>{ const r=res[id]; r.excluded=null;
     if(r.o.water&&p.water==='none') r.excluded='Needs water';
     if(!r.excluded && des && !des[id].ok) r.excluded='Fails design day';

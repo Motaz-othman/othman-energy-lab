@@ -93,7 +93,7 @@ function buildReport(){
   // ---- page 1: basis and recommendation
   let h=`<header class="top"><div class="logo">${RPT_LOGO}<span>Othman Energy <b>Lab</b></span></div><div class="meta">Cooling plant selection report<br>${date}</div></header>
   <h1>Cooling plant selection: ${esc(WX.name)}</h1>
-  <p class="lead">Hour-by-hour comparison of ${OPTIONS.length} cooling plants for a ${fmt(P.Qd/1000,1)} MW data hall with liquid and air cooling loops, over a full weather year (8,760 h).</p>
+  <p class="lead">Hour-by-hour comparison of ${plants(P).length} cooling plants for a ${fmt(P.Qd/1000,1)} MW data hall with liquid and air cooling loops, over a full weather year (8,760 h).</p>
   <div class="grid2">
     <div class="box"><h3>Site and climate</h3><dl class="kv">
       <dt>Location</dt><dd>${esc(WX.name)}</dd>
@@ -117,9 +117,9 @@ function buildReport(){
     ${rptBars(ids.map(id=>({...lab(id),segs:[[RES[id].costE/1e3,RPT_C.s1],[RES[id].costW/1e3,RPT_C.s3],[RES[id].costD/1e3,RPT_C.s4]]})),'k$',0)}</div>
   </section>`;
   // ---- recommended system (and the one picked in the Systems tab, if different)
-  const shown=[...new Set([SCEN.plenty,SCEN.limited,SCEN.none,PICK].filter(Boolean))];
+  const shown=[...new Set([SCEN.plenty,SCEN.limited,SCEN.none,PICK].filter(i=>RES[i]))];
   shown.forEach(id=>{ const r=RES[id];
-    h+=`<section class="sec"><h2>${r.o.name}</h2>${schematic(id)}
+    h+=`<section class="sec"><h2>${r.o.name}</h2>${r.warns.map(w=>`<p><b>${w}</b></p>`).join('')}${schematic(id)}
      <h3>Operation by month</h3>${rptLegend([['Free cooling',RPT_C.s3],['Partial',RPT_C.s1],['Chiller only',RPT_C.s2]])}
      ${P.loops.map((L,i)=>L.Q>0?`<div class="chart"><div class="ct">${i?'Air':'Liquid'} loop</div>${rptMonthly(r,i)}</div>`:'').join('')}
     </section>`; });
