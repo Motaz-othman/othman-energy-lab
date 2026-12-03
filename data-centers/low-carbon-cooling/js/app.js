@@ -70,7 +70,7 @@ function renderEst(f){
       <div class="bn"><div class="v good">${t(Math.max(0,save))} <small>t/yr</small></div><div class="l">Saved by the lowest system against air-cooled · ${fmt(save*Y)} t over ${Y} years</div></div>
       <div class="bn"><div class="v">${fmt(best.co2IT,1)} <small>kg/MWh</small></div><div class="l">CO₂e per MWh of IT energy (lowest system)</div></div>
     </div>
-    <div class="verdict">Lowest carbon here: <b>${best.o.name}</b>, ${t(best.co2)} t CO₂e per year. ${save>0.5?`Against air-cooled chillers it saves <b>${t(save)} t a year</b>, about the yearly emissions of <b>${fmt(save/CAR)} passenger cars</b>.`:'It is close to air-cooled chillers in this climate.'} Electricity is ${fmt(100*best.co2E/best.co2)}% of its total.</div>`;
+    <div class="verdict">Lowest carbon here: <b>${best.o.name}</b>, ${t(best.co2)} t CO₂e per year. ${save>0.5?`Against the air-cooled system it saves <b>${t(save)} t a year</b>, about the yearly emissions of <b>${fmt(save/CAR)} passenger cars</b>.`:'It is close to air-cooled chillers in this climate.'} Electricity is ${fmt(100*best.co2E/best.co2)}% of its total.</div>`;
   chart(ids.map(id=>RES[id].o.short),ids.map(id=>RES[id]));
   // one brief card per system: CO2 only (energy, water and cost are in the Cooling Plant Selector)
   const cards=ids.map((id,i)=>{ const r=RES[id], bad=!DES[id].ok, low=i===0&&!bad, d=base.co2-r.co2, w=v=>`${(100*v/r.co2).toFixed(2)}%`;

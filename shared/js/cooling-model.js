@@ -2,14 +2,14 @@
 // Basis: "Cooling Plant Calculation Basis", Part A. ASHRAE 90.1-2025 Path B chillers, AHRI 551/591 rating points,
 // ASHRAE 90.1-2025 heat-rejection approaches, pump and fan power from head equations, two coincident design cases.
 const OPTIONS=[
- {id:'acc',  name:'Air-cooled chillers',                     short:'Air-cooled chillers',  water:false, comp:['acch']},
- {id:'accfc',name:'Air-cooled chillers + free-cooling dry coolers', short:'Air-cooled chillers + dry coolers', water:false, comp:['acch','dc']},
- {id:'adia', name:'Water-cooled chillers + adiabatic coolers + free cooling', short:'Chillers + adiabatic + free cooling', water:true, comp:['wcch','adc','hx']},
- {id:'wcc',  name:'Water-cooled chillers + cooling towers + free cooling', short:'Chillers + towers + free cooling',     water:true, comp:['wcch','ct','hx']},
- {id:'hyb',  name:'Water-cooled chillers + hybrid dry coolers and cooling towers + free cooling', short:'Chillers + hybrid (dry coolers + towers) + free cooling', water:true, comp:['wcch','dc','ct','hx']},
- {id:'wcdc', name:'Water-cooled chillers + dry coolers + free cooling', short:'Water-cooled chillers + dry coolers', water:false, comp:['wchl','dcf','hx']},
- {id:'acad', name:'Air-cooled chillers + adiabatic pre-cooling + free-cooling dry coolers', short:'Air-cooled chillers + adiabatic pre-cooling', water:true, comp:['acch','adk','dc']},
- {id:'iec',  name:'Indirect evaporative units (air) + water-cooled chillers and dry coolers (liquid)', short:'IEC + chillers + dry coolers', water:true, comp:['iecu','wchl','dcf','hx']},
+ {id:'acc',  name:'Air-cooled',                     short:'Air-cooled',  water:false, comp:['acch']},
+ {id:'accfc',name:'Air-cooled + free-cooling dry coolers', short:'Air-cooled + dry coolers', water:false, comp:['acch','dc']},
+ {id:'adia', name:'Water-cooled + adiabatic coolers + free cooling', short:'Water-cooled + adiabatic + free cooling', water:true, comp:['wcch','adc','hx']},
+ {id:'wcc',  name:'Water-cooled + cooling towers + free cooling', short:'Water-cooled + towers + free cooling',     water:true, comp:['wcch','ct','hx']},
+ {id:'hyb',  name:'Water-cooled + hybrid dry coolers and cooling towers + free cooling', short:'Water-cooled + hybrid (dry coolers + towers) + free cooling', water:true, comp:['wcch','dc','ct','hx']},
+ {id:'wcdc', name:'Water-cooled + dry coolers + free cooling', short:'Water-cooled + dry coolers', water:false, comp:['wchl','dcf','hx']},
+ {id:'acad', name:'Air-cooled + adiabatic pre-cooling + free-cooling dry coolers', short:'Air-cooled + adiabatic pre-cooling', water:true, comp:['acch','adk','dc']},
+ {id:'iec',  name:'Indirect evaporative units (air) + water-cooled with dry coolers (liquid)', short:'IEC + water-cooled + dry coolers', water:true, comp:['iecu','wchl','dcf','hx']},
 ];
 // plants added after White Paper 1: placed on the paper's five-plant score scale, never setting it
 const ADDED=['wcdc','acad','iec'];
