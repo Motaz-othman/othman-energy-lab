@@ -777,7 +777,8 @@ function hourModel(o,L,db,wb,p){
   };
   // limits: air-cooled max ambient fails the design; condenser water above the standard range only warns
   const limit=kind==='ac'&&db>p.acMax?`ambient ${db.toFixed(1)} °C > air-cooled chiller limit ${p.acMax} °C`:null;
-  const warn=kind==='wc'&&ecw>p.wcMax?`entering condenser water ${ecw.toFixed(1)} °C is above the standard chiller range (${p.wcMax} °C): a chiller rated for more than ${p.wcMax} °C entering condenser water is needed`:null;
+  // (the dry-cooler plant has its own high-lift warnings, set in simulate)
+  const warn=kind==='wc'&&o.id!=='wcdc'&&ecw>p.wcMax?`entering condenser water ${ecw.toFixed(1)} °C is above the standard chiller range (${p.wcMax} °C): a chiller rated for more than ${p.wcMax} °C entering condenser water is needed`:null;
   return {Tout,Tc,ecw,kind,ff,wet,dShare,N,unit,cop,calc,limit,warn};
 }
 
@@ -840,7 +841,7 @@ function simulate(wx,p,des){
         r.E+=a.P; r.Ec+=a.Pc; r.Ef+=a.Pf; r.Ep+=a.Pp; r.Et+=a.Pt;
         if(a.cop){r.copSum+=a.cop; r.copN++;}
         r.W+=waterKgH(o,a.Qr,db,wb,p,hm.wet);
-        if(hm.warn&&ff<1&&li===0) r.hotCW++;
+        if(hm.kind==='wc'&&hm.ecw>p.wcMax&&ff<1&&li===0) r.hotCW++;
         if(hm.ecw!=null&&hm.ecw>r.cwMax) r.cwMax=hm.ecw;
         if(ff>=1){r.free[li]++; r.mFree[li][m]++;} else if(ff>0){r.part[li]++; r.mPart[li][m]++;} else {r.mech[li]++; r.mMech[li][m]++;}
       });
