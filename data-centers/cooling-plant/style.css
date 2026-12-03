@@ -185,3 +185,4 @@
 .scard .kv,.scard.rec .kv{font-size:20px}
 .scard .sname,.scard.rec .sname{min-height:2.7em;display:flex;align-items:center;justify-content:center}
 .reco{border-left:1px solid var(--border)}
+.wrec.wneed i{background:var(--grey2)}.wrec.wneed small{color:var(--text2)}
