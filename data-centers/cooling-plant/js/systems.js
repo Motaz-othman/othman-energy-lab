@@ -1,4 +1,4 @@
-const SYS={acc:{},accfc:{},adia:{},hyb:{},wcc:{}};
+const SYS={acc:{},accfc:{},adia:{},hyb:{},wcc:{},wcdc:{}};
 
 // ---------- schematic: one panel per loop (liquid / air cooling), piping as in the energy model ----------
 // water-cooled: outdoor heat rejection -> condenser water, in parallel to the plate HX and the chiller condensers, common return;
@@ -17,6 +17,7 @@ function schematic(id){
   const heatRej={
     wcc:['Cooling towers (shared by both loops)'],
     adia:['Adiabatic coolers (shared by both loops)'],
+    wcdc:['Dry coolers (closed loop, shared by both loops)'],
   };
   const panel=({L,i},k)=>{
     const liquid=L.name==='LC', u=d.units.find(x=>x.loop===L.name)||{N:0,unit:0};

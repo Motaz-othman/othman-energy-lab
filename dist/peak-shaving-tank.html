@@ -624,14 +624,16 @@ function stationYear(c){
 // ASHRAE 90.1-2025 heat-rejection approaches, pump and fan power from head equations, two coincident design cases.
 const OPTIONS=[
  {id:'acc',  name:'Air-cooled chillers',                     short:'Air-cooled chillers',  water:false, comp:['acch']},
- {id:'accfc',name:'Air-cooled chillers + free-cooling dry coolers', short:'Chillers + dry coolers', water:false, comp:['acch','dc']},
+ {id:'accfc',name:'Air-cooled chillers + free-cooling dry coolers', short:'Air-cooled chillers + dry coolers', water:false, comp:['acch','dc']},
  {id:'adia', name:'Water-cooled chillers + adiabatic coolers + free cooling', short:'Chillers + adiabatic + free cooling', water:true, comp:['wcch','adc','hx']},
  {id:'wcc',  name:'Water-cooled chillers + cooling towers + free cooling', short:'Chillers + towers + free cooling',     water:true, comp:['wcch','ct','hx']},
  {id:'hyb',  name:'Water-cooled chillers + hybrid dry coolers and cooling towers + free cooling', short:'Chillers + hybrid (dry coolers + towers) + free cooling', water:true, comp:['wcch','dc','ct','hx']},
+ {id:'wcdc', name:'Water-cooled chillers + dry coolers + free cooling', short:'Water-cooled chillers + dry coolers', water:false, comp:['wchl','dc','hx']},
 ];
 const RATES=[
  {id:'acch',l:'Air-cooled chillers',lo:180,hi:280},
  {id:'wcch',l:'Water-cooled chillers',lo:120,hi:200},
+ {id:'wchl',l:'High-lift water-cooled chillers',lo:150,hi:260},   // assumption: 25–30% above standard water-cooled chillers (condenser water to about 52 °C)
  {id:'dc',  l:'Dry coolers',lo:60,hi:110},
  {id:'adc', l:'Adiabatic coolers',lo:90,hi:150},
  {id:'ct',  l:'Cooling towers + CW pumps + treatment',lo:50,hi:90},
@@ -726,6 +728,7 @@ function hourModel(o,L,db,wb,p){
     const dry=db+p.aDC, padAir=db-p.eAD*(db-wb), wetOut=padAir+p.aAD;
     wet=db>p.swAD&&wetOut<dry?1:0; ecw=wet?wetOut:dry; Tout=ecw+p.aHX; kind='wc'; }
   else if(o.id==='wcc'){ wet=1; ecw=wb+p.aCT; Tout=ecw+p.aHX; kind='wc'; }
+  else if(o.id==='wcdc'){ ecw=db+p.aDC; Tout=ecw+p.aHX; kind='wc'; }       // closed condenser-water loop through dry coolers: no water, follows the dry-bulb
   else { // hybrid, capability rule: dry coolers in series ahead of the towers; the dry section runs when the water entering is above
          // db + 5.56, the towers only when the dry section alone cannot reach the target (free cooling: supply − 1.5; chillers only:
          // condenser-water setpoint, 30 °C AHRI)
@@ -767,6 +770,7 @@ function hourModel(o,L,db,wb,p){
     else if(o.id==='adia') Pf=f(1,p.kAD);
     else if(o.id==='wcc') Pf=f(1,p.kCT);
     else if(o.id==='hyb') Pf=f(wet,p.kCT)+f(dShare,p.kDC);
+    else if(o.id==='wcdc') Pf=f(1,p.kDC);
     const Pcw=kind==='wc'?pumpK(p.dpCW,p.rangeCW,p.etaP)*QrRef*PA(Math.min(1,Qr/QrRef),p.minPump):0;
     return {Pc,Pf,Pp:Pl+Pcw,Pt,Qr,qL,Qch,nOn,plr,cop:Qch>0?Qch/Pc:null,P:Pc+Pf+Pl+Pcw+Pt};
   };
