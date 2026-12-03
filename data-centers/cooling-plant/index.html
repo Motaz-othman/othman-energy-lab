@@ -148,7 +148,7 @@
       <div><label for="aHX">Plate HX approach (K)</label><input type="number" id="aHX" value="1.5" step="0.5"></div>
     </div>
     <div class="row">
-      <div><label for="swAD">Adiabatic pads on above (°C)</label><input type="number" id="swAD" value="24" step="1"></div>
+      <div><label for="swAD">Adiabatic cooler pads on above (°C)</label><input type="number" id="swAD" value="24" step="1"></div>
       <div><label for="cwSet">Hybrid: condenser-water setpoint (°C)</label><input type="number" id="cwSet" value="30" step="0.5"></div>
     </div>
     <div class="row">
@@ -160,8 +160,12 @@
       <div><label for="coc">Tower cycles of conc.</label><input type="number" id="coc" value="4" step="0.5" min="1.5"></div>
     </div>
     <div class="row">
-      <div><label for="eAD">Pad effectiveness (water use)</label><input type="number" id="eAD" value="0.85" step="0.05" min="0" max="1"></div>
-      <div></div>
+      <div><label for="eAD">Adiabatic cooler pad effectiveness</label><input type="number" id="eAD" value="0.85" step="0.05" min="0" max="1"></div>
+      <div><label for="padOn">Air-cooled chiller pads on above (°C)</label><input type="number" id="padOn" value="32" step="1"></div>
+    </div>
+    <div class="row">
+      <div><label for="padEff">Air-cooled chiller pad effectiveness</label><input type="number" id="padEff" value="0.75" step="0.05" min="0" max="1"></div>
+      <div><label for="iecEvap">IEC heat leaving as evaporated water (share)</label><input type="number" id="iecEvap" value="0.85" step="0.05" min="0" max="1"></div>
     </div>
     <div class="note">Approaches: ASHRAE 90.1-2025 rating points.</div>
   </details>

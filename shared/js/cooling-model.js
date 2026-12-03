@@ -64,8 +64,9 @@ const BASIS={
   acApp:15, wcApp:7,                          // condensing: ambient + 15 K; condenser water + 5 K range (AHRI) + 2 K
   aCT:5.56, aDC:5.56, aAD:9.4, aHX:1.5, rangeCW:5.56,   // ASHRAE 90.1-2025 Table 6.8.1-7 rating approaches; adiabatic: coil approach above the air after the pads
                                               // (rating 95 °F leaving water, 95 / 75 °F air: pad air 78 °F, so 17 °F = 9.4 K); plate HX
+  padOn:32, padEff:0.75,                      // air-cooled chillers with pads: pads on above (°C dry-bulb; hottest hours only), pad effectiveness (thinner pads or mist than adiabatic coolers; replace with the vendor's figure)
   padDP:1.03,                                 // air-cooled chillers with pads: compressor power factor when the pads are on (extra air pressure drop)
-  iecTs:25, iecDT:12, iecDry:0.55, iecWet:0.70, iecTe:17, iecFan:0.04,   // indirect evaporative units: supply °C, air rise K, dry / wet effectiveness, DX trim evaporating °C, fan kW per kW at full airflow
+  iecTs:25, iecDT:12, iecDry:0.55, iecWet:0.70, iecTe:17, iecFan:0.04, iecEvap:0.85,   // indirect evaporative units: supply °C, air rise K, dry / wet effectiveness, DX trim evaporating °C, fan kW per kW at full airflow, share of the wet-mode heat leaving as evaporated water (the rest warms the outdoor air)
   swAD:24, cwSet:30, eAD:0.85, coc:4,         // adiabatic pads allowed above (°C); hybrid condenser-water setpoint (AHRI 30 °C); pad effectiveness; cycles of concentration
   evapK:0.0020, evapLo:0.0015, evapHi:0.0027, // tower evaporation per kg circulated per K of range: EnergyPlus default 0.2 %/K, band 0.15–0.27 %/K
   kCT:0.012, kDC:0.030, kAD:0.030,            // fan kW per kW rejected at full speed: towers ASHRAE 2025 minimum; dry / adiabatic public data sheets
@@ -108,7 +109,7 @@ const termShare=(L,p)=>L.name==='LC'?pumpK(p.dpCDU,p.dtCDU,p.etaP):L.name==='Air
 const loopPumpShare=(L,p)=>pumpK(p.dpPri+p.dpSec,L.Tr-L.Ts,p.etaP);   // primary + secondary pumps on the loop ΔT
 
 // air entering the condenser coil of an air-cooled chiller with pads: pads on above the switch temperature
-const padAirAt=(db,wb,p)=>db>p.swAD?db-p.eAD*(db-wb):db;
+const padAirAt=(db,wb,p)=>db>p.padOn?db-p.padEff*(db-wb):db;
 
 // air loop on indirect evaporative units: no chilled water, fan walls or loop pumps on this loop (the units' own fans replace them)
 function iecHour(L,db,wb,p){
@@ -119,7 +120,7 @@ function iecHour(L,db,wb,p){
   const Tc=db+p.acApp, cop=copAt('ac',p.iecTe+2,Tc,p);                     // copAt evaporates at supply − 2 K
   const unit=L.Qd*Math.max(0,...(p.cases?[p.cases.A,p.cases.B]:[{db,wb}]).map(c=>trimAt(c.db,c.wb)));   // DX trim capacity, design cases
   const calc=q=>{ const Qch=q*trim, Pc=Qch/cop, Pt=p.iecFan*L.Qd*affinity(L.Qd>0?q/L.Qd:0,p.minFan);
-    return {Pc,Pf:0,Pp:0,Pt,Qr:q+Pc,qL:q,Qch,Qw:wet?q-Qch:0,nOn:Qch>0?1:0,plr:0,cop:Qch>0?Qch/Pc:null,P:Pc+Pt}; };   // Qw: heat removed by evaporation
+    return {Pc,Pf:0,Pp:0,Pt,Qr:q+Pc,qL:q,Qch,Qw:wet?(q-Qch)*p.iecEvap:0,nOn:Qch>0?1:0,plr:0,cop:Qch>0?Qch/Pc:null,P:Pc+Pt}; };   // Qw: heat removed by evaporation
   const limit=trim>0&&db>p.acMax?`ambient ${db.toFixed(1)} °C > DX trim limit ${p.acMax} °C`:null;
   return {Tout,Tc,ecw:null,kind:'dx',ff:1-trim,wet,dShare:0,N:1,unit,cop,calc,limit,warn:null};
 }
@@ -131,7 +132,7 @@ function hourModel(o,L,db,wb,p){
   const dcw=o.id==='wcdc'||o.id==='iec';                                   // water-cooled chillers on a closed dry-cooler loop
   if(o.id==='acc'){ Tout=Infinity; kind='ac'; }
   else if(o.id==='accfc'){ Tout=db+p.aDC; kind='ac'; }                     // dry coolers directly on the loop
-  else if(o.id==='acad'){ Tout=db+p.aDC; kind='ac'; wet=db>p.swAD?1:0; dbc=padAirAt(db,wb,p); }   // as accfc, with wetted pads in front of the condensers
+  else if(o.id==='acad'){ Tout=db+p.aDC; kind='ac'; wet=db>p.padOn?1:0; dbc=padAirAt(db,wb,p); }   // as accfc, with wetted pads in front of the condensers
   else if(o.id==='adia'){ // above the switch the pads run only when they give the colder water: min(db + 5.56, pad air + 9.4)
     const dry=db+p.aDC, padAir=db-p.eAD*(db-wb), wetOut=padAir+p.aAD;
     wet=db>p.swAD&&wetOut<dry?1:0; ecw=wet?wetOut:dry; Tout=ecw+p.aHX; kind='wc'; }
@@ -196,7 +197,7 @@ function waterKgH(o,Qr,db,wb,p,wet){
   if(o.id==='wcc'||o.id==='hyb') return wet*Qr*p.evapK/4.18*3600*(p.coc/(p.coc-1));
   if(o.id==='iec') return wet*Qr/2430*3600*(p.coc/(p.coc-1));                // air loop only: Qr = heat removed by evaporation (0 on the liquid loop)
   if((o.id==='adia'||o.id==='acad')&&wet){                                  // acad: Qr = heat of the chillers' condensers, which the pads pre-cool
-    const Tpad=db-p.eAD*(db-wb); return Qr*(db-Tpad)/(12*2430)*1.15*3600; }
+    const Tpad=db-(o.id==='acad'?p.padEff:p.eAD)*(db-wb); return Qr*(db-Tpad)/(12*2430)*1.15*3600; }
   return 0;
 }
 
