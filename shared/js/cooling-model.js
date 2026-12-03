@@ -9,8 +9,6 @@ const OPTIONS=[
  {id:'hyb',  name:'Water-cooled chillers + hybrid dry coolers and cooling towers + free cooling', short:'Chillers + hybrid (dry coolers + towers) + free cooling', water:true, comp:['wcch','dc','ct','hx']},
  {id:'wcdc', name:'Water-cooled chillers + dry coolers + free cooling', short:'Water-cooled chillers + dry coolers', water:false, comp:['wchl','dcf','hx']},
 ];
-// the plants compared: the White Paper 1 settings leave out the sixth (water-cooled chillers + dry coolers)
-const plants=p=>OPTIONS.filter(o=>!(p.wp1&&o.id==='wcdc'));
 const RATES=[
  {id:'acch',l:'Air-cooled chillers',lo:180,hi:280},
  {id:'wcch',l:'Water-cooled chillers',lo:120,hi:200},
@@ -186,7 +184,7 @@ function designCases(wx,A,dbIn,wbIn){
 // design check at both cases, 100% load; also records each option's design heat rejected (sets fan / pump speeds hourly)
 function designCheck(p){
   const out={}, des={}; p.des=null;   // design cases at full fan / pump speed
-  for(const o of plants(p)){
+  for(const o of OPTIONS){
     const cs={}, issues=[], warns=[], units=[]; let cwMax=0; des[o.id]={};
     for(const k of ['A','B']){ const {db,wb}=p.cases[k]; let P=0,Qr=0,W=0;
       p.loops.forEach(L=>{ if(L.Qd<=0) return; const hm=hourModel(o,L,db,wb,p), d=hm.calc(L.Qd);
@@ -208,7 +206,7 @@ function designCheck(p){
 // 8,760-hour simulation; call designCheck first (design heat rejected, design peak)
 function simulate(wx,p,des){
   const n=wx.T.length, hs=8760/n, loops=p.loops, out={};
-  for(const o of plants(p)){
+  for(const o of OPTIONS){
     const r={o,E:0,Ec:0,Ef:0,Ep:0,Et:0,W:0,yMax:0,yAbove:0,free:[0,0],part:[0,0],mech:[0,0],hotCW:0,
       mFree:[new Array(12).fill(0),new Array(12).fill(0)],mPart:[new Array(12).fill(0),new Array(12).fill(0)],mMech:[new Array(12).fill(0),new Array(12).fill(0)],copSum:0,copN:0,cwMax:0};
     const dP=des[o.id].P, capped=new Set((wx.station&&wx.station.capH)||[]);
@@ -272,14 +270,16 @@ function simulate(wx,p,des){
 }
 
 function score(res,p,des){
-  const ids=plants(p).map(o=>o.id);
+  const ids=OPTIONS.map(o=>o.id);
   ids.forEach(id=>{ const r=res[id]; r.excluded=null;
     if(r.o.water&&p.water==='none') r.excluded='Needs water';
     if(!r.excluded && des && !des[id].ok) r.excluded='Fails design day';
     r.capMid=(r.capLo+r.capHi)/2;
   });
   const ok=ids.filter(id=>!res[id].excluded);
-  const norm=(k,id)=>{ const v=ok.map(i=>res[i][k]); const mn=Math.min(...v), mx=Math.max(...v); return mx-mn<1e-9?0:(res[id][k]-mn)/(mx-mn); };
+  // White Paper 1 settings: the best-to-worst scale comes from the paper's five plants; the sixth is placed on it, so it never changes the other scores
+  const five=ok.filter(i=>i!=='wcdc'), ref=p.wp1&&five.length?five:ok;
+  const norm=(k,id)=>{ const v=ref.map(i=>res[i][k]); const mn=Math.min(...v), mx=Math.max(...v); return mx-mn<1e-9?0:(res[id][k]-mn)/(mx-mn); };
   const wW=p.water==='limited'?p.w_water*2:p.w_water, wC=p.w_carbon||0, tot=(p.w_energy+wW+p.w_peak+p.w_capex+wC)||1;
   ok.forEach(id=>{ res[id].score=100*(1-(p.w_energy*norm('E',id)+wW*norm('W',id)+p.w_peak*norm('peak',id)+p.w_capex*norm('capMid',id)+wC*norm('co2',id))/tot); });
   ok.sort((a,b)=>res[b].score-res[a].score);

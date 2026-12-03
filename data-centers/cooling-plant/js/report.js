@@ -93,7 +93,7 @@ function buildReport(){
   // ---- page 1: basis and recommendation
   let h=`<header class="top"><div class="logo">${RPT_LOGO}<span>Othman Energy <b>Lab</b></span></div><div class="meta">Cooling plant selection report<br>${date}</div></header>
   <h1>Cooling plant selection: ${esc(WX.name)}</h1>
-  <p class="lead">Hour-by-hour comparison of ${plants(P).length} cooling plants for a ${fmt(P.Qd/1000,1)} MW data hall with liquid and air cooling loops, over a full weather year (8,760 h).</p>
+  <p class="lead">Hour-by-hour comparison of ${OPTIONS.length} cooling plants for a ${fmt(P.Qd/1000,1)} MW data hall with liquid and air cooling loops, over a full weather year (8,760 h).</p>
   <div class="grid2">
     <div class="box"><h3>Site and climate</h3><dl class="kv">
       <dt>Location</dt><dd>${esc(WX.name)}</dd>

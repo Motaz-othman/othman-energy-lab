@@ -48,7 +48,7 @@ function run(){
   SCEN={}; ['plenty','limited','none'].forEach(w=>{ const c=Object.fromEntries(Object.entries(RES).map(([k,v])=>[k,{...v}])); SCEN[w]=score(c,{...P,water:w},DES)[0]||null; });
   renderReco(); renderSystem(); renderEff(); renderCarbon(); renderCons(); renderRun(); renderClimate();
 }
-const order=()=>[...RANK,...plants(P).map(o=>o.id).filter(id=>!RANK.includes(id))];
+const order=()=>[...RANK,...OPTIONS.map(o=>o.id).filter(id=>!RANK.includes(id))];
 const sel=()=>(RES[PICK]&&PICK)||RANK[0]||OPTIONS[0].id;   // system shown in the Systems tab: user's pick, else the recommendation
 const tag=(id,i)=>RES[id].excluded?`<span class="tag x">${RES[id].excluded}</span>`:'';
 const loopTxt=(arr)=>P.loops.map((L,i)=>L.Q>0?fmt(arr[i]):'–').join(' / ');
@@ -102,7 +102,7 @@ function renderReco(){
 
 function renderSystem(){
   const id=sel(), r=RES[id];
-  $('sysSeg').innerHTML=plants(P).map(o=>`<button data-sys="${o.id}" class="${o.id===id?'on':''}">${RES[o.id].excluded?'<span class="rk">✕</span>':''}${o.short}</button>`).join('');
+  $('sysSeg').innerHTML=OPTIONS.map(o=>`<button data-sys="${o.id}" class="${o.id===id?'on':''}">${RES[o.id].excluded?'<span class="rk">✕</span>':''}${o.short}</button>`).join('');
   const WLs={plenty:'if TSE is available',limited:'if TSE is limited',none:'if there is no water'};
   const status=r.excluded?`<span class="tag x">${r.excluded}</span>`:Object.keys(WLs).filter(w=>SCEN[w]===id).map(w=>`<span class="tag ok">Recommended ${WLs[w]}</span>`).join('');
   $('sysHead').innerHTML=`<h2>${r.o.name}</h2>${status}`;
