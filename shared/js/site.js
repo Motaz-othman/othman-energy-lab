@@ -40,6 +40,19 @@ const MARK=r=>`<img class="mark" src="${r}shared/img/logo.png?v=2" alt="" width=
   const s=document.createElement('script'); s.defer=true; s.src='/_vercel/insights/script.js'; document.head.appendChild(s);
 })();
 
+// Google Analytics (GA4) events on tool pages, live site only:
+// tool_run = the visitor changed an input (once per page view); report_export = the visitor downloaded results.
+(function(){
+  if(!document.querySelector('main.layout')||!/(^|\.)oenergylab\.com$|\.vercel\.app$/.test(location.hostname)) return;
+  const tool=location.pathname.split('/').filter(s=>s&&s!=='index.html').pop()?.replace(/\.html$/,'')||'home';
+  const send=(ev,p)=>{ if(typeof gtag==='function') gtag('event',ev,{tool,...p}); };
+  let ran=false;
+  const used=e=>{ if(ran||!e.isTrusted||!e.target.closest('main.layout')) return; ran=true; send('tool_run'); };
+  document.addEventListener('input',used,true); document.addEventListener('change',used,true);
+  document.addEventListener('click',e=>{ const b=e.target.closest('#xport,#xpdf,[data-export]'); if(!b) return;
+    send('report_export',{format:b.id==='xport'?'xlsx':b.id==='xpdf'?'pdf':b.dataset.export}); },true);
+})();
+
 // tool pages on phones and tablets: one button jumps between the inputs and the results of the visible tool
 (function(){
   const layouts=[...document.querySelectorAll('main.layout')]; if(!layouts.length) return;
