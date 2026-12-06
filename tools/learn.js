@@ -228,11 +228,16 @@ const START={id:'start',dec:'Confirm the project requirements before any design.
  src:['Owner / client brief (Owner’s Project Requirements)','IT vendor data for the planned racks'],
  rules:['Air-cooled racks only: follow step 2, then steps 4–7.','Liquid-cooled racks (AI / GPU, direct-to-chip or immersion): follow step 3 for the liquid, and step 2 for the heat still removed by air.','Steps 1 and 4–7 apply to every project. The steps are iterative: revisit earlier decisions when calculations or vendor submittals change the loads, temperatures or equipment.'],
  docs:['Signed project brief: IT load, rack types, Tier and site'],std:['ASHRAE Guideline 0 (Owner’s Project Requirements)']};
+// lessons: one page per roadmap step (body in tools/lessons/), linked from the step and its sub-steps (path from the roadmap page)
+const LESSONS=[{n:1,slug:'step-1-basis-of-design',file:'step-1.html',title:'Step 1: Basis of Design and Loads',
+  desc:'Step 1 of the data center cooling design roadmap: the IT load and phasing, rack density and the air / liquid split, site climate and free cooling, redundancy and Tier, ASHRAE air and liquid temperature limits, energy and water targets, and the Basis of Design sheet.',
+  links:{'m1':'','m1-l1':'#it-load','m1-l2':'#rack-density','m1-l3':'#climate','m1-r1':'#redundancy','m1-r2':'#temperatures','m1-r3':'#targets'}}];
+const lessonLink=id=>{ for(const s of LESSONS) if(id in s.links) return `<p class="rlesson"><a href="${s.slug}/index.html${s.links[id]}">Read the lesson: ${s.title} →</a></p>`; return ''; };
 const list=a=>`<ul>${a.map(x=>`<li>${x}</li>`).join('')}</ul>`;
 const tags=a=>`<div class="rstd">${a.map(x=>`<span>${x}</span>`).join('')}</div>`;
 // detail block: shown in the side panel; also in the page for search engines and without JavaScript
 const detail=(n,parent)=>`<div class="rd" id="d-${n.id}">${parent?`<p class="rpar">${parent}</p>`:''}<h3>${n.title||n.t}</h3>
-<div class="rkey3"><div><h4>Decision</h4><p>${n.dec||''}</p></div><div><h4>Key inputs</h4>${list(n.src||[])}</div><div><h4>Deliverable</h4>${list(n.docs)}</div></div>${n.warn?`<p class="rwarn">${n.warn}</p>`:''}${n.link?`<p class="rlink">Try it: ${[].concat(n.link).map(k=>`<a href="${L[k][1]}">${L[k][0]} →</a>`).join(' · ')}</p>`:''}
+<div class="rkey3"><div><h4>Decision</h4><p>${n.dec||''}</p></div><div><h4>Key inputs</h4>${list(n.src||[])}</div><div><h4>Deliverable</h4>${list(n.docs)}</div></div>${n.warn?`<p class="rwarn">${n.warn}</p>`:''}${lessonLink(n.id)}${n.link?`<p class="rlink">Try it: ${[].concat(n.link).map(k=>`<a href="${L[k][1]}">${L[k][0]} →</a>`).join(' · ')}</p>`:''}
 <details class="rdet"><summary>Details</summary><p>${n.sum}</p><h4>Design rules</h4>${list(n.rules)}<h4>Standards</h4>${n.std.length?tags(n.std):`<p class="rnote">${n.stdNote||''}</p>`}</details></div>`;
 const SC={air:'Air cooling',liq:'Liquid cooling'};
 const scopeTag=(s,inh)=>s?`<span class="rsc ${s}${inh?" inh":""}">${SC[s]}</span>`:"";
@@ -287,6 +292,7 @@ ${extra||''}
     <nav class="crumbs" aria-label="Breadcrumb"><a href="${root}index.html">Home</a> / <a href="../index.html">Learn</a> / Data Center Cooling Design Roadmap</nav>
     <h1>${title}</h1>
     <p class="lead">Start from the project brief, then seven design steps to the construction stage. Click any step for details.</p>
+    <p class="rlessons">Lessons: ${LESSONS.map(s=>`<a href="${s.slug}/index.html">${s.title} →</a>`).join(' · ')}</p>
     <div class="rtools">
       <div class="rkey"><span><i class="k1"></i>Main step</span><span><i class="k2"></i>Design step</span><span><i class="k3"></i>Design option</span><span class="rsc air">Air cooling</span><span class="rsc liq">Liquid cooling</span></div>
       <label class="rsearch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="rq" type="search" placeholder="Search: CDU, CFD, hot aisle…" aria-label="Search the roadmap"></label>
@@ -315,6 +321,62 @@ ${extra||''}
   fs.writeFileSync(path.join(ROOT,'learn','data-center-cooling-roadmap','index.html'),html);
 }
 
+// ---------- lesson pages: learn/data-center-cooling-roadmap/<slug>/ (figures fig1.png… sit beside the page) ----------
+const LCSS=`<style>
+.art{max-width:880px;padding:36px 0 24px}
+.art h1{font-size:clamp(26px,3.4vw,38px);line-height:1.15;letter-spacing:-.02em;margin:6px 0 8px}
+.art .meta{font-size:13px;color:var(--muted);margin:0 0 22px}
+.art h2{font-size:22px;margin:34px 0 10px;padding-top:18px;border-top:1px solid var(--border);color:var(--brand-ink);clear:both}
+.art h3{font-size:16.5px;margin:20px 0 6px}
+.art p,.art li{font-size:16px;line-height:1.65;color:var(--text2)}
+.art ul,.art ol{padding-left:22px}
+.art .eq{font-family:Georgia,'Times New Roman',serif;font-size:16.5px;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px 14px;color:var(--text);text-align:center}
+.art .tw{overflow-x:auto;margin:10px 0;clear:both}
+.art table{border-collapse:collapse;width:100%;font-size:14px}
+.art th,.art td{border-bottom:1px solid var(--border);padding:7px 8px;text-align:left;vertical-align:top}
+.art th{background:var(--surface)}
+.art tr.tot td{font-weight:700}
+.art tr.grp td{color:var(--brand-ink);font-weight:700;background:color-mix(in srgb,var(--brand) 6%,transparent)}
+.art a:not(.btn){color:var(--brand-ink)}
+.lbox{border-left:4px solid var(--brand);background:var(--surface);border-radius:0 10px 10px 0;padding:6px 18px 4px;margin:18px 0}
+.lbox h4{margin:10px 0 0;font-size:16px}
+.lex{border-left:4px solid var(--brand);background:var(--surface);border-radius:0 10px 10px 0;padding:12px 18px;margin:16px 0;font-size:16px;line-height:1.65;color:var(--text2);clear:both}
+.ldel{background:color-mix(in srgb,var(--brand) 7%,transparent);border-radius:8px;padding:8px 14px;clear:both}
+.lsrc{font-size:13px!important;color:var(--muted)!important;margin-top:4px}
+.lfig{margin:6px 0 16px}
+.lfig img{display:block;width:100%;height:auto;background:#fff;border:1px solid var(--border);border-radius:10px}
+.lfig figcaption{font-size:13px;color:var(--muted);margin-top:6px}
+@media (min-width:820px){.lfig{float:right;width:46%;margin:4px 0 14px 26px}}
+.lnav{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:34px 0 8px;padding-top:18px;border-top:1px solid var(--border);clear:both}
+.lnav span{color:var(--muted);font-size:14.5px;align-self:center}
+</style>`;
+for(const s of LESSONS){
+  const url=`${B}learn/data-center-cooling-roadmap/${s.slug}/`, root='../../../';
+  const ld={'@context':'https://schema.org','@graph':[{'@type':'TechArticle',headline:s.title,description:s.desc,url,mainEntityOfPage:url,inLanguage:'en',learningResourceType:'Lesson',
+    isPartOf:{'@type':'LearningResource',name:'Data Center Cooling Design Roadmap',url:B+'learn/data-center-cooling-roadmap/'},author:{'@id':B+'about/#mutaz-othman'},publisher:{'@id':B+'#org'}},
+    {'@type':'BreadcrumbList',itemListElement:[['Home',''],['Learn','learn/'],['Data Center Cooling Design Roadmap','learn/data-center-cooling-roadmap/'],[s.title,`learn/data-center-cooling-roadmap/${s.slug}/`]].map(([n,u],i)=>({'@type':'ListItem',position:i+1,name:n,item:B+u}))}]};
+  const body=fs.readFileSync(path.join(__dirname,'lessons',s.file),'utf8');
+  const html=`${head(s.title,s.desc,url,root,`${LCSS}\n<script type="application/ld+json">${JSON.stringify(ld)}</script>`)}
+<body>
+<header class="sitebar" data-root="${root}" data-page="learn"></header>
+<main class="wrap">
+<article class="art">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="${root}index.html">Home</a> / <a href="../../index.html">Learn</a> / <a href="../index.html">Data Center Cooling Design Roadmap</a> / Step ${s.n}</nav>
+  <h1>${s.title}</h1>
+  <p class="meta">Data Center Cooling Design Roadmap · Step ${s.n} of ${ROADMAP.length} · By <a href="${root}about/index.html#founder">Eng. Mutaz Othman</a></p>
+${body}
+  <div class="lnav"><a class="btn" href="../index.html">← Back to the roadmap</a><span>Next: Step 2, air cooling distribution and containment (coming soon)</span></div>
+</article>
+</main>
+<footer class="sitefoot" data-root="${root}"></footer>
+<script src="${root}shared/js/site.js"></script>
+</body>
+</html>
+`;
+  fs.mkdirSync(path.join(ROOT,'learn','data-center-cooling-roadmap',s.slug),{recursive:true});
+  fs.writeFileSync(path.join(ROOT,'learn','data-center-cooling-roadmap',s.slug,'index.html'),html);
+}
+
 // ---------- Learn landing page ----------
 {
   const url=B+'learn/', root='../';
@@ -327,6 +389,7 @@ ${[70,112,154].map((y,i)=>`<rect x="160" y="${y}" width="80" height="22" rx="6" 
 <rect x="40" y="${y-2}" width="72" height="11" rx="4" class="lab"/><rect x="40" y="${y+13}" width="72" height="11" rx="4" class="lab"/><rect x="288" y="${y-2}" width="72" height="11" rx="4" class="lab"/><rect x="288" y="${y+13}" width="72" height="11" rx="4" class="lab"/>`).join('')}</svg>`;
   const html=`${head(title,desc,url,root,`<style>
 .lhead{padding:36px 0 10px}.lhead h1{font-size:clamp(28px,3.6vw,40px);letter-spacing:-.025em;margin:6px 0 8px}.lhead p{margin:0;color:var(--text2);font-size:16px;max-width:62ch}
+.lthumb{background:#fff;aspect-ratio:400/210;overflow:hidden;display:flex;align-items:center;justify-content:center}.lthumb img{height:100%;width:auto;max-width:100%;object-fit:contain}
 .lgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px;padding:18px 0 40px}
 </style>`)}
 <body>
@@ -345,6 +408,13 @@ ${[70,112,154].map((y,i)=>`<rect x="160" y="${y}" width="80" height="22" rx="6" 
         <p>Seven design steps from the project brief to the construction stage, with the decisions, inputs and deliverables for each.</p>
         <span class="open">Open roadmap →</span></div>
     </a>
+${LESSONS.map(s=>`    <a class="card tcard" href="data-center-cooling-roadmap/${s.slug}/index.html">
+      <div class="thumb lthumb" aria-hidden="true"><img src="data-center-cooling-roadmap/${s.slug}/fig2.png" alt="" loading="lazy"></div>
+      <div class="tbody"><div class="tmeta"><span class="tag top">Lesson</span><span>Roadmap step ${s.n}</span></div>
+        <h3>${s.title}</h3>
+        <p>The design inputs every later step is sized against: IT load, rack density, climate, Tier, temperatures and targets.</p>
+        <span class="open">Read the lesson →</span></div>
+    </a>`).join('\n')}
   </div>
 </main>
 <footer class="sitefoot" data-root="${root}"></footer>

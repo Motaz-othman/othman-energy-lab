@@ -119,3 +119,7 @@
 .rend b{font-size:15px;color:var(--brand-ink)}
 .rlines .sp.cont{stroke-dasharray:6 5}
 @media (max-width:480px){.rend{padding:9px 8px}.rend b{font-size:12px}.rend span{font-size:9px}}
+/* links to the lesson pages */
+.rlessons{margin:6px 0 0;font-size:14.5px;color:var(--text2)}
+.rlessons a,.rlesson a{color:var(--brand-ink);font-weight:700}
+.rlesson{margin:10px 0 0;font-size:14.5px}

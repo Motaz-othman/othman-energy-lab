@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- Google tag (gtag.js) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=GTM-WMV8R23W"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-FSNWF5QMP9');
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step 1: Basis of Design and Loads · Othman Energy Lab</title>
+<meta name="description" content="Step 1 of the data center cooling design roadmap: the IT load and phasing, rack density and the air / liquid split, site climate and free cooling, redundancy and Tier, ASHRAE air and liquid temperature limits, energy and water targets, and the Basis of Design sheet.">
+<link rel="icon" href="../../../shared/img/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../../shared/img/apple-touch-icon.png">
+<meta name="theme-color" content="#a8326e">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Othman Energy Lab">
+<meta property="og:title" content="Step 1: Basis of Design and Loads">
+<meta property="og:description" content="Step 1 of the data center cooling design roadmap: the IT load and phasing, rack density and the air / liquid split, site climate and free cooling, redundancy and Tier, ASHRAE air and liquid temperature limits, energy and water targets, and the Basis of Design sheet.">
+<meta property="og:url" content="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-1-basis-of-design/">
+<meta property="og:image" content="https://www.oenergylab.com/shared/img/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<link rel="canonical" href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-1-basis-of-design/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="author" content="Mutaz Othman">
+<link rel="stylesheet" href="../../../shared/css/base.css">
+<style>
+.art{max-width:880px;padding:36px 0 24px}
+.art h1{font-size:clamp(26px,3.4vw,38px);line-height:1.15;letter-spacing:-.02em;margin:6px 0 8px}
+.art .meta{font-size:13px;color:var(--muted);margin:0 0 22px}
+.art h2{font-size:22px;margin:34px 0 10px;padding-top:18px;border-top:1px solid var(--border);color:var(--brand-ink);clear:both}
+.art h3{font-size:16.5px;margin:20px 0 6px}
+.art p,.art li{font-size:16px;line-height:1.65;color:var(--text2)}
+.art ul,.art ol{padding-left:22px}
+.art .eq{font-family:Georgia,'Times New Roman',serif;font-size:16.5px;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px 14px;color:var(--text);text-align:center}
+.art .tw{overflow-x:auto;margin:10px 0;clear:both}
+.art table{border-collapse:collapse;width:100%;font-size:14px}
+.art th,.art td{border-bottom:1px solid var(--border);padding:7px 8px;text-align:left;vertical-align:top}
+.art th{background:var(--surface)}
+.art tr.tot td{font-weight:700}
+.art tr.grp td{color:var(--brand-ink);font-weight:700;background:color-mix(in srgb,var(--brand) 6%,transparent)}
+.art a:not(.btn){color:var(--brand-ink)}
+.lbox{border-left:4px solid var(--brand);background:var(--surface);border-radius:0 10px 10px 0;padding:6px 18px 4px;margin:18px 0}
+.lbox h4{margin:10px 0 0;font-size:16px}
+.lex{border-left:4px solid var(--brand);background:var(--surface);border-radius:0 10px 10px 0;padding:12px 18px;margin:16px 0;font-size:16px;line-height:1.65;color:var(--text2);clear:both}
+.ldel{background:color-mix(in srgb,var(--brand) 7%,transparent);border-radius:8px;padding:8px 14px;clear:both}
+.lsrc{font-size:13px!important;color:var(--muted)!important;margin-top:4px}
+.lfig{margin:6px 0 16px}
+.lfig img{display:block;width:100%;height:auto;background:#fff;border:1px solid var(--border);border-radius:10px}
+.lfig figcaption{font-size:13px;color:var(--muted);margin-top:6px}
+@media (min-width:820px){.lfig{float:right;width:46%;margin:4px 0 14px 26px}}
+.lnav{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:34px 0 8px;padding-top:18px;border-top:1px solid var(--border);clear:both}
+.lnav span{color:var(--muted);font-size:14.5px;align-self:center}
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"TechArticle","headline":"Step 1: Basis of Design and Loads","description":"Step 1 of the data center cooling design roadmap: the IT load and phasing, rack density and the air / liquid split, site climate and free cooling, redundancy and Tier, ASHRAE air and liquid temperature limits, energy and water targets, and the Basis of Design sheet.","url":"https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-1-basis-of-design/","mainEntityOfPage":"https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-1-basis-of-design/","inLanguage":"en","learningResourceType":"Lesson","isPartOf":{"@type":"LearningResource","name":"Data Center Cooling Design Roadmap","url":"https://www.oenergylab.com/learn/data-center-cooling-roadmap/"},"author":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Learn","item":"https://www.oenergylab.com/learn/"},{"@type":"ListItem","position":3,"name":"Data Center Cooling Design Roadmap","item":"https://www.oenergylab.com/learn/data-center-cooling-roadmap/"},{"@type":"ListItem","position":4,"name":"Step 1: Basis of Design and Loads","item":"https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-1-basis-of-design/"}]}]}</script>
+</head>
+<body>
+<header class="sitebar" data-root="../../../" data-page="learn"></header>
+<main class="wrap">
+<article class="art">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../../../index.html">Home</a> / <a href="../../index.html">Learn</a> / <a href="../index.html">Data Center Cooling Design Roadmap</a> / Step 1</nav>
+  <h1>Step 1: Basis of Design and Loads</h1>
+  <p class="meta">Data Center Cooling Design Roadmap · Step 1 of 7 · By <a href="../../../about/index.html#founder">Eng. Mutaz Othman</a></p>
+<p>Before calculating the cooling load, a few inputs must be gathered and understood:</p>
+<ul>
+<li>the IT load</li>
+<li>the rack density</li>
+<li>the site climate</li>
+<li>the redundancy level</li>
+<li>the allowed temperatures</li>
+<li>the energy and water targets</li>
+</ul>
+<p>Step 1 doesn’t size any equipment. It records these inputs in one document, the <b>Basis of Design (BoD)</b>, and gets the owner to agree to them. Every later step is sized and checked against this document, so if an input is wrong here, everything after it is wrong too.</p>
+<div class="lbox">
+<h4>What you will understand after Step 1</h4>
+<ul>
+<li>How the IT load and its phasing drive the cooling design.</li>
+<li>How rack density splits the heat between air and liquid.</li>
+<li>Which weather data to use for sizing and which for annual energy.</li>
+<li>What Tier and N+1 / 2N mean for the plant.</li>
+<li>The ASHRAE air and water classes.</li>
+<li>PUE, WUE and the peak MW target.</li>
+</ul>
+<p><b>What is officially delivered:</b> a signed BoD and a redundancy concept.</p>
+</div>
+
+<h2 id="it-load">1. IT load and phasing</h2>
+<figure class="lfig"><img src="fig1.png" alt="Bar chart: IT load in operation of 5 MW in 2027, 12.5 MW in 2028 and 20 MW in 2029, against a final build-out of 20 MW" width="1260" height="1050" loading="lazy"><figcaption><b>Figure 1.</b> Phasing of a 20 MW IT hall.</figcaption></figure>
+<p><b>What is the IT load, and how does it relate to the cooling load?</b> The IT load is the electrical power drawn by the IT racks. Almost all of it ends up as heat, so it is the largest load on the cooling system and the starting point for the whole design.</p>
+<p><b>Who decides the load?</b> The data center owner sets the target IT load, and it must be agreed at the start of the project.</p>
+<p><b>What is phasing in a data center?</b> A data center is usually built and filled phase by phase rather than starting at full capacity. Capacity follows the business plan: more IT is added as customers and demand grow.</p>
+<p><b>What should be sized on day one?</b> Size anything that’s hard to change later (pipes, headers, plant space) for the final load, and add equipment phase by phase. Then check that the plant can run steadily at the Phase 1 load. A plant built for 20 MW that runs at 5 MW on day one is often below the minimum load of its chillers and pumps.</p>
+<h3>Example: phasing schedule</h3>
+<div class="tw"><table>
+<tr><th>Phase</th><th>Year</th><th>IT load added</th><th>Total IT load</th></tr>
+<tr><td>1</td><td>2027</td><td>5 MW</td><td>5 MW</td></tr>
+<tr><td>2</td><td>2028</td><td>7.5 MW</td><td>12.5 MW</td></tr>
+<tr><td>3</td><td>2029</td><td>7.5 MW</td><td>20 MW</td></tr>
+</table></div>
+<p class="ldel"><b>Deliverable:</b> an IT load schedule with phasing, agreed with the owner.</p>
+
+<h2 id="rack-density">2. Rack density and the air / liquid split</h2>
+<figure class="lfig"><img src="fig2.png" alt="Stacked bars of heat to liquid and to air: AI racks 14.6 MW liquid and 1.62 MW air, air racks 3.75 MW air, whole hall 14.6 MW liquid (73%) and 5.37 MW air (27%)" width="1260" height="1050" loading="lazy"><figcaption><b>Figure 2.</b> Heat to liquid and to air.</figcaption></figure>
+<p>The owner should also tell you the rack load, or the rack type. If you get the rack type, the IT vendor’s data sheet gives you the rack load.</p>
+<p><b>What will you get from the IT vendor?</b></p>
+<ul>
+<li>maximum rack power</li>
+<li>airflow per rack</li>
+<li>how the heat splits between liquid and air</li>
+</ul>
+<p><b>What does the rack load decide?</b> It decides which racks are air-cooled and which are liquid-cooled. Above a certain rack power, air can no longer remove the heat efficiently.</p>
+<p>The split between liquid and air for each rack:</p>
+<p class="eq">Q<sub>liquid</sub> = f<sub>liq</sub> × P<sub>rack</sub> &nbsp;&nbsp;&nbsp; Q<sub>air</sub> = (1 − f<sub>liq</sub>) × P<sub>rack</sub></p>
+<p>f<sub>liq</sub> is the share of rack heat captured by the cold plates. It is typically 80–90% for direct-to-chip AI racks.</p>
+<h3>Screening ranges (to be confirmed with vendor data)</h3>
+<div class="tw"><table>
+<tr><th>Rack power</th><th>Typical approach</th></tr>
+<tr><td>Up to about 10–15 kW</td><td>Air with containment</td></tr>
+<tr><td>About 15–50 kW</td><td>In-row coolers or rear-door heat exchangers</td></tr>
+<tr><td>Above about 50 kW (AI / GPU platforms)</td><td>Direct-to-chip liquid, plus air for the remainder</td></tr>
+</table></div>
+<h3>Example: rack density map</h3>
+<div class="tw"><table>
+<tr><th>Rack type</th><th>Count</th><th>kW/rack</th><th>IT load</th><th>To liquid</th><th>To air</th></tr>
+<tr><td>Liquid-cooled AI rack (80–90% to liquid; 90% used here)</td><td>120</td><td>135</td><td>16,200 kW</td><td>14,580 kW</td><td>1,620 kW</td></tr>
+<tr><td>Air-cooled rack</td><td>250</td><td>15</td><td>3,750 kW</td><td>–</td><td>3,750 kW</td></tr>
+<tr class="tot"><td>Total</td><td>370</td><td></td><td>19,950 kW</td><td>14,580 kW</td><td>5,370 kW</td></tr>
+</table></div>
+<p>Even an AI rack sends 10–20% of its heat to air. Add the air-cooled racks, and 5,370 kW, about 27% of this hall’s IT heat, still goes to air. Both systems are needed.</p>
+<p class="ldel"><b>Deliverable:</b> a rack density map showing the air / liquid split.</p>
+
+<h2 id="climate">3. Site climate and free cooling</h2>
+<figure class="lfig"><img src="fig3.png" alt="Dallas design temperatures: ASHRAE extreme annual 40.5 °C (size here), ASHRAE 0.4% 38.9 °C, hottest hour in the hourly file 38.3 °C" width="1260" height="1050" loading="lazy"><figcaption><b>Figure 3.</b> Dallas design temperatures.</figcaption></figure>
+<p><b>Decision:</b> the designer must check the data center’s location carefully and collect two kinds of weather data: the extreme design values and an hourly weather year.</p>
+<ul>
+<li><b>Extreme weather</b> is used to size the equipment.</li>
+<li><b>Hourly weather</b> is used to estimate annual energy and water use. This is what helps you choose the cooling system that gets the most free cooling.</li>
+</ul>
+<p><b>Don’t size from the hourly file.</b> A typical year is assembled from typical months, so it misses the hottest hours. For Dallas–Fort Worth, the hottest hour in the TMYx 2011–2025 file is 38.3 °C, while the ASHRAE extreme annual dry-bulb is 40.5 °C.</p>
+<p><b>Free-cooling potential.</b> The plant can free cool (reject heat without running compressors) when the outdoor air is colder than the water supply temperature, by at least the approach of the equipment in between. For dry coolers:</p>
+<p class="eq">T<sub>db</sub> ≤ T<sub>supply</sub> − approach<sub>dry cooler</sub></p>
+<div class="lex"><b>Example:</b> in Dallas, with dry coolers and a 5 K approach, a 20 °C water loop free cools for 2,795 hours a year (32%). A 30 °C loop free cools for 5,839 hours (67%). The supply temperature you set in section 5 decides which one you get.</div>
+<div class="tw"><table>
+<tr><th>Purpose</th><th>Data</th><th>Why</th></tr>
+<tr><td>Sizing (the worst hour)</td><td>ASHRAE extreme annual and 0.4% dry-bulb / wet-bulb</td><td>Equipment must work on the hottest day</td></tr>
+<tr><td>Energy and water (all 8,760 h)</td><td>Hourly weather year (TMY / TMYx)</td><td>Counts free-cooling hours across the year</td></tr>
+</table></div>
+<div class="tw"><table>
+<tr><th>Dallas–Fort Worth Intl AP (ASHRAE 2025)</th><th>Dry-bulb</th><th>Wet-bulb</th></tr>
+<tr><td>0.4% design value</td><td>38.9 °C</td><td>25.8 °C</td></tr>
+<tr><td>Extreme annual</td><td>40.5 °C</td><td>26.6 °C</td></tr>
+</table></div>
+<p><b>Other weather sources.</b> If weather data comes from the local authority or from simulation software, cross-check it against an official source such as ASHRAE. Values can differ with the project location and the owner’s requirements.</p>
+<p><b>Margin for heat waves.</b> The owner or the designer may add a few degrees to the extreme design temperature to allow for heat waves or future climate change. Record that margin in the BoD.</p>
+<p class="ldel"><b>Deliverable:</b> design conditions and annual free-cooling hours.</p>
+
+<h2 id="redundancy">4. Redundancy and Tier</h2>
+<figure class="lfig"><img src="fig4.png" alt="Redundancy: N is 4 duty units; N+1 adds one standby unit, N+2 adds two, 2N adds four" width="1260" height="1050" loading="lazy"><figcaption><b>Figure 4.</b> Redundancy: N + R.</figcaption></figure>
+<p><b>Decision:</b> confirm the Tier (Uptime Institute) or the Rated level (ANSI/TIA-942) that the project adopts.</p>
+<p>The owner chooses it. It sets how many spare units the plant has, how many distribution paths, and whether cooling must continue through a power failure.</p>
+<p><b>The redundancy notation:</b></p>
+<p class="eq">Installed units = N + R</p>
+<p>N is the number of units needed to carry the load. R is the number of spares: 1 for N+1, 2 for N+2, and N for 2N.</p>
+<p><b>Example:</b> if the later calculations show that 4 chillers carry the load, N+1 means 5 installed and 2N means 8. The Tier sets R now. The unit size and N come later, from the calculations.</p>
+<div class="tw"><table>
+<tr><th>Tier</th><th>Meaning for the cooling system</th></tr>
+<tr><td>I: Basic capacity</td><td>No spare units; maintenance needs a shutdown</td></tr>
+<tr><td>II: Redundant components</td><td>Spare units (e.g. N+1) on a single path</td></tr>
+<tr><td>III: Concurrently maintainable</td><td>Spare units and independent paths: any unit, pipe or valve can be taken out for maintenance without affecting the IT</td></tr>
+<tr><td>IV: Fault tolerant</td><td>A single failure anywhere doesn’t affect the IT; cooling is continuous</td></tr>
+</table></div>
+<p>Uptime Tiers and TIA Rated levels are separate systems. Use the exact definitions of whichever one the project adopts.</p>
+<p class="ldel"><b>Deliverable:</b> a redundancy concept schematic showing duty and standby units, distribution paths and isolation points.</p>
+
+<h2 id="temperatures">5. Air and liquid temperature limits</h2>
+<p><b>Decision:</b> set the supply temperatures for air and for liquid.</p>
+<h3>Air</h3>
+<figure class="lfig"><img src="fig5.png" alt="ASHRAE air classes: recommended 18–27 °C for A1 to A4 and 18–22 °C for H1; allowable A1 15–32, A2 10–35, A3 5–40, A4 5–45, H1 5–25 °C" width="1260" height="1050" loading="lazy"><figcaption><b>Figure 5.</b> ASHRAE air classes (°C).</figcaption></figure>
+<p>ASHRAE TC 9.9’s Thermal Guidelines for Data Processing Environments (5th edition, 2021) define the server inlet conditions. The <b>recommended</b> range is 18–27 °C for classes A1 to A4. The <b>allowable</b> range is wider and depends on the equipment class.</p>
+<p>The upper dew point in the recommended range is 15 °C. The IT vendor’s data sheet sets the final limits for each device.</p>
+<p>The hot aisle temperature follows from the inlet temperature:</p>
+<p class="eq">T<sub>hot aisle</sub> = T<sub>inlet</sub> + ΔT<sub>server</sub></p>
+<p>With a 20 °C inlet and a 10 K server rise, the hot aisle is about 30 °C. This sets the return air temperature to the cooling units, and it matters for people who work in the aisle.</p>
+<div class="tw"><table>
+<tr><th>Class</th><th>IT equipment</th><th>Environmental control</th><th>Recommended inlet</th><th>Allowable inlet</th></tr>
+<tr><td>A1</td><td>Enterprise servers, storage products</td><td>Tightly controlled</td><td>18–27 °C</td><td>15–32 °C</td></tr>
+<tr><td>A2</td><td>Volume servers, storage products, personal computers, workstations</td><td>Some control</td><td>18–27 °C</td><td>10–35 °C</td></tr>
+<tr><td>A3</td><td>Volume servers, storage products, personal computers, workstations</td><td>Some control</td><td>18–27 °C</td><td>5–40 °C</td></tr>
+<tr><td>A4</td><td>Volume servers, storage products, personal computers, workstations</td><td>Some control</td><td>18–27 °C</td><td>5–45 °C</td></tr>
+<tr><td>H1</td><td>High-density servers</td><td>–</td><td>18–22 °C</td><td>5–25 °C</td></tr>
+</table></div>
+<p class="lsrc">Source: ASHRAE TC 9.9, Thermal Guidelines for Data Processing Environments. H1 was added in the 5th edition (2021).</p>
+<h3>Liquid</h3>
+<figure class="lfig"><img src="fig6.png" alt="Dallas free-cooling hours by W class: W17 22%, W27 56%, W32 73%, W40 97%, W45 100% of the year" width="1260" height="1050" loading="lazy"><figcaption><b>Figure 6.</b> Dallas free-cooling hours by W class.</figcaption></figure>
+<p>The ASHRAE liquid cooling classes set the maximum <b>facility water (FWS)</b> supply temperature that the IT equipment must accept. The higher the class, the fewer hours the chillers run and the more hours the plant free cools.</p>
+<p>The rack loop behind the CDU (the technology cooling system, or TCS) runs warmer than the facility water by the CDU approach. ASHRAE gives it separate “S” classes.</p>
+<p class="eq">T<sub>TCS supply</sub> = T<sub>FWS supply</sub> + approach<sub>CDU</sub></p>
+<p>The CDU approach is typically 2–4 K.</p>
+<p><b>Rule:</b> every water supply temperature must stay above the room dew point.</p>
+<div class="lex"><b>Example:</b> for the liquid racks, facility water at 30 °C (W32) plus a 3 K approach gives a TCS supply of 33 °C, within the vendor’s 25–45 °C range.</div>
+<div class="tw"><table>
+<tr><th>Class</th><th>Max. facility water supply</th><th>Typical main cooling equipment</th><th>Typical supplemental equipment</th></tr>
+<tr><td>W17</td><td>17 °C</td><td>Chiller / cooling tower</td><td>Water-side economizer (cooling tower)</td></tr>
+<tr><td>W27</td><td>27 °C</td><td>Chiller / cooling tower</td><td>Water-side economizer (cooling tower)</td></tr>
+<tr><td>W32</td><td>32 °C</td><td>Cooling tower</td><td>Chiller or district heating system</td></tr>
+<tr><td>W40</td><td>40 °C</td><td>Cooling tower</td><td>Chiller or district heating system</td></tr>
+<tr><td>W45</td><td>45 °C</td><td>Cooling tower or dry cooler</td><td>District heating system</td></tr>
+<tr><td>W+</td><td>above 45 °C</td><td>Cooling tower or dry cooler</td><td>District heating system</td></tr>
+</table></div>
+<p class="lsrc">Class limits: ASHRAE TC 9.9 Thermal Guidelines, 5th ed. (2021). Equipment columns are ASHRAE TC 9.9’s “typical infrastructure design”, not requirements.</p>
+<p class="ldel"><b>Deliverable:</b> a supply temperature schedule.</p>
+
+<h2 id="targets">6. Energy, water and peak targets</h2>
+<figure class="lfig"><img src="fig7.png" alt="How PUE is built: IT energy 100; facility energy 123 = IT 100 + cooling 15 + electrical losses 6 + lighting and other 2; PUE = 1.23" width="1260" height="1050" loading="lazy"><figcaption><b>Figure 7.</b> How PUE is built (illustrative).</figcaption></figure>
+<p><b>Decision:</b> every data center has targets for annual energy and water use, set by the client. The engineer works to those targets and proposes systems that can meet them.</p>
+<p class="eq">PUE = facility energy / IT energy<br>WUE = site water (L) / IT energy (kWh)</p>
+<p>Both are annual totals.</p>
+<p><b>Peak demand:</b> annual PUE is an average over the year, so it hides the hottest hour. That hour is what the utility connection, transformers and generators are sized for, so agree a peak MW target as well.</p>
+<p><b>Code:</b> in the U.S., confirm which edition of ASHRAE 90.4 the jurisdiction has adopted. Its mechanical load component (MLC) becomes a target the design must meet.</p>
+<p class="ldel"><b>Deliverable:</b> agreed targets for annual energy (PUE), water (WUE), peak MW and code compliance.</p>
+
+<h2 id="bod">7. The Basis of Design sheet</h2>
+<p>Collect every input in one table, with its source, and have the owner sign it.</p>
+<div class="tw"><table class="bod">
+<tr><th>Item</th><th>Example value</th><th>Source</th></tr>
+<tr class="grp"><td colspan="3">Loads</td></tr>
+<tr><td>Final IT load</td><td>20 MW</td><td>Owner brief</td></tr>
+<tr><td>Phasing</td><td>5 → 12.5 → 20 MW (2027–2029)</td><td>Owner brief</td></tr>
+<tr><td>Liquid-cooled racks</td><td>120 racks × 135 kW, 90% to liquid</td><td>IT vendor data</td></tr>
+<tr><td>Air-cooled racks</td><td>250 racks × 15 kW</td><td>IT vendor data</td></tr>
+<tr class="grp"><td colspan="3">Climate (Dallas–Fort Worth Intl AP)</td></tr>
+<tr><td>Extreme annual</td><td>40.5 °C dry-bulb / 26.6 °C wet-bulb</td><td>ASHRAE 2025</td></tr>
+<tr><td>0.4% design</td><td>38.9 °C dry-bulb / 25.8 °C wet-bulb</td><td>ASHRAE 2025</td></tr>
+<tr><td>Hourly weather</td><td>TMYx 2011–2025</td><td>climate.onebuilding.org</td></tr>
+<tr class="grp"><td colspan="3">Redundancy</td></tr>
+<tr><td>Tier</td><td>Tier III, concurrently maintainable</td><td>Owner brief</td></tr>
+<tr><td>Spare units</td><td>N+1</td><td>Owner brief</td></tr>
+<tr class="grp"><td colspan="3">Temperatures</td></tr>
+<tr><td>Server air inlet</td><td>18–27 °C (class A1 / A2)</td><td>ASHRAE + IT vendor</td></tr>
+<tr><td>Room dew point</td><td>≤ 15 °C</td><td>ASHRAE</td></tr>
+<tr><td>Facility water (FWS)</td><td>30 °C supply (W32)</td><td>IT vendor + design</td></tr>
+<tr><td>Rack loop (TCS)</td><td>35 °C supply</td><td>IT vendor + design</td></tr>
+<tr class="grp"><td colspan="3">Targets</td></tr>
+<tr><td>Energy</td><td>Annual PUE</td><td>Owner</td></tr>
+<tr><td>Water</td><td>Annual WUE</td><td>Owner</td></tr>
+<tr><td>Peak demand</td><td>Peak MW</td><td>Owner + utility</td></tr>
+<tr><td>Code</td><td>ASHRAE 90.4 MLC</td><td>Energy code</td></tr>
+</table></div>
+<p>When a later step changes an input, such as a new rack model or a different Tier, update the BoD first and then redo everything that depends on it.</p>
+
+<h2 id="mistakes">8. Common mistakes</h2>
+<ol>
+<li><b>Taking the IT load as one number.</b> Without phasing, the plant is oversized on day one and runs inefficiently for years.</li>
+<li><b>Treating an AI hall as fully liquid-cooled.</b> 10–20% of the AI racks’ heat, plus all the other racks, still needs air cooling.</li>
+<li><b>Sizing from the TMY file.</b> It misses the hottest hours. Size from ASHRAE extreme values, and use the TMY file to count hours.</li>
+<li><b>Choosing a cold supply temperature out of habit.</b> Each degree colder costs free-cooling hours and adds chiller energy. In Dallas, a 20 °C loop free cools for 32% of the year and a 30 °C loop for 67%.</li>
+<li><b>Assuming the Tier.</b> The owner chooses it and writes it in the BoD. It drives the cost of the whole plant.</li>
+<li><b>Setting only an annual PUE target.</b> Add a peak MW target and a water target, because those are what the utility and the water supplier will ask about.</li>
+</ol>
+
+  <div class="lnav"><a class="btn" href="../index.html">← Back to the roadmap</a><span>Next: Step 2, air cooling distribution and containment (coming soon)</span></div>
+</article>
+</main>
+<footer class="sitefoot" data-root="../../../"></footer>
+<script src="../../../shared/js/site.js"></script>
+</body>
+</html>

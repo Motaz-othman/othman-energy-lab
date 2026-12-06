@@ -40,6 +40,7 @@ list.forEach(build);
 (function sitemap(){
   const {execSync}=require('child_process'), B='https://www.oenergylab.com/';
   const pages=[['',['index.html']],['about/',['about']],['contact/',['contact']],['data-centers/',['data-centers/index.html']],...all.map(r=>[r+'/',[r]]),['articles/',['articles/index.html']],['learn/',['learn/index.html']],['learn/data-center-cooling-roadmap/',['learn']],
+    ...fs.readdirSync(path.join(ROOT,'learn','data-center-cooling-roadmap')).filter(d=>fs.existsSync(path.join(ROOT,'learn','data-center-cooling-roadmap',d,'index.html'))).map(d=>['learn/data-center-cooling-roadmap/'+d+'/',['learn/data-center-cooling-roadmap/'+d,'tools/lessons']]),
     ...fs.readdirSync(path.join(ROOT,'articles')).filter(d=>fs.existsSync(path.join(ROOT,'articles',d,'index.html'))).map(d=>['articles/'+d+'/',['articles/'+d]])];
   const day=paths=>{ try{ return execSync(`git log -1 --format=%cs -- ${paths.join(' ')}`,{cwd:ROOT}).toString().trim(); }catch(e){ return ''; } };
   const today=new Date().toISOString().slice(0,10);
