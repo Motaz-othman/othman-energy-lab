@@ -858,12 +858,14 @@ function simulate(wx,p,des){
       const i={h,Ww,Pw,Pd,k:Ww>1e-9?(Pd-Pw)/Ww:0}; it.push(i); byDay[dayOf(h)].push(i); }
     // each day: first hold the day's highest hourly power as low as the water allows (level L: hours above it get just enough water to reach it),
     // then spend what is left where it saves the most power per m³
-    if(p.tseDay>0) byDay.forEach(d=>{ const w=d.filter(i=>i.Ww>1e-9&&i.k>0); d.forEach(i=>{ if(i.Ww>1e-9) f[i.h]=0; }); if(!w.length) return;
+    if(p.tseDay>0) byDay.forEach(d=>{ const all=d.filter(i=>i.Ww>1e-9), w=all.filter(i=>i.k>0); if(all.reduce((t,i)=>t+i.Ww,0)<=p.tseDay) return;   // enough water: as without a limit
+      all.forEach(i=>f[i.h]=0); let b=p.tseDay;
+      if(w.length){
       const x=(i,L)=>Math.max(0,Math.min(1,(i.Pd-L)/(i.Pd-i.Pw))), need=L=>w.reduce((t,i)=>t+x(i,L)*i.Ww,0);
       let lo=Math.min(...w.map(i=>i.Pw)), hi=Math.max(...w.map(i=>i.Pd));
       if(need(lo)<=p.tseDay) lo=hi=lo; else for(let k=0;k<40;k++){ const m=(lo+hi)/2; if(need(m)>p.tseDay) lo=m; else hi=m; }
-      let b=p.tseDay; w.forEach(i=>{ f[i.h]=x(i,hi); b-=f[i.h]*i.Ww; });
-      w.sort((u,v)=>v.k-u.k).forEach(i=>{ if(b<=0) return; const add=Math.min((1-f[i.h])*i.Ww,b); f[i.h]+=add/i.Ww; b-=add; }); });
+      w.forEach(i=>{ f[i.h]=x(i,hi); b-=f[i.h]*i.Ww; }); }
+      all.sort((u,v)=>v.k-u.k).forEach(i=>{ if(b<=0) return; const add=Math.min((1-f[i.h])*i.Ww,b); f[i.h]+=add/i.Ww; b-=add; }); });
     if(key==='Q'&&p.tseYr>0){ let ex=it.reduce((t,i)=>t+f[i.h]*i.Ww,0)-p.tseYr;
       if(ex>0) it.filter(i=>i.Ww>1e-9&&f[i.h]>0).sort((x,y)=>x.k-y.k).forEach(i=>{ if(ex<=0) return; const c=Math.min(f[i.h]*i.Ww,ex); f[i.h]-=c/i.Ww; ex-=c; }); }
     let dryH=0; it.forEach(i=>{ if(i.Ww>1e-9) dryH+=(1-f[i.h])*hs; });
@@ -871,20 +873,21 @@ function simulate(wx,p,des){
   };
   const mixA=(w,d,x)=>{ const o={}; ['P','Pc','Pf','Pp','Pt','Qw'].forEach(k=>o[k]=x*w[k]+(1-x)*d[k]); o.cop=x>=0.5?w.cop:d.cop; return o; };
   for(const o of OPTIONS){
-    const cw=capOn&&CAPW.includes(o.id), SA=cw?wetShare(o,'Q'):null, SB=cw?wetShare(o,'Qd'):null;
+    const C=p.cases||{}, cw=capOn&&CAPW.includes(o.id), SA=cw?wetShare(o,'Q'):null, SB=cw?wetShare(o,'Qd'):null;
     const r={o,E:0,Ec:0,Ef:0,Ep:0,Et:0,W:0,yMax:0,yAbove:0,free:[0,0],part:[0,0],mech:[0,0],hotCW:0,
-      mFree:[new Array(12).fill(0),new Array(12).fill(0)],mPart:[new Array(12).fill(0),new Array(12).fill(0)],mMech:[new Array(12).fill(0),new Array(12).fill(0)],copSum:0,copN:0,cwMax:0,Wday:0};
+      mFree:[new Array(12).fill(0),new Array(12).fill(0)],mPart:[new Array(12).fill(0),new Array(12).fill(0)],mMech:[new Array(12).fill(0),new Array(12).fill(0)],copSum:0,copN:0,cwMax:0,Wday:0,yIn:0,shortH:0,shortX:0};
     const day=new Array(Math.ceil(n*hs/24)).fill(0);   // water per day at 100% IT load (m³), for the peak day
     const dP=des[o.id].P, capped=new Set((wx.station&&wx.station.capH)||[]);
     for(let h=0;h<n;h++){
-      const db=wx.T[h], wb=wx.Twb[h], m=wx.mon[h]; let P100=0;
+      const db=wx.T[h], wb=wx.Twb[h], m=wx.mon[h]; let P100=0, sh=false;
       loops.forEach((L,li)=>{
         if(L.Q<=0) return;
         const hw=hourModel(o,L,db,wb,p), fa=SA?SA.f[h]:1, fb=SB?SB.f[h]:1;   // fa, fb: share of the hour with water (TSE allocation)
         const hd=SA&&(fa<1||fb<1)?hourModel(o,L,db,wb,p,true):null, hm=hd&&fa<0.5?hd:hw, ff=hm.ff;
         const aw=hw.calc(L.Q), a=hd?mixA(aw,hd.calc(L.Q),fa):aw;
-        const a100w=hw.calc(L.Qd), a100=hd?mixA(a100w,hd.calc(L.Qd),fb):a100w; P100+=a100.P;   // the same hour at 100% IT load (bounding check of the design cases)
+        const a100w=hw.calc(L.Qd), d100=hd?hd.calc(L.Qd):null, a100=hd?mixA(a100w,d100,fb):a100w; P100+=a100.P;   // the same hour at 100% IT load (bounding check of the design cases)
         day[dayOf(h)]+=fb*waterKgH(o,a100w.Qw,db,wb,p,hw.wet)*hs/1000;
+        if(d100&&fb<1&&d100.plr>1.0001){ sh=true; r.shortX=Math.max(r.shortX,d100.plr); }   // dry hour beyond the installed chillers (units sized for pre-cooled air)
         if(hd&&fa<1&&hd.ecw!=null){ if(hd.ecw>r.cwMax) r.cwMax=hd.ecw; if(hd.ecw>(r.cwDry||0)) r.cwDry=hd.ecw; }
         r.E+=a.P; r.Ec+=a.Pc; r.Ef+=a.Pf; r.Ep+=a.Pp; r.Et+=a.Pt;
         if(a.cop){r.copSum+=a.cop; r.copN++;}
@@ -893,7 +896,8 @@ function simulate(wx,p,des){
         if(fa>0&&hw.ecw!=null&&hw.ecw>r.cwMax) r.cwMax=hw.ecw;
         if(ff>=1){r.free[li]++; r.mFree[li][m]++;} else if(ff>0){r.part[li]++; r.mPart[li][m]++;} else {r.mech[li]++; r.mMech[li][m]++;}
       });
-      if(!capped.has(h)){ if(P100>r.yMax) r.yMax=P100; if(P100>dP+1e-6) r.yAbove+=hs; }   // flagged (capped) hours are not design hours
+      if(sh) r.shortH+=hs;
+      if(!capped.has(h)){ if(P100>r.yMax) r.yMax=P100; if(SB&&C.custom&&db<=C.A.db&&wb<=C.B.wb&&P100>r.yIn) r.yIn=P100; if(P100>dP+1e-6) r.yAbove+=hs; }   // flagged (capped) hours are not design hours
     }
     const Qyr=loops.reduce((s,L)=>s+L.Q,0)*n, d=des[o.id];
     ['E','Ec','Ef','Ep','Et'].forEach(k=>r[k]*=hs/1000);   // MWh
@@ -909,7 +913,8 @@ function simulate(wx,p,des){
       if(r.cwMax>p.wcMax2) r.warns.push(`Condenser water above ${p.wcMax2} °C: beyond the usual high-lift range; confirm with the chiller manufacturer.`); }
     // design peak: the highest of Case A, Case B and the typical-year maximum, all at 100% IT load;
     // entered design values set the peak (hotter hours of the typical year are then not design hours)
-    r.peak=p.cases&&p.cases.custom?d.P:Math.max(d.P,r.yMax); r.peakCase=r.peak>d.P+1e-6?'year':d.worst; r.yExcess=Math.max(0,r.yMax-d.P);
+    // with a TSE allocation, hours within the entered design condition that run short of water can set it
+    r.peak=C.custom?Math.max(d.P,r.yIn):Math.max(d.P,r.yMax); r.peakCase=r.peak>d.P+1e-6?'year':d.worst; r.yExcess=Math.max(0,r.yMax-d.P);
     r.Wday=Math.max(0,...day);                       // peak day of the typical year, m³/day at 100% IT load
     r.Wpeak=d.W; r.WpeakLo=d.Wlo; r.WpeakHi=d.Whi;
     ['free','part','mech'].forEach(k=>r[k]=r[k].map(v=>v*hs));

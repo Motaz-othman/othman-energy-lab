@@ -94,7 +94,7 @@ function renderReco(){
       <div class="stop">${status}</div>
       <div class="sname" title="${esc(r.o.name)}">${r.o.short}</div>
       <div class="kn">${key.map(([l,v,t,u],j)=>{ const hi=!r.excluded&&v(r)<=bestV[j]*(1+1e-6)+1e-9; return `<div class="m-${MK[j]}${hi?' hi':''}"><span class="kl"><i>${ic(MK[j])}</i>${l}${hi?'<b class="best" title="Best value">Best</b>':''}</span><span class="kvr"><span class="kv">${t(r)}</span><span class="ku">${u}</span></span></div>`; }).join('')}</div>
-      ${[warn,r.dryH>0&&!r.excluded?`Held to the TSE allocation: less water for ${fmt(r.dryH)} h/yr`:''].filter(Boolean).map(w=>`<div class="cwarn">${w}</div>`).join('')}
+      ${[warn,r.dryH>0&&!r.excluded?`Held to the TSE allocation: less water for ${fmt(r.dryH)} h/yr`:'',r.shortH>0&&!r.excluded?`Chillers short of capacity when dry: ${fmt(r.shortH)} h/yr (up to ${fmt((r.shortX-1)*100)}% over); size them for dry operation`:''].filter(Boolean).map(w=>`<div class="cwarn">${w}</div>`).join('')}
       <button class="link" data-sys="${id}">See system →</button></div>`; });
   // the temperatures behind the results, in one line above the cards
   const src=v=>!isNaN(v)?'entered':st&&st.ashrae?'ASHRAE extreme':'hottest hour';
