@@ -79,24 +79,23 @@
     <div><label for="tseD">TSE available (m³/day)</label><input type="number" id="tseD" min="0" step="50" placeholder="no limit"></div>
     <div><label for="tseY">TSE available (k m³/yr)</label><input type="number" id="tseY" min="0" step="10" placeholder="no limit"></div>
   </div>
-  <div class="note">Blank = no limit. Hybrid, adiabatic and pre-cooled air-cooled plants use water up to this and run dry for the rest (hottest hours get water first); towers-only plants that need more are marked not applicable.</div>
+  <h3>Liquid cooling loop</h3>
+  <div class="row">
+    <div><label for="lcs">Supply (°C)</label><input type="number" id="lcs" value="30" min="5" max="50" step="1"></div>
+    <div><label for="lcr">Return (°C)</label><input type="number" id="lcr" value="40" min="6" max="65" step="1"></div>
+  </div>
+  <h3>Air cooling loop <span id="airShare" style="text-transform:none;letter-spacing:0;font-weight:400"></span></h3>
+  <div class="row">
+    <div><label for="acs">Supply (°C)</label><input type="number" id="acs" value="20" min="5" max="40" step="1"></div>
+    <div><label for="acr">Return (°C)</label><input type="number" id="acr" value="30" min="6" max="50" step="1"></div>
+  </div>
 
   <h2 class="more-h"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>More settings</h2>
-  <label class="chk" for="wp1"><input type="checkbox" id="wp1" checked><span><b>White Paper 1 settings</b><small>On: the basis of the published white paper. Off: the improved model (least-power chiller staging, pump efficiency falling at low speed).</small></span></label>
+  <input type="checkbox" id="wp1" checked hidden>
   <details>
-    <summary>Load and loop temperatures</summary>
+    <summary>Operating load</summary>
     <label for="lf">Usual operating load (% of design)</label><input type="number" id="lf" value="80" min="10" max="100" step="5">
     <div class="note">For annual results; peaks always use 100%.</div>
-    <h3>Liquid cooling loop</h3>
-    <div class="row">
-      <div><label for="lcs">Supply (°C)</label><input type="number" id="lcs" value="30" min="5" max="50" step="1"></div>
-      <div><label for="lcr">Return (°C)</label><input type="number" id="lcr" value="40" min="6" max="65" step="1"></div>
-    </div>
-    <h3>Air cooling loop <span id="airShare" style="text-transform:none;letter-spacing:0;font-weight:400"></span></h3>
-    <div class="row">
-      <div><label for="acs">Supply (°C)</label><input type="number" id="acs" value="20" min="5" max="40" step="1"></div>
-      <div><label for="acr">Return (°C)</label><input type="number" id="acr" value="30" min="6" max="50" step="1"></div>
-    </div>
   </details>
   <details>
     <summary>Design condition (extreme weather)</summary>
