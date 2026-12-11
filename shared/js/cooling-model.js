@@ -192,7 +192,7 @@ function designCases(wx,A,dbIn,wbIn){
   let hA=0,hB=-1; wx.T.forEach((t,h)=>{ if(t>wx.T[hA]) hA=h; if(ok(h)&&(hB<0||wx.Twb[h]>wx.Twb[hB])) hB=h; });
   if(hB<0) hB=wx.Twb.indexOf(Math.max(...wx.Twb));
   const dbA=isNaN(dbIn)?(A?A.extDB:wx.T[hA]):dbIn, wbB=isNaN(wbIn)?(A?A.extWB:wx.Twb[hB]):wbIn;
-  return {A:{db:dbA,wb:Math.min(wx.Twb[hA],dbA)}, B:{db:Math.max(wx.T[hB],wbB),wb:wbB}};
+  return {A:{db:dbA,wb:Math.min(wx.Twb[hA],dbA)}, B:{db:Math.max(wx.T[hB],wbB),wb:wbB}, custom:!isNaN(dbIn)||!isNaN(wbIn)};
 }
 
 // design check at both cases, 100% load; also records each option's design heat rejected (sets fan / pump speeds hourly)
@@ -250,8 +250,9 @@ function simulate(wx,p,des){
     if(o.id==='wcdc'&&r.cwMax>p.wcMax){ const X=r.cwMax.toFixed(1);
       r.warns.push(`Condenser water reaches ${X} °C ${Math.round(r.hotCW)>0?`and is above ${p.wcMax} °C for ${Math.round(r.hotCW).toLocaleString('en-US')} hours a year`:`in the extreme design hour only (never above ${p.wcMax} °C in the typical year)`}: high-lift water-cooled chillers rated for at least ${X} °C entering condenser water are required.`);
       if(r.cwMax>p.wcMax2) r.warns.push(`Condenser water above ${p.wcMax2} °C: beyond the usual high-lift range; confirm with the chiller manufacturer.`); }
-    // design peak: the highest of Case A, Case B and the typical-year maximum, all at 100% IT load
-    r.peak=Math.max(d.P,r.yMax); r.peakCase=r.yMax>d.P+1e-6?'year':d.worst; r.yExcess=Math.max(0,r.yMax-d.P);
+    // design peak: the highest of Case A, Case B and the typical-year maximum, all at 100% IT load;
+    // entered design values set the peak (hotter hours of the typical year are then not design hours)
+    r.peak=p.cases&&p.cases.custom?d.P:Math.max(d.P,r.yMax); r.peakCase=r.peak>d.P+1e-6?'year':d.worst; r.yExcess=Math.max(0,r.yMax-d.P);
     r.Wpeak=d.W; r.WpeakLo=d.Wlo; r.WpeakHi=d.Whi;
     ['free','part','mech'].forEach(k=>r[k]=r[k].map(v=>v*hs));
     r.mlc=r.E*1000/(Qyr*hs);
