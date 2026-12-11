@@ -1481,7 +1481,12 @@ function renderReco(){
       <div class="kn">${key.map(([l,v,t,u],j)=>{ const hi=!r.excluded&&v(r)<=bestV[j]*(1+1e-6)+1e-9; return `<div class="m-${MK[j]}${hi?' hi':''}"><span class="kl"><i>${ic(MK[j])}</i>${l}${hi?'<b class="best" title="Best value">Best</b>':''}</span><span class="kvr"><span class="kv">${t(r)}</span><span class="ku">${u}</span></span></div>`; }).join('')}</div>
       ${warn?`<div class="cwarn">${warn}</div>`:''}
       <button class="link" data-sys="${id}">See system →</button></div>`; });
-  $('reco').innerHTML=`${banners}${verdict}<div class="scards">${cards.join('')}</div>`;
+  // the temperatures behind the results, in one line above the cards
+  const src=v=>!isNaN(v)?'entered':st&&st.ashrae?'ASHRAE extreme':'hottest hour';
+  const yMax=Math.max(...WX.T);
+  const sD=src(P.dbIn), sW=src(P.wbIn);
+  const basis=`<div class="dbasis"><b>Temperatures used:</b> peak power at ${fmt(C.A.db,1)} °C dry-bulb${sD===sW?'':` (${sD})`} and ${fmt(C.B.wb,1)} °C wet-bulb (${sW})${C.custom?'':`, or a hotter hour of the weather year (up to ${fmt(yMax,1)} °C)`}. Annual results: 8,760 hours, ${fmt(Math.min(...WX.T),1)} to ${fmt(yMax,1)} °C.</div>`;
+  $('reco').innerHTML=`${banners}${verdict}${basis}<div class="scards">${cards.join('')}</div>`;
 }
 
 
