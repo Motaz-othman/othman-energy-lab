@@ -292,6 +292,10 @@ function score(res,p,des){
   ids.forEach(id=>{ const r=res[id]; r.excluded=null;
     if(r.o.water&&p.water==='none') r.excluded='Needs water';
     if(!r.excluded && des && !des[id].ok) r.excluded='Fails design day';
+    // TSE allocation (optional): a system that needs more than the peak day or the annual volume available is not applicable
+    const n0=v=>Math.round(v).toLocaleString('en-US');
+    if(!r.excluded && p.tseDay>0 && r.Wday>p.tseDay) r.excluded=`Exceeds TSE: ${n0(r.Wday)} > ${n0(p.tseDay)} m³/day`;
+    if(!r.excluded && p.tseYr>0 && r.W>p.tseYr) r.excluded=`Exceeds TSE: ${n0(r.W/1000)}k > ${n0(p.tseYr/1000)}k m³/yr`;
     r.capMid=(r.capLo+r.capHi)/2;
   });
   const ok=ids.filter(id=>!res[id].excluded);

@@ -17,7 +17,7 @@ function params(){
     {name:'LC',Ts:g('lcs'),Tr:Math.max(g('lcr'),g('lcs')+1),Qd:Qd*lcp,Q:Qd*lcp*lf},
     {name:'Air',Ts:g('acs'),Tr:Math.max(g('acr'),g('acs')+1),Qd:Qd*(1-lcp),Q:Qd*(1-lcp)*lf}];
   const rates={}; RATES.forEach(r=>rates[r.id]={lo:g('rl_'+r.id),hi:g('rh_'+r.id)});
-  return {...BASIS,Qd,lf,loops,water:$('water').value,wp1:$('wp1').checked,dbIn:g('dbD'),wbIn:g('wbD'),
+  return {...BASIS,Qd,lf,loops,water:$('water').value,wp1:$('wp1').checked,tseDay:g('tseD'),tseYr:g('tseY')*1000,dbIn:g('dbD'),wbIn:g('wbD'),
     copA:g('copA'),copW:g('copW'),copMax:g('copMax'),unitWL:Math.max(100,g('unitWL')),unitWA:Math.max(100,g('unitWA')),unitA:Math.max(50,g('unitA')),derA:Math.max(0,g('derA'))/100,
     acMax:g('acMax'),wcMax:g('wcMax'),aCT:g('aCT'),aDC:g('aDC'),aAD:g('aAD'),aHX:g('aHX'),swAD:g('swAD'),cwSet:g('cwSet'),eAD:g('eAD'),padOn:g('padOn'),padEff:g('padEff'),coc:Math.max(1.5,g('coc')),
     kCT:g('kCT')/100,kDC:g('kDC')/100,kAD:g('kAD')/100,dpCDU:g('dpCDU'),dpPri:g('dpPri'),dpSec:g('dpSec'),dpCW:g('dpCW'),dpCWd:g('dpCWd'),etaP:Math.min(1,Math.max(0.2,g('etaP')/100)),
@@ -48,6 +48,7 @@ function run(){
   SCEN={}; ['plenty','limited','none'].forEach(w=>{ const c=Object.fromEntries(Object.entries(RES).map(([k,v])=>[k,{...v}])); SCEN[w]=score(c,{...P,water:w},DES)[0]||null; });
   renderReco(); renderSystem(); renderEff(); renderCarbon(); renderCons(); renderRun(); renderClimate();
 }
+const tseOn=()=>P&&(P.tseDay>0||P.tseYr>0);   // a TSE allocation was entered
 const order=()=>[...RANK,...OPTIONS.map(o=>o.id).filter(id=>!RANK.includes(id))];
 const sel=()=>(RES[PICK]&&PICK)||RANK[0]||OPTIONS[0].id;   // system shown in the Systems tab: user's pick, else the recommendation
 const tag=(id,i)=>RES[id].excluded?`<span class="tag x">${RES[id].excluded}</span>`:'';
@@ -81,7 +82,7 @@ function renderReco(){
   const MK=['el','pk','w','w','co'];
   const key=[['Electricity',r=>r.E,r=>`${fmt(r.E/1000,1)}`,'GWh/yr'],['Peak power',r=>r.peak,r=>`${fmt(r.peak/1000,1)}`,'MW'],['Water',r=>r.W,r=>r.W<1?'0':fmt(r.W/1000,0),'k m³/yr'],['Peak day water',r=>r.Wday,r=>r.Wday<1?'0':fmt(r.Wday,0),'m³/day'],['CO₂',r=>r.co2,r=>fmt(r.co2/1000,1),'kt/yr']];
   const bestV=key.map(([,v])=>RANK.length?Math.min(...RANK.map(i=>v(RES[i]))):null);
-  const WL={plenty:'If TSE is available',limited:'If TSE is limited',none:'If there is no water'};
+  const WL={plenty:tseOn()?'Within TSE allocation':'If TSE is available',limited:'If TSE is limited',none:'If there is no water'};
   const D='<path d="M12 2.7s-6 6.4-6 11.3a6 6 0 0 0 12 0c0-4.9-6-11.3-6-11.3z"/>', sv=p=>`<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
   const WI={plenty:sv(D+'<path d="M9 14.5h6"/><path d="M12 11.5v6"/>'),limited:sv(D+'<path d="M6.2 14h11.6"/>'),none:sv(D+'<path d="M3 3l18 18"/>')};
   const recs=id=>Object.keys(WL).filter(w=>SCEN[w]===id);
@@ -108,7 +109,7 @@ function renderReco(){
 function renderSystem(){
   const id=sel(), r=RES[id];
   $('sysSeg').innerHTML=OPTIONS.map(o=>`<button data-sys="${o.id}" class="${o.id===id?'on':''}">${RES[o.id].excluded?'<span class="rk">✕</span>':''}${o.short}</button>`).join('');
-  const WLs={plenty:'if TSE is available',limited:'if TSE is limited',none:'if there is no water'};
+  const WLs={plenty:tseOn()?'within the TSE allocation':'if TSE is available',limited:'if TSE is limited',none:'if there is no water'};
   const status=r.excluded?`<span class="tag x">${r.excluded}</span>`:Object.keys(WLs).filter(w=>SCEN[w]===id).map(w=>`<span class="tag ok">Recommended ${WLs[w]}</span>`).join('');
   $('sysHead').innerHTML=`<h2>${r.o.name}</h2>${status}`;
   $('sysSvg').innerHTML=r.warns.map(w=>`<div class="banner">${w}</div>`).join('')+schematic(id);
@@ -242,7 +243,7 @@ function exportReport(){
   const loopName=i=>i?'Air loop':'Liquid loop', B=v=>({v,b:true});
   const withNote=(rows,id)=>{ const n=id&&$(id)&&$(id).textContent.trim(); return n?[...rows,[],['Note: '+n]]:rows; };
   const sheet=(name,id,note,extra)=>({name,rows:withNote(tableRows($(id)),note),head:[0],...extra});
-  const WLx={plenty:'If TSE is available',limited:'If TSE is limited',none:'If there is no water'}, rank=Object.keys(WLx).map(w=>[WLx[w],SCEN[w]?RES[SCEN[w]].o.name:'–']);
+  const WLx={plenty:tseOn()?'Within TSE allocation':'If TSE is available',limited:'If TSE is limited',none:'If there is no water'}, rank=Object.keys(WLx).map(w=>[WLx[w],SCEN[w]?RES[SCEN[w]].o.name:'–']);
   const summary=[
     [B('Othman Energy Lab · Cooling Plant Selector report')],
     ['Exported',new Date().toLocaleString('en-GB')],

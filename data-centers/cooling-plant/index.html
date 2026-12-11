@@ -75,6 +75,11 @@
     <div><label for="it">Cooling load (MW)</label><input type="number" id="it" value="20" min="0.1" step="0.5"></div>
     <div><label for="lcp">Liquid-cooled share (%)</label><input type="number" id="lcp" value="80" min="0" max="100" step="5"></div>
   </div>
+  <div class="row">
+    <div><label for="tseD">TSE available (m³/day)</label><input type="number" id="tseD" min="0" step="50" placeholder="no limit"></div>
+    <div><label for="tseY">TSE available (k m³/yr)</label><input type="number" id="tseY" min="0" step="10" placeholder="no limit"></div>
+  </div>
+  <div class="note">Blank = no limit. Systems that need more water than this are marked not applicable.</div>
 
   <h2 class="more-h"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>More settings</h2>
   <label class="chk" for="wp1"><input type="checkbox" id="wp1" checked><span><b>White Paper 1 settings</b><small>On: the basis of the published white paper. Off: the improved model (least-power chiller staging, pump efficiency falling at low speed).</small></span></label>
