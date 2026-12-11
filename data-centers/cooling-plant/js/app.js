@@ -235,6 +235,14 @@ $('csvSample').onclick=()=>{ const c=sampleCity(), y=WX&&WX.station&&WX.name===c
   setTimeout(()=>URL.revokeObjectURL(url),1000); };
 $('city').addEventListener('change',showSampleNote); showSampleNote();
 document.querySelectorAll('#inputs input:not([type=file]), #inputs select:not(#city)').forEach(el=>el.addEventListener('input',run));
+// units inside the number boxes (as on the result cards): the unit in brackets at the end of a label is shown after the number;
+// it stays in the label text (hidden), so the Excel inputs sheet keeps it
+document.querySelectorAll('#inputs label[for]').forEach(l=>{ const el=$(l.htmlFor); if(!el||el.type!=='number') return;
+  const m=l.innerHTML.match(/^(.*?)\s*\(([^()]+)\)\s*$/s); if(!m||m[2].length>8) return;   // long units stay in the label
+  l.innerHTML=`${m[1]}<span class="vh"> (${m[2]})</span>`;
+  const w=document.createElement('span'); w.className='ubox'; el.replaceWith(w); w.append(el);
+  const u=document.createElement('span'); u.className='u'; u.textContent=m[2]; w.append(u); el.style.paddingRight=Math.round(m[2].length*6.6+18)+'px'; });
+
 document.querySelectorAll('#loopSeg button').forEach(b=>b.onclick=()=>{ document.querySelectorAll('#loopSeg button').forEach(x=>x.classList.remove('on')); b.classList.add('on'); LOOP=+b.dataset.l; renderMonthly(); });
 if(window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',run);
 showPane('sys');

@@ -493,6 +493,13 @@ label.chk small{font-size:12px;color:var(--text2);line-height:1.4}
 .scard .sname,.scard.rec .sname{min-height:2.7em;display:flex;align-items:center;justify-content:center}
 .reco{border-left:1px solid var(--border)}
 .wrec.wneed i{background:var(--grey2)}.wrec.wneed small{color:var(--text2)}
+
+/* units inside the input boxes */
+.ubox{position:relative;display:block}
+.ubox input{padding-right:var(--up,64px);-moz-appearance:textfield;appearance:textfield}
+.ubox input::-webkit-inner-spin-button,.ubox input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.ubox .u{position:absolute;right:9px;top:50%;transform:translateY(-50%);font-size:12px;color:var(--muted);pointer-events:none;white-space:nowrap}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <meta name="author" content="Mutaz Othman">
@@ -549,8 +556,8 @@ label.chk small{font-size:12px;color:var(--text2);line-height:1.4}
     <div><label for="acr">Return (°C)</label><input type="number" id="acr" value="30" min="6" max="50" step="1"></div>
   </div>
   <div class="row">
-    <div><label for="tseD">TSE available (m³/day)</label><input type="number" id="tseD" min="0" step="50" placeholder="no limit"></div>
-    <div><label for="tseY">TSE available (k m³/yr)</label><input type="number" id="tseY" min="0" step="10" placeholder="no limit"></div>
+    <div><label for="tseD">TSE per day (m³/day)</label><input type="number" id="tseD" min="0" step="50" placeholder="no limit"></div>
+    <div><label for="tseY">TSE per year (k m³/yr)</label><input type="number" id="tseY" min="0" step="10" placeholder="no limit"></div>
   </div>
 
   <h2 class="more-h"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>More settings</h2>
@@ -1673,6 +1680,14 @@ $('csvSample').onclick=()=>{ const c=sampleCity(), y=WX&&WX.station&&WX.name===c
   setTimeout(()=>URL.revokeObjectURL(url),1000); };
 $('city').addEventListener('change',showSampleNote); showSampleNote();
 document.querySelectorAll('#inputs input:not([type=file]), #inputs select:not(#city)').forEach(el=>el.addEventListener('input',run));
+// units inside the number boxes (as on the result cards): the unit in brackets at the end of a label is shown after the number;
+// it stays in the label text (hidden), so the Excel inputs sheet keeps it
+document.querySelectorAll('#inputs label[for]').forEach(l=>{ const el=$(l.htmlFor); if(!el||el.type!=='number') return;
+  const m=l.innerHTML.match(/^(.*?)\s*\(([^()]+)\)\s*$/s); if(!m||m[2].length>8) return;   // long units stay in the label
+  l.innerHTML=`${m[1]}<span class="vh"> (${m[2]})</span>`;
+  const w=document.createElement('span'); w.className='ubox'; el.replaceWith(w); w.append(el);
+  const u=document.createElement('span'); u.className='u'; u.textContent=m[2]; w.append(u); el.style.paddingRight=Math.round(m[2].length*6.6+18)+'px'; });
+
 document.querySelectorAll('#loopSeg button').forEach(b=>b.onclick=()=>{ document.querySelectorAll('#loopSeg button').forEach(x=>x.classList.remove('on')); b.classList.add('on'); LOOP=+b.dataset.l; renderMonthly(); });
 if(window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',run);
 showPane('sys');
