@@ -82,7 +82,7 @@ const rptTable=id=>{ const h=$(id)?$(id).innerHTML:''; return h.replace(/class="
 function buildReport(){
   const ids=order(), rec=RANK[0]?RES[RANK[0]]:null, st=WX.station, now=new Date();
   const date=now.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
-  const loopTxt2=i=>`${i?'Air':'Liquid'} loop: ${fmt(P.loops[i].Qd/1000,1)} MW, supply ${P.loops[i].Ts} °C / return ${P.loops[i].Tr} °C`;
+  const loopTxt2=i=>`${i?'Air':'Liquid'} loop: ${fmt(P.loops[i].Qs/1000,1)} MW sized, supply ${P.loops[i].Ts} °C / return ${P.loops[i].Tr} °C`;
   const desSrc=isNaN(P.dbIn)||isNaN(P.wbIn)?(ashrae()?'ASHRAE 2025 extreme annual values':'hottest hours in the weather data'):'entered design values';
   const waterTxt='Compared for three cases: TSE available, TSE limited, no water';
   // ---- page 1: basis and recommendation
@@ -96,8 +96,8 @@ function buildReport(){
       <dt>Case A</dt><dd>db ${fmt(P.cases.A.db,1)} °C / wb ${fmt(P.cases.A.wb,1)} °C</dd><dt>Case B</dt><dd>wb ${fmt(P.cases.B.wb,1)} °C / db ${fmt(P.cases.B.db,1)} °C</dd><dt>Design basis</dt><dd>${desSrc}</dd></dl></div>
     <div class="box"><h3>Load and site conditions</h3><dl class="kv">
       <dt>Cooling load</dt><dd>${fmt(P.Qd/1000,1)} MW at full IT load</dd><dt>Frequent load</dt><dd>${fmt(P.lf*100)}%</dd>
-      <dt>Liquid loop</dt><dd>${fmt(P.loops[0].Qd/1000,1)} MW · ${P.loops[0].Ts}/${P.loops[0].Tr} °C</dd>
-      <dt>Air loop</dt><dd>${fmt(P.loops[1].Qd/1000,1)} MW · ${P.loops[1].Ts}/${P.loops[1].Tr} °C</dd>
+      <dt>Liquid loop</dt><dd>${fmt(P.loops[0].Qs/1000,1)} MW sized (${fmt(P.lcp*100)}% of IT) · ${P.loops[0].Ts}/${P.loops[0].Tr} °C</dd>
+      <dt>Air loop</dt><dd>${fmt(P.loops[1].Qs/1000,1)} MW sized (${fmt(P.acp*100)}% of IT) · ${P.loops[1].Ts}/${P.loops[1].Tr} °C</dd>
       <dt>Water</dt><dd>${esc(waterTxt)}</dd><dt>Tariffs</dt><dd>${P.tE} $/kWh · ${P.tW} $/m³ · ${P.tD} $/kW-month</dd></dl></div>
   </div>`;
   const WLr={plenty:'If TSE is available',limited:'If TSE is limited',none:'If there is no water'};

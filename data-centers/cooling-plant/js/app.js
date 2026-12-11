@@ -12,12 +12,16 @@ function params(){
   // blank field falls back to its default; design dry-bulb / wet-bulb default is blank = auto
   const g=id=>{ const v=parseFloat($(id).value); return isNaN(v)?parseFloat($(id).defaultValue):v; };
   const Qd=g('it')*1000, lf=Math.min(1,Math.max(0.1,g('lf')/100)), lcp=Math.min(100,Math.max(0,g('lcp')))/100;
-  $('airShare').textContent=`(${fmt((1-lcp)*100)}% of load)`;
+  // design shares of the two loops: may add up to more than 100% (each loop sized for the most it may carry); an air share
+  // below the rest of the load is raised to it. Equipment: each loop at its share. Heat is always 100% of IT:
+  // peak = the worst split (air at its share, liquid the rest); annual = liquid at its share, air the rest
+  const acp=Math.max(1-lcp,Math.min(100,Math.max(0,g('acp')))/100);
+  $('airShare').textContent=`(${fmt(acp*100)}% of IT)`;
   const loops=[
-    {name:'LC',Ts:g('lcs'),Tr:Math.max(g('lcr'),g('lcs')+1),Qd:Qd*lcp,Q:Qd*lcp*lf},
-    {name:'Air',Ts:g('acs'),Tr:Math.max(g('acr'),g('acs')+1),Qd:Qd*(1-lcp),Q:Qd*(1-lcp)*lf}];
+    {name:'LC',Ts:g('lcs'),Tr:Math.max(g('lcr'),g('lcs')+1),Qs:Qd*lcp,Qd:Qd*(1-acp),Q:Qd*lcp*lf},
+    {name:'Air',Ts:g('acs'),Tr:Math.max(g('acr'),g('acs')+1),Qs:Qd*acp,Qd:Qd*acp,Q:Qd*(1-lcp)*lf}];
   const rates={}; RATES.forEach(r=>rates[r.id]={lo:g('rl_'+r.id),hi:g('rh_'+r.id)});
-  return {...BASIS,Qd,lf,loops,water:$('water').value,wp1:$('wp1').checked,tseDay:g('tseD'),tseYr:g('tseY')*1000,dbIn:g('dbD'),wbIn:g('wbD'),
+  return {...BASIS,Qd,lf,lcp,acp,acpIn:Math.min(100,Math.max(0,g('acp')))/100,loops,water:$('water').value,wp1:$('wp1').checked,tseDay:g('tseD'),tseYr:g('tseY')*1000,dbIn:g('dbD'),wbIn:g('wbD'),
     copA:g('copA'),copW:g('copW'),copMax:g('copMax'),unitWL:Math.max(100,g('unitWL')),unitWA:Math.max(100,g('unitWA')),unitA:Math.max(50,g('unitA')),derA:Math.max(0,g('derA'))/100,
     acMax:g('acMax'),wcMax:g('wcMax'),aCT:g('aCT'),aDC:g('aDC'),aAD:g('aAD'),aHX:g('aHX'),swAD:g('swAD'),cwSet:g('cwSet'),eAD:g('eAD'),padOn:g('padOn'),padEff:g('padEff'),coc:Math.max(1.5,g('coc')),
     kCT:g('kCT')/100,kDC:g('kDC')/100,kAD:g('kAD')/100,dpCDU:g('dpCDU'),dpPri:g('dpPri'),dpSec:g('dpSec'),dpCW:g('dpCW'),dpCWd:g('dpCWd'),etaP:Math.min(1,Math.max(0.2,g('etaP')/100)),
@@ -101,7 +105,9 @@ function renderReco(){
   const yMax=Math.max(...WX.T);
   const sD=src(P.dbIn), sW=src(P.wbIn);
   const basis=`<div class="dbasis"><b>Temperatures used:</b> peak power at ${fmt(C.A.db,1)} °C dry-bulb${sD===sW?'':` (${sD})`} and ${fmt(C.B.wb,1)} °C wet-bulb (${sW})${C.custom?'':`, or a hotter hour of the weather year (up to ${fmt(yMax,1)} °C)`}. Annual results: 8,760 hours, ${fmt(Math.min(...WX.T),1)} to ${fmt(yMax,1)} °C.</div>`;
-  $('reco').innerHTML=`${banners}${verdict}${basis}<div class="scards">${cards.join('')}</div>`;
+  const tot=P.lcp+P.acp, pc=v=>fmt(v*100);
+  const split=tot>1.0001?`<div class="dbasis"><b>Equipment sized for ${pc(tot)}% of IT load</b> (liquid ${pc(P.lcp)}%, air ${pc(P.acp)}%) for flexibility. Results use the real heat, 100%: peak at liquid ${pc(1-P.acp)}% / air ${pc(P.acp)}%, annual at liquid ${pc(P.lcp)}% / air ${pc(1-P.lcp)}%.</div>`:P.acp>P.acpIn+1e-6?`<div class="dbasis">Air loop raised to ${pc(P.acp)}% so the two loops cover 100% of the IT load.</div>`:'';
+  $('reco').innerHTML=`${banners}${verdict}${basis}${split}<div class="scards">${cards.join('')}</div>`;
 }
 
 
@@ -235,7 +241,7 @@ showPane('sys');
 loadCity();
 
 // input labels that repeat between the two loops
-const INPUT_NAMES={lcp:'Liquid loop share (%)',lcs:'Liquid loop supply (°C)',lcr:'Liquid loop return (°C)',acs:'Air loop supply (°C)',acr:'Air loop return (°C)'};
+const INPUT_NAMES={lcp:'Liquid loop share (%)',acp:'Air loop share (%)',lcs:'Liquid loop supply (°C)',lcr:'Liquid loop return (°C)',acs:'Air loop supply (°C)',acr:'Air loop return (°C)'};
 // ---------- export: every results table as an Excel workbook, one sheet each ----------
 function exportReport(){
   if(!RES) return;
@@ -256,7 +262,8 @@ function exportReport(){
     [],
     [B('Load')],
     ['Cooling load (MW)',P.Qd/1000],
-    ...P.loops.map((L,i)=>[`${loopName(i)}: load MW, supply / return °C`,L.Qd/1000,`${L.Ts} / ${L.Tr}`]),
+    ...P.loops.map((L,i)=>[`${loopName(i)}: equipment sized MW, supply / return °C`,L.Qs/1000,`${L.Ts} / ${L.Tr}`]),
+    ...P.loops.map((L,i)=>[`${loopName(i)}: heat MW at peak / annual split`,L.Qd/1000,+(L.Q/P.lf/1000).toFixed(3)]),
     [],
     [B('Recommended')],...rank,
     ...order().filter(id=>RES[id].excluded).map(id=>['–',RES[id].o.name,'Excluded: '+RES[id].excluded]),

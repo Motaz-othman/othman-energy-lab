@@ -533,9 +533,10 @@ label.chk small{font-size:12px;color:var(--text2);line-height:1.4}
   <input type="hidden" id="water" value="plenty">
 
   <h2 class="ih" style="margin-top:22px"><span class="n">2</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h.01M6 17.5h.01"/></svg>Data hall</h2>
+  <label for="it">Cooling (IT) load (MW)</label><input type="number" id="it" value="20" min="0.1" step="0.5">
   <div class="row">
-    <div><label for="it">Cooling load (MW)</label><input type="number" id="it" value="20" min="0.1" step="0.5"></div>
-    <div><label for="lcp">Liquid-cooled share (%)</label><input type="number" id="lcp" value="80" min="0" max="100" step="5"></div>
+    <div><label for="lcp">Liquid loop (% of IT)</label><input type="number" id="lcp" value="80" min="0" max="100" step="5"></div>
+    <div><label for="acp">Air loop (% of IT)</label><input type="number" id="acp" value="20" min="0" max="100" step="5"></div>
   </div>
   <h3>Liquid cooling loop</h3>
   <div class="row">
@@ -1065,7 +1066,8 @@ function hourModel(o,L,db,wb,p,noW){
   }
   const Tc=kind==='ac'?dbc+p.acApp:ecw+p.wcApp;
   const ff=Tout<=L.Ts?1:Math.max(0,Math.min(1,(L.Tr-Tout)/(L.Tr-L.Ts)));
-  const term=termShare(L,p), pk=loopPumpShare(L,p), qLdes=L.Qd*(1+term+pk);
+  // Qs: the load the loop's equipment is sized for (design share; the shares may add up to more than 100% for flexibility), else Qd
+  const Qs=L.Qs||L.Qd, term=termShare(L,p), pk=loopPumpShare(L,p), qLdes=Qs*(1+term+pk);
   // installed duty units: water-cooled at rated capacity; air-cooled sized at the Case A dry-bulb (derated)
   let unit,N;
   const unitW=L.name==='Air'?p.unitWA:p.unitWL;
@@ -1077,9 +1079,9 @@ function hourModel(o,L,db,wb,p,noW){
   const des=p.des&&p.des[o.id]&&p.des[o.id][L.name];                       // design heat rejected (fan and condenser-pump speed)
   const minT=L.name==='Air'?p.minFan:p.minPump;
   const calc=q=>{
-    const x=L.Qd>0?q/L.Qd:0;
+    const x=Qs>0?q/Qs:0;
     const PA=p.wp1?affinity:pumpAff;
-    const Pt=term*L.Qd*(L.name==='Air'?affinity(x,minT):PA(x,minT)), Pl=pk*L.Qd*PA(x,p.minPump);
+    const Pt=term*Qs*(L.name==='Air'?affinity(x,minT):PA(x,minT)), Pl=pk*Qs*PA(x,p.minPump);
     const qL=q+Pt+Pl, Qch=qL*(1-ff);
     let Pc=0,nOn=0,plr=0;
     if(Qch>0&&p.wp1){ nOn=Math.min(N,Math.max(1,Math.ceil(Qch/(p.stage*capH)-1e-9))); plr=Qch/(nOn*capH); Pc=nOn*capH/cop*partLoad(kind,Math.min(plr,1.2)); }
@@ -1134,7 +1136,8 @@ function designCheck(p){
     for(const k of ['A','B']){ const {db,wb}=p.cases[k]; let P=0,Qr=0,W=0;
       p.loops.forEach(L=>{ if(L.Qd<=0) return; const hm=hourModel(o,L,db,wb,p), d=hm.calc(L.Qd);
         P+=d.P; Qr+=d.Qr; W+=waterKgH(o,d.Qw,db,wb,p,hm.wet)/1000;
-        des[o.id][L.name]={Qr:Math.max(d.Qr,(des[o.id][L.name]||{}).Qr||0)};
+        const QrS=L.Qs&&L.Qs!==L.Qd?hm.calc(L.Qs).Qr:d.Qr;   // heat rejection (fans, condenser pumps) sized for the loop's design share
+        des[o.id][L.name]={Qr:Math.max(QrS,(des[o.id][L.name]||{}).Qr||0)};
         if(hm.limit&&hm.ff<1) issues.push(hm.limit); if(hm.warn&&hm.ff<1) warns.push(hm.warn); if(hm.ecw!=null) cwMax=Math.max(cwMax,hm.ecw);
         if(k==='A') units.push({loop:L.name,N:hm.N,unit:hm.unit,kind:hm.kind});
       });
@@ -1159,7 +1162,7 @@ function simulate(wx,p,des){
   const wetShare=(o,key)=>{
     const it=[], f=new Float64Array(n).fill(1), byDay=Array.from({length:nd},()=>[]);
     for(let h=0;h<n;h++){ const db=wx.T[h], wb=wx.Twb[h]; let Pw=0,Pd=0,Ww=0;
-      loops.forEach(L=>{ if(L.Q<=0) return; const hw=hourModel(o,L,db,wb,p), aw=hw.calc(L[key]);
+      loops.forEach(L=>{ if(L[key]<=0) return; const hw=hourModel(o,L,db,wb,p), aw=hw.calc(L[key]);
         Pw+=aw.P; Pd+=hourModel(o,L,db,wb,p,true).calc(L[key]).P; Ww+=waterKgH(o,aw.Qw,db,wb,p,hw.wet)*hs/1000; });
       const i={h,Ww,Pw,Pd,k:Ww>1e-9?(Pd-Pw)/Ww:0}; it.push(i); byDay[dayOf(h)].push(i); }
     // each day: first hold the day's highest hourly power as low as the water allows (level L: hours above it get just enough water to reach it),
@@ -1187,17 +1190,19 @@ function simulate(wx,p,des){
     for(let h=0;h<n;h++){
       const db=wx.T[h], wb=wx.Twb[h], m=wx.mon[h]; let P100=0, sh=false;
       loops.forEach((L,li)=>{
-        if(L.Q<=0) return;
+        if(L.Q<=0&&L.Qd<=0) return;
+        const on=L.Q>0;                               // the loop carries heat in the usual (annual) split
         const hw=hourModel(o,L,db,wb,p), fa=SA?SA.f[h]:1, fb=SB?SB.f[h]:1;   // fa, fb: share of the hour with water (TSE allocation)
         const hd=SA&&(fa<1||fb<1)?hourModel(o,L,db,wb,p,true):null, hm=hd&&fa<0.5?hd:hw, ff=hm.ff;
-        const aw=hw.calc(L.Q), a=hd?mixA(aw,hd.calc(L.Q),fa):aw;
-        const a100w=hw.calc(L.Qd), d100=hd?hd.calc(L.Qd):null, a100=hd?mixA(a100w,d100,fb):a100w; P100+=a100.P;   // the same hour at 100% IT load (bounding check of the design cases)
+        const Z={P:0,Pc:0,Pf:0,Pp:0,Pt:0,Qw:0,cop:null}, aw=on?hw.calc(L.Q):Z, a=on&&hd?mixA(aw,hd.calc(L.Q),fa):aw;
+        const a100w=L.Qd>0?hw.calc(L.Qd):Z, d100=hd&&L.Qd>0?hd.calc(L.Qd):null, a100=d100?mixA(a100w,d100,fb):a100w; P100+=a100.P;   // the same hour at 100% IT load (bounding check of the design cases)
         day[dayOf(h)]+=fb*waterKgH(o,a100w.Qw,db,wb,p,hw.wet)*hs/1000;
         if(d100&&fb<1&&d100.plr>1.0001){ sh=true; r.shortX=Math.max(r.shortX,d100.plr); }   // dry hour beyond the installed chillers (units sized for pre-cooled air)
         if(hd&&fa<1&&hd.ecw!=null){ if(hd.ecw>r.cwMax) r.cwMax=hd.ecw; if(hd.ecw>(r.cwDry||0)) r.cwDry=hd.ecw; }
         r.E+=a.P; r.Ec+=a.Pc; r.Ef+=a.Pf; r.Ep+=a.Pp; r.Et+=a.Pt;
         if(a.cop){r.copSum+=a.cop; r.copN++;}
         r.W+=fa*waterKgH(o,aw.Qw,db,wb,p,hw.wet);
+        if(!on) return;
         if(hm.kind==='wc'&&hm.ecw>p.wcMax&&ff<1&&li===0) r.hotCW++;
         if(fa>0&&hw.ecw!=null&&hw.ecw>r.cwMax) r.cwMax=hw.ecw;
         if(ff>=1){r.free[li]++; r.mFree[li][m]++;} else if(ff>0){r.part[li]++; r.mPart[li][m]++;} else {r.mech[li]++; r.mMech[li][m]++;}
@@ -1238,7 +1243,7 @@ function simulate(wx,p,des){
     r.costE=r.E*1000*p.tE; r.costW=r.W*p.tW; r.costD=r.peak*12*p.tD;
     r.run=r.costE+r.costW+r.costD;
     // initial cost
-    const cap=p.Qd*(1+p.red);
+    const cap=loops.reduce((t,L)=>t+(L.Qs||L.Qd),0)*(1+p.red);   // installed capacity: the loops' design shares (may exceed 100% of IT)
     r.capLo=0; r.capHi=0; r.capParts=[];
     for(const c of o.comp){ const rt=p.rates[c]; r.capLo+=cap*rt.lo; r.capHi+=cap*rt.hi; r.capParts.push(c); }
     // carbon, t CO2e per year: electricity × grid factor; water × supply energy × grid factor; refrigerant charge (duty + 1 standby per loop) × leak × GWP
@@ -1445,12 +1450,16 @@ function params(){
   // blank field falls back to its default; design dry-bulb / wet-bulb default is blank = auto
   const g=id=>{ const v=parseFloat($(id).value); return isNaN(v)?parseFloat($(id).defaultValue):v; };
   const Qd=g('it')*1000, lf=Math.min(1,Math.max(0.1,g('lf')/100)), lcp=Math.min(100,Math.max(0,g('lcp')))/100;
-  $('airShare').textContent=`(${fmt((1-lcp)*100)}% of load)`;
+  // design shares of the two loops: may add up to more than 100% (each loop sized for the most it may carry); an air share
+  // below the rest of the load is raised to it. Equipment: each loop at its share. Heat is always 100% of IT:
+  // peak = the worst split (air at its share, liquid the rest); annual = liquid at its share, air the rest
+  const acp=Math.max(1-lcp,Math.min(100,Math.max(0,g('acp')))/100);
+  $('airShare').textContent=`(${fmt(acp*100)}% of IT)`;
   const loops=[
-    {name:'LC',Ts:g('lcs'),Tr:Math.max(g('lcr'),g('lcs')+1),Qd:Qd*lcp,Q:Qd*lcp*lf},
-    {name:'Air',Ts:g('acs'),Tr:Math.max(g('acr'),g('acs')+1),Qd:Qd*(1-lcp),Q:Qd*(1-lcp)*lf}];
+    {name:'LC',Ts:g('lcs'),Tr:Math.max(g('lcr'),g('lcs')+1),Qs:Qd*lcp,Qd:Qd*(1-acp),Q:Qd*lcp*lf},
+    {name:'Air',Ts:g('acs'),Tr:Math.max(g('acr'),g('acs')+1),Qs:Qd*acp,Qd:Qd*acp,Q:Qd*(1-lcp)*lf}];
   const rates={}; RATES.forEach(r=>rates[r.id]={lo:g('rl_'+r.id),hi:g('rh_'+r.id)});
-  return {...BASIS,Qd,lf,loops,water:$('water').value,wp1:$('wp1').checked,tseDay:g('tseD'),tseYr:g('tseY')*1000,dbIn:g('dbD'),wbIn:g('wbD'),
+  return {...BASIS,Qd,lf,lcp,acp,acpIn:Math.min(100,Math.max(0,g('acp')))/100,loops,water:$('water').value,wp1:$('wp1').checked,tseDay:g('tseD'),tseYr:g('tseY')*1000,dbIn:g('dbD'),wbIn:g('wbD'),
     copA:g('copA'),copW:g('copW'),copMax:g('copMax'),unitWL:Math.max(100,g('unitWL')),unitWA:Math.max(100,g('unitWA')),unitA:Math.max(50,g('unitA')),derA:Math.max(0,g('derA'))/100,
     acMax:g('acMax'),wcMax:g('wcMax'),aCT:g('aCT'),aDC:g('aDC'),aAD:g('aAD'),aHX:g('aHX'),swAD:g('swAD'),cwSet:g('cwSet'),eAD:g('eAD'),padOn:g('padOn'),padEff:g('padEff'),coc:Math.max(1.5,g('coc')),
     kCT:g('kCT')/100,kDC:g('kDC')/100,kAD:g('kAD')/100,dpCDU:g('dpCDU'),dpPri:g('dpPri'),dpSec:g('dpSec'),dpCW:g('dpCW'),dpCWd:g('dpCWd'),etaP:Math.min(1,Math.max(0.2,g('etaP')/100)),
@@ -1534,7 +1543,9 @@ function renderReco(){
   const yMax=Math.max(...WX.T);
   const sD=src(P.dbIn), sW=src(P.wbIn);
   const basis=`<div class="dbasis"><b>Temperatures used:</b> peak power at ${fmt(C.A.db,1)} °C dry-bulb${sD===sW?'':` (${sD})`} and ${fmt(C.B.wb,1)} °C wet-bulb (${sW})${C.custom?'':`, or a hotter hour of the weather year (up to ${fmt(yMax,1)} °C)`}. Annual results: 8,760 hours, ${fmt(Math.min(...WX.T),1)} to ${fmt(yMax,1)} °C.</div>`;
-  $('reco').innerHTML=`${banners}${verdict}${basis}<div class="scards">${cards.join('')}</div>`;
+  const tot=P.lcp+P.acp, pc=v=>fmt(v*100);
+  const split=tot>1.0001?`<div class="dbasis"><b>Equipment sized for ${pc(tot)}% of IT load</b> (liquid ${pc(P.lcp)}%, air ${pc(P.acp)}%) for flexibility. Results use the real heat, 100%: peak at liquid ${pc(1-P.acp)}% / air ${pc(P.acp)}%, annual at liquid ${pc(P.lcp)}% / air ${pc(1-P.lcp)}%.</div>`:P.acp>P.acpIn+1e-6?`<div class="dbasis">Air loop raised to ${pc(P.acp)}% so the two loops cover 100% of the IT load.</div>`:'';
+  $('reco').innerHTML=`${banners}${verdict}${basis}${split}<div class="scards">${cards.join('')}</div>`;
 }
 
 
@@ -1668,7 +1679,7 @@ showPane('sys');
 loadCity();
 
 // input labels that repeat between the two loops
-const INPUT_NAMES={lcp:'Liquid loop share (%)',lcs:'Liquid loop supply (°C)',lcr:'Liquid loop return (°C)',acs:'Air loop supply (°C)',acr:'Air loop return (°C)'};
+const INPUT_NAMES={lcp:'Liquid loop share (%)',acp:'Air loop share (%)',lcs:'Liquid loop supply (°C)',lcr:'Liquid loop return (°C)',acs:'Air loop supply (°C)',acr:'Air loop return (°C)'};
 // ---------- export: every results table as an Excel workbook, one sheet each ----------
 function exportReport(){
   if(!RES) return;
@@ -1689,7 +1700,8 @@ function exportReport(){
     [],
     [B('Load')],
     ['Cooling load (MW)',P.Qd/1000],
-    ...P.loops.map((L,i)=>[`${loopName(i)}: load MW, supply / return °C`,L.Qd/1000,`${L.Ts} / ${L.Tr}`]),
+    ...P.loops.map((L,i)=>[`${loopName(i)}: equipment sized MW, supply / return °C`,L.Qs/1000,`${L.Ts} / ${L.Tr}`]),
+    ...P.loops.map((L,i)=>[`${loopName(i)}: heat MW at peak / annual split`,L.Qd/1000,+(L.Q/P.lf/1000).toFixed(3)]),
     [],
     [B('Recommended')],...rank,
     ...order().filter(id=>RES[id].excluded).map(id=>['–',RES[id].o.name,'Excluded: '+RES[id].excluded]),
@@ -1791,7 +1803,7 @@ const rptTable=id=>{ const h=$(id)?$(id).innerHTML:''; return h.replace(/class="
 function buildReport(){
   const ids=order(), rec=RANK[0]?RES[RANK[0]]:null, st=WX.station, now=new Date();
   const date=now.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
-  const loopTxt2=i=>`${i?'Air':'Liquid'} loop: ${fmt(P.loops[i].Qd/1000,1)} MW, supply ${P.loops[i].Ts} °C / return ${P.loops[i].Tr} °C`;
+  const loopTxt2=i=>`${i?'Air':'Liquid'} loop: ${fmt(P.loops[i].Qs/1000,1)} MW sized, supply ${P.loops[i].Ts} °C / return ${P.loops[i].Tr} °C`;
   const desSrc=isNaN(P.dbIn)||isNaN(P.wbIn)?(ashrae()?'ASHRAE 2025 extreme annual values':'hottest hours in the weather data'):'entered design values';
   const waterTxt='Compared for three cases: TSE available, TSE limited, no water';
   // ---- page 1: basis and recommendation
@@ -1805,8 +1817,8 @@ function buildReport(){
       <dt>Case A</dt><dd>db ${fmt(P.cases.A.db,1)} °C / wb ${fmt(P.cases.A.wb,1)} °C</dd><dt>Case B</dt><dd>wb ${fmt(P.cases.B.wb,1)} °C / db ${fmt(P.cases.B.db,1)} °C</dd><dt>Design basis</dt><dd>${desSrc}</dd></dl></div>
     <div class="box"><h3>Load and site conditions</h3><dl class="kv">
       <dt>Cooling load</dt><dd>${fmt(P.Qd/1000,1)} MW at full IT load</dd><dt>Frequent load</dt><dd>${fmt(P.lf*100)}%</dd>
-      <dt>Liquid loop</dt><dd>${fmt(P.loops[0].Qd/1000,1)} MW · ${P.loops[0].Ts}/${P.loops[0].Tr} °C</dd>
-      <dt>Air loop</dt><dd>${fmt(P.loops[1].Qd/1000,1)} MW · ${P.loops[1].Ts}/${P.loops[1].Tr} °C</dd>
+      <dt>Liquid loop</dt><dd>${fmt(P.loops[0].Qs/1000,1)} MW sized (${fmt(P.lcp*100)}% of IT) · ${P.loops[0].Ts}/${P.loops[0].Tr} °C</dd>
+      <dt>Air loop</dt><dd>${fmt(P.loops[1].Qs/1000,1)} MW sized (${fmt(P.acp*100)}% of IT) · ${P.loops[1].Ts}/${P.loops[1].Tr} °C</dd>
       <dt>Water</dt><dd>${esc(waterTxt)}</dd><dt>Tariffs</dt><dd>${P.tE} $/kWh · ${P.tW} $/m³ · ${P.tD} $/kW-month</dd></dl></div>
   </div>`;
   const WLr={plenty:'If TSE is available',limited:'If TSE is limited',none:'If there is no water'};
