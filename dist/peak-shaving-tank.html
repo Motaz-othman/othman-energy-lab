@@ -846,14 +846,16 @@ function simulate(wx,p,des){
   const n=wx.T.length, hs=8760/n, loops=p.loops, out={};
   for(const o of OPTIONS){
     const r={o,E:0,Ec:0,Ef:0,Ep:0,Et:0,W:0,yMax:0,yAbove:0,free:[0,0],part:[0,0],mech:[0,0],hotCW:0,
-      mFree:[new Array(12).fill(0),new Array(12).fill(0)],mPart:[new Array(12).fill(0),new Array(12).fill(0)],mMech:[new Array(12).fill(0),new Array(12).fill(0)],copSum:0,copN:0,cwMax:0};
+      mFree:[new Array(12).fill(0),new Array(12).fill(0)],mPart:[new Array(12).fill(0),new Array(12).fill(0)],mMech:[new Array(12).fill(0),new Array(12).fill(0)],copSum:0,copN:0,cwMax:0,Wday:0};
+    const day=new Array(Math.ceil(n*hs/24)).fill(0);   // water per day at 100% IT load (m³), for the peak day
     const dP=des[o.id].P, capped=new Set((wx.station&&wx.station.capH)||[]);
     for(let h=0;h<n;h++){
       const db=wx.T[h], wb=wx.Twb[h], m=wx.mon[h]; let P100=0;
       loops.forEach((L,li)=>{
         if(L.Q<=0) return;
         const hm=hourModel(o,L,db,wb,p), a=hm.calc(L.Q), ff=hm.ff;
-        P100+=hm.calc(L.Qd).P;                        // the same hour at 100% IT load (bounding check of the design cases)
+        const a100=hm.calc(L.Qd); P100+=a100.P;       // the same hour at 100% IT load (bounding check of the design cases)
+        day[Math.floor(h*hs/24)]+=waterKgH(o,a100.Qw,db,wb,p,hm.wet)*hs/1000;
         r.E+=a.P; r.Ec+=a.Pc; r.Ef+=a.Pf; r.Ep+=a.Pp; r.Et+=a.Pt;
         if(a.cop){r.copSum+=a.cop; r.copN++;}
         r.W+=waterKgH(o,a.Qw,db,wb,p,hm.wet);
@@ -877,6 +879,7 @@ function simulate(wx,p,des){
     // design peak: the highest of Case A, Case B and the typical-year maximum, all at 100% IT load;
     // entered design values set the peak (hotter hours of the typical year are then not design hours)
     r.peak=p.cases&&p.cases.custom?d.P:Math.max(d.P,r.yMax); r.peakCase=r.peak>d.P+1e-6?'year':d.worst; r.yExcess=Math.max(0,r.yMax-d.P);
+    r.Wday=Math.max(0,...day);                       // peak day of the typical year, m³/day at 100% IT load
     r.Wpeak=d.W; r.WpeakLo=d.Wlo; r.WpeakHi=d.Whi;
     ['free','part','mech'].forEach(k=>r[k]=r[k].map(v=>v*hs));
     r.mlc=r.E*1000/(Qyr*hs);
