@@ -541,7 +541,7 @@ label.chk small{font-size:12px;color:var(--text2);line-height:1.4}
     <div><label for="tseD">TSE available (m³/day)</label><input type="number" id="tseD" min="0" step="50" placeholder="no limit"></div>
     <div><label for="tseY">TSE available (k m³/yr)</label><input type="number" id="tseY" min="0" step="10" placeholder="no limit"></div>
   </div>
-  <div class="note">Blank = no limit. Systems that need more water than this are marked not applicable.</div>
+  <div class="note">Blank = no limit. Hybrid, adiabatic and pre-cooled air-cooled plants use water up to this and run dry for the rest (hottest hours get water first); towers-only plants that need more are marked not applicable.</div>
 
   <h2 class="more-h"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>More settings</h2>
   <label class="chk" for="wp1"><input type="checkbox" id="wp1" checked><span><b>White Paper 1 settings</b><small>On: the basis of the published white paper. Off: the improved model (least-power chiller staging, pump efficiency falling at low speed).</small></span></label>
@@ -1040,15 +1040,16 @@ const loopPumpShare=(L,p)=>pumpK(p.dpPri+p.dpSec,L.Tr-L.Ts,p.etaP);   // primary
 const padAirAt=(db,wb,p)=>db>p.padOn?db-p.padEff*(db-wb):db;
 
 // one hour of one option on one loop at dry-bulb db / wet-bulb wb
-function hourModel(o,L,db,wb,p){
+// noW: the hour run without water (pads off, hybrid on its dry section only), for a TSE allocation
+function hourModel(o,L,db,wb,p,noW){
   let Tout,ecw=null,kind,wet=0,dShare=0,dbc=db;                            // dbc: air entering the air-cooled condenser
   const dcw=o.id==='wcdc';                                                 // water-cooled chillers on a closed dry-cooler loop
   if(o.id==='acc'){ Tout=Infinity; kind='ac'; }
   else if(o.id==='accfc'){ Tout=db+p.aDC; kind='ac'; }                     // dry coolers directly on the loop
-  else if(o.id==='acad'){ Tout=db+p.aDC; kind='ac'; wet=db>p.padOn?1:0; dbc=padAirAt(db,wb,p); }   // as accfc, with wetted pads in front of the condensers
+  else if(o.id==='acad'){ Tout=db+p.aDC; kind='ac'; wet=!noW&&db>p.padOn?1:0; dbc=noW?db:padAirAt(db,wb,p); }   // as accfc, with wetted pads in front of the condensers
   else if(o.id==='adia'){ // above the switch the pads run only when they give the colder water: min(db + 5.56, pad air + 9.4)
     const dry=db+p.aDC, padAir=db-p.eAD*(db-wb), wetOut=padAir+p.aAD;
-    wet=db>p.swAD&&wetOut<dry?1:0; ecw=wet?wetOut:dry; Tout=ecw+p.aHX; kind='wc'; }
+    wet=!noW&&db>p.swAD&&wetOut<dry?1:0; ecw=wet?wetOut:dry; Tout=ecw+p.aHX; kind='wc'; }
   else if(o.id==='wcc'){ wet=1; ecw=wb+p.aCT; Tout=ecw+p.aHX; kind='wc'; }
   else if(dcw){ ecw=db+p.aDC; Tout=ecw+p.aHX; kind='wc'; }       // closed condenser-water loop through dry coolers: no water, follows the dry-bulb
   else { // hybrid, capability rule: dry coolers in series ahead of the towers; the dry section runs when the water entering is above
@@ -1056,7 +1057,7 @@ function hourModel(o,L,db,wb,p){
          // condenser-water setpoint, 30 °C AHRI)
     const dryOut=db+p.aDC, twr=wb+p.aCT, fc=twr+p.aHX<L.Tr;
     const target=fc?L.Ts-p.aHX:p.cwSet;
-    if(dryOut<=target){ ecw=dryOut; dShare=1; wet=0; }                     // dry section alone reaches the target: towers off
+    if(noW||dryOut<=target){ ecw=dryOut; dShare=1; wet=0; }                     // dry section alone reaches the target: towers off
     else { ecw=fc?twr:Math.max(twr,p.cwSet);                                // towers on: as cold as they can in free cooling; with chillers only they hold the setpoint
       const Tin=fc?L.Tr-p.aHX:ecw+p.rangeCW, Treq=fc?Math.max(L.Ts-p.aHX,twr):ecw;   // chillers only: dry share = (max(30, wb + 5.56) − db) / 5.56
       dShare=Tin>dryOut&&Tin>Treq?Math.max(0,Math.min(1,(Tin-Math.max(dryOut,Treq))/(Tin-Treq))):0;
@@ -1149,9 +1150,35 @@ function designCheck(p){
 }
 
 // 8,760-hour simulation; call designCheck first (design heat rejected, design peak)
+// systems that can run with less water (dry when the water runs out); towers-only plants cannot
+const CAPW=['hyb','adia','acad'];
 function simulate(wx,p,des){
-  const n=wx.T.length, hs=8760/n, loops=p.loops, out={};
+  const n=wx.T.length, hs=8760/n, loops=p.loops, out={}, nd=Math.ceil(n*hs/24), dayOf=h=>Math.floor(h*hs/24);
+  const capOn=p.tseDay>0||p.tseYr>0;
+  // TSE allocation: share of each hour run with water. Each day's water goes first to the hours that save the most power per m³
+  // (the hottest); the annual limit then takes water from the hours that save the least. key: 'Q' (usual load) or 'Qd' (100%)
+  const wetShare=(o,key)=>{
+    const it=[], f=new Float64Array(n).fill(1), byDay=Array.from({length:nd},()=>[]);
+    for(let h=0;h<n;h++){ const db=wx.T[h], wb=wx.Twb[h]; let Pw=0,Pd=0,Ww=0;
+      loops.forEach(L=>{ if(L.Q<=0) return; const hw=hourModel(o,L,db,wb,p), aw=hw.calc(L[key]);
+        Pw+=aw.P; Pd+=hourModel(o,L,db,wb,p,true).calc(L[key]).P; Ww+=waterKgH(o,aw.Qw,db,wb,p,hw.wet)*hs/1000; });
+      const i={h,Ww,Pw,Pd,k:Ww>1e-9?(Pd-Pw)/Ww:0}; it.push(i); byDay[dayOf(h)].push(i); }
+    // each day: first hold the day's highest hourly power as low as the water allows (level L: hours above it get just enough water to reach it),
+    // then spend what is left where it saves the most power per m³
+    if(p.tseDay>0) byDay.forEach(d=>{ const w=d.filter(i=>i.Ww>1e-9&&i.k>0); d.forEach(i=>{ if(i.Ww>1e-9) f[i.h]=0; }); if(!w.length) return;
+      const x=(i,L)=>Math.max(0,Math.min(1,(i.Pd-L)/(i.Pd-i.Pw))), need=L=>w.reduce((t,i)=>t+x(i,L)*i.Ww,0);
+      let lo=Math.min(...w.map(i=>i.Pw)), hi=Math.max(...w.map(i=>i.Pd));
+      if(need(lo)<=p.tseDay) lo=hi=lo; else for(let k=0;k<40;k++){ const m=(lo+hi)/2; if(need(m)>p.tseDay) lo=m; else hi=m; }
+      let b=p.tseDay; w.forEach(i=>{ f[i.h]=x(i,hi); b-=f[i.h]*i.Ww; });
+      w.sort((u,v)=>v.k-u.k).forEach(i=>{ if(b<=0) return; const add=Math.min((1-f[i.h])*i.Ww,b); f[i.h]+=add/i.Ww; b-=add; }); });
+    if(key==='Q'&&p.tseYr>0){ let ex=it.reduce((t,i)=>t+f[i.h]*i.Ww,0)-p.tseYr;
+      if(ex>0) it.filter(i=>i.Ww>1e-9&&f[i.h]>0).sort((x,y)=>x.k-y.k).forEach(i=>{ if(ex<=0) return; const c=Math.min(f[i.h]*i.Ww,ex); f[i.h]-=c/i.Ww; ex-=c; }); }
+    let dryH=0; it.forEach(i=>{ if(i.Ww>1e-9) dryH+=(1-f[i.h])*hs; });
+    return {f,dryH};
+  };
+  const mixA=(w,d,x)=>{ const o={}; ['P','Pc','Pf','Pp','Pt','Qw'].forEach(k=>o[k]=x*w[k]+(1-x)*d[k]); o.cop=x>=0.5?w.cop:d.cop; return o; };
   for(const o of OPTIONS){
+    const cw=capOn&&CAPW.includes(o.id), SA=cw?wetShare(o,'Q'):null, SB=cw?wetShare(o,'Qd'):null;
     const r={o,E:0,Ec:0,Ef:0,Ep:0,Et:0,W:0,yMax:0,yAbove:0,free:[0,0],part:[0,0],mech:[0,0],hotCW:0,
       mFree:[new Array(12).fill(0),new Array(12).fill(0)],mPart:[new Array(12).fill(0),new Array(12).fill(0)],mMech:[new Array(12).fill(0),new Array(12).fill(0)],copSum:0,copN:0,cwMax:0,Wday:0};
     const day=new Array(Math.ceil(n*hs/24)).fill(0);   // water per day at 100% IT load (m³), for the peak day
@@ -1160,14 +1187,17 @@ function simulate(wx,p,des){
       const db=wx.T[h], wb=wx.Twb[h], m=wx.mon[h]; let P100=0;
       loops.forEach((L,li)=>{
         if(L.Q<=0) return;
-        const hm=hourModel(o,L,db,wb,p), a=hm.calc(L.Q), ff=hm.ff;
-        const a100=hm.calc(L.Qd); P100+=a100.P;       // the same hour at 100% IT load (bounding check of the design cases)
-        day[Math.floor(h*hs/24)]+=waterKgH(o,a100.Qw,db,wb,p,hm.wet)*hs/1000;
+        const hw=hourModel(o,L,db,wb,p), fa=SA?SA.f[h]:1, fb=SB?SB.f[h]:1;   // fa, fb: share of the hour with water (TSE allocation)
+        const hd=SA&&(fa<1||fb<1)?hourModel(o,L,db,wb,p,true):null, hm=hd&&fa<0.5?hd:hw, ff=hm.ff;
+        const aw=hw.calc(L.Q), a=hd?mixA(aw,hd.calc(L.Q),fa):aw;
+        const a100w=hw.calc(L.Qd), a100=hd?mixA(a100w,hd.calc(L.Qd),fb):a100w; P100+=a100.P;   // the same hour at 100% IT load (bounding check of the design cases)
+        day[dayOf(h)]+=fb*waterKgH(o,a100w.Qw,db,wb,p,hw.wet)*hs/1000;
+        if(hd&&fa<1&&hd.ecw!=null){ if(hd.ecw>r.cwMax) r.cwMax=hd.ecw; if(hd.ecw>(r.cwDry||0)) r.cwDry=hd.ecw; }
         r.E+=a.P; r.Ec+=a.Pc; r.Ef+=a.Pf; r.Ep+=a.Pp; r.Et+=a.Pt;
         if(a.cop){r.copSum+=a.cop; r.copN++;}
-        r.W+=waterKgH(o,a.Qw,db,wb,p,hm.wet);
+        r.W+=fa*waterKgH(o,aw.Qw,db,wb,p,hw.wet);
         if(hm.kind==='wc'&&hm.ecw>p.wcMax&&ff<1&&li===0) r.hotCW++;
-        if(hm.ecw!=null&&hm.ecw>r.cwMax) r.cwMax=hm.ecw;
+        if(fa>0&&hw.ecw!=null&&hw.ecw>r.cwMax) r.cwMax=hw.ecw;
         if(ff>=1){r.free[li]++; r.mFree[li][m]++;} else if(ff>0){r.part[li]++; r.mPart[li][m]++;} else {r.mech[li]++; r.mMech[li][m]++;}
       });
       if(!capped.has(h)){ if(P100>r.yMax) r.yMax=P100; if(P100>dP+1e-6) r.yAbove+=hs; }   // flagged (capped) hours are not design hours
@@ -1179,7 +1209,8 @@ function simulate(wx,p,des){
     r.hotCW*=hs;                                      // h/yr above the condenser-water limit
     r.cwMax=Math.max(r.cwMax,des[o.id].cwMax);        // highest condenser water: design cases and the typical year
     // warnings of the dry-cooler plant (never fail the design)
-    r.warns=[];
+    r.warns=[]; r.dryH=SA?SA.dryH:0;
+    if(SA&&r.dryH>0&&o.id!=='acad'&&r.cwDry>p.wcMax) r.warns.push(`With the TSE allocation the plant runs dry in some hours and condenser water reaches ${r.cwMax.toFixed(1)} °C: high-lift water-cooled chillers rated for at least ${r.cwMax.toFixed(1)} °C entering condenser water are required.`);
     if(o.id==='wcdc'&&r.cwMax>p.wcMax){ const X=r.cwMax.toFixed(1);
       r.warns.push(`Condenser water reaches ${X} °C ${Math.round(r.hotCW)>0?`and is above ${p.wcMax} °C for ${Math.round(r.hotCW).toLocaleString('en-US')} hours a year`:`in the extreme design hour only (never above ${p.wcMax} °C in the typical year)`}: high-lift water-cooled chillers rated for at least ${X} °C entering condenser water are required.`);
       if(r.cwMax>p.wcMax2) r.warns.push(`Condenser water above ${p.wcMax2} °C: beyond the usual high-lift range; confirm with the chiller manufacturer.`); }
@@ -1225,8 +1256,8 @@ function score(res,p,des){
     if(!r.excluded && des && !des[id].ok) r.excluded='Fails design day';
     // TSE allocation (optional): a system that needs more than the peak day or the annual volume available is not applicable
     const n0=v=>Math.round(v).toLocaleString('en-US');
-    if(!r.excluded && p.tseDay>0 && r.Wday>p.tseDay) r.excluded=`Exceeds TSE: ${n0(r.Wday)} > ${n0(p.tseDay)} m³/day`;
-    if(!r.excluded && p.tseYr>0 && r.W>p.tseYr) r.excluded=`Exceeds TSE: ${n0(r.W/1000)}k > ${n0(p.tseYr/1000)}k m³/yr`;
+    if(!r.excluded && p.tseDay>0 && r.Wday>p.tseDay*1.0001) r.excluded=`Exceeds TSE: ${n0(r.Wday)} > ${n0(p.tseDay)} m³/day`;
+    if(!r.excluded && p.tseYr>0 && r.W>p.tseYr*1.0001) r.excluded=`Exceeds TSE: ${n0(r.W/1000)}k > ${n0(p.tseYr/1000)}k m³/yr`;
     r.capMid=(r.capLo+r.capHi)/2;
   });
   const ok=ids.filter(id=>!res[id].excluded);
@@ -1492,7 +1523,7 @@ function renderReco(){
       <div class="stop">${status}</div>
       <div class="sname" title="${esc(r.o.name)}">${r.o.short}</div>
       <div class="kn">${key.map(([l,v,t,u],j)=>{ const hi=!r.excluded&&v(r)<=bestV[j]*(1+1e-6)+1e-9; return `<div class="m-${MK[j]}${hi?' hi':''}"><span class="kl"><i>${ic(MK[j])}</i>${l}${hi?'<b class="best" title="Best value">Best</b>':''}</span><span class="kvr"><span class="kv">${t(r)}</span><span class="ku">${u}</span></span></div>`; }).join('')}</div>
-      ${warn?`<div class="cwarn">${warn}</div>`:''}
+      ${[warn,r.dryH>0&&!r.excluded?`Held to the TSE allocation: less water for ${fmt(r.dryH)} h/yr`:''].filter(Boolean).map(w=>`<div class="cwarn">${w}</div>`).join('')}
       <button class="link" data-sys="${id}">See system →</button></div>`; });
   // the temperatures behind the results, in one line above the cards
   const src=v=>!isNaN(v)?'entered':st&&st.ashrae?'ASHRAE extreme':'hottest hour';
