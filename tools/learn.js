@@ -2,7 +2,7 @@
 // Usage: node tools/learn.js   (then node tools/build.js to refresh the sitemap)
 // The roadmap text is written into the page (readable without JavaScript); learn/roadmap.js adds the side panel, search and connector lines.
 const fs=require('fs'), path=require('path');
-const ROOT=path.join(__dirname,'..'), B='https://www.oenergylab.com/';
+const ROOT=path.join(__dirname,'..','public'), B='https://www.oenergylab.com/';
 const GA=`<!-- Google tag (gtag.js) -->
 <script async src="https://www.googletagmanager.com/gtag/js?id=GTM-WMV8R23W"></script>
 <script>

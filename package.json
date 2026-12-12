@@ -1,10 +1,11 @@
 {
-  "name": "oenergylab-astro-proof",
+  "name": "oenergylab",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build"
+    "build": "astro build",
+    "preview": "astro preview"
   },
   "dependencies": {
     "@astrojs/react": "4.4.2",

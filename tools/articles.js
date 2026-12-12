@@ -1,7 +1,7 @@
 // Articles: writes articles/index.html and articles/<slug>/index.html from the content below (one template).
 // Usage: node tools/articles.js   (then node tools/build.js to refresh the sitemap)
 const fs=require('fs'), path=require('path');
-const ROOT=path.join(__dirname,'..'), B='https://www.oenergylab.com/';
+const ROOT=path.join(__dirname,'..','public'), B='https://www.oenergylab.com/';
 const PERSON={'@id':B+'about/#mutaz-othman'}, ORG={'@id':B+'#org'};
 const GA=`<!-- Google tag (gtag.js) -->
 <script async src="https://www.googletagmanager.com/gtag/js?id=GTM-WMV8R23W"></script>

@@ -4,7 +4,7 @@
 //        node tools/build.js cooling-plant
 // Local stylesheets and scripts are inlined; Chart.js loads from the CDN.
 const fs=require('fs'), path=require('path');
-const ROOT=path.join(__dirname,'..'), DIST=path.join(ROOT,'dist'), NOT_AREAS=['shared','dist','tools','node_modules','articles','learn'];
+const ROOT=path.join(__dirname,'..','public'), DIST=path.join(__dirname,'..','dist'), NOT_AREAS=['shared','dist','tools','node_modules','articles','learn'];
 const CHART_CDN='<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>';
 
 function build(rel){

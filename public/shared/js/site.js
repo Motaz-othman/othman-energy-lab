@@ -1,8 +1,6 @@
-﻿// ---------- style sample: ?style=eng shows the engineering style (kept for the visit); ?style=off returns ----------
+﻿// ---------- engineering style: on for every page (?style=old shows the previous style for comparison) ----------
 (function(){
-  const q=new URLSearchParams(location.search).get('style'); let on=q==='eng';
-  try{ if(q==='eng') sessionStorage.setItem('oelStyle','eng'); if(q==='off') sessionStorage.removeItem('oelStyle'); on=on||(q!=='off'&&sessionStorage.getItem('oelStyle')==='eng'); }catch(e){}
-  if(!on) return;
+  if(new URLSearchParams(location.search).get('style')==='old') return;
   const r=(document.querySelector('[data-root]')||{dataset:{}}).dataset.root||'';
   document.documentElement.classList.add('eng');
   const l=document.createElement('link'); l.rel='stylesheet'; l.href=r+'shared/css/theme-eng.css?v=7'; document.head.appendChild(l);
