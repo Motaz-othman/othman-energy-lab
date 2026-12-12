@@ -1,3 +1,13 @@
+// ---------- style sample: ?style=eng shows the engineering style (kept for the visit); ?style=off returns ----------
+(function(){
+  const q=new URLSearchParams(location.search).get('style'); let on=q==='eng';
+  try{ if(q==='eng') sessionStorage.setItem('oelStyle','eng'); if(q==='off') sessionStorage.removeItem('oelStyle'); on=on||(q!=='off'&&sessionStorage.getItem('oelStyle')==='eng'); }catch(e){}
+  if(!on) return;
+  const r=(document.querySelector('[data-root]')||{dataset:{}}).dataset.root||'';
+  document.documentElement.classList.add('eng');
+  const l=document.createElement('link'); l.rel='stylesheet'; l.href=r+'shared/css/theme-eng.css?v=1'; document.head.appendChild(l);
+})();
+
 // ---------- site header and footer, shared by every page ----------
 // A page adds <header class="sitebar" data-root="../../" data-page="data-centers"></header>
 // and <footer class="sitefoot" data-root="../../"></footer>; data-root is the path back to the project root.
