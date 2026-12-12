@@ -162,16 +162,18 @@ function LoopSeg({ act, li, setLi }) {
 // ---------- live hour: the plant at one hour of the year, animated ----------
 // ---------- simulation: the plant over the year, a month, a day or one hour (drill down from the bar chart) ----------
 const MONL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const RM = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const RES_L = [['y', 'Year'], ['m', 'Month'], ['d', 'Day'], ['h', 'Hour']];
 
 function Live({ st, id }) {
   const { P, RES, WX } = st, o = G('OPTIONS').find((x) => x.id === id), r = RES[id], act = loopsOf(P);
   const n = WX.T.length, hs = 8760 / n, dayOf = (h) => Math.floor((h * hs) / 24), hpd = Math.round(24 / hs);
   const peakH = r.pk && r.pk.src === 'year' && r.pk.h != null ? r.pk.h : WX.T.indexOf(Math.max(...WX.T)), coldH = WX.T.indexOf(Math.min(...WX.T));
-  const [li, setLi] = useState(act[0] ?? 0), [lvl, setLvl] = useState('y'), [fh, setFh] = useState(peakH), [play, setPlay] = useState(false), [ym, setYm] = useState(11);
-  useEffect(() => { setFh(peakH); setYm(11); setPlay(false); if (!act.includes(li)) setLi(act[0] ?? 0); }, [id, st.t]);
+  const [li, setLi] = useState(act[0] ?? 0), [lvl, setLvl] = useState('y'), [fh, setFh] = useState(peakH), [play, setPlay] = useState(!RM()), [ym, setYm] = useState(RM() ? 11 : 0);
+  useEffect(() => { setFh(peakH); setLvl('y'); setYm(RM() ? 11 : 0); setPlay(!RM()); if (!act.includes(li)) setLi(act[0] ?? 0); }, [id]);
+  useEffect(() => { if (!act.includes(li)) setLi(act[0] ?? 0); }, [st.t]);
   useEffect(() => { if (!play) return;
-    const tick = lvl === 'y' ? () => setYm((m) => (m + 1) % 12) : lvl === 'm' ? () => setFh((x) => WX.mon.indexOf((WX.mon[x] + 1) % 12)) : lvl === 'd' ? () => setFh((x) => (x + hpd) % n) : () => setFh((x) => (x + 1) % n);
+    const tick = lvl === 'y' ? () => setYm((m) => { if (m >= 11) { setPlay(false); return 11; } return m + 1; }) : lvl === 'm' ? () => setFh((x) => WX.mon.indexOf((WX.mon[x] + 1) % 12)) : lvl === 'd' ? () => setFh((x) => (x + hpd) % n) : () => setFh((x) => (x + 1) % n);
     const t = setInterval(tick, lvl === 'y' || lvl === 'm' ? 900 : lvl === 'd' ? 350 : 140); return () => clearInterval(t); }, [play, n, lvl]);
   const L = P.loops[li]; if (!L) return null;
   const S = r.ser && r.ser[li];
@@ -181,7 +183,7 @@ function Live({ st, id }) {
     if (lvl === 'h') setFh((fh + dir + n) % n);
     else if (lvl === 'd') setFh((fh + dir * hpd + n) % n);
     else if (lvl === 'm') { const m = (WX.mon[fh] + dir + 12) % 12; setFh(WX.mon.indexOf(m)); } };
-  const period = lvl === 'y' ? (ym === 11 ? 'Typical year' : `Jan–${MON[ym]} (to date)`) : lvl === 'm' ? MONL[WX.mon[fh]] : lvl === 'd' ? hourTxt(WX, fh).split(',')[0] : hourTxt(WX, fh);
+  const period = lvl === 'y' ? (ym === 11 ? 'Typical year' : ym === 0 ? 'Jan (to date)' : `Jan–${MON[ym]} (to date)`) : lvl === 'm' ? MONL[WX.mon[fh]] : lvl === 'd' ? hourTxt(WX, fh).split(',')[0] : hourTxt(WX, fh);
   const pick = (k) => { setPlay(false); setLvl(k); };
   return (
     <div className="lv">
@@ -195,7 +197,7 @@ function Live({ st, id }) {
         ? <HourView st={st} o={o} id={id} L={L} li={li} h={fh} />
         : <PeriodView st={st} o={o} id={id} L={L} S={S} hrs={[...Array(n).keys()].filter((h) => inP(h))} hs={hs} play={play} />}
       <div className="lv-slider">
-        <button type="button" className="lv-btn" onClick={() => setPlay(!play)}>{play ? 'Pause' : lvl === 'y' ? 'Play the build-up' : lvl === 'm' ? 'Play the months' : lvl === 'd' ? 'Play the days' : 'Play the hours'}</button>
+        <button type="button" className="lv-btn" onClick={() => { if (!play && lvl === 'y' && ym === 11) setYm(0); setPlay(!play); }}>{play ? 'Pause' : lvl === 'y' ? 'Play the build-up' : lvl === 'm' ? 'Play the months' : lvl === 'd' ? 'Play the days' : 'Play the hours'}</button>
         {lvl === 'y' && <input type="range" min="0" max="11" value={ym} onChange={(e) => { setPlay(false); setYm(+e.target.value); }} aria-label="Year to date, up to month" />}
         {lvl === 'm' && <input type="range" min="0" max="11" value={WX.mon[fh]} onChange={(e) => { setPlay(false); setFh(WX.mon.indexOf(+e.target.value)); }} aria-label="Month" />}
         {lvl === 'd' && <input type="range" min="0" max={dayOf(n - 1)} value={dayOf(fh)} onChange={(e) => { setPlay(false); setFh(Math.min(n - 1, +e.target.value * hpd)); }} aria-label="Day of the year" />}
