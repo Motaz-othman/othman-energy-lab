@@ -277,6 +277,9 @@ const INPUT_NAMES={lcp:'Liquid loop share (%)',acp:'Air loop share (%)',lcs:'Liq
       :it2('Weather file',`<b>${esc(WX.name||'')}</b> · ${fmt(WX.T.length)} h · ${fmt(mn,1)} to ${fmt(mx,1)} °C`); };
   addEventListener('oel:run',panelCalc); panelCalc();
   if($('wxDl')) $('wxDl').onclick=()=>downloadWeather();
+  // results are shown after "Run simulation"; from then on they follow every input change (the model always runs, so this is instant)
+  const sec=$('results'), go=()=>{ sec.classList.remove('pending'); $('runSim').hidden=true; ['xpdf','xport'].forEach(id=>$(id).disabled=false); sec.scrollIntoView({behavior:'smooth',block:'start'}); };
+  if(sec&&$('runSim')){ ['xpdf','xport'].forEach(id=>$(id).disabled=true); $('runSim').onclick=go; $('runSim2').onclick=go; }
 })();
 // ---------- export: every results table as an Excel workbook, one sheet each ----------
 function exportReport(){

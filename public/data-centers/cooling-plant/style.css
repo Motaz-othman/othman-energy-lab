@@ -298,3 +298,17 @@ label .ihelp{order:1}
 /* input labels: dark navy instead of grey */
 html #inputs label{color:var(--text,#0f1b2d);font-weight:500}
 html #inputs label.chg{font-weight:700}
+
+/* results hidden until "Run simulation"; then live */
+#results.pending astro-island,#results.pending .statusline{display:none}
+#results:not(.pending) .runbox{display:none}
+.runbox{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px;padding:22px 24px;border:1px dashed color-mix(in srgb,var(--brand) 50%,var(--border));background:var(--surface)}
+.runbox p{margin:0;font-size:13.5px;color:var(--text2);line-height:1.55}
+.runbox p b{color:var(--text);font-size:15px}
+html .runbox .runb,html .casebar .cbact .runb{background:#17734f!important;border-color:#17734f!important;color:#fff!important;font-weight:700}
+html .runbox .runb{padding:10px 26px;font-size:15px}
+html .casebar .cbact .runb[hidden]{display:none}
+html .casebar .cbact .intog{background:transparent!important;border-color:#4a5b75!important}
+html .casebar .cbact button:disabled{opacity:.4;cursor:not-allowed}
+#results{scroll-margin-top:calc(var(--navh,60px) + 64px)}
+@media (max-width:640px){.runbox{padding:16px}.runbox .runb{width:100%}}
