@@ -1,11 +1,11 @@
 /* Engineering style (sample): loaded only with ?style=eng (kept for the visit; ?style=off returns to the current style).
    White and light-grey surfaces, navy text, one engineering blue, square corners, thin rules instead of shadows,
-   IBM Plex Sans with tabular figures, dark navy header and footer. */
-@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap");
+   Barlow (DIN-style) with tabular figures, dark navy header and footer. */
+@import url("https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap");
 
 html.eng{
-  --font:"IBM Plex Sans","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-  --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+  --font:"Barlow","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --mono:"Barlow Semi Condensed","Barlow",sans-serif; --cond:"Barlow Semi Condensed","Barlow",sans-serif;
   --bg:#f3f5f8; --surface:#ffffff; --border:#d6dce4; --text:#0f1b2d; --text2:#3b4a5e; --muted:#687588;
   --brand:#0b5cad; --brand-ink:#0a4f95; --navy:#0f1b2d; --navy2:#16263d; --accent:#0f8b8d;
   --good:#18794e; --warn:#a15c00; --bad:#b42318;
@@ -108,7 +108,7 @@ html.eng .scard .sname,html.eng .scard.rec .sname{justify-content:flex-start}
 html.eng .scard .wrec>span{flex-direction:row;flex-wrap:wrap}
 
 /* ---- datasheet refinements ---- */
-/* mono only in the spec strip; result numbers in Plex Sans with aligned digits */
+/* mono only in the spec strip; result numbers in Barlow with aligned digits */
 html.eng .kpi .v,html.eng .scard .kv{font-family:var(--font);font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums lining-nums}
 /* plain labels, no app icons, on the result rows */
 html.eng .scard .kl i{display:none}
@@ -122,3 +122,8 @@ html.eng .basisline b{font-weight:600;color:var(--text)}
 html.eng .basisline span+span::before{content:"·";margin:0 8px;color:var(--muted)}
 html.eng .basisline a{color:var(--brand-ink)}
 html.eng .sysdet .back{border:0;padding:0;text-decoration:underline;text-underline-offset:3px}
+
+/* Barlow: DIN-style; condensed cut for headings, labels and figures */
+html.eng h1,html.eng h2,html.eng h3,html.eng .colhead b,html.eng .sname,html.eng .scard .kv,html.eng .kpi .v,html.eng .specstrip,html.eng .rtabs button,html.eng .brand{font-family:var(--cond)}
+html.eng body{font-size:15px}
+html.eng .scard .kv,html.eng .kpi .v,html.eng td{font-feature-settings:"tnum" 1,"lnum" 1}

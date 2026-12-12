@@ -5,7 +5,7 @@
   if(!on) return;
   const r=(document.querySelector('[data-root]')||{dataset:{}}).dataset.root||'';
   document.documentElement.classList.add('eng');
-  const l=document.createElement('link'); l.rel='stylesheet'; l.href=r+'shared/css/theme-eng.css?v=6'; document.head.appendChild(l);
+  const l=document.createElement('link'); l.rel='stylesheet'; l.href=r+'shared/css/theme-eng.css?v=7'; document.head.appendChild(l);
 })();
 
 // ---------- site header and footer, shared by every page ----------
