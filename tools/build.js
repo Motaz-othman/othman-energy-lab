@@ -26,20 +26,21 @@ function build(rel){
   console.log(`dist/${name}.html  ${(h.length/1024).toFixed(1)} KB`);
 }
 
-// every <focus-area>/<tool>/ folder that has an index.html
+// every <focus-area>/<tool>/ folder that has an index.html (plain page in public/) or an index.astro page in src/pages/
+const SRC=path.join(__dirname,'..','src','pages'), isAstro=r=>fs.existsSync(path.join(SRC,r,'index.astro'));
 const isDir=p=>fs.statSync(p).isDirectory();
 const all=fs.readdirSync(ROOT).filter(a=>!a.startsWith('.')&&!NOT_AREAS.includes(a)&&isDir(path.join(ROOT,a)))
-  .flatMap(a=>fs.readdirSync(path.join(ROOT,a)).filter(t=>isDir(path.join(ROOT,a,t))&&fs.existsSync(path.join(ROOT,a,t,'index.html'))).map(t=>a+'/'+t));
+  .flatMap(a=>fs.readdirSync(path.join(ROOT,a)).filter(t=>isDir(path.join(ROOT,a,t))&&(fs.existsSync(path.join(ROOT,a,t,'index.html'))||isAstro(a+'/'+t))).map(t=>a+'/'+t));
 const dup=all.map(r=>path.basename(r)).find((n,i,a)=>a.indexOf(n)!==i);
 if(dup) throw new Error(`two tools are named "${dup}"; tool folder names must be unique across focus areas`);
 const want=process.argv[2], list=want?all.filter(r=>r===want||path.basename(r)===want):all;
 if(!list.length) throw new Error(want?`no tool named "${want}"`:'no tools found');
-list.forEach(build);
+list.filter(r=>!isAstro(r)).forEach(build);   // standalone dist/ files: plain pages only
 
 // sitemap.xml: every public page, last-modified = the latest commit touching the page (tools: their whole folder)
 (function sitemap(){
   const {execSync}=require('child_process'), B='https://www.oenergylab.com/';
-  const pages=[['',['index.html']],['about/',['about']],['contact/',['contact']],['data-centers/',['data-centers/index.html']],...all.map(r=>[r+'/',[r]]),['articles/',['articles/index.html']],['learn/',['learn/index.html']],['learn/data-center-cooling-roadmap/',['learn']],
+  const pages=[['',['index.html']],['about/',['about']],['contact/',['contact']],['data-centers/',['data-centers/index.html']],...all.map(r=>[r+'/',isAstro(r)?[r,'../src/pages/'+r]:[r]]),['articles/',['articles/index.html']],['learn/',['learn/index.html']],['learn/data-center-cooling-roadmap/',['learn']],
     ...fs.readdirSync(path.join(ROOT,'learn','data-center-cooling-roadmap')).filter(d=>fs.existsSync(path.join(ROOT,'learn','data-center-cooling-roadmap',d,'index.html'))).map(d=>['learn/data-center-cooling-roadmap/'+d+'/',['learn/data-center-cooling-roadmap/'+d,'tools/lessons']]),
     ...fs.readdirSync(path.join(ROOT,'articles')).filter(d=>fs.existsSync(path.join(ROOT,'articles',d,'index.html'))).map(d=>['articles/'+d+'/',['articles/'+d]])];
   const day=paths=>{ try{ return execSync(`git log -1 --format=%cs -- ${paths.join(' ')}`,{cwd:ROOT}).toString().trim(); }catch(e){ return ''; } };

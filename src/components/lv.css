@@ -1,0 +1,34 @@
+/* Live hour schematic and hourly heat map (React islands in the Cooling Plant Selector); classes prefixed lv- */
+.lv{--lv-free:#17a673;--lv-part:#2f7bd8;--lv-mech:#e2672f;--lv-cold:#2f7bd8;--lv-warm:#d9433b;--lv-cw:#e08a1e;--lv-cwc:#d63fa0;--lv-ref:#17a673;
+  --lv-line:var(--border,#d6dce4);border:1px solid var(--border,#d6dce4);background:var(--surface,#fff);color:var(--text,#0f1b2d);font-family:inherit}
+.lv-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 12px;border-bottom:1px solid var(--lv-line)}
+.lv-mode{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;color:#fff}
+.lv-free{background:var(--lv-free)}.lv-part{background:var(--lv-part)}.lv-mech{background:var(--lv-mech)}
+.lv-t{font-weight:600;font-feature-settings:"tnum" 1}
+.lv-sp{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px}
+.lv-seg{display:inline-flex;border:1px solid var(--lv-line)}
+.lv-seg button{font:inherit;font-size:12.5px;padding:5px 10px;border:0;background:var(--surface,#fff);color:var(--text2,#3b4a5e);cursor:pointer}
+.lv-seg button+button{border-left:1px solid var(--lv-line)}
+.lv-seg button[aria-pressed=true]{background:var(--brand,#0b5cad);color:#fff}
+.lv svg{display:block;width:100%;height:auto;background:color-mix(in srgb,var(--bg,#f3f5f8) 55%,transparent)}
+.lv-div{stroke:var(--lv-line);stroke-width:2}
+.lv-zone{font:700 10.5px sans-serif;letter-spacing:.08em;fill:var(--muted,#687588)}
+.lv-pipe{fill:none;stroke-width:4;stroke-linecap:square}
+.lv-flow{stroke-dasharray:10 8;animation:lv-flow .9s linear infinite}
+.lv-off{stroke:var(--lv-line)!important;animation:none;stroke-dasharray:none}
+@keyframes lv-flow{to{stroke-dashoffset:-18}}
+@media (prefers-reduced-motion:reduce){.lv-flow{animation:none}}
+.lv-box{fill:var(--surface,#fff);stroke:var(--text,#0f1b2d);stroke-width:1.2}
+.lv-idle{stroke:var(--lv-line);fill:var(--bg,#f3f5f8)}
+.lv-lbl{font-weight:600;font-size:12.5px;fill:var(--text,#0f1b2d)}
+.lv-sub{font-size:11.5px;fill:var(--muted,#687588)}
+.lv-tmp{font-weight:600;font-size:12.5px}
+.lv-slider{display:flex;align-items:center;gap:12px;padding:10px 12px;border-top:1px solid var(--lv-line)}
+.lv-slider input{flex:1;accent-color:var(--brand,#0b5cad)}
+.lv-btn{font:inherit;font-weight:600;font-size:13px;padding:7px 14px;border:1px solid var(--brand,#0b5cad);background:var(--brand,#0b5cad);color:#fff;cursor:pointer}
+.lv-cap{font-size:11.5px;color:var(--muted,#687588);padding:0 12px 10px}
+.lv-heatbox .lv-cap{padding-top:6px}
+.lv-heat{display:block;width:100%;height:auto;image-rendering:pixelated}
+.lv-key{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text2,#3b4a5e)}
+.lv-key i{display:inline-block;width:10px;height:10px;margin-left:8px}
+.lv-k-free{background:var(--lv-free)}.lv-k-part{background:var(--lv-part)}.lv-k-mech{background:var(--lv-mech)}

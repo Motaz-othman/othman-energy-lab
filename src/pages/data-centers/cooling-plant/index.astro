@@ -1,9 +1,14 @@
+---
+// Cooling Plant Selector: the checked plain-JavaScript tool (public/data-centers/cooling-plant/js) with React islands
+// for the live hour schematic and the hourly heat map. Scripts are kept as they are (is:inline).
+import LiveIsland from '../../../components/LiveIsland.jsx';
+---
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <!-- Google tag (gtag.js) -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=GTM-WMV8R23W"></script>
-<script>
+<script is:inline async src="https://www.googletagmanager.com/gtag/js?id=GTM-WMV8R23W"></script>
+<script is:inline>
   window.dataLayer = window.dataLayer || [];
   function gtag(){dataLayer.push(arguments);}
   gtag('js', new Date());
@@ -29,10 +34,10 @@
 <link rel="stylesheet" href="../../shared/css/base.css">
 <link rel="stylesheet" href="style.css">
 <!-- Chart.js: local copy in shared/lib/ (works offline); CDN fallback -->
-<script src="../../shared/lib/chart.umd.min.js"></script>
-<script>window.Chart||document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"><\/script>')</script>
+<script is:inline src="../../shared/lib/chart.umd.min.js"></script>
+<script is:inline>window.Chart||document.write('<script is:inline src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"><\/script>')</script>
 <meta name="author" content="Mutaz Othman">
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","name":"Cooling Plant Selector","url":"https://www.oenergylab.com/data-centers/cooling-plant/","description":"Compare complete cooling plants for a data hall with liquid and air cooling, hour by hour over a full year: energy, water, peak demand and cost. By Othman Energy Lab.","applicationCategory":"BusinessApplication","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"creator":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"author":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Data Centers","item":"https://www.oenergylab.com/data-centers/"},{"@type":"ListItem","position":3,"name":"Cooling Plant Selector","item":"https://www.oenergylab.com/data-centers/cooling-plant/"}]}]}</script>
+<script is:inline type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","name":"Cooling Plant Selector","url":"https://www.oenergylab.com/data-centers/cooling-plant/","description":"Compare complete cooling plants for a data hall with liquid and air cooling, hour by hour over a full year: energy, water, peak demand and cost. By Othman Energy Lab.","applicationCategory":"BusinessApplication","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"creator":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"author":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Data Centers","item":"https://www.oenergylab.com/data-centers/"},{"@type":"ListItem","position":3,"name":"Cooling Plant Selector","item":"https://www.oenergylab.com/data-centers/cooling-plant/"}]}]}</script>
 </head>
 <body class="wide">
 <header class="sitebar" data-root="../../" data-page="data-centers"></header>
@@ -241,6 +246,7 @@
       <div class="syshead" id="sysHead"></div>
       <nav class="rtabs dtabs" id="dtabs" role="tablist" aria-label="System details">
         <button role="tab" data-d="ov" class="on" aria-selected="true">Overview</button>
+        <button role="tab" data-d="lv" aria-selected="false">Live hour</button>
         <button role="tab" data-d="eq" aria-selected="false">Equipment</button>
         <button role="tab" data-d="op" aria-selected="false">Operation</button>
         <button role="tab" data-d="ec" aria-selected="false">Energy &amp; cost</button>
@@ -249,6 +255,9 @@
         <div id="sysWarn"></div>
         <div class="kpis" id="sysKpi"></div>
         <div id="sysSvg"></div>
+      </div>
+      <div class="dpane" id="d-lv" hidden>
+        <LiveIsland client:only="react" mode="live" />
       </div>
       <div class="dpane" id="d-eq" hidden>
         <h3>Equipment</h3><div id="sysEq"></div>
@@ -260,6 +269,8 @@
         <div class="climbar"><div class="seg" id="loopSeg"><button data-l="0" class="on">Liquid loop</button><button data-l="1">Air loop</button></div>
         <div class="legend"><span><i style="background:var(--s3)"></i>Free cooling</span><span><i style="background:var(--s1)"></i>Partial</span><span><i style="background:var(--s2)"></i>Chiller only</span></div></div>
         <div class="chartbox"><canvas id="cM"></canvas></div>
+        <div class="ctitle" style="margin-top:18px">Every hour of the year</div>
+        <LiveIsland client:only="react" mode="heat" />
       </div>
       <div class="dpane" id="d-ec" hidden>
         <div class="grid2 dgrid">
@@ -277,15 +288,15 @@
 <p class="toolfoot">How it works and how to read the results: <a href="../../articles/how-to-use-cooling-plant-selector/index.html">How to use the Cooling Plant Selector</a>. Screening-level results; confirm with vendor selections and a detailed design.</p>
 <footer class="sitefoot" data-root="../../"></footer>
 
-<script src="../../shared/js/site.js"></script>
-<script src="../../shared/js/ui.js"></script>
-<script src="../../shared/js/cities.js"></script>
-<script src="../../shared/js/psychro.js"></script>
-<script src="../../shared/js/weather.js"></script>
-<script src="../../shared/js/cooling-model.js"></script>
-<script src="js/systems.js"></script>
-<script src="../../shared/js/export.js"></script>
-<script src="js/app.js"></script>
-<script src="js/report.js"></script>
+<script is:inline src="../../shared/js/site.js"></script>
+<script is:inline src="../../shared/js/ui.js"></script>
+<script is:inline src="../../shared/js/cities.js"></script>
+<script is:inline src="../../shared/js/psychro.js"></script>
+<script is:inline src="../../shared/js/weather.js"></script>
+<script is:inline src="../../shared/js/cooling-model.js"></script>
+<script is:inline src="js/systems.js"></script>
+<script is:inline src="../../shared/js/export.js"></script>
+<script is:inline src="js/app.js"></script>
+<script is:inline src="js/report.js"></script>
 </body>
 </html>

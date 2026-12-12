@@ -161,6 +161,8 @@ function renderSystem(){
   const one=act.length<2; $('loopSeg').hidden=one; if(one) LOOP=act[0]??0;
   document.querySelectorAll('#loopSeg button').forEach(b=>b.classList.toggle('on',+b.dataset.l===LOOP));
   renderMonthly();
+  // React islands (live hour schematic, hourly heat map) redraw for this system
+  window.dispatchEvent(new CustomEvent('oel:system',{detail:{id}}));
 }
 
 function renderMonthly(){
