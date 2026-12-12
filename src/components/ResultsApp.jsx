@@ -162,13 +162,25 @@ function LoopSeg({ act, li, setLi }) {
 // ---------- simulation: the plant over the year, a month, a day or one hour (drill down from the bar chart) ----------
 const MONL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const RM = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+// View options of the simulation: what is shown; nothing is recalculated (remembered per browser)
+const VIEW_OPTS = [['table', 'Status table', true], ['temps', 'Temperatures on pipes', true], ['rule', 'Rule (why this mode)', false], ['eff', 'Plant efficiency (kW/kW, pPUE)', false],
+  ['readings', 'Pump and valve readings', false], ['streams', 'Stream numbers and table', false], ['trend', '24 h trend', false]];
+const optsLoad = () => { const d = Object.fromEntries(VIEW_OPTS.map(([k, , v]) => [k, v])); try { return { ...d, ...JSON.parse(localStorage.getItem('oel-sim-view') || '{}') }; } catch (e) { return d; } };
+function ViewMenu({ opts, setOpts }) {
+  const [open, setOpen] = useState(false), ref = useRef(null);
+  useEffect(() => { if (!open) return; const c = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); }; document.addEventListener('click', c); return () => document.removeEventListener('click', c); }, [open]);
+  const set = (k, v) => { const o = { ...opts, [k]: v }; setOpts(o); try { localStorage.setItem('oel-sim-view', JSON.stringify(o)); } catch (e) {} };
+  return (<span className="lv-view" ref={ref}><button type="button" className="lv-vbtn" aria-expanded={open} onClick={() => setOpen(!open)}>View<span className="caret" aria-hidden="true" /></button>
+    {open && <span className="lv-vmenu" role="menu">{VIEW_OPTS.map(([k, l]) => <label key={k}><input type="checkbox" checked={!!opts[k]} onChange={(e) => set(k, e.target.checked)} />{l}</label>)}
+      <button type="button" className="rx-lnk" onClick={() => { const all = Object.fromEntries(VIEW_OPTS.map(([k]) => [k, true])); setOpts(all); try { localStorage.setItem('oel-sim-view', JSON.stringify(all)); } catch (e) {} }}>Show all</button></span>}</span>);
+}
 const RES_L = [['y', 'Year'], ['m', 'Month'], ['d', 'Day'], ['h', 'Hour']];
 
 function Live({ st, id }) {
   const { P, RES, WX } = st, o = G('OPTIONS').find((x) => x.id === id), r = RES[id], act = loopsOf(P);
   const n = WX.T.length, hs = 8760 / n, dayOf = (h) => Math.floor((h * hs) / 24), hpd = Math.round(24 / hs);
   const peakH = r.pk && r.pk.src === 'year' && r.pk.h != null ? r.pk.h : WX.T.indexOf(Math.max(...WX.T)), coldH = WX.T.indexOf(Math.min(...WX.T));
-  const [li, setLi] = useState(act[0] ?? 0), [lvl, setLvl] = useState('y'), [fh, setFh] = useState(peakH), [play, setPlay] = useState(!RM()), [ym, setYm] = useState(RM() ? 11 : 0);
+  const [li, setLi] = useState(act[0] ?? 0), [lvl, setLvl] = useState('y'), [fh, setFh] = useState(peakH), [play, setPlay] = useState(!RM()), [ym, setYm] = useState(RM() ? 11 : 0), [opts, setOpts] = useState(optsLoad);
   useEffect(() => { setFh(peakH); setLvl('y'); setYm(RM() ? 11 : 0); setPlay(!RM()); if (!act.includes(li)) setLi(act[0] ?? 0); }, [id]);
   useEffect(() => { if (!act.includes(li)) setLi(act[0] ?? 0); }, [st.t]);
   useEffect(() => { if (!play) return;
@@ -189,12 +201,12 @@ function Live({ st, id }) {
       <div className="lv-head">
         <span className="lv-seg lv-res">{RES_L.map(([k, l]) => <button type="button" key={k} aria-pressed={lvl === k} onClick={() => pick(k)}>{l}</button>)}</span>
         <span className="lv-nav">{lvl !== 'y' && <button type="button" aria-label="Previous" onClick={() => step(-1)}>‹</button>}<b>{period}</b>{lvl !== 'y' && <button type="button" aria-label="Next" onClick={() => step(1)}>›</button>}</span>
-        <span className="lv-sp"><LoopSeg act={act} li={li} setLi={setLi} />
+        <span className="lv-sp"><ViewMenu opts={opts} setOpts={setOpts} /><LoopSeg act={act} li={li} setLi={setLi} />
           {lvl === 'h' && <span className="lv-seg"><button type="button" onClick={() => setFh(peakH)}>Peak<span className="rx-wide"> hour</span></button><button type="button" onClick={() => setFh(coldH)}>Coldest<span className="rx-wide"> hour</span></button></span>}</span>
       </div>
       {lvl === 'h' || !S
-        ? <HourView st={st} o={o} id={id} L={L} li={li} h={fh} />
-        : <PeriodView st={st} o={o} id={id} L={L} S={S} hrs={[...Array(n).keys()].filter((h) => inP(h))} hs={hs} play={play} />}
+        ? <HourView st={st} o={o} id={id} L={L} li={li} h={fh} opts={opts} />
+        : <PeriodView st={st} o={o} id={id} L={L} S={S} hrs={[...Array(n).keys()].filter((h) => inP(h))} hs={hs} play={play} opts={opts} />}
       <div className="lv-slider">
         <button type="button" className="lv-btn" onClick={() => { if (!play && lvl === 'y' && ym === 11) setYm(0); setPlay(!play); }}>{play ? 'Pause' : lvl === 'y' ? 'Play the build-up' : lvl === 'm' ? 'Play the months' : lvl === 'd' ? 'Play the days' : 'Play the hours'}</button>
         {lvl === 'y' && <input type="range" min="0" max="11" value={ym} onChange={(e) => { setPlay(false); setYm(+e.target.value); }} aria-label="Year to date, up to month" />}
@@ -258,9 +270,9 @@ function PlantSvg({ id, ac, fc, hxOn, chOn, still, t, byOn = !hxOn, cbOn = !chOn
     ac ? (fc && ['DC', 'Dry coolers, free cooling', t.rj[1]]) : [hrCode, HR[id] || 'Heat rejection', t.rj.filter(Boolean).join(' · ')],
     ac && id === 'acad' && ['', 'Chiller pads', t.rj[0]], ...(x.rows || [])].filter(Boolean);
   return (<>
-    <table className="lv-stat"><thead><tr><th>Tag</th><th>Equipment</th><th>Status</th></tr></thead>
-      <tbody>{rows.map(([c, n, v], i) => <tr key={i}><td>{c && <span className="lv-tc">{c}</span>}</td><td>{n}</td><td>{v}</td></tr>)}</tbody></table>
-    <div className="rx-scroll"><svg className="lv-svg" viewBox="0 0 960 330" role="img" aria-label="The cooling plant">
+    {!x.noTable && <table className="lv-stat"><thead><tr><th>Tag</th><th>Equipment</th><th>Status</th></tr></thead>
+      <tbody>{rows.map(([c, n, v], i) => <tr key={i}><td>{c && <span className="lv-tc">{c}</span>}</td><td>{n}</td><td>{v}</td></tr>)}</tbody></table>}
+    <div className="rx-scroll"><svg className={`lv-svg${x.noTemps ? ' lv-notemps' : ''}`} viewBox="0 0 960 330" role="img" aria-label="The cooling plant">
       <defs>{[['warm', 'var(--lv-warm)'], ['cold', 'var(--lv-cold)'], ['cw', 'var(--lv-cw)'], ['cwc', 'var(--lv-cwc)'], ['ref', 'var(--lv-ref)'], ['off', 'var(--lv-line)']].map(([k, c]) =>
         <marker key={k} id={`lva-${k}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="3.4" markerHeight="3.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill={c} /></marker>)}</defs>
       {ac ? <>
@@ -377,10 +389,9 @@ function PlantSvg({ id, ac, fc, hxOn, chOn, still, t, byOn = !hxOn, cbOn = !chOn
     </svg></div></>);
 }
 
-// preview of the engineering format (stream numbers and table, BMS readings, trend, rule, plant efficiency): open the tool with ?sim=pro
-const PRO = typeof location !== 'undefined' && /(?:\?|&)sim=pro\b/.test(location.search);
+// hour view; the parts shown follow the View options (status table, pipe temperatures, rule, efficiency, readings, streams, trend)
 
-function HourView({ st, o, id, L, li, h }) {
+function HourView({ st, o, id, L, li, h, opts = {} }) {
   const { P, WX, RES } = st, db = WX.T[h], wb = WX.Twb[h], hm = G('hourModel')(o, L, db, wb, P), a = hm.calc(L.Q);
   const ff = hm.ff, md = ff >= 1 ? 'free' : ff > 0 ? 'part' : 'mech', fc = isFinite(hm.Tout), ac = hm.kind === 'ac', hxOn = fc && ff > 0, chOn = ff < 1;
   const tMid = ff >= 1 ? L.Ts : ff > 0 ? Math.min(L.Tr, hm.Tout) : L.Tr;
@@ -389,10 +400,6 @@ function HourView({ st, o, id, L, li, h }) {
     rj: [hm.wet > 0 ? 'wet (water in use)' : 'dry', `${fmt(a.Pf / 1000, 2)} MW fans`],
     ret: `${fmt(L.Tr, 1)} °C`, mid: `${fmt(tMid, 1)} °C`, sup: `${fmt(L.Ts, 1)} °C`, ecw: hm.ecw != null ? `${fmt(hm.ecw, 1)} °C to plant` : '', tout: `${fmt(hm.Tout, 1)} °C from outdoors`, tc: `condensing ${fmt(hm.Tc, 1)} °C` };
   const badge = <span className={`lv-mode lv-${md}`}>{md === 'free' ? 'Free cooling' : md === 'part' ? 'Partial free cooling' : 'Chillers only'}</span>;
-  if (!PRO) return (<>
-    <div className="lv-sum">{badge}<span>{fmt(db, 1)} °C db / {fmt(wb, 1)} °C wb</span><span>Plant <b>{fmt(a.P / 1000, 2)} MW</b></span></div>
-    <PlantSvg id={id} ac={ac} fc={fc} hxOn={hxOn} chOn={chOn} t={t} />
-  </>);
   // --- engineering preview ---
   const dT = L.Tr - L.Ts, flow = L.Q / (4.18 * dT), flowD = L.Qs / (4.18 * dT), spd = Math.min(100, (100 * flow) / flowD);
   const cwR = P.rangeCW || 5.56, cwFlow = !ac && a.Qr > 0 ? a.Qr / (4.18 * cwR) : 0;
@@ -400,7 +407,7 @@ function HourView({ st, o, id, L, li, h }) {
     : md === 'free' ? `Free cooling: water from outdoors ${fmt(hm.Tout, 1)} °C ≤ supply ${fmt(L.Ts, 1)} °C`
     : md === 'part' ? `Partial: supply ${fmt(L.Ts, 1)} °C < water from outdoors ${fmt(hm.Tout, 1)} °C < return ${fmt(L.Tr, 1)} °C`
     : `Chillers only: water from outdoors ${fmt(hm.Tout, 1)} °C ≥ return ${fmt(L.Tr, 1)} °C`;
-  if (fc && ac) t.hx = hxOn ? 'free cooling · 100 % to dry coolers' : 'bypassed · 100 % to bypass';
+  if (opts.readings && fc && ac) t.hx = hxOn ? 'free cooling · 100 % to dry coolers' : 'bypassed · 100 % to bypass';
   const rows = [['P-1', 'Loop pump', `${fmt(flow)} L/s · ${fmt(spd)} % speed`],
     !ac && cwFlow > 0 && ['P-2', 'Condenser-water pump', `${fmt(cwFlow)} L/s`]];
   const S = [['1', 'Loop return', L.Tr, flow], fc && ['2', ac ? 'After dry coolers' : 'After plate HX', tMid, flow], ['3', 'Chilled-water supply', L.Ts, flow],
@@ -413,13 +420,13 @@ function HourView({ st, o, id, L, li, h }) {
   const W = 960, H = 150, m = { l: 40, r: 46, t: 12, b: 22 }, X = (k) => m.l + (k / (hpd - 1)) * (W - m.l - m.r), Y = (v) => H - m.b - ((v - tMin) / (tMax - tMin || 1)) * (H - m.t - m.b), YP = (v) => H - m.b - (v / kMax) * (H - m.t - m.b) * 0.9;
   const line = (arr) => arr.map((v, k) => `${k ? 'L' : 'M'}${X(k)} ${Y(v)}`).join(' ');
   return (<>
-    <div className="lv-sum">{badge}<span>{fmt(db, 1)} °C db / {fmt(wb, 1)} °C wb</span><span>Plant <b>{fmt(a.P / 1000, 2)} MW</b> · <b>{fmt(a.P / L.Q, 3)}</b> kW/kW · pPUE <b>{fmt(1 + a.P / L.Q, 3)}</b></span></div>
-    <div className="lv-rule">{rule}</div>
-    <PlantSvg id={id} ac={ac} fc={fc} hxOn={hxOn} chOn={chOn} t={t} x={{ rows, marks }} />
-    <div className="lv-pro">
-      <table className="lv-stat lv-strt"><thead><tr><th>No.</th><th>Stream</th><th>T °C</th><th>Flow L/s</th></tr></thead>
-        <tbody>{S.map(([nn, name, T, F]) => <tr key={nn}><td><span className="lv-sn">{nn}</span></td><td>{name}</td><td>{fmt(T, 1)}</td><td>{fmt(F)}</td></tr>)}</tbody></table>
-      <div className="lv-trend"><div className="lv-tt">24 h · {hourTxt(WX, h0).split(',')[0]}</div>
+    <div className="lv-sum">{badge}<span>{fmt(db, 1)} °C db / {fmt(wb, 1)} °C wb</span><span>Plant <b>{fmt(a.P / 1000, 2)} MW</b>{opts.eff && <> · <b>{fmt(a.P / L.Q, 3)}</b> kW/kW · pPUE <b>{fmt(1 + a.P / L.Q, 3)}</b></>}</span></div>
+    {opts.rule && <div className="lv-rule">{rule}</div>}
+    <PlantSvg id={id} ac={ac} fc={fc} hxOn={hxOn} chOn={chOn} t={t} x={{ rows: opts.readings ? rows : [], marks: opts.streams ? marks : [], noTable: !opts.table, noTemps: !opts.temps }} />
+    {(opts.streams || opts.trend) && <div className={`lv-pro${opts.streams && opts.trend ? '' : ' lv-one'}`}>
+      {opts.streams && <table className="lv-stat lv-strt"><thead><tr><th>No.</th><th>Stream</th><th>T °C</th><th>Flow L/s</th></tr></thead>
+        <tbody>{S.map(([nn, name, T, F]) => <tr key={nn}><td><span className="lv-sn">{nn}</span></td><td>{name}</td><td>{fmt(T, 1)}</td><td>{fmt(F)}</td></tr>)}</tbody></table>}
+      {opts.trend && <div className="lv-trend"><div className="lv-tt">24 h · {hourTxt(WX, h0).split(',')[0]}</div>
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Ambient temperatures and plant power over the day">
           {hh.map((k, i) => <rect key={k} className="lv-tbar" x={X(i) - 6} y={YP(kw[i])} width="12" height={H - m.b - YP(kw[i])} />)}
           {[tMin, (tMin + tMax) / 2, tMax].map((v) => <g key={v}><line className="rx-grid" x1={m.l} x2={W - m.r} y1={Y(v)} y2={Y(v)} /><text className="rx-ax" x={m.l - 6} y={Y(v) + 4} textAnchor="end">{fmt(v)}</text></g>)}
@@ -430,12 +437,12 @@ function HourView({ st, o, id, L, li, h }) {
           <text className="rx-ax" x={W - m.r + 6} y={m.t + 8}>kW</text><text className="rx-ax" x={m.l - 6} y={m.t - 2} textAnchor="end">°C</text>
         </svg>
         <div className="lv-key"><i className="lv-k-db" />dry-bulb<i className="lv-k-wb" />wet-bulb<i className="lv-k-sp" />loop supply<i className="lv-k-pw" />plant power</div>
-      </div>
-    </div>
+      </div>}
+    </div>}
   </>);
 }
 
-function PeriodView({ st, o, id, L, S, hrs, hs, play }) {
+function PeriodView({ st, o, id, L, S, hrs, hs, play, opts = {} }) {
   const { P, WX } = st;
   const agg = (hh) => { const z = { E: 0, Ec: 0, Ef: 0, W: 0, fr: 0, pa: 0, me: 0, nS: 0, nMax: 0, db: 0, dbMax: -99, to: 0, toN: 0, cw: 0, cwN: 0 };
     for (const h of hh) { z.E += S.P[h]; z.Ec += S.Pc[h]; z.Ef += S.Pf[h]; z.W += S.W[h]; const m = S.md[h]; if (m === 0) z.fr++; else if (m === 1) z.pa++; else if (m === 2) z.me++;
@@ -454,7 +461,7 @@ function PeriodView({ st, o, id, L, S, hrs, hs, play }) {
       <span><i className="lv-k-part" />Partial <b>{fmt(A.pa)} h</b> {pc(A.pa)}</span>
       <span><i className="lv-k-mech" />Chillers only <b>{fmt(A.me)} h</b> {pc(A.me)}</span>
     </div>
-    <PlantSvg id={id} ac={ac} fc={fc} hxOn={A.fr + A.pa > 0} chOn={A.pa + A.me > 0} byOn={A.me > 0} cbOn={A.fr > 0} still={!play} t={{ ...t, by: `bypass · ${fmt(A.me)} h` }} />
+    <PlantSvg id={id} ac={ac} fc={fc} hxOn={A.fr + A.pa > 0} chOn={A.pa + A.me > 0} byOn={A.me > 0} cbOn={A.fr > 0} still={!play} t={{ ...t, by: `bypass · ${fmt(A.me)} h` }} x={{ noTable: !opts.table, noTemps: !opts.temps }} />
   </>);
 }
 
