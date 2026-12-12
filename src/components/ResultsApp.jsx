@@ -213,14 +213,10 @@ const Fan = ({ x, y, r = 11, on }) => (
     {[0, 120, 240].map((a) => <path key={a} d={`M${x} ${y} L${x + r * 0.85 * Math.cos((a * Math.PI) / 180)} ${y + r * 0.85 * Math.sin((a * Math.PI) / 180)}`} />)}</g>
     <circle className="lv-hub" cx={x} cy={y} r="2" /></g>);
 const Pump = ({ x, y, dir = -1 }) => (
-  <g className="lv-pump"><path className="lv-pbase" d={`M${x - 10} ${y + 13} H${x + 10} L${x + 7} ${y + 8} H${x - 7} z`} />
-    <rect x={x + (dir < 0 ? -11 : 3)} y={y - 11} width="8" height="5" /><circle cx={x} cy={y} r="8" />
-    <path className="lv-pimp" d={`M${x - 4 * dir} ${y - 4} L${x + 5 * dir} ${y} L${x - 4 * dir} ${y + 4} z`} /></g>);
-// equipment tag in a fixed position above the equipment: code box, name, up to two value lines
-const Tag = ({ x, y = 50, code, title, lines = [] }) => { const w = code.length * 6.4 + 8;
-  return (<g><rect className="lv-tbox" x={x} y={y} width={w} height="14" /><text className="lv-tcode" x={x + w / 2} y={y + 10.5} textAnchor="middle">{code}</text>
-    <text className="lv-lbl" x={x + w + 6} y={y + 11}>{title}</text>{lines.filter(Boolean).slice(0, 2).map((s, k) => <text key={k} className="lv-sub" x={x} y={y + 28 + 13 * k}>{s}</text>)}</g>); };// finned coil with fans on top; pads on the sides for adiabatic units
-const Coil = ({ x, y, w, h, fans = 2, on, pads, wet }) => (
+  <g className="lv-pump"><circle cx={x} cy={y} r="8" /><path d={`M${x - 4.5 * dir} ${y - 6.6} L${x + 8 * dir} ${y} L${x - 4.5 * dir} ${y + 6.6}`} /></g>);
+// equipment tag: code box only (the names and values are in the status table above the drawing)
+const Tag = ({ x, y = 50, code }) => { const w = code.length * 6.4 + 8;
+  return (<g><rect className="lv-tbox" x={x} y={y} width={w} height="14" /><text className="lv-tcode" x={x + w / 2} y={y + 10.5} textAnchor="middle">{code}</text></g>); };const Coil = ({ x, y, w, h, fans = 2, on, pads, wet }) => (
   <g>
     <rect className="lv-eq" x={x} y={y} width={w} height={h} />
     <path className="lv-coil" d={`M${x + 6} ${y + 6} L${x + w / 2} ${y + h - 6} L${x + w - 6} ${y + 6}`} />
@@ -254,7 +250,16 @@ function PlantSvg({ id, ac, fc, hxOn, chOn, still, t, byOn = !hxOn, cbOn = !chOn
   const wet = /wet/.test(t.rj[0] || '') || /m³ water/.test(t.rj[0] || '');
   // outdoor unit for the water circuit: inlet / outlet points on its left side
   const W = ac ? { in: [785, 214], out: [785, 258] } : id === 'wcc' || id === 'hyb' ? { in: [799, 150], out: [786, 272] } : { in: [785, 168], out: [785, 250] };
-  return (
+  const cdu = /CDU/.test(t.hall) ? 'CDU' : 'FWU', hrCode = id === 'wcc' || id === 'hyb' ? 'CT' : 'DC';
+  const rows = [[cdu, t.hall, t.load],
+    fc && !ac && ['HX-1', 'Plate heat exchanger', t.hx], fc && ac && ['V-1', '3-way valve, free cooling', t.hx],
+    ['CH', ac ? (id === 'acad' ? 'Air-cooled chillers with pads' : 'Air-cooled chillers') : 'Water-cooled chillers', [...t.ch, ac && !fc ? t.rj[1] : ''].filter(Boolean).join(' · ')],
+    ['V-2', 'Chiller bypass valve', cbOn ? 'open' : 'closed'],
+    ac ? (fc && ['DC', 'Dry coolers, free cooling', t.rj[1]]) : [hrCode, HR[id] || 'Heat rejection', t.rj.filter(Boolean).join(' · ')],
+    ac && id === 'acad' && ['', 'Chiller pads', t.rj[0]]].filter(Boolean);
+  return (<>
+    <table className="lv-stat"><thead><tr><th>Tag</th><th>Equipment</th><th>Status</th></tr></thead>
+      <tbody>{rows.map(([c, n, v], i) => <tr key={i}><td>{c && <span className="lv-tc">{c}</span>}</td><td>{n}</td><td>{v}</td></tr>)}</tbody></table>
     <div className="rx-scroll"><svg className="lv-svg" viewBox="0 0 960 330" role="img" aria-label="The cooling plant">
       <defs>{[['warm', 'var(--lv-warm)'], ['cold', 'var(--lv-cold)'], ['cw', 'var(--lv-cw)'], ['cwc', 'var(--lv-cwc)'], ['ref', 'var(--lv-ref)'], ['off', 'var(--lv-line)']].map(([k, c]) =>
         <marker key={k} id={`lva-${k}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="3.4" markerHeight="3.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill={c} /></marker>)}</defs>
@@ -368,7 +373,7 @@ function PlantSvg({ id, ac, fc, hxOn, chOn, still, t, byOn = !hxOn, cbOn = !chOn
       {fc && hxOn && t.tout && <text className="lv-tmp" x="420" y="266" fill="var(--lv-cwc)">{t.tout}</text>}
       {ac && chOn && t.tc && <text className="lv-tmp" x="790" y="314" fill="var(--lv-ref)">{t.tc}</text>}
       </>}
-    </svg></div>);
+    </svg></div></>);
 }
 
 function HourView({ st, o, id, L, li, h }) {
