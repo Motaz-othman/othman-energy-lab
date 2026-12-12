@@ -270,7 +270,24 @@ label.chg::before{content:"";width:3px;align-self:stretch;background:var(--brand
 .stcard span{display:block;font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--brand-ink)}
 .stcard b{color:var(--text);font-weight:600}
 .stcard:empty{display:none}
-html.eng button.ihelp,html button.ihelp{border-radius:50%!important}
 .ipanel .ubox:has(> #lcls){grid-column:span 3}
 .ipanel #lcls{max-width:230px}
 @media (max-width:1100px){.ipanel .ubox:has(> #lcls){grid-column:auto}.ipanel #lcls{max-width:none}}
+
+/* key fields visible, the rest behind "Advanced" / details links */
+.ipanel details.adv,.ipanel details.more{grid-column:1/-1;margin:10px 0 4px}
+.ipanel details>summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:6px 0;font-size:13px;font-weight:600;color:var(--brand-ink)}
+.ipanel details>summary::-webkit-details-marker{display:none}
+.ipanel details>summary::before{content:"";width:6px;height:6px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);margin:0 3px 0 1px;transition:transform .15s}
+.ipanel details[open]>summary::before{transform:rotate(45deg);margin-top:-3px}
+.ipanel details.adv{border-top:1px solid var(--border);padding-top:4px}
+.advgrid{display:grid;grid-template-columns:minmax(0,300px) 180px minmax(0,300px) 180px;column-gap:28px;align-items:stretch}
+.isite h4.dh{margin:16px 0 6px}
+.isite details.more .calc{margin:8px 0 0;padding:6px 10px;border-left:3px solid var(--brand);background:color-mix(in srgb,var(--brand) 6%,var(--surface));font-size:12.5px;color:var(--text2);line-height:1.5}
+.isite details.more .calc b{color:var(--text);font-weight:600}
+.isite details.more .stcard{margin-top:6px}
+label .lmw{margin-left:auto;order:2;padding-left:10px;font-weight:600;color:var(--text);font-feature-settings:"tnum" 1}
+label .ihelp{order:1}
+#ip-hall label[for=acp]{grid-column:3}
+@media (max-width:1100px){.advgrid{grid-template-columns:minmax(0,320px) 180px}#ip-hall label[for=acp]{grid-column:auto}}
+@media (max-width:640px){.advgrid{grid-template-columns:minmax(0,1fr) 150px}}

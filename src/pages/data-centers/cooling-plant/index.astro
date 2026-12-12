@@ -53,14 +53,13 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
 </div>
 <div class="incol">
 <aside class="card" id="inputs">
-  <div class="itabs" role="tablist"><button type="button" role="tab" id="itab-site" aria-controls="ip-site" aria-selected="true">Site</button><button type="button" role="tab" id="itab-hall" aria-controls="ip-hall" aria-selected="false">Data hall</button><button type="button" role="tab" id="itab-loops" aria-controls="ip-loops" aria-selected="false">Loops</button><button type="button" role="tab" id="itab-water" aria-controls="ip-water" aria-selected="false">Water (TSE)</button><button type="button" role="tab" id="itab-design" aria-controls="ip-design" aria-selected="false">Design</button><button type="button" role="tab" id="itab-equip" aria-controls="ip-equip" aria-selected="false">Equipment</button><button type="button" role="tab" id="itab-cost" aria-controls="ip-cost" aria-selected="false">Costs & carbon</button></div>
+  <div class="itabs" role="tablist"><button type="button" role="tab" id="itab-site" aria-controls="ip-site" aria-selected="true">Site & weather</button><button type="button" role="tab" id="itab-hall" aria-controls="ip-hall" aria-selected="false">Data hall</button><button type="button" role="tab" id="itab-loops" aria-controls="ip-loops" aria-selected="false">Loops</button><button type="button" role="tab" id="itab-water" aria-controls="ip-water" aria-selected="false">Water (TSE)</button><button type="button" role="tab" id="itab-equip" aria-controls="ip-equip" aria-selected="false">Equipment</button><button type="button" role="tab" id="itab-cost" aria-controls="ip-cost" aria-selected="false">Costs & carbon</button></div>
   <div class="ipanel isite" id="ip-site" role="tabpanel" aria-labelledby="itab-site">
   <div class="tabs"><button id="tabCity" class="on">City</button><button id="tabFile">Weather file</button></div>
   <div id="cityPane">
     <label for="city">City</label>
     <select id="city"></select>
   </div>
-  <div class="stcard" id="stcard"></div>
   <div id="filePane" hidden>
     <div class="drop" id="drop">Drop an <b>.epw</b> file (ASHRAE IWEC / TMY) or a CSV here, or click to choose<input type="file" id="file" accept=".epw,.csv,.txt" hidden></div>
     <div id="fileInfo" class="note"></div>
@@ -78,6 +77,16 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
     </div>
     <div class="note">EPW files for most locations are free at climate.onebuilding.org.</div>
   </div>
+  <h4 class="dh">Design condition</h4>
+    <div class="row">
+      <div><label for="dbD">Design dry-bulb (°C)</label><input type="number" id="dbD" step="0.1" placeholder="auto"></div>
+      <div><label for="wbD">Design wet-bulb (°C)</label><input type="number" id="wbD" step="0.1" placeholder="auto"></div>
+    </div>
+  <details class="more"><summary>Station and design details</summary>
+    <div class="stcard" id="stcard"></div>
+    <div class="calc" id="calc-d"></div>
+    <div class="note">Blank = the ASHRAE extreme values for the station, and the peak also checks the hottest hours of the weather year. Entered values set the peak.</div>
+  </details>
 
   <input type="hidden" id="water" value="plenty">
   </div>
@@ -89,7 +98,6 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
   </div>
     <h4>Operating load</h4>
     <label for="lf">Usual operating load (% of design)</label><input type="number" id="lf" value="80" min="10" max="100" step="5">
-    <div class="note">For annual results; peaks always use 100%.</div>
   
   </div>
   <div class="ipanel" id="ip-loops" role="tabpanel" aria-labelledby="itab-loops" hidden>
@@ -111,24 +119,18 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
     <div><label for="tseY">TSE per year (k m³/yr)</label><input type="number" id="tseY" min="0" step="10" placeholder="no limit"></div>
   </div>
   <div class="note">Blank = no limit. Systems that use water are kept within it.</div>
-  </div>
-  <div class="ipanel" id="ip-design" role="tabpanel" aria-labelledby="itab-design" hidden>
-    <div class="row">
-      <div><label for="dbD">Design dry-bulb (°C)</label><input type="number" id="dbD" step="0.1" placeholder="auto"></div>
-      <div><label for="wbD">Design wet-bulb (°C)</label><input type="number" id="wbD" step="0.1" placeholder="auto"></div>
-    </div>
-    <div class="note">Blank = the ASHRAE extreme values for the station, and the peak also checks the hottest hours of the weather year. Entered values set the peak.</div>
-  
+  <details class="more"><summary>Peak-day water by system</summary><div class="calc" id="calc-w"></div></details>
   </div>
   <div class="ipanel" id="ip-equip" role="tabpanel" aria-labelledby="itab-equip" hidden>
+    <div class="row">
+      <div><label for="unitWL">Water-cooled unit, liquid loop (kW)</label><input type="number" id="unitWL" value="7000" step="100" min="100"></div>
+      <div><label for="unitWA">Water-cooled unit, air loop (kW)</label><input type="number" id="unitWA" value="5500" step="100" min="100"></div>
+    </div>
+    <details class="adv"><summary>Advanced</summary><div class="advgrid">
     <h4>Chillers (ASHRAE 90.1-2025 Path B / AHRI 551/591)</h4>
     <div class="row">
       <div><label for="copA">Air-cooled rated COP</label><input type="number" id="copA" value="2.866" step="0.1" min="1"></div>
       <div><label for="copW">Water-cooled rated COP</label><input type="number" id="copW" value="6.018" step="0.1" min="1"></div>
-    </div>
-    <div class="row">
-      <div><label for="unitWL">Water-cooled unit, liquid loop (kW)</label><input type="number" id="unitWL" value="7000" step="100" min="100"></div>
-      <div><label for="unitWA">Water-cooled unit, air loop (kW)</label><input type="number" id="unitWA" value="5500" step="100" min="100"></div>
     </div>
     <div class="row">
       <div><label for="unitA">Air-cooled unit (kW)</label><input type="number" id="unitA" value="1500" step="50" min="50"></div>
@@ -198,13 +200,14 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
     </div>
     <div class="note">Pump and fan heat is added to the chiller load.</div>
   
+      </div></details>
   </div>
   <div class="ipanel" id="ip-cost" role="tabpanel" aria-labelledby="itab-cost" hidden>
-    <h4>Utility tariffs</h4>
     <div class="row">
       <div><label for="tE">Electricity ($/kWh)</label><input type="number" id="tE" value="0.10" step="0.01" min="0"></div>
       <div><label for="tW">Water incl. treatment ($/m³)</label><input type="number" id="tW" value="2.5" step="0.1" min="0"></div>
     </div>
+    <details class="adv"><summary>Advanced</summary><div class="advgrid">
     <div class="row"><div><label for="tD">Demand charge ($/kW per month)</label><input type="number" id="tD" value="0" step="1" min="0"></div><div></div></div>
     <div class="note">Indicative defaults; enter the local tariff.</div>
   
@@ -235,8 +238,9 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
     </div>
     <div class="note">Used for the annual PUE only.</div>
   
+      </div></details>
   </div>
-  <div class="ifoot"><span class="chgnote" id="chgnote"></span><button type="button" class="link" id="resetIn">Reset to defaults</button></div>
+  <div class="ifoot"><button type="button" class="link" id="resetIn">Reset to defaults</button></div>
   <input type="checkbox" id="wp1" checked hidden>
 </aside>
 </div>

@@ -142,7 +142,7 @@ document.querySelectorAll('#inputs label[for]').forEach(l=>{ const el=$(l.htmlFo
   const mark=()=>{ let n=0; fields().forEach(e=>{ const c=isChg(e); n+=c; (e.closest('.ubox')||e).classList.toggle('chg',c);
       const l=document.querySelector(`label[for="${e.id}"]`); if(l) l.classList.toggle('chg',c); });
     tabs.forEach(b=>b.classList.toggle('chg',fields().some(e=>$(b.getAttribute('aria-controls')).contains(e)&&isChg(e))));
-    $('chgnote').textContent=n?`${n} value${n>1?'s':''} changed from the defaults`:'All values at their defaults'; $('resetIn').hidden=!n; };
+    $('resetIn').hidden=!n; };
   $('resetIn').onclick=()=>{ fields().forEach(e=>{ if(e.tagName==='SELECT') e.selectedIndex=defIdx(e); else e.value=e.defaultValue; }); mark(); run(); };
   document.querySelector('#inputs').addEventListener('input',mark);
   // status line under the results: weather, method, standards, model
@@ -244,14 +244,17 @@ const INPUT_NAMES={lcp:'Liquid loop share (%)',acp:'Air loop share (%)',lcs:'Liq
 
   // calculated values under the inputs
   const calc=id=>{ const row=$(id).closest('.row')||$(id).closest('.ubox'), d=document.createElement('div'); d.className='calc'; row.after(d); return d; };
-  const cHall=calc('acp'), cLC=calc('lcr'), cAir=calc('acr'), cW=calc('tseY'), cD=calc('wbD');
+  const cHall=calc('acp'), cLC=calc('lcr'), cAir=calc('acr'), cW=$('calc-w'), cD=$('calc-d');
+  // loop MW shown in the label of each share
+  const mwTag=id=>{ const s=document.createElement('span'); s.className='lmw'; const l=document.querySelector(`label[for="${id}"]`); l.insertBefore(s,l.querySelector('.ihelp')); return s; }, mwL=mwTag('lcp'), mwA=mwTag('acp');
   const SHORT={wcc:'Towers',hyb:'Hybrid',adia:'Adiabatic coolers',acad:'Adiabatic pre-cooling'};
-  const flow=L=>{ const dT=L.Tr-L.Ts, ls=L.Qs/(4.18*dT); return `ΔT <b>${fmt(dT,dT%1?1:0)} K</b> · design flow <b>${fmt(ls)} L/s</b> (${fmt(ls*3.6)} m³/h) for ${fmt(L.Qs/1000,1)} MW`; };
+  const flow=L=>{ const dT=L.Tr-L.Ts, ls=L.Qs/(4.18*dT); return `ΔT <b>${fmt(dT,dT%1?1:0)} K</b> · design flow <b>${fmt(ls)} L/s</b>`; };
   const panelCalc=()=>{ if(typeof P==='undefined'||!P||!P.loops) return;
     const [LC,AIR]=P.loops, tot=P.lcp+P.acp, extra=[];
     if(tot>1.0001) extra.push(`shares add up to ${fmt(tot*100)} %: each loop is sized for its share, the heat stays at 100 % of IT`);
     if(P.acp>P.acpIn+1e-6) extra.push(`air share raised to ${fmt(P.acp*100)} % (the rest of the load)`);
-    cHall.innerHTML=`Liquid loop <b>${fmt(LC.Qs/1000,1)} MW</b> · air loop <b>${fmt(AIR.Qs/1000,1)} MW</b> · heat to reject <b>${fmt(P.Qd/1000,1)} MW</b>${extra.length?'<br>'+extra.map(x=>x[0].toUpperCase()+x.slice(1)).join('. ')+'.':''}`;
+    mwL.textContent=`${fmt(LC.Qs/1000,1)} MW`; mwA.textContent=`${fmt(AIR.Qs/1000,1)} MW`;
+    cHall.innerHTML=extra.length?extra.map(x=>x[0].toUpperCase()+x.slice(1)).join('. ')+'.':'';
     cLC.innerHTML=LC.Qs>0?flow(LC):'No liquid loop'; cAir.innerHTML=AIR.Qs>0?flow(AIR):'No air loop';
     if(typeof RES!=='undefined'&&RES){ const wet=OPTIONS.filter(o=>o.water&&RES[o.id]&&RES[o.id].Wday>0);
       const lim=isFinite(P.tseDay)&&P.tseDay>=0||isFinite(P.tseYr)&&P.tseYr>=0;
