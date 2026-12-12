@@ -83,3 +83,4 @@
 .lv-valve{fill:var(--surface,#fff);stroke:var(--text,#0f1b2d);stroke-width:1.2}
 .lv-tag{font-size:9.5px;font-weight:700;fill:var(--muted,#687588)}
 .lv-dim{opacity:.45}
+.lv-v3 path{fill:var(--surface,#fff);stroke:var(--text,#0f1b2d);stroke-width:1.2}.lv-v3 line{stroke:var(--text,#0f1b2d);stroke-width:1.2}.lv-v3 rect{fill:var(--text,#0f1b2d)}
