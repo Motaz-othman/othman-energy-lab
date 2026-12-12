@@ -69,19 +69,19 @@ function Overview({ st, all, setAll, open, pick }) {
               <th className="rx-no">#</th><th>System</th>
               {COLS.map((c, j) => <th key={c[0]} className="rx-n" aria-sort={sort && sort[0] === j ? (sort[1] === 1 ? 'ascending' : 'descending') : 'none'}>
                 <button type="button" onClick={() => sortBy(j)}>{c[0]}<small>{c[1]}</small><span className="rx-ar">{sort && sort[0] === j ? (sort[1] === 1 ? '▲' : '▼') : ''}</span></button></th>)}
-              <th aria-label="Details"></th>
+              <th className="rx-recth">Recommendation</th><th aria-label="Details"></th>
             </tr></thead>
             <tbody>{rows.map((id) => { const r = RES[id], rw = Object.keys(WL).filter((w) => SCEN[w] === id), notes = notesOf(id), on = pick === id;
               return (
                 <tr key={id} className={`${rw.length ? 'rx-recr' : ''}${r.excluded ? ' rx-offr' : ''}${on ? ' rx-sel' : ''}`} tabIndex={0} onClick={() => open(id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(id); } }}>
                   <td className="rx-no">{num[id]}</td>
                   <td className="rx-sys"><b>{r.o.short}</b>
-                    <div className="rx-tags">{r.excluded ? <span className="rx-tag rx-tx">Not applicable: {r.excluded}</span>
-                      : rw.length ? rw.map((w) => <span key={w} className="rx-tag">Recommended · {WL[w].replace(/^If /, 'if ').replace(/^Within/, 'within')}</span>)
-                      : r.o.water ? <span className="rx-tag rx-tq">Needs TSE supply</span> : null}
-                      {notes.map((n) => <span key={n} className="rx-tag rx-tw">{n}</span>)}</div></td>
+                    {notes.length > 0 && <div className="rx-tags">{notes.map((n) => <span key={n} className="rx-tag rx-tw">{n}</span>)}</div>}</td>
                   {COLS.map((c, j) => { const hi = !r.excluded && best[j] != null && c[2](r) <= best[j] * (1 + 1e-6) + 1e-9;
                     return <td key={c[0]} className={`rx-n${hi ? ' rx-best' : ''}`}>{j === 0 && <span className="rx-barw"><i style={{ width: `${(r.E / eMax) * 100}%` }} /></span>}{c[3](r)}</td>; })}
+                  <td className="rx-reccell">{r.excluded ? <span className="rx-tag rx-tx">Not applicable: {r.excluded}</span>
+                    : rw.length ? rw.map((w) => <span key={w} className="rx-tag">{WL[w]}</span>)
+                    : <span className="rx-none">{r.o.water ? 'Needs TSE supply' : '–'}</span>}</td>
                   <td className="rx-gocell"><span className="rx-go">{on ? 'Close' : 'Details'}</span></td>
                 </tr>); })}
             </tbody>
@@ -89,42 +89,10 @@ function Overview({ st, all, setAll, open, pick }) {
         </div>
         <div className="rx-schedfoot">
           {order.length > nRec && <button type="button" className="rx-lnk" onClick={() => setAll(!all)}>{all ? 'Show the recommended systems only' : `Show all ${order.length} systems`}</button>}
-          <span>Best value in each column in <b className="rx-bestk">blue</b>. Click a column to sort, a row for its details.</span>
         </div>
       </div>
-      <TradeOff st={st} ids={order} num={num} rec={recIds} pick={pick} open={open} />
     </div>
   </>);
-}
-
-// electricity against water for every applicable system; the line joins the systems no other beats on both
-function TradeOff({ st, ids, num, rec, pick, open }) {
-  const { RES } = st;
-  const pts = ids.filter((id) => !RES[id].excluded).map((id) => ({ id, x: RES[id].E / 1000, y: RES[id].W / 1000 }));
-  if (pts.length < 2) return null;
-  const W = 380, H = 300, m = { l: 50, r: 16, t: 16, b: 44 };
-  const step = (span) => { const p = 10 ** Math.floor(Math.log10((span || 1) / 5)); return [1, 2, 2.5, 5, 10].map((k) => k * p).find((v) => span / v <= 5); };
-  const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
-  const sx = step(Math.max(...xs) - Math.min(...xs) || 1), x0 = Math.floor(Math.min(...xs) / sx) * sx, x1 = Math.ceil(Math.max(...xs) / sx) * sx || x0 + sx;
-  const sy = step(Math.max(...ys) || 1), y1 = Math.ceil(Math.max(...ys) / sy) * sy || sy;
-  const X = (v) => m.l + ((v - x0) / (x1 - x0 || 1)) * (W - m.l - m.r), Y = (v) => H - m.b - (v / y1) * (H - m.t - m.b);
-  const tick = (a, b, s) => { const t = []; for (let v = a; v <= b + s / 1e6; v += s) t.push(+v.toFixed(6)); return t; };
-  const pos = {}; pts.forEach((p) => { let px = X(p.x); const py = Y(p.y); while (Object.values(pos).some((q) => Math.abs(q[0] - px) < 21 && Math.abs(q[1] - py) < 21)) px += 22; pos[p.id] = [px, py]; });
-  const front = []; let minY = Infinity; [...pts].sort((a, b) => a.x - b.x || a.y - b.y).forEach((p) => { if (p.y < minY - 1e-9) { front.push(p); minY = p.y; } });
-  return (
-    <figure className="rx-trade">
-      <figcaption><b>Trade-off: electricity against water</b><span>Lower left is better. The line joins the systems that no other beats on both.</span></figcaption>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Annual electricity against annual water for each system">
-        {tick(x0, x1, sx).map((v) => <g key={'x' + v}><line className="rx-grid" x1={X(v)} x2={X(v)} y1={m.t} y2={H - m.b} /><text className="rx-ax" x={X(v)} y={H - m.b + 16} textAnchor="middle">{fmt(v, sx < 1 ? 1 : 0)}</text></g>)}
-        {tick(0, y1, sy).map((v) => <g key={'y' + v}><line className="rx-grid" x1={m.l} x2={W - m.r} y1={Y(v)} y2={Y(v)} /><text className="rx-ax" x={m.l - 6} y={Y(v) + 4} textAnchor="end">{fmt(v, sy < 1 ? 1 : 0)}</text></g>)}
-        <text className="rx-axt" x={(m.l + W - m.r) / 2} y={H - 6} textAnchor="middle">Electricity, GWh/yr</text>
-        <text className="rx-axt" transform={`translate(13 ${(m.t + H - m.b) / 2}) rotate(-90)`} textAnchor="middle">Water, k m³/yr</text>
-        {front.length > 1 && <polyline className="rx-front" points={front.map((p) => pos[p.id].join(',')).join(' ')} />}
-        {pts.map((p) => <g key={p.id} className={`rx-pt${rec.includes(p.id) ? ' rx-ptr' : ''}${pick === p.id ? ' rx-pts' : ''}`} onClick={() => open(p.id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') open(p.id); }}>
-          <title>{`${num[p.id]}. ${RES[p.id].o.short}: ${fmt(p.x, 1)} GWh/yr, ${fmt(p.y)} k m³/yr`}</title>
-          <rect x={pos[p.id][0] - 10} y={pos[p.id][1] - 10} width="20" height="20" /><text x={pos[p.id][0]} y={pos[p.id][1] + 4} textAnchor="middle">{num[p.id]}</text></g>)}
-      </svg>
-    </figure>);
 }
 
 function Details({ st, id, back }) {
