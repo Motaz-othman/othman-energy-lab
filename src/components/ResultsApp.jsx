@@ -276,7 +276,7 @@ function PlantSvg({ id, ac, fc, hxOn, chOn, still, t, byOn = !hxOn, cbOn = !chOn
             <Coil x={760} y={150} w={140} h={80} fans={3} on={chOn && spin} pads={id === 'acad'} wet={wet} />
           </g>
           {hxOn && t.mid && <text className="lv-tmp" x="610" y="208" fill="var(--lv-warm)">{t.mid}</text>}
-          {t.tc && <text className="lv-tmp" x="760" y="256" fill="var(--lv-ref)">{t.tc}</text>}
+          {chOn && t.tc && <text className="lv-tmp" x="760" y="256" fill="var(--lv-ref)">{t.tc}</text>}
         </> : <>
           <path d="M520 214 H480 V244 H150" {...pipe(true, 'var(--lv-cold)')} />
           <path d="M150 115 H500 V166 H520" {...pipe(true, 'var(--lv-warm)')} />
@@ -286,7 +286,7 @@ function PlantSvg({ id, ac, fc, hxOn, chOn, still, t, byOn = !hxOn, cbOn = !chOn
             {[t.ch.slice(0, 2).filter(Boolean).join(' · '), t.ch[2], t.rj[1]].filter(Boolean).map((s, i) => <text key={i} className="lv-sub" x="520" y={76 + 14 * i}>{s}</text>)}
             <Coil x={520} y={150} w={140} h={80} fans={3} on={chOn && spin} />
           </g>
-          {t.tc && <text className="lv-tmp" x="520" y="256" fill="var(--lv-ref)">{t.tc}</text>}
+          {chOn && t.tc && <text className="lv-tmp" x="520" y="256" fill="var(--lv-ref)">{t.tc}</text>}
         </>}
         <text className="lv-lbl" x="60" y="80">{t.hall}</text><text className="lv-sub" x="60" y="95">{t.load}</text>
         <rect className="lv-eq" x="60" y="104" width="90" height="146" />
@@ -360,7 +360,7 @@ function PlantSvg({ id, ac, fc, hxOn, chOn, still, t, byOn = !hxOn, cbOn = !chOn
       <text className="lv-tmp" x="158" y="262" fill="var(--lv-cold)">{t.sup}</text>
       {!ac && t.ecw && <text className="lv-tmp" x="790" y="306" fill="var(--lv-cwc)">{t.ecw}</text>}
       {fc && hxOn && t.tout && <text className="lv-tmp" x="420" y="266" fill="var(--lv-cwc)">{t.tout}</text>}
-      {ac && t.tc && <text className="lv-tmp" x="790" y="314" fill="var(--lv-ref)">{t.tc}</text>}
+      {ac && chOn && t.tc && <text className="lv-tmp" x="790" y="314" fill="var(--lv-ref)">{t.tc}</text>}
       </>}
     </svg></div>);
 }
