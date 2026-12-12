@@ -115,7 +115,7 @@ function Basis({ st }) {
     ['Air loop', `${fmt(P.acp * 100)} % · ${fmt(AIR.Qs / 1000, 1)} MW`, `${fmt(AIR.Ts)} / ${fmt(AIR.Tr)} °C supply / return`],
     ['Peak condition', `${fmt(C.A.db, 1)} °C db / ${fmt(C.B.wb, 1)} °C wb`, custom ? 'custom peak values' : 'ASHRAE extreme; hottest hours checked'],
     ['Weather year', `${fmt(WX.T.length)} h · ${fmt(Math.min(...WX.T), 1)} to ${fmt(Math.max(...WX.T), 1)} °C`, s ? `TMYx ${s.period}` : ''],
-    ['Operating load', `${fmt(P.lf * 100)} % of design`, 'annual results; peaks at 100 %'],
+    ['Operating load', `${fmt(P.lf * 100)} % of design`, 'annual results, pPUE and WUE; peaks at 100 %'],
     ['TSE limit', tse.length ? tse.join(' · ') : 'No limit', tse.length ? 'water-using systems kept within it' : 'water available as needed']];
   return (
     <section className="rx-basis" aria-label="Simulation basis">

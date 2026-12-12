@@ -164,7 +164,7 @@ const INPUT_NAMES={lcp:'Liquid loop share (%)',acp:'Air loop share (%)',lcs:'Liq
     it:['IT load the cooling plant must remove at design: the total heat from the IT equipment.','',''],
     lcp:['Share of the IT heat taken by the liquid loop (direct-to-chip cold plates through CDUs). The liquid loop plant is sized for this share.','AI halls 70–90 %',''],
     acp:['Share of the IT heat taken by the air loop (fan wall units). Liquid + air may add up to more than 100 %: each loop is sized for its own share, while the heat is always 100 % of IT.','10–30 % beside liquid cooling',''],
-    lf:['Average operating load for the annual energy, water and cost. Peaks and equipment sizing always use 100 %.','60–90 %',''],
+    lf:['Average IT load over the year, for the annual results: electricity, water, CO₂, cost, pPUE and WUE. Peaks and equipment sizing always use 100 %.','60–90 %',''],
     lcls:['ASHRAE TC 9.9 liquid cooling classes, by the highest facility water supply temperature. Picking a class sets the supply to the class limit and the return 10 K above it.','W32 to W45 for current direct-to-chip cooling','Source: ASHRAE TC 9.9 liquid cooling classes'],
     lcs:['Water temperature supplied to the liquid loop (to the CDUs). A warmer supply gives more free cooling hours.','25–45 °C',''],
     lcr:['Water temperature returning from the liquid loop. With the supply it sets the loop ΔT and the flow.','Supply + 8 to 12 K',''],
