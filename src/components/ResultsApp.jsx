@@ -69,7 +69,7 @@ function Overview({ st, all, setAll, open, pick }) {
               <th className="rx-no">No.</th><th>System</th>
               {COLS.map((c, j) => <th key={c[0]} className="rx-n" aria-sort={sort && sort[0] === j ? (sort[1] === 1 ? 'ascending' : 'descending') : 'none'}>
                 <button type="button" onClick={() => sortBy(j)}>{c[0]}<small>{c[1]}</small><span className="rx-ar">{sort && sort[0] === j ? (sort[1] === 1 ? '▲' : '▼') : ''}</span></button></th>)}
-              <th className="rx-recth">Recommendation</th><th aria-label="Details"></th>
+              <th className="rx-recth">Recommendation</th><th className="rx-goth">Simulation details</th>
             </tr></thead>
             <tbody>{rows.map((id) => { const r = RES[id], rw = Object.keys(WL).filter((w) => SCEN[w] === id), notes = notesOf(id), on = pick === id;
               return (
@@ -82,7 +82,7 @@ function Overview({ st, all, setAll, open, pick }) {
                   <td className="rx-reccell">{r.excluded ? <div className="rx-wn rx-xn">Not applicable: {r.excluded}</div>
                     : rw.length ? rw.map((w) => <div key={w} className="rx-rc">{WL[w]}</div>)
                     : <span className="rx-none">{r.o.water ? 'Needs TSE supply' : '–'}</span>}</td>
-                  <td className="rx-gocell"><span className="rx-go">{on ? 'Close' : 'Details'}</span></td>
+                  <td className="rx-gocell"><span className="rx-go">{on ? 'Close' : 'Open'}</span></td>
                 </tr>); })}
             </tbody>
           </table>

@@ -191,3 +191,11 @@ html .rx-sched .rx-recth{min-width:150px}
 html .rx-gocell{width:64px}
 html .rx-go{font-size:12px}
 html .rx-schedfoot{padding:8px 0 0}
+
+/* recommendation as small plain text; line before the last column, "Simulation details" */
+.rx-rc{font-family:inherit;font-size:12px;font-weight:400;white-space:normal}
+.rx-rc::before{width:6px;height:6px}
+html .rx-sched td.rx-reccell,html .rx-sched th.rx-recth{border-right:1px solid #c3cad4!important}
+html .rx-sched .rx-recth{min-width:130px}
+html .rx-sched th.rx-goth{width:96px;text-align:center}
+html .rx-sched td.rx-gocell{text-align:center;width:96px}
