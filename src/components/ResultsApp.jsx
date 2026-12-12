@@ -213,8 +213,13 @@ const Fan = ({ x, y, r = 11, on }) => (
     {[0, 120, 240].map((a) => <path key={a} d={`M${x} ${y} L${x + r * 0.85 * Math.cos((a * Math.PI) / 180)} ${y + r * 0.85 * Math.sin((a * Math.PI) / 180)}`} />)}</g>
     <circle className="lv-hub" cx={x} cy={y} r="2" /></g>);
 const Pump = ({ x, y, dir = -1 }) => (
-  <g className="lv-pump"><circle cx={x} cy={y} r="8" /><path d={`M${x - 5 * dir} ${y - 5} L${x + 6 * dir} ${y} L${x - 5 * dir} ${y + 5} z`} /></g>);
-// finned coil with fans on top; pads on the sides for adiabatic units
+  <g className="lv-pump"><path className="lv-pbase" d={`M${x - 10} ${y + 13} H${x + 10} L${x + 7} ${y + 8} H${x - 7} z`} />
+    <rect x={x + (dir < 0 ? -11 : 3)} y={y - 11} width="8" height="5" /><circle cx={x} cy={y} r="8" />
+    <path className="lv-pimp" d={`M${x - 4 * dir} ${y - 4} L${x + 5 * dir} ${y} L${x - 4 * dir} ${y + 4} z`} /></g>);
+// equipment tag in a fixed position above the equipment: code box, name, up to two value lines
+const Tag = ({ x, y = 50, code, title, lines = [] }) => { const w = code.length * 6.4 + 8;
+  return (<g><rect className="lv-tbox" x={x} y={y} width={w} height="14" /><text className="lv-tcode" x={x + w / 2} y={y + 10.5} textAnchor="middle">{code}</text>
+    <text className="lv-lbl" x={x + w + 6} y={y + 11}>{title}</text>{lines.filter(Boolean).slice(0, 2).map((s, k) => <text key={k} className="lv-sub" x={x} y={y + 28 + 13 * k}>{s}</text>)}</g>); };// finned coil with fans on top; pads on the sides for adiabatic units
 const Coil = ({ x, y, w, h, fans = 2, on, pads, wet }) => (
   <g>
     <rect className="lv-eq" x={x} y={y} width={w} height={h} />
@@ -238,8 +243,8 @@ const Tower = ({ x, y, w, h, on, wet, coil }) => (
 
 // 2-way control valve: valve body with a motorised actuator (stem and head), as V-1
 const V2 = ({ x, y, vert }) => <g className="lv-v3">{vert
-  ? <><path d={`M${x - 6} ${y - 7} L${x + 6} ${y - 7} L${x - 6} ${y + 7} L${x + 6} ${y + 7} z`} /><line x1={x} y1={y} x2={x + 13} y2={y} /><rect x={x + 13} y={y - 6} width="7" height="12" /></>
-  : <><path d={`M${x - 7} ${y - 6} L${x - 7} ${y + 6} L${x + 7} ${y - 6} L${x + 7} ${y + 6} z`} /><line x1={x} y1={y} x2={x} y2={y - 13} /><rect x={x - 6} y={y - 20} width="12" height="7" /></>}</g>;
+  ? <><path d={`M${x - 6} ${y - 7} L${x + 6} ${y - 7} L${x - 6} ${y + 7} L${x + 6} ${y + 7} z`} /><line x1={x} y1={y} x2={x + 11} y2={y} /><path d={`M${x + 11} ${y - 6} A6 6 0 0 1 ${x + 11} ${y + 6} z`} /></>
+  : <><path d={`M${x - 7} ${y - 6} L${x - 7} ${y + 6} L${x + 7} ${y - 6} L${x + 7} ${y + 6} z`} /><line x1={x} y1={y} x2={x} y2={y - 11} /><path d={`M${x - 6} ${y - 11} A6 6 0 0 1 ${x + 6} ${y - 11} z`} /></>}</g>;
 function PlantSvg({ id, ac, fc, hxOn, chOn, still, t, byOn = !hxOn, cbOn = !chOn }) {
   const KEY = { 'var(--lv-warm)': 'warm', 'var(--lv-cold)': 'cold', 'var(--lv-cw)': 'cw', 'var(--lv-cwc)': 'cwc', 'var(--lv-ref)': 'ref' };
   const pipe = (on, col, arrow = true) => ({ className: `lv-pipe${on ? (still ? '' : ' lv-flow') : ' lv-off'}`, stroke: col, markerEnd: arrow ? `url(#lva-${on ? KEY[col] : 'off'})` : undefined });
@@ -259,25 +264,24 @@ function PlantSvg({ id, ac, fc, hxOn, chOn, still, t, byOn = !hxOn, cbOn = !chOn
         <text className="lv-zone" x="20" y="32">DATA HALL</text><text className="lv-zone" x="252" y="32">PLANT</text><text className="lv-zone" x="456" y="32">OUTDOORS</text>
         {fc ? <>
           {/* free cooling: loop return -> 3-way valve V-1 -> dry coolers (in series, ahead of the chillers) -> tee -> chillers; bypass when the dry coolers cannot help */}
-          <path d="M760 214 H730" {...pipe(chOn, 'var(--lv-cold)', false)} /><path d="M730 214 V244 H150" {...pipe(true, 'var(--lv-cold)')} />
+          <path d="M760 214 H722" {...pipe(chOn, 'var(--lv-cold)', false)} /><path d="M722 214 V244 H150" {...pipe(true, 'var(--lv-cold)')} />
           <path d="M150 115 H322" {...pipe(true, 'var(--lv-warm)')} />
           <path d="M338 115 H620 V166 H600" {...pipe(hxOn, 'var(--lv-warm)')} />
           <path d="M600 214 H700 V166" {...pipe(hxOn, pre, false)} />
-          <path d="M330 107 V46 H700 V166" {...pipe(byOn, 'var(--lv-warm)', false)} /><text className="lv-sub" x="352" y="41">{t.by || (byOn ? 'bypass open' : 'bypass closed')}</text>
-          <path d="M700 166 H730" {...pipe(true, pre, false)} /><path d="M730 166 H760" {...pipe(chOn, pre)} />
-          <path d="M730 166 V214" {...pipe(cbOn, pre, false)} /><V2 x={730} y={190} vert /><text className="lv-tag" x="738" y="207">V-2</text>
-          <circle className="lv-tee" cx="730" cy="166" r="4" fill={pre} /><circle className="lv-tee" cx="730" cy="214" r="4" fill="var(--lv-cold)" />
+          <path d="M330 107 V40 H700 V166" {...pipe(byOn, 'var(--lv-warm)', false)} />
+          <path d="M700 166 H722" {...pipe(true, pre, false)} /><path d="M722 166 H760" {...pipe(chOn, pre)} />
+          <path d="M722 166 V214" {...pipe(cbOn, pre, false)} /><V2 x={722} y={190} vert /><text className="lv-tag" x="700" y="222">V-2</text>
+          <circle className="lv-tee" cx="722" cy="166" r="4" fill={pre} /><circle className="lv-tee" cx="722" cy="214" r="4" fill="var(--lv-cold)" />
           <circle className="lv-tee" cx="700" cy="166" r="4.5" fill={pre} />
-          <g className="lv-v3"><path d="M322 108 L330 115 L322 122 z M338 108 L330 115 L338 122 z M323 107 L330 115 L337 107 z" /><line x1="330" y1="115" x2="330" y2="128" /><rect x="324" y="128" width="12" height="7" /></g>
-          <text className="lv-lbl" x="268" y="150">3-way valve V-1</text><text className="lv-sub" x="268" y="165">{t.hx}</text>
-          <Pump x={300} y={244} /><text className="lv-tag" x="292" y="262">P-1</text>
+          <g className="lv-v3"><path d="M322 108 L330 115 L322 122 z M338 108 L330 115 L338 122 z M323 107 L330 115 L337 107 z" /><line x1="330" y1="115" x2="330" y2="128" /><path d="M324 128 A6 6 0 0 0 336 128 z" /></g>
+          <Tag x={292} y={140} code="V-1" title="3-way valve" lines={[t.hx]} />
+          <Pump x={300} y={244} /><text className="lv-tag" x="292" y="270">P-1</text>
           <g className={hxOn ? '' : 'lv-dim'}>
-            <text className="lv-lbl" x="480" y="62">Dry coolers (free cooling)</text><text className="lv-sub" x="480" y="76">{t.rj[1]}</text>
+            <Tag x={480} code="DC" title="Dry coolers" lines={[t.rj[1]]} />
             <Coil x={480} y={150} w={120} h={80} fans={3} on={hxOn && spin} />
           </g>
           <g className={chOn ? '' : 'lv-dim'}>
-            <text className="lv-lbl" x="760" y="62">{id === 'acad' ? 'Air-cooled chillers + pads' : 'Air-cooled chillers'}</text>
-            {[t.ch[0], t.ch[1], t.ch[2], id === 'acad' ? `pads: ${t.rj[0]}` : ''].filter(Boolean).map((s, i) => <text key={i} className="lv-sub" x="760" y={76 + 14 * i}>{s}</text>)}
+            <Tag x={760} code="CH" title={id === 'acad' ? 'Air-cooled chillers + pads' : 'Air-cooled chillers'} lines={t.ch} />
             <Coil x={760} y={150} w={140} h={80} fans={3} on={chOn && spin} pads={id === 'acad'} wet={wet} />
           </g>
           {hxOn && t.mid && <text className="lv-tmp" x="610" y="208" fill={pre}>{t.mid}</text>}
@@ -285,15 +289,14 @@ function PlantSvg({ id, ac, fc, hxOn, chOn, still, t, byOn = !hxOn, cbOn = !chOn
         </> : <>
           <path d="M520 214 H480 V244 H150" {...pipe(true, 'var(--lv-cold)')} />
           <path d="M150 115 H500 V166 H520" {...pipe(true, 'var(--lv-warm)')} />
-          <Pump x={300} y={244} /><text className="lv-tag" x="292" y="262">P-1</text>
+          <Pump x={300} y={244} /><text className="lv-tag" x="292" y="270">P-1</text>
           <g className={chOn ? '' : 'lv-dim'}>
-            <text className="lv-lbl" x="520" y="62">Air-cooled chillers</text>
-            {[t.ch.slice(0, 2).filter(Boolean).join(' · '), t.ch[2], t.rj[1]].filter(Boolean).map((s, i) => <text key={i} className="lv-sub" x="520" y={76 + 14 * i}>{s}</text>)}
+            <Tag x={520} code="CH" title="Air-cooled chillers" lines={[t.ch[0], [t.ch[1], t.rj[1]].filter(Boolean).join(' · ')]} />
             <Coil x={520} y={150} w={140} h={80} fans={3} on={chOn && spin} />
           </g>
           {chOn && t.tc && <text className="lv-tmp" x="520" y="256" fill="var(--lv-ref)">{t.tc}</text>}
         </>}
-        <text className="lv-lbl" x="60" y="80">{t.hall}</text><text className="lv-sub" x="60" y="95">{t.load}</text>
+        <Tag x={60} code={/CDU/.test(t.hall) ? 'CDU' : 'FWU'} title={t.hall} lines={[t.load]} />
         <rect className="lv-eq" x="60" y="104" width="90" height="146" />
         {/CDU/.test(t.hall) ? <><rect className="lv-eqf" x="72" y="120" width="30" height="60" />{[...Array(6)].map((_, i) => <line key={i} className="lv-plate" x1={76 + i * 4} y1="124" x2={76 + i * 4} y2="176" />)}
           <Pump x={124} y={150} dir={1} />{[...Array(5)].map((_, i) => <line key={i} className="lv-grille" x1="70" y1={196 + i * 9} x2="140" y2={196 + i * 9} />)}</>
@@ -321,11 +324,11 @@ function PlantSvg({ id, ac, fc, hxOn, chOn, still, t, byOn = !hxOn, cbOn = !chOn
           : <><path d="M660 272 H400 V175 H330" {...pipe(hxOn, 'var(--lv-cwc)')} /><path d="M330 115 H375 V40 H640" {...pipe(hxOn, 'var(--lv-cw)', false)} /></>}</>}
       {/* refrigerant to the air-cooled condensers and back */}
       {ac && <><path d={`M570 130 H740 V${fc ? 222 : 168} H785`} {...pipe(chOn, 'var(--lv-ref)')} /><path d={`M785 ${fc ? 258 : 240} H700 V150 H570`} {...pipe(chOn, 'var(--lv-ref)')} /></>}
-      <Pump x={300} y={244} /><text className="lv-tag" x="292" y="262">P-1</text>
-      {!ac && <><Pump x={712} y={272} /><text className="lv-tag" x="704" y="290">P-2</text></>}{ac && fc && <><Pump x={712} y={292} /><text className="lv-tag" x="704" y="310">P-2</text></>}
+      <Pump x={300} y={244} /><text className="lv-tag" x="292" y="270">P-1</text>
+      {!ac && <><Pump x={712} y={272} /><text className="lv-tag" x="704" y="306">P-2</text></>}{ac && fc && <><Pump x={712} y={292} /><text className="lv-tag" x="704" y="318">P-2</text></>}
 
       {/* data hall: CDU cabinet with its plate exchanger, or a fan wall */}
-      <text className="lv-lbl" x="60" y="80">{t.hall}</text><text className="lv-sub" x="60" y="95">{t.load}</text>
+      <Tag x={60} code={/CDU/.test(t.hall) ? 'CDU' : 'FWU'} title={t.hall} lines={[t.load]} />
       <rect className="lv-eq" x="60" y="104" width="90" height="146" />
       {/CDU/.test(t.hall) ? <><rect className="lv-eqf" x="72" y="120" width="30" height="60" />{[...Array(6)].map((_, i) => <line key={i} className="lv-plate" x1={76 + i * 4} y1="124" x2={76 + i * 4} y2="176" />)}
         <Pump x={124} y={150} dir={1} />{[...Array(5)].map((_, i) => <line key={i} className="lv-grille" x1="70" y1={196 + i * 9} x2="140" y2={196 + i * 9} />)}</>
@@ -333,7 +336,7 @@ function PlantSvg({ id, ac, fc, hxOn, chOn, still, t, byOn = !hxOn, cbOn = !chOn
 
       {/* plate heat exchanger: frame, plate pack, carrying bar */}
       {fc && <g className={hxOn ? '' : 'lv-dim'}>
-        <text className="lv-lbl" x="268" y="72">Plate HX</text><text className="lv-sub" x="268" y="87">{t.hx}</text>
+        <Tag x={268} code="HX-1" title="Plate HX" lines={[t.hx]} />
         <line className="lv-bar" x1="284" y1="99" x2="338" y2="99" />
         <rect className="lv-eq" x="290" y="100" width="6" height="90" /><rect className="lv-eq" x="324" y="100" width="6" height="90" />
         {[...Array(7)].map((_, i) => <line key={i} className="lv-plate" x1={299 + i * 3.6} y1="104" x2={299 + i * 3.6} y2="186" />)}
@@ -342,8 +345,7 @@ function PlantSvg({ id, ac, fc, hxOn, chOn, still, t, byOn = !hxOn, cbOn = !chOn
 
       {/* chiller: condenser shell (top), evaporator shell (bottom), compressor and expansion valve */}
       <g className={chOn ? '' : 'lv-dim'}>
-        <text className="lv-lbl" x="470" y="62">{ac ? 'Air-cooled chillers' : 'Water-cooled chillers'}</text>
-        {[t.ch.slice(0, 2).filter(Boolean).join(' · '), t.ch[2]].filter(Boolean).map((s, i) => <text key={i} className="lv-sub" x="470" y={76 + 14 * i}>{s}</text>)}
+        <Tag x={470} code="CH" title={ac ? 'Air-cooled chillers' : 'Water-cooled chillers'} lines={t.ch} />
         {!ac && <><rect className="lv-eq" x="470" y="108" width="100" height="30" rx="14" /><line className="lv-plate" x1="482" y1="108" x2="482" y2="138" /><line className="lv-plate" x1="558" y1="108" x2="558" y2="138" /><text className="lv-vtxt" x="520" y="126" textAnchor="middle">CONDENSER</text></>}
         <rect className="lv-eq" x="470" y="172" width="100" height="30" rx="14" /><line className="lv-plate" x1="482" y1="172" x2="482" y2="202" /><line className="lv-plate" x1="558" y1="172" x2="558" y2="202" /><text className="lv-vtxt" x="520" y="190" textAnchor="middle">EVAPORATOR</text>
         <line className="lv-rl" x1="496" y1="172" x2="496" y2="164" /><line className="lv-rl" x1="496" y1="146" x2="496" y2={ac ? 130 : 138} />{ac && <line className="lv-rl" x1="496" y1="130" x2="570" y2="130" />}
@@ -353,8 +355,7 @@ function PlantSvg({ id, ac, fc, hxOn, chOn, still, t, byOn = !hxOn, cbOn = !chOn
       </g>
 
       {/* outdoors */}
-      <text className="lv-lbl" x="790" y="68">{HR[id] || 'Heat rejection'}</text>
-      {t.rj.map((s, i) => <text key={i} className="lv-sub" x="790" y={82 + 14 * i}>{s}</text>)}
+      <Tag x={790} code={id === 'wcc' || id === 'hyb' ? 'CT' : 'DC'} title={HR[id] || 'Heat rejection'} lines={t.rj} />
       {ac ? (fc ? <><Coil x={785} y={126} w={120} h={54} fans={3} on={hxOn && spin} /><Coil x={785} y={212} w={120} h={56} fans={3} on={chOn && spin} pads={id === 'acad'} wet={wet} /></>
           : <Coil x={785} y={150} w={120} h={100} fans={3} on={chOn && spin} pads={id === 'acad'} wet={wet} />)
         : id === 'wcc' || id === 'hyb' ? <Tower x={784} y={120} w={124} h={160} on={cwOn && spin} wet={wet} coil={id === 'hyb'} />
@@ -375,7 +376,7 @@ function HourView({ st, o, id, L, li, h }) {
   const ff = hm.ff, md = ff >= 1 ? 'free' : ff > 0 ? 'part' : 'mech', fc = isFinite(hm.Tout), ac = hm.kind === 'ac', hxOn = fc && ff > 0, chOn = ff < 1;
   const tMid = ff >= 1 ? L.Ts : ff > 0 ? Math.min(L.Tr, hm.Tout) : L.Tr;
   const t = { hall: li ? 'Fan walls (air)' : 'CDUs (liquid)', load: `${fmt(L.Q / 1000, 1)} MW at usual load`, hx: hxOn ? 'free cooling' : 'bypassed',
-    ch: [chOn ? `${a.nOn} of ${hm.N} running` : 'off', chOn && a.Pc > 0 ? `COP ${fmt(a.Qch / a.Pc, 1)} · lift ${fmt(hm.Tc - (L.Ts - 2), 0)} K` : '', chOn ? `${fmt(a.Pc / 1000, 2)} MW compressors` : ''],
+    ch: [chOn ? `${a.nOn} of ${hm.N} running` : 'off', chOn ? `${fmt(a.Pc / 1000, 2)} MW` : ''],
     rj: [hm.wet > 0 ? 'wet (water in use)' : 'dry', `${fmt(a.Pf / 1000, 2)} MW fans`],
     ret: `${fmt(L.Tr, 1)} °C`, mid: `${fmt(tMid, 1)} °C`, sup: `${fmt(L.Ts, 1)} °C`, ecw: hm.ecw != null ? `${fmt(hm.ecw, 1)} °C to plant` : '', tout: `${fmt(hm.Tout, 1)} °C from outdoors`, tc: `condensing ${fmt(hm.Tc, 1)} °C` };
   return (<>
@@ -395,7 +396,7 @@ function PeriodView({ st, o, id, L, S, hrs, hs, play }) {
   const A = agg(hrs), hm0 = G('hourModel')(o, L, WX.T[hrs[0]], WX.Twb[hrs[0]], P), fc = isFinite(hm0.Tout), ac = hm0.kind === 'ac';
   const pc = (v) => `${fmt((v / (A.H || 1)) * 100)} %`, mwh = (v) => (v >= 100 ? `${fmt(v)} MWh` : `${fmt(v, 1)} MWh`);
   const t = { hall: L === P.loops[0] ? 'CDUs (liquid)' : 'Fan walls (air)', load: `${fmt(L.Q / 1000, 1)} MW at usual load`, hx: `free cooling ${fmt(A.fr + A.pa)} h`,
-    ch: [A.pa + A.me > 0 ? `avg ${fmt(A.nAvg, 1)}, max ${fmt(A.nMax)} units` : 'off all period', `${mwh(A.Ec)} compressors`, `in use ${fmt(A.pa + A.me)} h`],
+    ch: [A.pa + A.me > 0 ? `avg ${fmt(A.nAvg, 1)}, max ${fmt(A.nMax)} running` : 'off', A.pa + A.me > 0 ? mwh(A.Ec) : ''],
     rj: [A.W > 0.5 ? `${fmt(A.W)} m³ water` : 'dry (no water)', `${mwh(A.Ef)} fans`],
     ret: `${fmt(L.Tr, 1)} °C`, sup: `${fmt(L.Ts, 1)} °C`, ecw: isFinite(A.cw) ? `avg ${fmt(A.cw, 1)} °C to plant` : '', tout: isFinite(A.to) ? `avg ${fmt(A.to, 1)} °C from outdoors` : '', tc: '' };
   return (<>

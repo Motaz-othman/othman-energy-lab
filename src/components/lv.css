@@ -84,3 +84,9 @@
 .lv-tag{font-size:9.5px;font-weight:700;fill:var(--muted,#687588)}
 .lv-dim{opacity:.45}
 .lv-v3 path{fill:var(--surface,#fff);stroke:var(--text,#0f1b2d);stroke-width:1.2}.lv-v3 line{stroke:var(--text,#0f1b2d);stroke-width:1.2}.lv-v3 rect{fill:var(--text,#0f1b2d)}
+.lv-tbox{fill:var(--navy,#0f1b2d)}
+.lv-tcode{font-size:9.5px;font-weight:700;letter-spacing:.04em;fill:#fff}
+.lv-pump .lv-pbase{fill:var(--text,#0f1b2d)}
+.lv-pump rect{fill:var(--surface,#fff);stroke:var(--text,#0f1b2d);stroke-width:1.2}
+.lv-pump .lv-pimp{fill:var(--text,#0f1b2d)}
+.lv-v3 path+line+path,.lv-v3 line+path{fill:var(--text,#0f1b2d)}
