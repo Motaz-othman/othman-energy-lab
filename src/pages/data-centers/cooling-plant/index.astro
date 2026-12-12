@@ -46,10 +46,12 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
   <nav class="crumbs" aria-label="Breadcrumb"><a href="../../index.html">Home</a> / <a href="../index.html">Data Centers</a> / Cooling Plant Selector</nav>
   <h1>Cooling Plant Selector</h1>
 </div>
-<main class="layout">
+<main class="layout stack">
 <div class="incol">
-<div class="colhead"><b>Inputs</b></div>
+<div class="colhead"><b>Inputs</b><span class="insum" id="insum" hidden></span><button type="button" class="link intog" id="intog" aria-expanded="true" aria-controls="inputs">Hide inputs</button></div>
 <aside class="card" id="inputs">
+ <div class="inrow">
+ <div class="inblk">
   <h2 class="ih"><span class="n">1</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>Site</h2>
   <div class="tabs"><button id="tabCity" class="on">City</button><button id="tabFile">Weather file</button></div>
   <div id="cityPane">
@@ -75,13 +77,17 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
   </div>
 
   <input type="hidden" id="water" value="plenty">
-
-  <h2 class="ih" style="margin-top:22px"><span class="n">2</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h.01M6 17.5h.01"/></svg>Data hall</h2>
+ </div>
+ <div class="inblk">
+  <h2 class="ih"><span class="n">2</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h.01M6 17.5h.01"/></svg>Data hall</h2>
   <label for="it">Cooling (IT) load (MW)</label><input type="number" id="it" value="20" min="0.1" step="0.5">
   <div class="row">
     <div><label for="lcp">Liquid loop (% of IT)</label><input type="number" id="lcp" value="80" min="0" max="100" step="5"></div>
     <div><label for="acp">Air loop (% of IT)</label><input type="number" id="acp" value="20" min="0" max="100" step="5"></div>
   </div>
+ </div>
+ <div class="inblk">
+  <h2 class="ih"><span class="n">3</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/></svg>Loop temperatures</h2>
   <h3>Liquid cooling loop</h3>
   <div class="row">
     <div><label for="lcs">Supply (°C)</label><input type="number" id="lcs" value="30" min="5" max="50" step="1"></div>
@@ -92,13 +98,20 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
     <div><label for="acs">Supply (°C)</label><input type="number" id="acs" value="20" min="5" max="40" step="1"></div>
     <div><label for="acr">Return (°C)</label><input type="number" id="acr" value="30" min="6" max="50" step="1"></div>
   </div>
+ </div>
+ <div class="inblk">
+  <h2 class="ih"><span class="n">4</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.7s6 6.3 6 11.3a6 6 0 0 1-12 0c0-5 6-11.3 6-11.3Z"/></svg>Treated water (TSE)</h2>
   <div class="row">
     <div><label for="tseD">TSE per day (m³/day)</label><input type="number" id="tseD" min="0" step="50" placeholder="no limit"></div>
     <div><label for="tseY">TSE per year (k m³/yr)</label><input type="number" id="tseY" min="0" step="10" placeholder="no limit"></div>
   </div>
+  <div class="note">Blank = no limit. Systems that use water are kept within it.</div>
+ </div>
+ </div>
 
   <h2 class="more-h"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>More settings</h2>
   <input type="checkbox" id="wp1" checked hidden>
+ <div class="moregrid">
   <details>
     <summary>Operating load</summary>
     <label for="lf">Usual operating load (% of design)</label><input type="number" id="lf" value="80" min="10" max="100" step="5">
@@ -234,6 +247,7 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
     <div class="row"><div><label for="red">Redundancy (%)</label><input type="number" id="red" value="25" step="5" min="0"></div><div></div></div>
     <div class="note">Indicative; replace with local quotes.</div>
   </details>
+ </div>
 </aside>
 </div>
 

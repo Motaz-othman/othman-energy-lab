@@ -131,6 +131,22 @@ if(document.documentElement.classList.contains('eng')){
     at.parentNode.insertBefore(box,at); });
   at.remove();
 }
+// inputs above the results: "Hide inputs" folds them into a one-line summary of the case (remembered per browser)
+(function(){
+  const col=document.querySelector('.incol'), tog=$('intog'), sum=$('insum'); if(!col||!tog||!sum) return;
+  const v=id=>{ const e=$(id); return e?e.value.trim():''; };
+  const line=()=>{ const city=WX&&WX.name?WX.name:($('city').selectedOptions[0]||{}).textContent||'', db=v('dbD'), wb=v('wbD'), td=v('tseD'), ty=v('tseY'),
+      it=+v('it')||0, d=[];
+    d.push(`<b>${esc(city)}</b>`, `<b>${fmt(it,it<10?1:0)} MW</b> IT`, `liquid ${esc(v('lcp'))} % · air ${esc(v('acp'))} %`,
+      db||wb?`design ${db?esc(db)+' °C db':''}${db&&wb?' / ':''}${wb?esc(wb)+' °C wb':''} (entered)`:'ASHRAE design',
+      td||ty?`TSE ${td?fmt(+td)+' m³/day':''}${td&&ty?', ':''}${ty?fmt(+ty)+' k m³/yr':''}`:'TSE no limit');
+    sum.innerHTML=d.join(' · '); };
+  const set=f=>{ col.classList.toggle('folded',f); sum.hidden=!f; tog.textContent=f?'Edit inputs':'Hide inputs'; tog.setAttribute('aria-expanded',String(!f));
+    if(f) line(); try{ localStorage.setItem('oel-cp-fold',f?'1':'0'); }catch(e){} };
+  tog.onclick=()=>set(!col.classList.contains('folded')); sum.onclick=()=>set(false);
+  addEventListener('oel:run',()=>{ if(col.classList.contains('folded')) line(); });
+  let f=false; try{ f=localStorage.getItem('oel-cp-fold')==='1'; }catch(e){} if(f) set(true);
+})();
 if(window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',run);
 loadCity();
 
