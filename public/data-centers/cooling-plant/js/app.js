@@ -135,7 +135,7 @@ document.querySelectorAll('#inputs label[for]').forEach(l=>{ const el=$(l.htmlFo
   tabs.forEach((b,i)=>{ b.onclick=()=>show(b); b.onkeydown=e=>{ const k={ArrowRight:1,ArrowLeft:-1}[e.key]; if(!k) return; const n=tabs[(i+k+tabs.length)%tabs.length]; show(n); n.focus(); }; });
   show(tabs[0]);
   // values changed from the defaults: marked in the list and on the tab; Reset to defaults puts them back
-  const fields=()=>[...document.querySelectorAll('.ipanel input[type=number], .ipanel select:not(#city)')];
+  const fields=()=>[...document.querySelectorAll('.ipanel input[type=number], .ipanel select:not(#city):not(#lcls)')];
   const defIdx=e=>Math.max(0,[...e.options].findIndex(o=>o.defaultSelected)), isChg=e=>e.tagName==='SELECT'?e.selectedIndex!==defIdx(e):e.value!==e.defaultValue;
   // every value box in a .ubox wrapper (unit boxes already have one), so the list rows line up
   document.querySelectorAll('.ipanel input[type=number], .ipanel select').forEach(e=>{ if(e.closest('.ubox')||e.closest('#rates')||e.id==='city') return; const w=document.createElement('span'); w.className='ubox'; e.replaceWith(w); w.append(e); });
@@ -155,6 +155,125 @@ loadCity();
 
 // input labels that repeat between the two loops
 const INPUT_NAMES={lcp:'Liquid loop share (%)',acp:'Air loop share (%)',lcs:'Liquid loop supply (°C)',lcr:'Liquid loop return (°C)',acs:'Air loop supply (°C)',acr:'Air loop return (°C)'};
+// ---------- input panel helpers: help marks, calculated values under the inputs, liquid cooling class, station card ----------
+(function(){
+  if(!$('ip-site')) return;
+  // help marks: [what it is, typical range, source]; the default is read from the field itself
+  const HELP={
+    city:['The weather station for the site. Each city uses a measured typical year (TMYx) and the ASHRAE design values of its station.','','Source: climate.onebuilding.org, ASHRAE 2025 Fundamentals'],
+    it:['IT load the cooling plant must remove at design: the total heat from the IT equipment.','',''],
+    lcp:['Share of the IT heat taken by the liquid loop (direct-to-chip cold plates through CDUs). The liquid loop plant is sized for this share.','AI halls 70–90 %',''],
+    acp:['Share of the IT heat taken by the air loop (fan wall units). Liquid + air may add up to more than 100 %: each loop is sized for its own share, while the heat is always 100 % of IT.','10–30 % beside liquid cooling',''],
+    lf:['Average operating load for the annual energy, water and cost. Peaks and equipment sizing always use 100 %.','60–90 %',''],
+    lcls:['ASHRAE TC 9.9 liquid cooling classes, by the highest facility water supply temperature. Picking a class sets the supply to the class limit and the return 10 K above it.','W32 to W45 for current direct-to-chip cooling','Source: ASHRAE TC 9.9 liquid cooling classes'],
+    lcs:['Water temperature supplied to the liquid loop (to the CDUs). A warmer supply gives more free cooling hours.','25–45 °C',''],
+    lcr:['Water temperature returning from the liquid loop. With the supply it sets the loop ΔT and the flow.','Supply + 8 to 12 K',''],
+    acs:['Chilled water supplied to the fan wall unit coils of the air loop.','15–24 °C',''],
+    acr:['Water returning from the fan wall unit coils.','Supply + 6 to 12 K',''],
+    tseD:['Treated sewage effluent (TSE) available on any one day. Systems that use water are kept within it; on short days they run dry for some hours.','Blank = no limit',''],
+    tseY:['TSE available over the year. Systems that use water are kept within it.','Blank = no limit',''],
+    dbD:['Dry-bulb for sizing the plant. Blank uses the ASHRAE extreme value of the station and also checks the hottest hours of the weather year; an entered value sets the peak.','','Source: ASHRAE 2025 Fundamentals'],
+    wbD:['Wet-bulb for sizing towers and adiabatic equipment. Blank uses the ASHRAE extreme value of the station.','','Source: ASHRAE 2025 Fundamentals'],
+    copA:['Full-load COP of the air-cooled chillers at the AHRI rating point. The model adjusts it hour by hour for lift and load.','2.8–3.2','ASHRAE 90.1-2025 Path B, AHRI 551/591'],
+    copW:['Full-load COP of the water-cooled chillers at the AHRI rating point.','5.8–7.0','ASHRAE 90.1-2025 Path B, AHRI 551/591'],
+    unitWL:['Capacity of one water-cooled chiller on the liquid loop. Sets the number of duty units.','',''],
+    unitWA:['Capacity of one water-cooled chiller on the air loop.','',''],
+    unitA:['Capacity of one air-cooled chiller.','',''],
+    derA:['Capacity lost per kelvin of ambient above 35 °C by air-cooled chillers; more units are added to cover it.','1–1.5 %/K','Vendor data'],
+    copMax:['Upper limit on chiller COP at very low lift, so mild hours are not over-credited.','10–15',''],
+    acMax:['Highest ambient at which the air-cooled chillers can run.','48–55 °C','Vendor data'],
+    wcMax:['Condenser water above this flags the need for high-lift water-cooled chillers.','40–45 °C',''],
+    aCT:['Tower leaving water minus ambient wet-bulb at design.','3–6 K','ASHRAE 90.1-2025 rating point'],
+    aDC:['Dry cooler leaving fluid minus ambient dry-bulb at design.','4–8 K','ASHRAE 90.1-2025 rating point'],
+    aAD:['Adiabatic cooler leaving fluid minus the pre-cooled air temperature.','6–10 K',''],
+    aHX:['Plate heat exchanger approach between the two water circuits in free cooling.','1–2 K',''],
+    swAD:['Ambient dry-bulb above which the adiabatic cooler pads are wetted.','20–26 °C',''],
+    cwSet:['Hybrid plant: condenser water setpoint the dry coolers try to hold before the towers take over.','',''],
+    kCT:['Tower fan power as a share of the heat rejected.','0.8–1.5 %',''],
+    kDC:['Dry cooler fan power as a share of the heat rejected.','2–4 %',''],
+    kAD:['Adiabatic cooler fan power as a share of the heat rejected.','2–4 %',''],
+    coc:['Tower cycles of concentration: higher cycles mean less blowdown water.','3–6 (TSE often 3–4)',''],
+    eAD:['Saturation effectiveness of the adiabatic cooler pads.','0.75–0.9',''],
+    padOn:['Ambient dry-bulb above which the pads in front of the air-cooled chillers are wetted.','30–35 °C',''],
+    padEff:['Saturation effectiveness of the air-cooled chiller pre-cooling pads.','0.7–0.85',''],
+    dpCDU:['Pump head across the CDU (technology cooling) circuit.','250–400 kPa',''],
+    dpPri:['Primary chilled water pump head.','150–250 kPa',''],
+    dpSec:['Secondary chilled water pump head.','300–500 kPa',''],
+    dpCW:['Condenser water pump head with cooling towers.','150–250 kPa',''],
+    etaP:['Combined pump, motor and VFD efficiency.','60–75 %',''],
+    dpCWd:['Condenser water pump head with dry coolers (closed circuit, longer runs).','200–320 kPa',''],
+    dpFWU:['Fan wall unit total static pressure.','250–400 Pa',''],
+    dtAir:['Air temperature rise across the IT equipment; sets the airflow.','10–15 K',''],
+    etaF:['Combined fan, motor and VFD efficiency.','55–70 %',''],
+    envEF:['Grid emission factor for the CO₂ results. Blank uses the city value.','','Source: national grid data'],
+    envW:['Energy to supply and treat one m³ of water. Blank uses the city value.','',''],
+    refr:['Chiller refrigerant, for the leakage part of the CO₂ results.','',''],
+    leak:['Refrigerant lost each year as a share of the charge.','1–3 %/yr',''],
+    chW:['Refrigerant charge per kW of water-cooled chiller capacity.','0.2–0.4 kg/kW','Vendor data'],
+    chA:['Refrigerant charge per kW of air-cooled chiller capacity.','0.3–0.5 kg/kW','Vendor data'],
+    ups:['UPS efficiency, for the annual PUE only.','95–97 %',''],
+    dloss:['Transformer and distribution losses, for the annual PUE only.','1–3 %',''],
+    tE:['Electricity tariff for the running cost.','',''],
+    tW:['Water tariff including treatment, for the running cost.','',''],
+    tD:['Monthly demand charge on the peak power.','',''],
+    red:['Extra installed capacity for redundancy in the initial cost.','20–33 % (N+1 to 2N on chillers)','']
+  };
+  const tip=document.createElement('div'); tip.className='itip'; tip.setAttribute('role','tooltip'); tip.hidden=true; document.body.append(tip);
+  let cur=null;
+  const unitOf=e=>{ const u=e.closest('.ubox')&&e.closest('.ubox').querySelector('.u'); return u?' '+u.textContent:''; };
+  const defTxt=e=>e.tagName==='SELECT'?(e.options[Math.max(0,[...e.options].findIndex(o=>o.defaultSelected))]||{}).textContent:e.defaultValue===''?'blank (auto)':e.defaultValue+unitOf(e);
+  const showTip=b=>{ const k=b.dataset.k, e=$(k), h=HELP[k];
+    tip.innerHTML=`<b>${esc(b.dataset.name)}</b><p>${esc(h[0])}</p>${h[1]?`<p><span>Typical</span>${esc(h[1])}</p>`:''}${e&&k!=='city'?`<p><span>Default</span>${esc(defTxt(e))}</p>`:''}${h[2]?`<p class="src">${esc(h[2])}</p>`:''}`;
+    tip.hidden=false; const r=b.getBoundingClientRect(), w=Math.min(300,innerWidth-24); tip.style.width=w+'px';
+    tip.style.left=Math.min(Math.max(12,r.left-14),innerWidth-w-12)+'px'; const th=tip.offsetHeight; let y=r.bottom+8; if(y+th>innerHeight-8) y=r.top-th-8; tip.style.top=y+'px'; cur=b; };
+  const hideTip=()=>{ tip.hidden=true; cur=null; };
+  document.querySelectorAll('#inputs label[for]').forEach(l=>{ const k=l.htmlFor; if(!HELP[k]) return;
+    const b=document.createElement('button'); b.type='button'; b.className='ihelp'; b.dataset.k=k;
+    b.dataset.name=(INPUT_NAMES[k]||l.textContent).replace(/\s+/g,' ').trim().replace(/\s*\([^()]*\)$/,''); b.setAttribute('aria-label','About: '+b.dataset.name);
+    b.addEventListener('mouseenter',()=>showTip(b)); b.addEventListener('mouseleave',()=>{ if(document.activeElement!==b) hideTip(); });
+    b.addEventListener('focus',()=>showTip(b)); b.addEventListener('blur',hideTip);
+    b.addEventListener('click',e=>{ e.preventDefault(); e.stopPropagation(); cur===b?hideTip():showTip(b); });
+    l.append(b); });
+  addEventListener('keydown',e=>{ if(e.key==='Escape') hideTip(); }); addEventListener('scroll',hideTip,{passive:true}); document.addEventListener('click',()=>{ if(cur) hideTip(); });
+
+  // liquid cooling class: picking one sets the supply to the class limit and the return 10 K above; typing a supply shows its class
+  const cls=$('lcls'), clsOf=t=>[17,27,32,40,45].find(x=>t<=x)||50;
+  const syncCls=()=>{ const t=parseFloat($('lcs').value); if(!isNaN(t)) cls.value=String(clsOf(t)); };
+  cls.addEventListener('change',()=>{ const t=+cls.value; $('lcs').value=t; $('lcr').value=Math.min(65,t+10); $('lcs').dispatchEvent(new Event('input',{bubbles:true})); });
+  $('lcs').addEventListener('input',syncCls); syncCls();
+
+  // calculated values under the inputs
+  const calc=id=>{ const row=$(id).closest('.row')||$(id).closest('.ubox'), d=document.createElement('div'); d.className='calc'; row.after(d); return d; };
+  const cHall=calc('acp'), cLC=calc('lcr'), cAir=calc('acr'), cW=calc('tseY'), cD=calc('wbD');
+  const SHORT={wcc:'Towers',hyb:'Hybrid',adia:'Adiabatic coolers',acad:'Adiabatic pre-cooling'};
+  const flow=L=>{ const dT=L.Tr-L.Ts, ls=L.Qs/(4.18*dT); return `ΔT <b>${fmt(dT,dT%1?1:0)} K</b> · design flow <b>${fmt(ls)} L/s</b> (${fmt(ls*3.6)} m³/h) for ${fmt(L.Qs/1000,1)} MW`; };
+  const panelCalc=()=>{ if(typeof P==='undefined'||!P||!P.loops) return;
+    const [LC,AIR]=P.loops, tot=P.lcp+P.acp, extra=[];
+    if(tot>1.0001) extra.push(`shares add up to ${fmt(tot*100)} %: each loop is sized for its share, the heat stays at 100 % of IT`);
+    if(P.acp>P.acpIn+1e-6) extra.push(`air share raised to ${fmt(P.acp*100)} % (the rest of the load)`);
+    cHall.innerHTML=`Liquid loop <b>${fmt(LC.Qs/1000,1)} MW</b> · air loop <b>${fmt(AIR.Qs/1000,1)} MW</b> · heat to reject <b>${fmt(P.Qd/1000,1)} MW</b>${extra.length?'<br>'+extra.map(x=>x[0].toUpperCase()+x.slice(1)).join('. ')+'.':''}`;
+    cLC.innerHTML=LC.Qs>0?flow(LC):'No liquid loop'; cAir.innerHTML=AIR.Qs>0?flow(AIR):'No air loop';
+    if(typeof RES!=='undefined'&&RES){ const wet=OPTIONS.filter(o=>o.water&&RES[o.id]&&RES[o.id].Wday>0);
+      const lim=isFinite(P.tseDay)&&P.tseDay>=0||isFinite(P.tseYr)&&P.tseYr>=0;
+      const dry=wet.filter(o=>RES[o.id].dryH>0).map(o=>`${SHORT[o.id]||o.short} runs dry ${fmt(RES[o.id].dryH)} h/yr`);
+      const capped=o=>typeof CAPW!=='undefined'&&CAPW.includes(o.id), lst=a=>a.map(o=>`${SHORT[o.id]||o.short} <b>${fmt(RES[o.id].Wday)}</b>`).join(' · ');
+      const inL=lim?wet.filter(capped):wet, over=lim?wet.filter(o=>!capped(o)):[];
+      cW.innerHTML=!wet.length?'No system uses water.':(inL.length?`Peak-day water${lim?', kept within the limit':''}: ${lst(inL)} m³/day`:'')
+        +(over.length?`${inL.length?'<br>':''}${lst(over)} m³/day on the peak day: cannot be limited (cooling towers always need make-up water)`:'')+(dry.length?'<br>'+dry.join(' · '):''); }
+    const s=WX&&WX.station, a=s&&s.ashrae, mx=WX?Math.max(...WX.T):NaN;
+    $('dbD').placeholder=a?`auto ${a.extDB}`:'auto'; $('wbD').placeholder=a?`auto ${a.extWB}`:'auto';
+    cD.innerHTML=(!isNaN(P.dbIn)||!isNaN(P.wbIn)?'<b>Entered values set the peak.</b><br>':'')+(a
+      ?`Auto: <b>${a.extDB} °C db / ${a.extWB} °C wb</b> (ASHRAE 2025 extreme annual, ${esc(s.station)}); the peak also checks the weather year, hottest hour ${fmt(mx,1)} °C.<br>For reference, 0.4 % cooling: ${a.db04} °C db with ${a.mcwb04} °C mean coincident wb; 0.4 % evaporation: ${a.wb04} °C wb.`
+      :`Auto: the hottest hours of the weather year (up to ${fmt(mx,1)} °C db).`);
+    // station card on the Site tab
+    const st=$('stcard'); if(!st||!WX) return;
+    const mn=Math.min(...WX.T), it2=(k,v)=>`<div><span>${k}</span>${v}</div>`;
+    st.innerHTML=s?it2('Station',`<b>${esc(s.station)}</b> · WMO ${esc(s.wmo)}`)+it2('Elevation',`${fmt(s.elev)} m`)+it2('Climate zone',`${esc(s.zone)} (ASHRAE 169)`)
+        +it2('Weather year',`TMYx ${esc(s.period)} · ${fmt(WX.T.length)} h · ${fmt(mn,1)} to ${fmt(mx,1)} °C`)+it2('ASHRAE extreme',`${a.extDB} °C db / ${a.extWB} °C wb`)+it2('0.4 % cooling',`${a.db04} °C db / ${a.mcwb04} °C mcwb`)
+      :WX.synthetic?it2('Weather','Approximate year from monthly normals (station data could not load)')
+      :it2('Weather file',`<b>${esc(WX.name||'')}</b> · ${fmt(WX.T.length)} h · ${fmt(mn,1)} to ${fmt(mx,1)} °C`); };
+  addEventListener('oel:run',panelCalc); panelCalc();
+})();
 // ---------- export: every results table as an Excel workbook, one sheet each ----------
 function exportReport(){
   if(!RES) return;

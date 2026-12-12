@@ -234,7 +234,7 @@ html .casebar .cbact .intog{background:var(--brand,#0b5cad)!important;border-col
 label.chg{color:var(--text)!important;font-weight:600}
 label.chg::before{content:"";width:3px;align-self:stretch;background:var(--brand);margin-right:7px}
 .ubox.chg input,input.chg{border-color:var(--brand)}
-.isite{max-width:720px}
+.isite{max-width:860px}
 .ifoot{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:8px 18px 12px;border-top:1px solid var(--border);font-size:12.5px;color:var(--muted)}
 .ifoot .link{margin-left:auto;font-size:12.5px;padding:3px 10px}
 .statusline{display:flex;flex-wrap:wrap;gap:4px 0;margin:16px 0 0;padding:8px 12px;border:1px solid var(--border);background:var(--surface);font-size:12px;color:var(--text2)}
@@ -252,3 +252,25 @@ label.chg::before{content:"";width:3px;align-self:stretch;background:var(--brand
   .ipanel{padding:12px 12px 4px}.ipanel:not(.isite){grid-template-columns:minmax(0,1fr) 150px}
   .statusline .ok{margin-left:0}
 }
+
+/* input panel helpers: help marks, calculated values, station card */
+.ihelp{flex:none;width:16px;height:16px;margin-left:7px;padding:0;border:1px solid var(--muted);border-radius:50%;background:var(--surface);color:var(--text2);font:italic 700 10.5px/14px Georgia,serif;cursor:help;display:inline-grid;place-items:center}
+.ihelp::before{content:"i"}
+.ihelp:hover,.ihelp:focus-visible{border-color:var(--brand);background:var(--brand);color:#fff;outline:none}
+.itip{position:fixed;z-index:50;padding:10px 12px;background:var(--navy,#0f1b2d);color:#dfe6ef;font-size:12.5px;line-height:1.45;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.itip b{display:block;color:#fff;font-size:13px;margin-bottom:3px}
+.itip p{margin:4px 0 0}
+.itip span{display:inline-block;min-width:58px;font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#7cc0ff}
+.itip .src{color:#9fb0c8;font-size:11.5px}
+.ipanel .calc{grid-column:1/-1;margin:6px 0 4px;padding:6px 10px;border-left:3px solid var(--brand);background:color-mix(in srgb,var(--brand) 6%,var(--surface));font-size:12.5px;color:var(--text2);line-height:1.5;font-feature-settings:"tnum" 1}
+.ipanel .calc b{color:var(--text);font-weight:600}
+.ipanel .calc:empty{display:none}
+.stcard{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-top:14px;border:1px solid var(--border);font-size:12.5px;color:var(--text2)}
+.stcard>div{padding:7px 10px;border-bottom:1px solid var(--border);border-right:1px solid var(--border)}
+.stcard span{display:block;font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--brand-ink)}
+.stcard b{color:var(--text);font-weight:600}
+.stcard:empty{display:none}
+html.eng button.ihelp,html button.ihelp{border-radius:50%!important}
+.ipanel .ubox:has(> #lcls){grid-column:span 3}
+.ipanel #lcls{max-width:230px}
+@media (max-width:1100px){.ipanel .ubox:has(> #lcls){grid-column:auto}.ipanel #lcls{max-width:none}}

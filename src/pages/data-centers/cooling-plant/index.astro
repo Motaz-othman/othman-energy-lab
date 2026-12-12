@@ -60,6 +60,7 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
     <label for="city">City</label>
     <select id="city"></select>
   </div>
+  <div class="stcard" id="stcard"></div>
   <div id="filePane" hidden>
     <div class="drop" id="drop">Drop an <b>.epw</b> file (ASHRAE IWEC / TMY) or a CSV here, or click to choose<input type="file" id="file" accept=".epw,.csv,.txt" hidden></div>
     <div id="fileInfo" class="note"></div>
@@ -93,6 +94,7 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
   </div>
   <div class="ipanel" id="ip-loops" role="tabpanel" aria-labelledby="itab-loops" hidden>
   <h3>Liquid cooling loop</h3>
+  <label for="lcls">Liquid cooling class (ASHRAE)</label><select id="lcls"><option value="17">W17 · up to 17 °C</option><option value="27">W27 · up to 27 °C</option><option value="32" selected>W32 · up to 32 °C</option><option value="40">W40 · up to 40 °C</option><option value="45">W45 · up to 45 °C</option><option value="50">W+ · above 45 °C</option></select>
   <div class="row">
     <div><label for="lcs">Supply (°C)</label><input type="number" id="lcs" value="30" min="5" max="50" step="1"></div>
     <div><label for="lcr">Return (°C)</label><input type="number" id="lcr" value="40" min="6" max="65" step="1"></div>

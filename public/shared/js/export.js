@@ -52,7 +52,7 @@ function tableRows(el){
 }
 // label / value of every input in a form panel (blank = "auto"), for the report's inputs list
 function inputRows(root,names={}){
-  return [...root.querySelectorAll('input,select')].filter(e=>e.type!=='file'&&e.type!=='button'&&!e.closest('[hidden]')).map(e=>{
+  return [...root.querySelectorAll('input,select')].filter(e=>e.type!=='file'&&e.type!=='button'&&!e.closest('[hidden]:not([role=tabpanel])')).map(e=>{
     const lab=(root.querySelector(`label[for="${e.id}"]`)||{}).textContent||e.getAttribute('aria-label')||e.id;
     const v=e.tagName==='SELECT'?(e.selectedOptions[0]||{}).textContent:(e.value===''?'auto':e.value);
     return [names[e.id]||lab.replace(/\s+/g,' ').trim(),v]; });
