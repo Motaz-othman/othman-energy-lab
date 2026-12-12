@@ -1,0 +1,39 @@
+---
+// Site layout in the engineering style: navy header and footer, page content in the middle.
+// The existing model files are loaded as plain scripts from the live site (/shared/js/...), unchanged.
+import '../styles/eng.css';
+const { title, description } = Astro.props;
+const nav = [['Home','/'],['Data Centers','/data-centers/'],['Learn','/learn/'],['Articles','/articles/'],['About','/about/'],['Contact','/contact/']];
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>{title}</title>
+  <meta name="description" content={description}>
+  <link rel="icon" href="/shared/img/logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
+  <script is:inline src="/shared/js/cities.js"></script>
+  <script is:inline src="/shared/js/psychro.js"></script>
+  <script is:inline src="/shared/js/weather.js"></script>
+  <script is:inline src="/shared/js/cooling-model.js"></script>
+</head>
+<body>
+  <header class="bar">
+    <div class="bar-in">
+      <a class="brand" href="/"><img src="/shared/img/logo.png?v=2" alt="" width="36" height="36"><span>Othman Energy <b>Lab</b></span></a>
+      <nav>{nav.map(([l,h]) => <a href={h} aria-current={l==='Data Centers' ? 'page' : undefined}>{l}</a>)}</nav>
+    </div>
+  </header>
+  <main class="wrap"><slot /></main>
+  <footer class="foot">
+    <div class="wrap foot-in">
+      <span><b>Othman Energy Lab</b> · Founded by Eng. Mutaz Othman · Mutaz.othman@outlook.com</span>
+      <span>Proof build (Astro + React). Screening-level results; confirm with vendor selections and a detailed design.</span>
+    </div>
+  </footer>
+</body>
+</html>
