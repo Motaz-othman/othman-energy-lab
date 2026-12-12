@@ -99,14 +99,14 @@ function renderReco(){
       <div class="sname" title="${esc(r.o.name)}">${r.o.short}</div>
       <div class="kn">${key.map(([l,v,t,u],j)=>{ const hi=!r.excluded&&v(r)<=bestV[j]*(1+1e-6)+1e-9; return `<div class="m-${MK[j]}${hi?' hi':''}"><span class="kl"><i>${ic(MK[j])}</i>${l}${hi?'<b class="best" title="Best value">Best</b>':''}</span><span class="kvr"><span class="kv">${t(r)}</span><span class="ku">${u}</span></span></div>`; }).join('')}</div>
       ${[warn,r.dryH>0&&!r.excluded?`Held to the TSE allocation: less water for ${fmt(r.dryH)} h/yr`:'',r.shortH>0&&!r.excluded?`Chillers short of capacity when dry: ${fmt(r.shortH)} h/yr (up to ${fmt((r.shortX-1)*100)}% over); size them for dry operation`:''].filter(Boolean).map(w=>`<div class="cwarn">${w}</div>`).join('')}
-      <button class="link" data-sys="${id}">Details →</button></div>`; });
+      <button class="link" data-sys="${id}">${document.documentElement.classList.contains('eng')?'Details':'Details →'}</button></div>`; });
   // the temperatures behind the results, in one line above the cards
   const src=v=>!isNaN(v)?'entered':st&&st.ashrae?'ASHRAE extreme':'hottest hour';
   const yMax=Math.max(...WX.T);
   const sD=src(P.dbIn), sW=src(P.wbIn);
   const basis=`<div class="dbasis"><b>Temperatures used:</b> peak power at ${fmt(C.A.db,1)} °C dry-bulb${sD===sW?'':` (${sD})`} and ${fmt(C.B.wb,1)} °C wet-bulb (${sW})${C.custom?'':`, or a hotter hour of the weather year (up to ${fmt(yMax,1)} °C)`}. Annual results: 8,760 hours, ${fmt(Math.min(...WX.T),1)} to ${fmt(yMax,1)} °C. <button type="button" class="link" id="wxDl">Download the weather year (CSV)</button></div>`;
   const ENG=document.documentElement.classList.contains('eng');
-  const basisOut=ENG?`<div class="specstrip"><span><b>Peak</b>${fmt(C.A.db,1)} °C db / ${fmt(C.B.wb,1)} °C wb<small>${sD===sW?sD:sD+' / '+sW}${C.custom?'':`, or a hotter hour up to ${fmt(yMax,1)} °C`}</small></span><span><b>Annual</b>8,760 h, ${fmt(Math.min(...WX.T),1)} to ${fmt(yMax,1)} °C<small>at ${fmt(P.lf*100)}% usual load</small></span><button type="button" class="link" id="wxDl">⤓ Weather CSV</button></div>`:basis;
+  const basisOut=ENG?`<div class="specstrip"><span><b>Peak</b>${fmt(C.A.db,1)} °C db / ${fmt(C.B.wb,1)} °C wb<small>${sD===sW?sD:sD+' / '+sW}${C.custom?'':`, or a hotter hour up to ${fmt(yMax,1)} °C`}</small></span><span><b>Annual</b>8,760 h, ${fmt(Math.min(...WX.T),1)} to ${fmt(yMax,1)} °C<small>at ${fmt(P.lf*100)}% usual load</small></span><button type="button" class="link" id="wxDl">Download weather (CSV)</button></div>`:basis;
   const tot=P.lcp+P.acp, pc=v=>fmt(v*100);
   const split=tot>1.0001?`<div class="dbasis"><b>Equipment sized for ${pc(tot)}% of IT load</b> (liquid ${pc(P.lcp)}%, air ${pc(P.acp)}%) for flexibility. Results use the real heat, 100%: peak at liquid ${pc(1-P.acp)}% / air ${pc(P.acp)}%, annual at liquid ${pc(P.lcp)}% / air ${pc(1-P.lcp)}%.</div>`:P.acp>P.acpIn+1e-6?`<div class="dbasis">Air loop raised to ${pc(P.acp)}% so the two loops cover 100% of the IT load.</div>`:'';
   const nRec=recIds.length||cards.length, more=cards.length-nRec;
@@ -170,7 +170,7 @@ function renderMonthly(){
   mk('cM',{type:'bar',data:{labels:M,datasets:[
     {label:'Free cooling',data:r.mFree[LOOP].map(v=>v*sc),backgroundColor:css('--s3'),borderColor:css('--surface'),borderWidth:{top:2}},
     {label:'Partial',data:r.mPart[LOOP].map(v=>v*sc),backgroundColor:css('--s1'),borderColor:css('--surface'),borderWidth:{top:2}},
-    {label:'Chiller only',data:r.mMech[LOOP].map(v=>v*sc),backgroundColor:css('--s2'),borderColor:css('--surface'),borderWidth:{top:2},borderRadius:{topLeft:4,topRight:4}}]},options:o});
+    {label:'Chiller only',data:r.mMech[LOOP].map(v=>v*sc),backgroundColor:css('--s2'),borderColor:css('--surface'),borderWidth:{top:2},borderRadius:document.documentElement.classList.contains('eng')?0:{topLeft:4,topRight:4}}]},options:o});
 }
 
 // the weather year as a CSV file: month, day, hour, dry-bulb, wet-bulb
@@ -228,7 +228,8 @@ document.querySelectorAll('#inputs label[for]').forEach(l=>{ const el=$(l.htmlFo
 if(document.documentElement.classList.contains('eng')){
   // basis line under the title
   const h1=document.querySelector('h1'); if(h1){ const b=document.createElement('p'); b.className='basisline';
-    b.innerHTML='<span><b>Method</b> hourly simulation, 8,760 h</span><span><b>Standards</b> ASHRAE 90.1-2025 · 90.4 · AHRI 551/591</span><span><b>Weather</b> TMYx typical year (climate.onebuilding.org)</span>'; h1.after(b); }
+    b.innerHTML='<span><b>Method</b> hourly simulation, 8,760 h</span><span><b>Standards</b> ASHRAE 90.1-2025 · 90.4 · AHRI 551/591</span><span><b>Weather</b> TMYx typical year (climate.onebuilding.org)</span><span><b>Model</b> v2026.12 · updated 12 Dec 2026 · <a href="../../articles/how-to-use-cooling-plant-selector/index.html">method notes</a></span>';
+    if($('sysBack')) $('sysBack').textContent='Back to all systems'; h1.after(b); }
   const all=[...document.querySelectorAll('#inputs details')], at=document.createElement('span'), name=d=>d.querySelector('summary').textContent;
   all[0].before(at);   // placeholder where the groups go
   [['Design & climate',['Operating load','Design condition']],['Equipment',['Chillers','Heat rejection','Pumps']],['Costs & carbon',['Utility tariffs','Initial cost','Environmental','Electrical']]].forEach(([g,keys])=>{
