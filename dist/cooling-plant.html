@@ -513,6 +513,12 @@ label.chk small{font-size:12px;color:var(--text2);line-height:1.4}
 .moresys{display:block;margin:14px auto 0;font-weight:600}
 .sysdet td:first-child{white-space:nowrap}
 .dtabs{margin:10px 0 14px;position:static}
+.sysdet th,.sysdet td{white-space:normal}
+@media (max-width:560px){
+  .dtabs{display:grid;grid-template-columns:1fr 1fr}
+  .dtabs button{padding:8px 6px}
+  .sysdet th,.sysdet td{padding-left:6px;padding-right:6px;font-size:13px}
+}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <meta name="author" content="Mutaz Othman">
@@ -1584,10 +1590,10 @@ function renderSystem(){
   const lname=i=>`${i?'Air':'Liquid'}<small>${P.loops[i].Ts}/${P.loops[i].Tr} °C</small>`, act=P.loops.map((L,i)=>i).filter(i=>P.loops[i].Q>0||P.loops[i].Qd>0);
   // equipment: chillers (duty + 1 standby per loop) and the heat rejection
   const hr=HR[id]||['Heat rejection','db'], rows=[];
-  d.units.forEach(u=>{ const i=u.loop==='Air'?1:0; rows.push(`<tr><td>${lname(i)}</td><td>${u.kind==='ac'?'Air-cooled':'Water-cooled'} chillers</td><td>${u.N} duty + 1 standby × ${fmt(u.unit)} kW</td><td>${fmt(r.chMax[i])} at 100% load</td></tr>`); });
-  if(!['acc','acad'].includes(id)) act.forEach(i=>{ const q=P.des&&P.des[id]&&P.des[id][P.loops[i].name]; if(q) rows.push(`<tr><td>${lname(i)}</td><td>${hr[0]}</td><td>${fmt(q.Qr/1000,1)} MW heat rejected at design</td><td>–</td></tr>`); });
-  else rows.push(`<tr><td>Both</td><td>${hr[0]}</td><td>part of the chillers</td><td>–</td></tr>`);
-  $('sysEq').innerHTML=table(['Loop','Equipment','Installed','Running at peak'],rows);
+  d.units.forEach(u=>{ const i=u.loop==='Air'?1:0; rows.push(`<tr><td>${lname(i)}</td><td>${u.kind==='ac'?'Air-cooled':'Water-cooled'} chillers</td><td>${u.N} duty + 1 standby × ${fmt(u.unit)} kW<small>${fmt(r.chMax[i])} running at peak</small></td></tr>`); });
+  if(!['acc','acad'].includes(id)) act.forEach(i=>{ const q=P.des&&P.des[id]&&P.des[id][P.loops[i].name]; if(q) rows.push(`<tr><td>${lname(i)}</td><td>${hr[0]}</td><td>${fmt(q.Qr/1000,1)} MW<small>heat rejected at design</small></td></tr>`); });
+  else rows.push(`<tr><td>Both</td><td>${hr[0]}</td><td>part of the chillers</td></tr>`);
+  $('sysEq').innerHTML=table(['Loop','Equipment','Installed'],rows);
   // peak hour: when, conditions, power by component
   const k=r.pk, pp=k.parts||[0,0,0,0], when=k.src==='year'?`${hourTxt(k.h)} (hottest hour of the weather year)`:`Design case ${k.src} (${k.src==='A'?'extreme dry-bulb':'extreme wet-bulb'})`;
   $('sysPk').innerHTML=`<p class="pkwhen">${when}: ${fmt(k.db,1)} °C dry-bulb, ${fmt(k.wb,1)} °C wet-bulb, 100% IT load</p>`+
@@ -1597,7 +1603,7 @@ function renderSystem(){
   const hrsRows=[];
   act.filter(i=>P.loops[i].Q>0).forEach(i=>{ const t=r.thr[i], fT=T(t,'f'), mT=T(t,'m'), chillers=r.part[i]+r.mech[i];
     hrsRows.push(`<tr><td>${lname(i)}</td><td>${fmt(r.free[i])}${r.free[i]>0&&fT!=null?`<small>up to ${fmt(fT,1)} °C ${tn}</small>`:''}</td><td>${fmt(r.part[i])}</td><td>${fmt(r.mech[i])}${r.mech[i]>0&&mT!=null&&r.free[i]+r.part[i]>0?`<small>from ${fmt(mT,1)} °C ${tn}</small>`:''}</td><td>${fmt(r.chU[i])}${chillers>0?`<small>average ${fmt(r.chU[i]/chillers,1)} units when on</small>`:''}</td></tr>`); });
-  $('sysHrs').innerHTML=table(['Loop','Free cooling, h/yr','Partial, h/yr','Chillers only, h/yr','Chiller run hours (unit-h/yr)'],hrsRows)+`<div class="note">At the usual operating load (${fmt(P.lf*100)}%). Temperatures are the outdoor ${tn} at the hottest free-cooling hour and the coolest chillers-only hour.</div>`;
+  $('sysHrs').innerHTML=table(['Loop','Free cooling','Partial','Chillers only','Chiller run'],hrsRows)+`<div class="note">Hours per year; chiller run in unit-hours per year. At the usual operating load (${fmt(P.lf*100)}%). Temperatures are the outdoor ${tn} at the hottest free-cooling hour and the coolest chillers-only hour.</div>`;
   // energy, water, carbon and cost
   const tr=(l,v)=>`<tr><td>${l}</td><td>${v}</td></tr>`, m=mlcLim();
   $('sysEn').innerHTML=table(['Item','Value'],[tr('Chiller compressors',`${fmt(r.Ec)} MWh/yr`),tr('Heat-rejection fans',`${fmt(r.Ef)} MWh/yr`),tr('Pumps',`${fmt(r.Ep)} MWh/yr`),tr('CDU pumps + fan walls',`${fmt(r.Et)} MWh/yr`),

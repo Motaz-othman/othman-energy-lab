@@ -193,3 +193,9 @@
 .moresys{display:block;margin:14px auto 0;font-weight:600}
 .sysdet td:first-child{white-space:nowrap}
 .dtabs{margin:10px 0 14px;position:static}
+.sysdet th,.sysdet td{white-space:normal}
+@media (max-width:560px){
+  .dtabs{display:grid;grid-template-columns:1fr 1fr}
+  .dtabs button{padding:8px 6px}
+  .sysdet th,.sysdet td{padding-left:6px;padding-right:6px;font-size:13px}
+}
