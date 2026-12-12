@@ -7,7 +7,7 @@ import './lv.css';
 const G = (n) => { try { return Function(`return typeof ${n}!=="undefined"?${n}:undefined`)(); } catch (e) { return undefined; } };
 const fmt = (v, d = 0) => (v == null || !isFinite(v) ? '–' : Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }));
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], MD = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-const HR = { acc: 'Air-cooled condensers', accfc: 'Dry coolers (free cooling)', acad: 'Condensers with wetted pads', adia: 'Adiabatic coolers', wcc: 'Cooling towers', hyb: 'Dry coolers + cooling towers', wcdc: 'Dry coolers' };
+const HR = { acc: 'Air-cooled condensers', accfc: 'Dry coolers (free cooling)', acad: 'Pad-cooled condensers', adia: 'Adiabatic coolers', wcc: 'Cooling towers', hyb: 'Dry coolers + cooling towers', wcdc: 'Dry coolers' };
 const DRV = { wcc: 'wb', hyb: 'wb' };
 const hourTxt = (wx, h) => { const sc = 8760 / wx.T.length, hr = Math.floor(h * sc), m = wx.mon[h]; let d0 = 0; for (let i = 0; i < m; i++) d0 += MD[i]; return `${Math.floor(hr / 24) - d0 + 1} ${MON[m]}, ${String(hr % 24).padStart(2, '0')}:00`; };
 const readState = () => ({ P: G('P'), RES: G('RES'), DES: G('DES'), RANK: G('RANK'), SCEN: G('SCEN'), WX: G('WX'), t: Date.now() });
@@ -213,11 +213,11 @@ function PlantSvg({ id, ac, fc, hxOn, chOn, still, t }) {
     <div className="rx-scroll"><svg className="lv-svg" viewBox="0 0 960 330" role="img" aria-label="The cooling plant">
       <line x1="236" y1="16" x2="236" y2="314" className="lv-div" /><line x1="716" y1="16" x2="716" y2="314" className="lv-div" />
       <text className="lv-zone" x="20" y="32">DATA HALL</text><text className="lv-zone" x="252" y="32">PLANT</text><text className="lv-zone" x="732" y="32">OUTDOORS</text>
-      <path d="M200 130 H310" {...pipe(true, 'var(--lv-warm)')} /><path d="M370 130 H450" {...pipe(true, 'var(--lv-warm)')} />
-      <path d="M590 130 H630 V230 H200" {...pipe(true, 'var(--lv-cold)')} />
+      {fc ? <><path d="M200 130 H310" {...pipe(true, 'var(--lv-warm)')} /><path d="M370 130 H450" {...pipe(true, 'var(--lv-warm)')} /></> : <path d="M200 130 H450" {...pipe(true, 'var(--lv-warm)')} />}
+      <path d="M520 210 V230 H200" {...pipe(true, 'var(--lv-cold)')} />
       {!ac && <><path d="M590 175 H660 V80 H760" {...pipe(chOn, 'var(--lv-cw)')} /><path d="M760 270 H660 V200 H590" {...pipe(chOn, 'var(--lv-cwc)')} /></>}
-      {fc && <><path d="M340 190 V286 H760" {...pipe(hxOn, 'var(--lv-cwc)')} /><path d="M340 100 V46 H700 V80 H760" {...pipe(hxOn, 'var(--lv-cw)')} /></>}
-      {ac && <path d="M590 160 H760" {...pipe(chOn, 'var(--lv-ref)')} />}
+      {fc && <><path d="M760 286 H340 V190" {...pipe(hxOn, 'var(--lv-cwc)')} /><path d="M340 100 V46 H700 V80 H760" {...pipe(hxOn, 'var(--lv-cw)')} /></>}
+      {ac && <><path d="M590 140 H760" {...pipe(chOn, 'var(--lv-ref)')} /><path d="M760 180 H590" {...pipe(chOn, 'var(--lv-ref)')} /></>}
       <rect className="lv-box" x="30" y="100" width="170" height="160" /><text className="lv-lbl" x="44" y="124">{t.hall}</text>
       <text className="lv-sub" x="44" y="142">{t.load}</text>
       {fc && <><rect className={`lv-box${hxOn ? '' : ' lv-idle'}`} x="310" y="100" width="60" height="90" /><text className="lv-lbl" x="376" y="204">Plate HX</text><text className="lv-sub" x="376" y="220">{t.hx}</text></>}
@@ -229,7 +229,7 @@ function PlantSvg({ id, ac, fc, hxOn, chOn, still, t }) {
       {fc && t.mid && <text className="lv-tmp" x="378" y="122" fill="var(--lv-warm)">{t.mid}</text>}
       <text className="lv-tmp" x="210" y="252" fill="var(--lv-cold)">{t.sup}</text>
       {!ac && t.ecw && <text className="lv-tmp" x="772" y="262" fill="var(--lv-cwc)">{t.ecw}</text>}
-      {fc && t.tout && <text className="lv-tmp" x="420" y="280" fill="var(--lv-cwc)">{t.tout}</text>}
+      {fc && hxOn && t.tout && <text className="lv-tmp" x="420" y="280" fill="var(--lv-cwc)">{t.tout}</text>}
       {ac && t.tc && <text className="lv-tmp" x="772" y="150" fill="var(--lv-ref)">{t.tc}</text>}
     </svg></div>);
 }
