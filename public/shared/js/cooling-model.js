@@ -313,6 +313,7 @@ function simulate(wx,p,des){
     r.Eit=Qyr*hs/1000;                                // MWh, IT energy = cooling load
     r.Efac=fac(r.Eit,r.E); r.Eloss=r.Efac-r.Eit-r.E;  // MWh
     r.pue=r.Efac/r.Eit;
+    r.wue=r.W/r.Eit;                                  // WUE, L/kWh: site water m³ / IT MWh (same ratio)
     // facility electrical peak (grid connection): IT at 100% through the UPS + cooling peak, plus distribution losses; same factors as the PUE
     r.facPeak=fac(loops.reduce((s,L)=>s+L.Qd,0),r.peak); r.coolShare=r.peak/r.facPeak;
     // annual running cost of cooling, $: electricity + water + demand charge (cooling peak, every month)
