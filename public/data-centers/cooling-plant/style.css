@@ -214,7 +214,9 @@ html .casebar .cbact .intog{background:var(--brand,#0b5cad)!important;border-col
 #inputs{padding:0}
 .itabs{display:flex;flex-wrap:wrap;border-bottom:1px solid var(--border)}
 .itabs button{font:inherit;font-family:var(--cond,inherit);font-weight:600;font-size:14px;padding:10px 16px;border:0;border-right:1px solid var(--border);background:var(--surface);color:var(--text2);cursor:pointer;position:relative}
-.itabs button[aria-selected=true]{color:var(--text);box-shadow:inset 0 -3px 0 var(--brand)}
+html .itabs button[aria-selected=true]{background:var(--brand,#0b5cad);color:#fff}
+.itabs button:not([aria-selected=true]):hover{background:color-mix(in srgb,var(--brand) 8%,var(--surface));color:var(--text)}
+.itabs button[aria-selected=true].chg::after{background:#fff}
 .itabs button.chg::after{content:"";position:absolute;top:8px;right:6px;width:6px;height:6px;background:var(--brand)}
 .ipanel{padding:14px 18px 6px}
 /* property list: label left, value box right, two pairs per row on wide screens */
@@ -248,7 +250,7 @@ label.chg::before{content:"";width:3px;align-self:stretch;background:var(--brand
 @media (max-width:640px){
   .casebar{gap:6px}.casebar .insum{font-size:12px}.casebar .insum span:nth-child(n+3){display:none}
   .casebar .cbact{margin-left:0;width:100%}html .casebar .cbact button{flex:1;justify-content:center;padding:6px 4px;font-size:12.5px;white-space:nowrap}.casebar .cbact .ic{display:none}
-  .itabs{display:grid;grid-template-columns:repeat(4,1fr)}.itabs button{padding:9px 4px;font-size:13px;border-bottom:1px solid var(--border)}
+  .itabs{display:grid;grid-template-columns:repeat(3,1fr)}.itabs button{padding:9px 4px;font-size:13px;border-bottom:1px solid var(--border)}
   .ipanel{padding:12px 12px 4px}.ipanel:not(.isite){grid-template-columns:minmax(0,1fr) 150px}
   .statusline .ok{margin-left:0}
 }

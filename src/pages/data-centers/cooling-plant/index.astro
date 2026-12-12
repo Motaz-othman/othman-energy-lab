@@ -53,7 +53,7 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
 </div>
 <div class="incol">
 <aside class="card" id="inputs">
-  <div class="itabs" role="tablist"><button type="button" role="tab" id="itab-site" aria-controls="ip-site" aria-selected="true">Site & weather</button><button type="button" role="tab" id="itab-hall" aria-controls="ip-hall" aria-selected="false">Data hall</button><button type="button" role="tab" id="itab-loops" aria-controls="ip-loops" aria-selected="false">Loops</button><button type="button" role="tab" id="itab-water" aria-controls="ip-water" aria-selected="false">Water (TSE)</button><button type="button" role="tab" id="itab-equip" aria-controls="ip-equip" aria-selected="false">Equipment</button><button type="button" role="tab" id="itab-cost" aria-controls="ip-cost" aria-selected="false">Costs & carbon</button></div>
+  <div class="itabs" role="tablist"><button type="button" role="tab" id="itab-site" aria-controls="ip-site" aria-selected="true">Site & weather</button><button type="button" role="tab" id="itab-hall" aria-controls="ip-hall" aria-selected="false">Data hall</button><button type="button" role="tab" id="itab-loops" aria-controls="ip-loops" aria-selected="false">Loops</button><button type="button" role="tab" id="itab-water" aria-controls="ip-water" aria-selected="false">Water (TSE)</button><button type="button" role="tab" id="itab-equip" aria-controls="ip-equip" aria-selected="false">Equipment</button><button type="button" role="tab" id="itab-cost" aria-controls="ip-cost" aria-selected="false">Costs</button><button type="button" role="tab" id="itab-env" aria-controls="ip-env" aria-selected="false">Environmental impact</button><button type="button" role="tab" id="itab-elec" aria-controls="ip-elec" aria-selected="false">Electrical losses</button></div>
   <div class="ipanel isite" id="ip-site" role="tabpanel" aria-labelledby="itab-site">
   <div class="tabs"><button id="tabCity" class="on">City</button><button id="tabFile">Weather file</button></div>
   <div id="cityPane">
@@ -216,7 +216,11 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
     <div class="row"><div><label for="red">Redundancy (%)</label><input type="number" id="red" value="25" step="5" min="0"></div><div></div></div>
     <div class="note">Indicative; replace with local quotes.</div>
   
-    <h4>Environmental impact</h4>
+
+  
+      </div></details>
+  </div>
+  <div class="ipanel" id="ip-env" role="tabpanel" aria-labelledby="itab-env" hidden>
     <div class="row">
       <div><label for="envEF">Grid emission factor (kg CO₂/kWh)</label><input type="number" id="envEF" step="0.01" min="0" placeholder="auto"></div>
       <div><label for="envW">Water supply energy (kWh/m³)</label><input type="number" id="envW" step="0.1" min="0" placeholder="auto"></div>
@@ -230,15 +234,13 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
       <div><label for="chA">Charge, air-cooled (kg/kW)</label><input type="number" id="chA" value="0.4" step="0.05" min="0"></div>
     </div>
     <div class="note" id="envNote">Blank = the city's values. Refrigerant charge and leak rate are assumptions; enter the chiller's data.</div>
-  
-    <h4>Electrical losses</h4>
+  </div>
+  <div class="ipanel" id="ip-elec" role="tabpanel" aria-labelledby="itab-elec" hidden>
     <div class="row">
       <div><label for="ups">UPS efficiency (%)</label><input type="number" id="ups" value="96" step="0.5" min="80" max="100"></div>
       <div><label for="dloss">Transformer + distribution losses (%)</label><input type="number" id="dloss" value="2" step="0.5" min="0" max="10"></div>
     </div>
     <div class="note">Used for the annual PUE only.</div>
-  
-      </div></details>
   </div>
   <div class="ifoot"><button type="button" class="link" id="resetIn">Reset to defaults</button></div>
   <input type="checkbox" id="wp1" checked hidden>
