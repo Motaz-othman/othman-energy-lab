@@ -380,9 +380,6 @@ function PlantSvg({ id, ac, fc, hxOn, chOn, still, t, byOn = !hxOn, cbOn = !chOn
 // preview of the engineering format (stream numbers and table, BMS readings, trend, rule, plant efficiency): open the tool with ?sim=pro
 const PRO = typeof location !== 'undefined' && /(?:\?|&)sim=pro\b/.test(location.search);
 
-// preview of the engineering format (stream numbers and table, BMS readings, trend, rule, plant efficiency): open the tool with ?sim=pro
-const PRO = typeof location !== 'undefined' && /(?:\?|&)sim=pro\b/.test(location.search);
-
 function HourView({ st, o, id, L, li, h }) {
   const { P, WX, RES } = st, db = WX.T[h], wb = WX.Twb[h], hm = G('hourModel')(o, L, db, wb, P), a = hm.calc(L.Q);
   const ff = hm.ff, md = ff >= 1 ? 'free' : ff > 0 ? 'part' : 'mech', fc = isFinite(hm.Tout), ac = hm.kind === 'ac', hxOn = fc && ff > 0, chOn = ff < 1;
