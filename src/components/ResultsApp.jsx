@@ -41,11 +41,6 @@ function Overview({ st, all, setAll, open }) {
   return (<>
     {WX.synthetic && <div className="rx-note">Approximate weather generated from monthly normals (station data could not load). Upload an EPW file for design-grade results.</div>}
     {!RANK.length && <div className="rx-note"><b>No system meets every constraint.</b> Try allowing water, raising the loop supply temperatures, or checking the design conditions and chiller limits.</div>}
-    <div className="rx-spec">
-      <div><b>Peak</b><span className="rx-v">{fmt(C.A.db, 1)} °C db / {fmt(C.B.wb, 1)} °C wb</span><small>{sD === sW ? sD : `${sD} / ${sW}`}{C.custom ? '' : `, or a hotter hour up to ${fmt(yMax, 1)} °C`}</small></div>
-      <div><b>Annual</b><span className="rx-v">8,760 h, {fmt(yMin, 1)} to {fmt(yMax, 1)} °C</span><small>at {fmt(P.lf * 100)}% usual load</small></div>
-      <div className="rx-act"><button type="button" className="rx-btn rx-ghost" onClick={() => G('downloadWeather')?.()}>Download weather (CSV)</button></div>
-    </div>
     {tot > 1.0001 && <p className="rx-line"><b>Equipment sized for {pc(tot)}% of IT load</b> (liquid {pc(P.lcp)}%, air {pc(P.acp)}%) for flexibility. Results use the real heat, 100%: peak at liquid {pc(1 - P.acp)}% / air {pc(P.acp)}%, annual at liquid {pc(P.lcp)}% / air {pc(1 - P.lcp)}%.</p>}
     {tot <= 1.0001 && P.acp > P.acpIn + 1e-6 && <p className="rx-line">Air loop raised to {pc(P.acp)}% so the two loops cover 100% of the IT load.</p>}
     <div className="rx-cards">

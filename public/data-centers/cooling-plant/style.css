@@ -293,3 +293,5 @@ label .ihelp{order:1}
 #ip-hall label[for=acp]{grid-column:3}
 @media (max-width:1100px){.advgrid{grid-template-columns:minmax(0,320px) 180px}#ip-hall label[for=acp]{grid-column:auto}}
 @media (max-width:640px){.advgrid{grid-template-columns:minmax(0,1fr) 150px}}
+.isite h4.dh .opt{margin-left:6px;font-size:10px;font-weight:600;letter-spacing:.05em;color:var(--muted)}
+.isite details.more .wxdl{margin-top:10px;padding:5px 12px;font-size:13px}

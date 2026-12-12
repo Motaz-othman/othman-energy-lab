@@ -122,7 +122,7 @@ document.querySelectorAll('#inputs label[for]').forEach(l=>{ const el=$(l.htmlFo
   const v=id=>{ const e=$(id); return e?e.value.trim():''; };
   const line=()=>{ const city=WX&&WX.name?WX.name:($('city').selectedOptions[0]||{}).textContent||'', db=v('dbD'), wb=v('wbD'), td=v('tseD'), ty=v('tseY'), it=+v('it')||0;
     sum.innerHTML=[`<b>${esc(city)}</b>`, `<b>${fmt(it,it<10?1:0)} MW</b> IT`, `liquid ${esc(v('lcp'))} % · air ${esc(v('acp'))} %`,
-      db||wb?`design ${db?esc(db)+' °C db':''}${db&&wb?' / ':''}${wb?esc(wb)+' °C wb':''} (entered)`:'ASHRAE design',
+      db||wb?`custom peak ${db?esc(db)+' °C db':''}${db&&wb?' / ':''}${wb?esc(wb)+' °C wb':''}`:'ASHRAE peak',
       td||ty?`TSE ${td?fmt(+td)+' m³/day':''}${td&&ty?', ':''}${ty?fmt(+ty)+' k m³/yr':''}`:'TSE no limit'].map(x=>`<span>${x}</span>`).join(''); };
   // fold: inputs hidden, results only (remembered per browser)
   const fold=f=>{ col.classList.toggle('folded',f); tog.textContent=f?'Edit inputs':'Hide inputs'; tog.setAttribute('aria-expanded',String(!f));
@@ -172,8 +172,8 @@ const INPUT_NAMES={lcp:'Liquid loop share (%)',acp:'Air loop share (%)',lcs:'Liq
     acr:['Water returning from the fan wall unit coils.','Supply + 6 to 12 K',''],
     tseD:['Treated sewage effluent (TSE) available on any one day. Systems that use water are kept within it; on short days they run dry for some hours.','Blank = no limit',''],
     tseY:['TSE available over the year. Systems that use water are kept within it.','Blank = no limit',''],
-    dbD:['Dry-bulb for sizing the plant. Blank uses the ASHRAE extreme value of the station and also checks the hottest hours of the weather year; an entered value sets the peak.','','Source: ASHRAE 2025 Fundamentals'],
-    wbD:['Wet-bulb for sizing towers and adiabatic equipment. Blank uses the ASHRAE extreme value of the station.','','Source: ASHRAE 2025 Fundamentals'],
+    dbD:['Optional custom peak dry-bulb for sizing the plant. Blank uses the ASHRAE extreme value of the station and also checks the hottest hours of the weather year; an entered value sets the peak.','','Source: ASHRAE 2025 Fundamentals'],
+    wbD:['Optional custom peak wet-bulb for sizing towers and adiabatic equipment. Blank uses the ASHRAE extreme value of the station.','','Source: ASHRAE 2025 Fundamentals'],
     copA:['Full-load COP of the air-cooled chillers at the AHRI rating point. The model adjusts it hour by hour for lift and load.','2.8–3.2','ASHRAE 90.1-2025 Path B, AHRI 551/591'],
     copW:['Full-load COP of the water-cooled chillers at the AHRI rating point.','5.8–7.0','ASHRAE 90.1-2025 Path B, AHRI 551/591'],
     unitWL:['Capacity of one water-cooled chiller on the liquid loop. Sets the number of duty units.','',''],
@@ -265,7 +265,7 @@ const INPUT_NAMES={lcp:'Liquid loop share (%)',acp:'Air loop share (%)',lcs:'Liq
         +(over.length?`${inL.length?'<br>':''}${lst(over)} m³/day on the peak day: cannot be limited (cooling towers always need make-up water)`:'')+(dry.length?'<br>'+dry.join(' · '):''); }
     const s=WX&&WX.station, a=s&&s.ashrae, mx=WX?Math.max(...WX.T):NaN;
     $('dbD').placeholder=a?`auto ${a.extDB}`:'auto'; $('wbD').placeholder=a?`auto ${a.extWB}`:'auto';
-    cD.innerHTML=(!isNaN(P.dbIn)||!isNaN(P.wbIn)?'<b>Entered values set the peak.</b><br>':'')+(a
+    if(cD) cD.innerHTML=(!isNaN(P.dbIn)||!isNaN(P.wbIn)?'<b>Entered values set the peak.</b><br>':'')+(a
       ?`Auto: <b>${a.extDB} °C db / ${a.extWB} °C wb</b> (ASHRAE 2025 extreme annual, ${esc(s.station)}); the peak also checks the weather year, hottest hour ${fmt(mx,1)} °C.<br>For reference, 0.4 % cooling: ${a.db04} °C db with ${a.mcwb04} °C mean coincident wb; 0.4 % evaporation: ${a.wb04} °C wb.`
       :`Auto: the hottest hours of the weather year (up to ${fmt(mx,1)} °C db).`);
     // station card on the Site tab
@@ -276,6 +276,7 @@ const INPUT_NAMES={lcp:'Liquid loop share (%)',acp:'Air loop share (%)',lcs:'Liq
       :WX.synthetic?it2('Weather','Approximate year from monthly normals (station data could not load)')
       :it2('Weather file',`<b>${esc(WX.name||'')}</b> · ${fmt(WX.T.length)} h · ${fmt(mn,1)} to ${fmt(mx,1)} °C`); };
   addEventListener('oel:run',panelCalc); panelCalc();
+  if($('wxDl')) $('wxDl').onclick=()=>downloadWeather();
 })();
 // ---------- export: every results table as an Excel workbook, one sheet each ----------
 function exportReport(){
