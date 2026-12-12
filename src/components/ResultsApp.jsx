@@ -70,6 +70,7 @@ function Overview({ st, all, setAll, open, pick }) {
     {!RANK.length && <div className="rx-note"><b>No system meets every constraint.</b> Try allowing water, raising the loop supply temperatures, or checking the design conditions and chiller limits.</div>}
     {tot > 1.0001 && <p className="rx-line"><b>Equipment sized for {pc(tot)}% of IT load</b> (liquid {pc(P.lcp)}%, air {pc(P.acp)}%) for flexibility. Results use the real heat, 100%: peak at liquid {pc(1 - P.acp)}% / air {pc(P.acp)}%, annual at liquid {pc(P.lcp)}% / air {pc(1 - P.lcp)}%.</p>}
     {tot <= 1.0001 && P.acp > P.acpIn + 1e-6 && <p className="rx-line">Air loop raised to {pc(P.acp)}% so the two loops cover 100% of the IT load.</p>}
+    <Basis st={st} />
     <div className="rx-res">
       <div className="rx-schedbox" id="rx-sched">
         <div className="rx-scroll">
@@ -101,6 +102,26 @@ function Overview({ st, all, setAll, open, pick }) {
       </div>
     </div>
   </>);
+}
+
+// the case the simulation was run for, above the results table
+function Basis({ st }) {
+  const { P, WX } = st, C = P.cases, s = WX.station, [LC, AIR] = P.loops;
+  const custom = !isNaN(P.dbIn) || !isNaN(P.wbIn), tse = [isFinite(P.tseDay) ? `${fmt(P.tseDay)} m³/day` : '', isFinite(P.tseYr) ? `${fmt(P.tseYr / 1000)} k m³/yr` : ''].filter(Boolean);
+  const items = [
+    ['Location', WX.name, s ? `${s.station} · climate zone ${s.zone}` : WX.synthetic ? 'approximate weather' : 'uploaded weather file'],
+    ['IT load', `${fmt(P.Qd / 1000, P.Qd < 10000 ? 1 : 0)} MW`, 'cooling load = IT load'],
+    ['Liquid loop', `${fmt(P.lcp * 100)} % · ${fmt(LC.Qs / 1000, 1)} MW`, `${fmt(LC.Ts)} / ${fmt(LC.Tr)} °C supply / return`],
+    ['Air loop', `${fmt(P.acp * 100)} % · ${fmt(AIR.Qs / 1000, 1)} MW`, `${fmt(AIR.Ts)} / ${fmt(AIR.Tr)} °C supply / return`],
+    ['Peak condition', `${fmt(C.A.db, 1)} °C db / ${fmt(C.B.wb, 1)} °C wb`, custom ? 'custom peak values' : 'ASHRAE extreme; hottest hours checked'],
+    ['Weather year', `${fmt(WX.T.length)} h · ${fmt(Math.min(...WX.T), 1)} to ${fmt(Math.max(...WX.T), 1)} °C`, s ? `TMYx ${s.period}` : ''],
+    ['Operating load', `${fmt(P.lf * 100)} % of design`, 'annual results; peaks at 100 %'],
+    ['TSE limit', tse.length ? tse.join(' · ') : 'No limit', tse.length ? 'water-using systems kept within it' : 'water available as needed']];
+  return (
+    <section className="rx-basis" aria-label="Simulation basis">
+      <b className="rx-bt">Simulation basis</b>
+      <dl>{items.map(([k, v, sub]) => <div key={k}><dt>{k}</dt><dd>{v}{sub && <small>{sub}</small>}</dd></div>)}</dl>
+    </section>);
 }
 
 function Details({ st, id, back }) {
