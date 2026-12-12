@@ -1,5 +1,5 @@
 // ---------- Cooling Plant Selector: page logic ----------
-let SCEN={},WX=null,RES=null,DES=null,RANK=null,P=null,LOOP=0,PICK=null;
+let SCEN={},WX=null,RES=null,DES=null,RANK=null,P=null,LOOP=0,PICK=null,SHOWALL=false;
 
 const groups=[...new Set(CITIES.map(c=>c.g))];
 groups.forEach(g=>{ const og=document.createElement('optgroup'); og.label=g; CITIES.filter(c=>c.g===g).forEach(c=>{const o=document.createElement('option'); o.value=c.id; o.textContent=c.name; og.appendChild(o);}); $('city').appendChild(og); });
@@ -50,7 +50,7 @@ function run(){
   DES=designCheck(P); RES=simulate(WX,P,DES); RANK=score(RES,P,DES);
   // the pick for each water case: TSE available, TSE limited, no water
   SCEN={}; ['plenty','limited','none'].forEach(w=>{ const c=Object.fromEntries(Object.entries(RES).map(([k,v])=>[k,{...v}])); SCEN[w]=score(c,{...P,water:w},DES)[0]||null; });
-  renderReco(); renderSystem(); renderEff(); renderCarbon(); renderCons(); renderRun(); renderClimate();
+  renderReco(); if(!$('p-sys').hidden) renderSystem();
 }
 const tseOn=()=>P&&(P.tseDay>0||P.tseYr>0);   // a TSE allocation was entered
 const order=()=>[...RANK,...OPTIONS.map(o=>o.id).filter(id=>!RANK.includes(id))];
@@ -90,7 +90,7 @@ function renderReco(){
   const D='<path d="M12 2.7s-6 6.4-6 11.3a6 6 0 0 0 12 0c0-4.9-6-11.3-6-11.3z"/>', sv=p=>`<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
   const WI={plenty:sv(D+'<path d="M9 14.5h6"/><path d="M12 11.5v6"/>'),limited:sv(D+'<path d="M6.2 14h11.6"/>'),none:sv(D+'<path d="M3 3l18 18"/>')};
   const recs=id=>Object.keys(WL).filter(w=>SCEN[w]===id);
-  const cOrder=[...new Set([...Object.keys(WL).map(w=>SCEN[w]).filter(Boolean),...order()])];
+  const recIds=[...new Set(Object.keys(WL).map(w=>SCEN[w]).filter(Boolean))], cOrder=[...recIds,...order().filter(id=>!recIds.includes(id))];
   const cards=cOrder.map(id=>{ const r=RES[id], k=RANK.indexOf(id), d=DES[id], rw=recs(id);
     const status=r.excluded?`<span class="tag x">${r.excluded}</span>`:rw.map(w=>`<span class="wrec w-${w}"><i>${WI[w]}</i><span><small>Recommended</small>${WL[w]}</span></span>`).join('')||(r.o.water?`<span class="wrec wneed"><i>${WI.plenty}</i><span><small>Uses water</small>Needs TSE supply</span></span>`:'');
     const warn=r.warns.length?`High-lift chillers required: condenser water up to ${fmt(r.cwMax,1)} °C`:d.warns.length?`Condenser water above ${P.wcMax} °C at design`:(mlcLim()!=null&&r.mlc>mlcLim()?'Exceeds ASHRAE 90.4 MLC':'');
@@ -99,68 +99,67 @@ function renderReco(){
       <div class="sname" title="${esc(r.o.name)}">${r.o.short}</div>
       <div class="kn">${key.map(([l,v,t,u],j)=>{ const hi=!r.excluded&&v(r)<=bestV[j]*(1+1e-6)+1e-9; return `<div class="m-${MK[j]}${hi?' hi':''}"><span class="kl"><i>${ic(MK[j])}</i>${l}${hi?'<b class="best" title="Best value">Best</b>':''}</span><span class="kvr"><span class="kv">${t(r)}</span><span class="ku">${u}</span></span></div>`; }).join('')}</div>
       ${[warn,r.dryH>0&&!r.excluded?`Held to the TSE allocation: less water for ${fmt(r.dryH)} h/yr`:'',r.shortH>0&&!r.excluded?`Chillers short of capacity when dry: ${fmt(r.shortH)} h/yr (up to ${fmt((r.shortX-1)*100)}% over); size them for dry operation`:''].filter(Boolean).map(w=>`<div class="cwarn">${w}</div>`).join('')}
-      <button class="link" data-sys="${id}">See system →</button></div>`; });
+      <button class="link" data-sys="${id}">Details →</button></div>`; });
   // the temperatures behind the results, in one line above the cards
   const src=v=>!isNaN(v)?'entered':st&&st.ashrae?'ASHRAE extreme':'hottest hour';
   const yMax=Math.max(...WX.T);
   const sD=src(P.dbIn), sW=src(P.wbIn);
-  const basis=`<div class="dbasis"><b>Temperatures used:</b> peak power at ${fmt(C.A.db,1)} °C dry-bulb${sD===sW?'':` (${sD})`} and ${fmt(C.B.wb,1)} °C wet-bulb (${sW})${C.custom?'':`, or a hotter hour of the weather year (up to ${fmt(yMax,1)} °C)`}. Annual results: 8,760 hours, ${fmt(Math.min(...WX.T),1)} to ${fmt(yMax,1)} °C.</div>`;
+  const basis=`<div class="dbasis"><b>Temperatures used:</b> peak power at ${fmt(C.A.db,1)} °C dry-bulb${sD===sW?'':` (${sD})`} and ${fmt(C.B.wb,1)} °C wet-bulb (${sW})${C.custom?'':`, or a hotter hour of the weather year (up to ${fmt(yMax,1)} °C)`}. Annual results: 8,760 hours, ${fmt(Math.min(...WX.T),1)} to ${fmt(yMax,1)} °C. <button type="button" class="link" id="wxDl">Download the weather year (CSV)</button></div>`;
   const tot=P.lcp+P.acp, pc=v=>fmt(v*100);
   const split=tot>1.0001?`<div class="dbasis"><b>Equipment sized for ${pc(tot)}% of IT load</b> (liquid ${pc(P.lcp)}%, air ${pc(P.acp)}%) for flexibility. Results use the real heat, 100%: peak at liquid ${pc(1-P.acp)}% / air ${pc(P.acp)}%, annual at liquid ${pc(P.lcp)}% / air ${pc(1-P.lcp)}%.</div>`:P.acp>P.acpIn+1e-6?`<div class="dbasis">Air loop raised to ${pc(P.acp)}% so the two loops cover 100% of the IT load.</div>`:'';
-  $('reco').innerHTML=`${banners}${verdict}${basis}${split}<div class="scards">${cards.join('')}</div>`;
+  const nRec=recIds.length||cards.length, more=cards.length-nRec;
+  const tog=more>0?`<button type="button" class="link moresys" id="moreSys">${SHOWALL?'Hide the other systems':`Show the other ${more} systems`}</button>`:'';
+  $('reco').innerHTML=`${banners}${verdict}${basis}${split}<div class="scards">${cards.slice(0,nRec).join('')}</div>${more>0&&SHOWALL?`<div class="scards">${cards.slice(nRec).join('')}</div>`:''}${tog}`;
+  $('wxDl').onclick=downloadWeather;
+  if($('moreSys')) $('moreSys').onclick=()=>{ SHOWALL=!SHOWALL; renderReco(); };
 }
 
 
 
+// ---------- details of one system ----------
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+// hour of the year as a date and time
+function hourTxt(h){ const sc=8760/WX.T.length, m=WX.mon[h]; let d0=0; for(let i=0;i<m;i++) d0+=[31,28,31,30,31,30,31,31,30,31,30,31][i];
+  const hr=Math.floor(h*sc); return `${Math.floor(hr/24)-d0+1} ${MON[m]}, ${String(hr%24).padStart(2,'0')}:00`; }
+// what rejects the heat, and which outdoor temperature drives free cooling
+const HR={acc:['Air-cooled condensers (in the chillers)','db'],accfc:['Dry coolers (free cooling)','db'],acad:['Air-cooled condensers with wetted pads','db'],
+  adia:['Adiabatic coolers','db'],wcc:['Cooling towers','wb'],hyb:['Dry coolers + cooling towers','wb'],wcdc:['Dry coolers','db']};
 function renderSystem(){
-  const id=sel(), r=RES[id];
-  $('sysSeg').innerHTML=OPTIONS.map(o=>`<button data-sys="${o.id}" class="${o.id===id?'on':''}">${RES[o.id].excluded?'<span class="rk">✕</span>':''}${o.short}</button>`).join('');
+  const id=sel(), r=RES[id], d=DES[id], sc=8760/WX.T.length;
   const WLs={plenty:tseOn()?'within the TSE allocation':'if TSE is available',limited:'if TSE is limited',none:'if there is no water'};
   const status=r.excluded?`<span class="tag x">${r.excluded}</span>`:Object.keys(WLs).filter(w=>SCEN[w]===id).map(w=>`<span class="tag ok">Recommended ${WLs[w]}</span>`).join('');
   $('sysHead').innerHTML=`<h2>${r.o.name}</h2>${status}`;
-  $('sysSvg').innerHTML=r.warns.map(w=>`<div class="banner">${w}</div>`).join('')+schematic(id);
+  const notes=[...r.warns,r.dryH>0?`Held to the TSE allocation: less water for ${fmt(r.dryH)} h/yr.`:'',r.shortH>0?`Chillers short of capacity when dry: ${fmt(r.shortH)} h/yr (up to ${fmt((r.shortX-1)*100)}% over); size them for dry operation.`:''].filter(Boolean);
+  $('sysWarn').innerHTML=notes.map(w=>`<div class="banner">${w}</div>`).join('');
+  $('sysKpi').innerHTML=kpis([[`${fmt(r.E/1000,1)} GWh/yr`,'Electricity'],[`${fmt(r.peak/1000,2)} MW`,'Peak power'],[r.W<1?'0':`${fmt(r.W/1000)} k m³/yr`,'Water'],[r.Wday<1?'0':`${fmt(r.Wday)} m³/day`,'Peak day water'],[`${fmt(r.co2/1000,1)} kt/yr`,'CO₂'],[r.pue.toFixed(3),'Annual PUE']]);
+  $('sysSvg').innerHTML=schematic(id);
+  const lname=i=>`${i?'Air':'Liquid'}<small>${P.loops[i].Ts}/${P.loops[i].Tr} °C</small>`, act=P.loops.map((L,i)=>i).filter(i=>P.loops[i].Q>0||P.loops[i].Qd>0);
+  // equipment: chillers (duty + 1 standby per loop) and the heat rejection
+  const hr=HR[id]||['Heat rejection','db'], rows=[];
+  d.units.forEach(u=>{ const i=u.loop==='Air'?1:0; rows.push(`<tr><td>${lname(i)}</td><td>${u.kind==='ac'?'Air-cooled':'Water-cooled'} chillers</td><td>${u.N} duty + 1 standby × ${fmt(u.unit)} kW</td><td>${fmt(r.chMax[i])} at 100% load</td></tr>`); });
+  if(!['acc','acad'].includes(id)) act.forEach(i=>{ const q=P.des&&P.des[id]&&P.des[id][P.loops[i].name]; if(q) rows.push(`<tr><td>${lname(i)}</td><td>${hr[0]}</td><td>${fmt(q.Qr/1000,1)} MW heat rejected at design</td><td>–</td></tr>`); });
+  else rows.push(`<tr><td>Both</td><td>${hr[0]}</td><td>part of the chillers</td><td>–</td></tr>`);
+  $('sysEq').innerHTML=table(['Loop','Equipment','Installed','Running at peak'],rows);
+  // peak hour: when, conditions, power by component
+  const k=r.pk, pp=k.parts||[0,0,0,0], when=k.src==='year'?`${hourTxt(k.h)} (hottest hour of the weather year)`:`Design case ${k.src} (${k.src==='A'?'extreme dry-bulb':'extreme wet-bulb'})`;
+  $('sysPk').innerHTML=`<p class="pkwhen">${when}: ${fmt(k.db,1)} °C dry-bulb, ${fmt(k.wb,1)} °C wet-bulb, 100% IT load</p>`+
+    table(['Component','MW'],[['Chiller compressors',pp[0]],['Heat-rejection fans',pp[1]],['Pumps',pp[2]],['CDU pumps + fan walls',pp[3]]].map(([l,v])=>`<tr><td>${l}</td><td>${fmt(v/1000,2)}</td></tr>`).concat(`<tr class="tot"><td>Total</td><td>${fmt(pp.reduce((a,b)=>a+b,0)/1000,2)}</td></tr>`));
+  // operating hours per loop, with the outdoor temperature where each mode starts
+  const drv=hr[1], tn=drv==='wb'?'wet-bulb':'dry-bulb', T=(t,key)=>t[key+(drv==='wb'?'Wb':'Db')];
+  const hrsRows=[];
+  act.filter(i=>P.loops[i].Q>0).forEach(i=>{ const t=r.thr[i], fT=T(t,'f'), mT=T(t,'m'), chillers=r.part[i]+r.mech[i];
+    hrsRows.push(`<tr><td>${lname(i)}</td><td>${fmt(r.free[i])}${r.free[i]>0&&fT!=null?`<small>up to ${fmt(fT,1)} °C ${tn}</small>`:''}</td><td>${fmt(r.part[i])}</td><td>${fmt(r.mech[i])}${r.mech[i]>0&&mT!=null&&r.free[i]+r.part[i]>0?`<small>from ${fmt(mT,1)} °C ${tn}</small>`:''}</td><td>${fmt(r.chU[i])}${chillers>0?`<small>average ${fmt(r.chU[i]/chillers,1)} units when on</small>`:''}</td></tr>`); });
+  $('sysHrs').innerHTML=table(['Loop','Free cooling, h/yr','Partial, h/yr','Chillers only, h/yr','Chiller run hours (unit-h/yr)'],hrsRows)+`<div class="note">At the usual operating load (${fmt(P.lf*100)}%). Temperatures are the outdoor ${tn} at the hottest free-cooling hour and the coolest chillers-only hour.</div>`;
+  // energy, water, carbon and cost
+  const tr=(l,v)=>`<tr><td>${l}</td><td>${v}</td></tr>`, m=mlcLim();
+  $('sysEn').innerHTML=table(['Item','Value'],[tr('Chiller compressors',`${fmt(r.Ec)} MWh/yr`),tr('Heat-rejection fans',`${fmt(r.Ef)} MWh/yr`),tr('Pumps',`${fmt(r.Ep)} MWh/yr`),tr('CDU pumps + fan walls',`${fmt(r.Et)} MWh/yr`),
+    tr('Annual MLC',`${r.mlc.toFixed(3)}${m!=null?(r.mlc<=m?' (meets 90.4)':' (exceeds 90.4 max '+m.toFixed(2)+')'):''}`),tr('Water',wTxt(r)),tr('CO₂: electricity / water / refrigerant',`${fmt(r.co2E)} / ${fmt(r.co2W)} / ${fmt(r.co2R)} t/yr`)]);
+  $('sysCost').innerHTML=table(['Item','Value'],[tr('Initial cost (estimate)',costTxt(r)),tr('Running cost',runTxt(r)),tr('Payback vs air-cooled',payback(r).txt),tr('Facility peak (grid)',`${fmt(r.facPeak/1000,1)} MW`)])
+    +`<div class="note">Electricity ${P.tE} $/kWh · water ${P.tW} $/m³ · demand ${P.tD} $/kW-month. Initial cost excludes building works, electrical and controls.</div>`;
+  const one=act.length<2; $('loopSeg').hidden=one; if(one) LOOP=act[0]??0;
+  document.querySelectorAll('#loopSeg button').forEach(b=>b.classList.toggle('on',+b.dataset.l===LOOP));
   renderMonthly();
 }
-
-function renderEff(){
-  const m=mlcLim();
-  const res=r=>m==null?'':(r.mlc<=m?' <span class="tag ok">Meets 90.4</span>':' <span class="tag x">Exceeds 90.4</span>');
-  const rows=order().map(id=>{ const r=RES[id]; return `<tr><td>${r.o.name}${tag(id)}</td><td>${r.pue.toFixed(3)}</td><td>${r.mlc.toFixed(3)}${res(r)}</td><td>${fmt(r.facPeak/1000,1)}</td></tr>`; });
-  $('tEff').innerHTML=table(['Option','Annual PUE',`Annual MLC${m!=null?' (90.4 max '+m.toFixed(2)+')':''}`,'Facility peak MW (grid)'],rows);
-}
-
-function renderCarbon(){
-  const rf=REFRIGERANTS[P.refr];
-  $('co2Note').textContent=`Grid ${P.ef.toFixed(3)} kg CO₂/kWh · water ${P.wco2?`${fmt(P.wco2[1],2)} kg CO₂e/m³`:`${fmt(P.wkwh,1)} kWh/m³`} · ${rf.name} GWP ${fmt(rf.gwp,rf.gwp<10?2:0)}, leak ${fmt(P.leak*100,1)}%/yr.`;
-  const ids=RANK, labels=ids.map(id=>RES[id].o.short);
-  const o=baseOpts(); o.indexAxis='y'; o.scales.x={stacked:true,grid:{color:css('--border')},border:{display:false},ticks:{color:css('--text2')},title:{display:true,text:'t CO₂e/yr',color:css('--text2')},beginAtZero:true};
-  o.scales.y={stacked:true,grid:{display:false},ticks:{color:css('--text')}};
-  o.plugins.tooltip={mode:'index',intersect:false,callbacks:{label:c=>`${c.dataset.label}: ${fmt(c.raw)} t`}};
-  const ds=(lab,k,col,last)=>({label:lab,data:ids.map(id=>RES[id][k]),backgroundColor:col,borderColor:css('--surface'),borderWidth:{right:2},barThickness:18,borderRadius:last?{topRight:4,bottomRight:4}:0});
-  mk('cCO2',{type:'bar',data:{labels,datasets:[ds('Electricity','co2E',css('--s1')),ds('Water supply','co2W',css('--s3')),ds('Refrigerant leakage','co2R',css('--s2'),true)]},options:o});
-}
-
-function renderCons(){
-  const ids=RANK, labels=ids.map(id=>RES[id].o.short);
-  const o=baseOpts(); o.indexAxis='y'; o.scales.x={stacked:true,grid:{color:css('--border')},border:{display:false},ticks:{color:css('--text2')},title:{display:true,text:'MWh/yr',color:css('--text2')}};
-  o.scales.y={stacked:true,grid:{display:false},ticks:{color:css('--text')}};
-  o.plugins.tooltip={mode:'index',intersect:false,callbacks:{label:c=>`${c.dataset.label}: ${fmt(c.raw)} MWh`}};
-  const ds=(lab,k,col,last)=>({label:lab,data:ids.map(id=>RES[id][k]),backgroundColor:col,borderColor:css('--surface'),borderWidth:{right:2},barThickness:18,borderRadius:last?{topRight:4,bottomRight:4}:0});
-  mk('cEl',{type:'bar',data:{labels,datasets:[ds('Chiller compressors','Ec',css('--s1')),ds('Heat-rejection fans','Ef',css('--s4')),ds('Pumps','Ep',css('--grey2')),ds('CRAH / FWU fans + CDU pumps','Et',css('--s2'),true)]},options:o});
-}
-
-function renderRun(){
-  const rows=order().map(id=>{ const r=RES[id]; return `<tr><td>${r.o.name}${tag(id)}</td><td>${fmt(r.run/1e3)}</td><td>${costTxt(r)}</td><td>${payback(r).txt}</td></tr>`; });
-  $('tRun').innerHTML=table(['Option','Running cost k$/yr','Initial cost (estimate)','Payback vs air-cooled'],rows);
-  $('runNote').textContent=`Electricity ${P.tE} $/kWh · water ${P.tW} $/m³ · demand ${P.tD} $/kW-month. Initial cost excludes building works, electrical and controls.`;
-  const ids=RANK, labels=ids.map(id=>RES[id].o.short);
-  const o=baseOpts(); o.indexAxis='y'; o.scales.x={stacked:true,grid:{color:css('--border')},border:{display:false},ticks:{color:css('--text2')},title:{display:true,text:'k$/yr',color:css('--text2')},beginAtZero:true};
-  o.scales.y={stacked:true,grid:{display:false},ticks:{color:css('--text')}};
-  o.plugins.tooltip={mode:'index',intersect:false,callbacks:{label:c=>`${c.dataset.label}: ${fmt(c.raw)} k$/yr`}};
-  const ds=(lab,k,col,last)=>({label:lab,data:ids.map(id=>RES[id][k]/1e3),backgroundColor:col,borderColor:css('--surface'),borderWidth:{right:2},barThickness:18,borderRadius:last?{topRight:4,bottomRight:4}:0});
-  mk('cRun',{type:'bar',data:{labels,datasets:[ds('Electricity','costE',css('--s1')),ds('Water','costW',css('--s3')),ds('Demand charge','costD',css('--s4'),true)]},options:o});
-}
-
 
 function renderMonthly(){
   const id=sel(), r=RES[id], M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'], sc=8760/WX.T.length, L=P.loops[LOOP];
@@ -172,45 +171,18 @@ function renderMonthly(){
     {label:'Chiller only',data:r.mMech[LOOP].map(v=>v*sc),backgroundColor:css('--s2'),borderColor:css('--surface'),borderWidth:{top:2},borderRadius:{topLeft:4,topRight:4}}]},options:o});
 }
 
-let CLDEV='dc';   // basis for the climate charts: dry coolers (dry-bulb) or cooling towers (wet-bulb)
-function renderClimate(){
-  const A=ashrae();
-  $('clKpi').innerHTML=kpis(A?[[`${fmt(A.db04,1)} °C`,'Dry-bulb, 0.4% (ASHRAE)'],[`${fmt(P.dbD,1)} °C`,'Design dry-bulb'],[`${fmt(A.wb04,1)} °C`,'Wet-bulb, 0.4% evaporation (ASHRAE)'],[`${fmt(P.wbD,1)} °C`,'Design wet-bulb']]
-    :[[`${fmt(pct(WX.T,0.996),1)} °C`,'Dry-bulb, 0.4% exceeded'],[`${fmt(P.dbD,1)} °C`,'Design dry-bulb'],[`${fmt(pct(WX.Twb,0.996),1)} °C`,'Wet-bulb, 0.4% exceeded'],[`${fmt(P.wbD,1)} °C`,'Design wet-bulb']]);
-  const M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'], sc=8760/WX.T.length, dc=CLDEV==='dc';
-  const appr=dc?P.aDC:P.aCT+P.aHX;                         // water leaves the outdoor device at outdoor temp + approach
-  const outT=h=>(dc?WX.T[h]:WX.Twb[h])+appr;
-  // monthly temperature summary for the tooltips
-  const ms=M.map(()=>({n:0,db:0,wb:0,dbx:-99,wbx:-99}));
-  WX.T.forEach((t,h)=>{ const m=ms[WX.mon[h]]; m.n++; m.db+=t; m.wb+=WX.Twb[h]; m.dbx=Math.max(m.dbx,t); m.wbx=Math.max(m.wbx,WX.Twb[h]); });
-  const tip=i=>{ const m=ms[i]; return m.n?[`Dry-bulb mean ${fmt(m.db/m.n,1)} °C, max ${fmt(m.dbx,1)} °C`,`Wet-bulb mean ${fmt(m.wb/m.n,1)} °C, max ${fmt(m.wbx,1)} °C`]:[]; };
-  P.loops.forEach((L,i)=>{
-    const free=Array(12).fill(0), part=Array(12).fill(0), none=Array(12).fill(0);
-    WX.T.forEach((t,h)=>{ const o=outT(h), m=WX.mon[h]; if(o<=L.Ts) free[m]+=sc; else if(o<L.Tr) part[m]+=sc; else none[m]+=sc; });
-    const tot=a=>a.reduce((x,y)=>x+y,0);
-    $('clTitle'+i).textContent=`${i?'Air':'Liquid'} cooling loop, ${L.Ts}/${L.Tr} °C`;
-    const o=baseOpts(); o.scales.x.stacked=true; o.scales.y.stacked=true; o.scales.y.max=750; o.scales.y.title={display:true,text:'hours',color:css('--text2')};
-    o.plugins.tooltip={mode:'index',intersect:false,callbacks:{label:c=>`${c.dataset.label}: ${fmt(c.raw)} h`,footer:c=>tip(c[0].dataIndex)}};
-    mk('cCl'+i,{type:'bar',data:{labels:M,datasets:[
-      {label:'Free cooling',data:free,backgroundColor:css('--s3'),borderColor:css('--surface'),borderWidth:{top:2}},
-      {label:'Partial',data:part,backgroundColor:css('--s1'),borderColor:css('--surface'),borderWidth:{top:2}},
-      {label:'Chiller only',data:none,backgroundColor:css('--s2'),borderColor:css('--surface'),borderWidth:{top:2},borderRadius:{topLeft:4,topRight:4}}]},options:o});
-  });
-  $('clNote').textContent='Hover over a month for its temperatures.';
+// the weather year as a CSV file: month, day, hour, dry-bulb, wet-bulb
+function downloadWeather(){
+  const sc=8760/WX.T.length, MD=[31,28,31,30,31,30,31,31,30,31,30,31], out=['Month,Day,Hour,DryBulb_C,WetBulb_C'];
+  WX.T.forEach((t,h)=>{ const hr=Math.floor(h*sc), m=WX.mon[h]; let d0=0; for(let i=0;i<m;i++) d0+=MD[i];
+    out.push(`${m+1},${Math.floor(hr/24)-d0+1},${hr%24},${t.toFixed(1)},${WX.Twb[h].toFixed(1)}`); });
+  const slug=String(WX.name).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'site';
+  downloadBlob(new Blob([out.join('\r\n')+'\r\n'],{type:'text/csv'}),`weather-year-${slug}.csv`);
 }
-document.querySelectorAll('#climSeg button').forEach(b=>b.onclick=()=>{ document.querySelectorAll('#climSeg button').forEach(x=>x.classList.remove('on')); b.classList.add('on'); CLDEV=b.dataset.dev; renderClimate(); });
 
-// result tabs
-function showPane(p){
-  document.querySelectorAll('#rtabs button').forEach(b=>{ const on=b.dataset.p===p; b.classList.toggle('on',on); b.setAttribute('aria-selected',on); b.tabIndex=on?0:-1; });
-  document.querySelectorAll('.pane').forEach(el=>el.hidden=el.id!=='p-'+p);
-  Object.values(charts).forEach(c=>c.resize());
-}
-function openSystem(id){ PICK=id; renderSystem(); showPane('sys'); }
-$('rtabs').addEventListener('click',e=>{ const b=e.target.closest('button'); if(b) showPane(b.dataset.p); });
-$('rtabs').addEventListener('keydown',e=>{ if(e.key!=='ArrowRight'&&e.key!=='ArrowLeft') return;
-  const bs=[...document.querySelectorAll('#rtabs button')], i=bs.indexOf(document.activeElement); if(i<0) return;
-  const b=bs[(i+(e.key==='ArrowRight'?1:-1)+bs.length)%bs.length]; b.focus(); showPane(b.dataset.p); });
+function openSystem(id){ PICK=id; $('reco').hidden=true; $('p-sys').hidden=false; renderSystem(); Object.values(charts).forEach(c=>c.resize()); $('results').scrollIntoView({block:'start'}); }
+function closeSystem(){ $('p-sys').hidden=true; $('reco').hidden=false; $('results').scrollIntoView({block:'start'}); }
+$('sysBack').onclick=closeSystem;
 $('results').addEventListener('click',e=>{ const el=e.target.closest('[data-sys]'); if(el) openSystem(el.dataset.sys); });
 
 // events
@@ -245,7 +217,6 @@ document.querySelectorAll('#inputs label[for]').forEach(l=>{ const el=$(l.htmlFo
 
 document.querySelectorAll('#loopSeg button').forEach(b=>b.onclick=()=>{ document.querySelectorAll('#loopSeg button').forEach(x=>x.classList.remove('on')); b.classList.add('on'); LOOP=+b.dataset.l; renderMonthly(); });
 if(window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',run);
-showPane('sys');
 loadCity();
 
 // input labels that repeat between the two loops
@@ -283,7 +254,7 @@ function exportReport(){
     [['Free cooling',r.mFree],['Partial',r.mPart],['Chiller only',r.mMech]].forEach(([m,a])=>{ const v=a[i].map(x=>Math.round(x*sc)); hrs.push([r.o.name,`${loopName(i)} ${L.Ts}/${L.Tr} °C`,m,...v,v.reduce((s,x)=>s+x,0)]); }); }); });
   const sheets=[
     {name:'Summary',rows:summary,widths:[46,48,20]},
-    {name:'Results',rows:[['Option','Electricity MWh/yr','Peak power MW','Facility peak MW','Annual PUE','Annual MLC','Water m³/yr','CO₂ t/yr','Running cost k$/yr','Initial cost low M$','Initial cost high M$'],...order().map(id=>{ const r=RES[id]; return [r.o.name,Math.round(r.E),+(r.peak/1000).toFixed(2),+(r.facPeak/1000).toFixed(1),+r.pue.toFixed(3),+r.mlc.toFixed(3),Math.round(r.W),Math.round(r.co2),Math.round(r.run/1e3),+(r.capLo/1e6).toFixed(1),+(r.capHi/1e6).toFixed(1)]; })],head:[0]},
+    {name:'Results',rows:[['Option','Electricity MWh/yr','Peak power MW','Facility peak MW','Annual PUE','Annual MLC','Water m³/yr','CO₂ t/yr','Running cost k$/yr','Initial cost low M$','Initial cost high M$','Payback vs air-cooled','Peak day water m³/day','Chillers MWh/yr','Heat-rejection fans MWh/yr','Pumps MWh/yr','CDU pumps + fan walls MWh/yr','CO₂ electricity t/yr','CO₂ water t/yr','CO₂ refrigerant t/yr','Status'],...order().map(id=>{ const r=RES[id]; return [r.o.name,Math.round(r.E),+(r.peak/1000).toFixed(2),+(r.facPeak/1000).toFixed(1),+r.pue.toFixed(3),+r.mlc.toFixed(3),Math.round(r.W),Math.round(r.co2),Math.round(r.run/1e3),+(r.capLo/1e6).toFixed(1),+(r.capHi/1e6).toFixed(1),payback(r).txt,Math.round(r.Wday),Math.round(r.Ec),Math.round(r.Ef),Math.round(r.Ep),Math.round(r.Et),Math.round(r.co2E),Math.round(r.co2W),Math.round(r.co2R),r.excluded||'']; })],head:[0]},
     {name:'Operating hours',rows:hrs,head:[0]}];
   const slug=String(WX.name).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'site';
   downloadBlob(xlsxBlob(sheets),`cooling-plant-report-${slug}-${new Date().toISOString().slice(0,10)}.xlsx`);

@@ -235,58 +235,29 @@
   <div class="colhead"><b>Results</b><span class="xports"><button type="button" class="link" id="xpdf" title="Open a print-ready report and save it as PDF"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>PDF report</button><button type="button" class="link" id="xport" title="Download every results table as an Excel workbook"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>Excel tables</button></span></div>
   <div class="card reco" id="reco"></div>
 
-  <nav class="rtabs" id="rtabs" role="tablist" aria-label="Results">
-    <button role="tab" data-p="sys" class="on" aria-selected="true">Systems</button>
-    <button role="tab" data-p="en" aria-selected="false">Energy &amp; carbon</button>
-    <button role="tab" data-p="cost" aria-selected="false">Cost</button>
-    <button role="tab" data-p="clim" aria-selected="false">Climate</button>
-  </nav>
-
-  <div class="pane" id="p-sys">
-    <div class="seg sysseg" id="sysSeg"></div>
-    <div class="card">
+  <div class="pane" id="p-sys" hidden>
+    <div class="card sysdet">
+      <button type="button" class="link back" id="sysBack">← All systems</button>
       <div class="syshead" id="sysHead"></div>
+      <div id="sysWarn"></div>
+      <div class="kpis" id="sysKpi"></div>
       <div id="sysSvg"></div>
-      <div class="ctitle" id="mTitle" style="margin-top:16px">Operation by month</div>
+      <div class="grid2 dgrid">
+        <div><h3>Equipment</h3><div id="sysEq"></div></div>
+        <div><h3>Peak hour</h3><div id="sysPk"></div></div>
+      </div>
+      <h3>Operating hours</h3><div id="sysHrs"></div>
+      <div class="ctitle" style="margin-top:16px">Operation by month</div>
       <div class="climbar"><div class="seg" id="loopSeg"><button data-l="0" class="on">Liquid loop</button><button data-l="1">Air loop</button></div>
       <div class="legend"><span><i style="background:var(--s3)"></i>Free cooling</span><span><i style="background:var(--s1)"></i>Partial</span><span><i style="background:var(--s2)"></i>Chiller only</span></div></div>
       <div class="chartbox"><canvas id="cM"></canvas></div>
+      <div class="grid2 dgrid">
+        <div><h3>Energy, water and carbon</h3><div id="sysEn"></div></div>
+        <div><h3>Cost</h3><div id="sysCost"></div></div>
+      </div>
+      <p class="note">The full comparison of all systems is in the PDF report and the Excel tables.</p>
       <p class="artlink">How each system works: <a href="../../articles/cooling-towers-vs-adiabatic-vs-dry-coolers/index.html">Cooling towers vs adiabatic vs dry coolers</a></p>
     </div>
-  </div>
-
-  <div class="pane" id="p-en" hidden>
-    <div class="card"><h2>Efficiency</h2><div id="tEff"></div></div>
-    <div class="card"><div class="grid2">
-      <div><div class="ctitle">Electricity by component, MWh/yr</div>
-        <div class="legend"><span><i style="background:var(--s1)"></i>Chillers</span><span><i style="background:var(--s4)"></i>Heat-rejection fans</span><span><i style="background:var(--grey2)"></i>Pumps</span><span><i style="background:var(--s2)"></i>CRAH / FWU / CDU</span></div>
-        <div class="chartbox" style="height:220px"><canvas id="cEl"></canvas></div></div>
-      <div><div class="ctitle">CO₂ by source, t/yr</div>
-        <div class="legend"><span><i style="background:var(--s1)"></i>Electricity</span><span><i style="background:var(--s3)"></i>Water supply</span><span><i style="background:var(--s2)"></i>Refrigerant</span></div>
-        <div class="chartbox" style="height:220px"><canvas id="cCO2"></canvas></div><div class="note" id="co2Note"></div></div>
-    </div></div>
-  </div>
-
-  <div class="pane" id="p-cost" hidden>
-    <div class="card"><h2>Cost</h2><div id="tRun"></div><div class="note" id="runNote"></div>
-      <div class="ctitle" style="margin-top:18px">Running cost by item, k$/yr</div>
-      <div class="legend"><span><i style="background:var(--s1)"></i>Electricity</span><span><i style="background:var(--s3)"></i>Water</span><span><i style="background:var(--s4)"></i>Demand charge</span></div>
-      <div class="chartbox" style="height:220px"><canvas id="cRun"></canvas></div>
-    </div>
-  </div>
-
-  <div class="pane" id="p-clim" hidden>
-    <div class="card"><h2>Climate: free-cooling potential by month</h2>
-      <div class="kpis" id="clKpi" style="margin:0 0 14px"></div>
-      <div class="climbar">
-        <div class="seg" id="climSeg"><button data-dev="dc" class="on">Dry coolers (dry-bulb)</button><button data-dev="ct">Cooling towers (wet-bulb)</button></div>
-        <div class="legend"><span><i style="background:var(--s3)"></i>Free cooling</span><span><i style="background:var(--s1)"></i>Partial</span><span><i style="background:var(--s2)"></i>Chiller only</span></div>
-      </div>
-      <div class="grid2">
-        <div><div class="ctitle" id="clTitle0">Liquid cooling loop</div><div class="chartbox" style="height:260px"><canvas id="cCl0"></canvas></div></div>
-        <div><div class="ctitle" id="clTitle1">Air cooling loop</div><div class="chartbox" style="height:260px"><canvas id="cCl1"></canvas></div></div>
-      </div>
-      <div class="note" id="clNote"></div></div>
   </div>
 </section>
 </main>

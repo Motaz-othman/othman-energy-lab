@@ -180,3 +180,15 @@
 .ubox input::-webkit-inner-spin-button,.ubox input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .ubox .u{position:absolute;right:9px;top:50%;transform:translateY(-50%);font-size:12px;color:var(--muted);pointer-events:none;white-space:nowrap}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* details of one system */
+.sysdet .back{font-weight:600;margin:0 0 10px;padding:0}
+.sysdet .syshead{margin-bottom:6px}
+.sysdet .kpis{margin:6px 0 14px}
+.sysdet h3{margin:18px 0 6px}
+.sysdet td small{display:block;font-size:11.5px;color:var(--muted);font-weight:400}
+.sysdet tr.tot td{font-weight:700;border-top:1px solid var(--border)}
+.sysdet .pkwhen{font-size:13px;color:var(--text2);margin:0 0 6px}
+.dgrid{align-items:start}
+.moresys{display:block;margin:14px auto 0;font-weight:600}
+.sysdet td:first-child{white-space:nowrap}
