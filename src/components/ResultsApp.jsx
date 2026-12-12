@@ -125,17 +125,16 @@ function Basis({ st }) {
 }
 
 function Details({ st, id, back }) {
-  const [tab, setTab] = useState('ov');
-  useEffect(() => setTab('ov'), [id]);
+  const [tab, setTab] = useState('lv');
+  useEffect(() => setTab('lv'), [id]);
   const { RES, SCEN } = st, r = RES[id], WL = WLf(), rw = Object.keys(WL).filter((w) => SCEN[w] === id);
-  const tabs = [['ov', 'Overview'], ['lv', 'Live hour'], ['op', 'Operation'], ['eq', 'Equipment'], ['ec', 'Energy & cost']];
+  const tabs = [['lv', 'Simulation'], ['op', 'Operation'], ['eq', 'Equipment'], ['ec', 'Energy & cost']];
   return (
     <div className="rx-panel rx-det" id="rx-det">
       <button type="button" className="rx-lnk" onClick={back}>Close details</button>
       <h2>{r.o.name}</h2>
       <div className="rx-cap">{r.excluded ? `Not applicable: ${r.excluded}` : rw.length ? `Recommended ${rw.map((w) => WL[w].replace(/^If/, 'if').replace(/^Within/, 'within')).join(' and ')}` : ''}</div>
       <div className="rx-tabs" role="tablist">{tabs.map(([k, l]) => <button type="button" key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
-      {tab === 'ov' && <OverviewTab st={st} id={id} />}
       {tab === 'lv' && <Live st={st} id={id} />}
       {tab === 'op' && <Operation st={st} id={id} />}
       {tab === 'eq' && <Equipment st={st} id={id} />}
@@ -186,11 +185,11 @@ function Live({ st, id }) {
         <path d="M200 130 H310" {...pipe(true, 'var(--lv-warm)')} /><path d="M370 130 H450" {...pipe(true, 'var(--lv-warm)')} />
         <path d="M590 130 H630 V230 H200" {...pipe(true, 'var(--lv-cold)')} />
         {!ac && <><path d="M590 175 H660 V80 H760" {...pipe(chOn, 'var(--lv-cw)')} /><path d="M760 270 H660 V200 H590" {...pipe(chOn, 'var(--lv-cwc)')} /></>}
-        {fc && <path d="M340 190 V286 H760" {...pipe(hxOn, 'var(--lv-cwc)')} />}
+        {fc && <><path d="M340 190 V286 H760" {...pipe(hxOn, 'var(--lv-cwc)')} /><path d="M340 100 V46 H700 V80 H760" {...pipe(hxOn, 'var(--lv-cw)')} /></>}
         {ac && <path d="M590 160 H760" {...pipe(chOn, 'var(--lv-ref)')} />}
         <rect className="lv-box" x="30" y="100" width="170" height="160" /><text className="lv-lbl" x="44" y="124">{li ? 'Fan walls (air)' : 'CDUs (liquid)'}</text>
         <text className="lv-sub" x="44" y="142">{fmt(L.Q / 1000, 1)} MW at usual load</text>
-        {fc && <><rect className={`lv-box${hxOn ? '' : ' lv-idle'}`} x="310" y="100" width="60" height="90" /><text className="lv-lbl" x="312" y="94">Plate HX</text><text className="lv-sub" x="300" y="210">{hxOn ? 'free cooling' : 'bypassed'}</text></>}
+        {fc && <><rect className={`lv-box${hxOn ? '' : ' lv-idle'}`} x="310" y="100" width="60" height="90" /><text className="lv-lbl" x="376" y="204">Plate HX</text><text className="lv-sub" x="376" y="220">{hxOn ? 'free cooling' : 'bypassed'}</text></>}
         <rect className={`lv-box${chOn ? '' : ' lv-idle'}`} x="450" y="100" width="140" height="110" /><text className="lv-lbl" x="462" y="122">{ac ? 'Air-cooled chillers' : 'Water-cooled chillers'}</text>
         <text className="lv-sub" x="462" y="142">{chOn ? `${a.nOn} of ${hm.N} running` : 'off'}</text>
         <text className="lv-sub" x="462" y="160">{chOn && a.Pc > 0 ? `COP ${fmt(a.Qch / a.Pc, 1)} · lift ${fmt(hm.Tc - (L.Ts - 2), 0)} K` : ''}</text>

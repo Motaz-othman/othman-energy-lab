@@ -246,3 +246,5 @@ html .rx-sched thead th{height:52px}
 .rx-basis dt{font-size:9.5px;letter-spacing:.06em}
 .rx-basis dd{font-size:12.5px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rx-basis dd small{display:inline;margin-left:6px;font-size:10.5px;color:var(--muted,#687588)}
+.rx-tabs{grid-template-columns:repeat(4,1fr)}
+@media (max-width:640px){.rx-tabs{grid-template-columns:1fr 1fr}.rx-tabs button:nth-child(3){border-right:1px solid var(--border,#d6dce4)}.rx-tabs button:nth-child(2n){border-right:0}}
