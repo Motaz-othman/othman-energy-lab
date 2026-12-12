@@ -139,7 +139,6 @@ function Details({ st, id, back }) {
       {tab === 'op' && <Operation st={st} id={id} />}
       {tab === 'eq' && <Equipment st={st} id={id} />}
       {tab === 'ec' && <Energy st={st} id={id} />}
-      <p className="rx-cap rx-foot">The full comparison of all systems is in the PDF report and the Excel tables.</p>
     </div>);
 }
 
@@ -204,9 +203,6 @@ function Live({ st, id }) {
         {lvl === 'h' && <input type="range" min="0" max={n - 1} value={fh} onChange={(e) => { setPlay(false); setFh(+e.target.value); }} aria-label="Hour of the year" />}
         <span className="lv-pos">{lvl === 'y' ? `to ${MON[ym]}` : lvl === 'm' ? MON[WX.mon[fh]] : lvl === 'd' ? hourTxt(WX, fh).split(',')[0] : hourTxt(WX, fh)}</span>
       </div>
-      <div className="lv-cap">{lvl === 'h' ? 'One hour at the usual operating load. Use the slider, or play the year to watch the plant switch between free cooling and chillers.'
-        : lvl === 'y' ? 'Year to date at the usual operating load, for the selected loop. Play to watch the totals build up month by month.'
-        : `Totals and averages for the ${lvl === 'm' ? 'month' : 'day'} at the usual operating load, for the selected loop. Use the slider or play through the ${lvl === 'm' ? 'months' : 'days'}.`}</div>
     </div>);
 }
 
