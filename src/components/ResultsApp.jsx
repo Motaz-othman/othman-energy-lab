@@ -7,7 +7,7 @@ import './lv.css';
 const G = (n) => { try { return Function(`return typeof ${n}!=="undefined"?${n}:undefined`)(); } catch (e) { return undefined; } };
 const fmt = (v, d = 0) => (v == null || !isFinite(v) ? '–' : Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }));
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], MD = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-const HR = { acc: 'Air-cooled condensers', accfc: 'Dry coolers (free cooling)', acad: 'Pad-cooled condensers', adia: 'Adiabatic coolers', wcc: 'Cooling towers', hyb: 'Dry coolers + cooling towers', wcdc: 'Dry coolers' };
+const HR = { acc: 'Air-cooled condensers', accfc: 'Dry coolers (free cooling)', acad: 'Pad-cooled condensers', adia: 'Adiabatic coolers', wcc: 'Cooling towers', hyb: 'Dry coolers + towers', wcdc: 'Dry coolers' };
 const DRV = { wcc: 'wb', hyb: 'wb' };
 const hourTxt = (wx, h) => { const sc = 8760 / wx.T.length, hr = Math.floor(h * sc), m = wx.mon[h]; let d0 = 0; for (let i = 0; i < m; i++) d0 += MD[i]; return `${Math.floor(hr / 24) - d0 + 1} ${MON[m]}, ${String(hr % 24).padStart(2, '0')}:00`; };
 const readState = () => ({ P: G('P'), RES: G('RES'), DES: G('DES'), RANK: G('RANK'), SCEN: G('SCEN'), WX: G('WX'), t: Date.now() });
@@ -208,11 +208,14 @@ function Live({ st, id }) {
 
 // the plant drawing, shared by the hour and the period views
 function PlantSvg({ id, ac, fc, hxOn, chOn, still, t }) {
-  const pipe = (on, col) => ({ className: `lv-pipe${on ? (still ? '' : ' lv-flow') : ' lv-off'}`, stroke: col });
-  const port = (x, y) => <rect className="lv-port" x={x - 4} y={y - 4} width="8" height="8" />;
+  // every pipe ends with an arrow at the equipment (or tee) it flows into; grey when the branch is not running
+  const KEY = { 'var(--lv-warm)': 'warm', 'var(--lv-cold)': 'cold', 'var(--lv-cw)': 'cw', 'var(--lv-cwc)': 'cwc', 'var(--lv-ref)': 'ref' };
+  const pipe = (on, col) => ({ className: `lv-pipe${on ? (still ? '' : ' lv-flow') : ' lv-off'}`, stroke: col, markerEnd: `url(#lva-${on ? KEY[col] : 'off'})` });
   const cwOn = hxOn || (chOn && !ac);
   return (
     <div className="rx-scroll"><svg className="lv-svg" viewBox="0 0 960 330" role="img" aria-label="The cooling plant">
+      <defs>{[['warm', 'var(--lv-warm)'], ['cold', 'var(--lv-cold)'], ['cw', 'var(--lv-cw)'], ['cwc', 'var(--lv-cwc)'], ['ref', 'var(--lv-ref)'], ['off', 'var(--lv-line)']].map(([k, c]) =>
+        <marker key={k} id={`lva-${k}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="3.4" markerHeight="3.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill={c} /></marker>)}</defs>
       <line x1="236" y1="16" x2="236" y2="314" className="lv-div" /><line x1="716" y1="16" x2="716" y2="314" className="lv-div" />
       <text className="lv-zone" x="20" y="32">DATA HALL</text><text className="lv-zone" x="252" y="32">PLANT</text><text className="lv-zone" x="732" y="32">OUTDOORS</text>
       {/* loop: return from the hall into the plate HX (top left), out of the HX (bottom right) into the chiller evaporator (left); supply from the evaporator (bottom) back to the hall */}
@@ -227,11 +230,9 @@ function PlantSvg({ id, ac, fc, hxOn, chOn, still, t }) {
       {ac && <><path d="M590 120 H760" {...pipe(chOn, 'var(--lv-ref)')} /><path d="M760 190 H590" {...pipe(chOn, 'var(--lv-ref)')} /></>}
       <rect className="lv-box" x="30" y="100" width="170" height="160" /><text className="lv-lbl" x="44" y="138">{t.hall}</text>
       <text className="lv-sub" x="44" y="156">{t.load}</text>
-      {fc && <><rect className={`lv-box${hxOn ? '' : ' lv-idle'}`} x="310" y="100" width="60" height="90" /><text className="lv-lbl" x="376" y="204">Plate HX</text><text className="lv-sub" x="376" y="220">{t.hx}</text>
-        {port(310, 115)}{port(370, 175)}{port(310, 175)}{port(370, 115)}</>}
+      {fc && <><rect className={`lv-box${hxOn ? '' : ' lv-idle'}`} x="310" y="100" width="60" height="90" /><text className="lv-lbl" x="376" y="204">Plate HX</text><text className="lv-sub" x="376" y="220">{t.hx}</text></>}
       <rect className={`lv-box${chOn ? '' : ' lv-idle'}`} x="450" y="100" width="140" height="110" /><text className="lv-lbl" x="462" y="122">{ac ? 'Air-cooled chillers' : 'Water-cooled chillers'}</text>
       {t.ch.map((s, i) => <text key={i} className="lv-sub" x="462" y={142 + 18 * i}>{s}</text>)}
-      {port(450, 175)}{port(520, 210)}{port(590, 120)}{port(590, 190)}
       <rect className="lv-box" x="760" y="60" width="170" height="236" /><text className="lv-lbl" x="772" y="84">{HR[id] || 'Heat rejection'}</text>
       {t.rj.map((s, i) => <text key={i} className="lv-sub" x="772" y={102 + 18 * i}>{s}</text>)}
       <text className="lv-tmp" x="206" y="107" fill="var(--lv-warm)">{t.ret}</text>
