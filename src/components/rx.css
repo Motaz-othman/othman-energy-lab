@@ -199,3 +199,12 @@ html .rx-sched td.rx-reccell,html .rx-sched th.rx-recth{border-right:1px solid #
 html .rx-sched .rx-recth{min-width:130px}
 html .rx-sched th.rx-goth{width:96px;text-align:center}
 html .rx-sched td.rx-gocell{text-align:center;width:96px}
+
+/* no marker before the recommendation; values, headers and recommendation centred */
+.rx-rc::before{display:none!important}
+.rx-rc{justify-content:center}
+html .rx-sched td.rx-n,html .rx-sched td.rx-reccell,html .rx-sched td.rx-no,html .rx-sched td.rx-gocell{text-align:center!important}
+html .rx-sched th,html .rx-sched th.rx-n{text-align:center!important}
+html .rx-sched th button{align-items:center!important}
+html .rx-sched th:nth-child(2){text-align:left!important}
+html .rx-sched thead th{vertical-align:middle!important}
