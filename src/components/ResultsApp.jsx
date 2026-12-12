@@ -46,7 +46,7 @@ function Overview({ st, all, setAll, open, pick }) {
   const order = [...recIds, ...G('order')().filter((i) => !recIds.includes(i))];
   const num = Object.fromEntries(order.map((id, i) => [id, i + 1]));
   const nRec = recIds.length || order.length;
-  let rows = all ? order : order.slice(0, nRec);
+  let rows = order;
   if (sort) rows = [...rows].sort((a, b) => (COLS[sort[0]][2](RES[a]) - COLS[sort[0]][2](RES[b])) * sort[1]);
   const best = COLS.map((c) => (RANK.length ? Math.min(...RANK.map((i) => c[2](RES[i]))) : null));
   const eMax = Math.max(...order.map((id) => RES[id].E));
@@ -88,7 +88,7 @@ function Overview({ st, all, setAll, open, pick }) {
           </table>
         </div>
         <div className="rx-schedfoot">
-          {order.length > nRec && <button type="button" className="rx-lnk" onClick={() => setAll(!all)}>{all ? 'Show the recommended systems only' : `Show all ${order.length} systems`}</button>}
+          
         </div>
       </div>
     </div>
