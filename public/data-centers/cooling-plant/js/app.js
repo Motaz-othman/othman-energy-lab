@@ -118,16 +118,16 @@ document.querySelectorAll('#inputs label[for]').forEach(l=>{ const el=$(l.htmlFo
 
 // input workspace: case toolbar (summary + actions, pinned), input tabs, changed-value markers, reset, status line under the results
 (function(){
-  const col=document.querySelector('.incol'), tog=$('intog'), sum=$('insum'); if(!col||!tog||!sum) return;
+  const col=document.querySelector('.incol'), tog=$('intog'), sum=$('insum'); if(!col||!tog) return;
   const v=id=>{ const e=$(id); return e?e.value.trim():''; };
-  const line=()=>{ const city=WX&&WX.name?WX.name:($('city').selectedOptions[0]||{}).textContent||'', db=v('dbD'), wb=v('wbD'), td=v('tseD'), ty=v('tseY'), it=+v('it')||0;
+  const line=()=>{ if(!sum) return; const city=WX&&WX.name?WX.name:($('city').selectedOptions[0]||{}).textContent||'', db=v('dbD'), wb=v('wbD'), td=v('tseD'), ty=v('tseY'), it=+v('it')||0;
     sum.innerHTML=[`<b>${esc(city)}</b>`, `<b>${fmt(it,it<10?1:0)} MW</b> IT`, `liquid ${esc(v('lcp'))} % · air ${esc(v('acp'))} %`,
       db||wb?`custom peak ${db?esc(db)+' °C db':''}${db&&wb?' / ':''}${wb?esc(wb)+' °C wb':''}`:'ASHRAE peak',
       td||ty?`TSE ${td?fmt(+td)+' m³/day':''}${td&&ty?', ':''}${ty?fmt(+ty)+' k m³/yr':''}`:'TSE no limit'].map(x=>`<span>${x}</span>`).join(''); };
   // fold: inputs hidden, results only (remembered per browser)
   const fold=f=>{ col.classList.toggle('folded',f); tog.textContent=f?'Edit inputs':'Hide inputs'; tog.setAttribute('aria-expanded',String(!f));
     try{ localStorage.setItem('oel-cp-fold',f?'1':'0'); }catch(e){} };
-  tog.onclick=()=>fold(!col.classList.contains('folded')); sum.onclick=()=>{ if(col.classList.contains('folded')) fold(false); };
+  tog.onclick=()=>fold(!col.classList.contains('folded')); if(sum) sum.onclick=()=>{ if(col.classList.contains('folded')) fold(false); };
   let f0=false; try{ f0=localStorage.getItem('oel-cp-fold')==='1'; }catch(e){} if(f0) fold(true);
   // tabs: one input section at a time
   const tabs=[...document.querySelectorAll('.itabs [role=tab]')];
@@ -275,9 +275,14 @@ const INPUT_NAMES={lcp:'Liquid loop share (%)',acp:'Air loop share (%)',lcs:'Liq
       :it2('Weather file',`<b>${esc(WX.name||'')}</b> · ${fmt(WX.T.length)} h · ${fmt(mn,1)} to ${fmt(mx,1)} °C`); };
   addEventListener('oel:run',panelCalc); panelCalc();
   if($('wxDl')) $('wxDl').onclick=()=>downloadWeather();
+  // one Report button: a small menu with the PDF report and the Excel tables
+  const rb=$('rptBtn'), rm=$('rptMenu');
+  if(rb&&rm){ const shut=()=>{ rm.hidden=true; rb.setAttribute('aria-expanded','false'); };
+    rb.onclick=e=>{ e.stopPropagation(); const o=rm.hidden; rm.hidden=!o; rb.setAttribute('aria-expanded',String(o)); if(o) rm.querySelector('button').focus(); };
+    rm.addEventListener('click',()=>setTimeout(shut,0)); document.addEventListener('click',e=>{ if(!rm.contains(e.target)) shut(); }); addEventListener('keydown',e=>{ if(e.key==='Escape') shut(); }); }
   // results are shown after "Run simulation"; from then on they follow every input change (the model always runs, so this is instant)
-  const sec=$('results'), go=()=>{ sec.classList.remove('pending'); $('runSim').hidden=true; ['xpdf','xport'].forEach(id=>$(id).disabled=false); sec.scrollIntoView({behavior:'smooth',block:'start'}); };
-  if(sec&&$('runSim')){ ['xpdf','xport'].forEach(id=>$(id).disabled=true); $('runSim').onclick=go; $('runSim2').onclick=go; }
+  const sec=$('results'), go=()=>{ sec.classList.remove('pending'); $('runSim').hidden=true; ['xpdf','xport','rptBtn'].forEach(id=>$(id)&&($(id).disabled=false)); sec.scrollIntoView({behavior:'smooth',block:'start'}); };
+  if(sec&&$('runSim')){ ['xpdf','xport','rptBtn'].forEach(id=>$(id)&&($(id).disabled=true)); $('runSim').onclick=go; $('runSim2').onclick=go; }
 })();
 // ---------- export: every results table as an Excel workbook, one sheet each ----------
 function exportReport(){

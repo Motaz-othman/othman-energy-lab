@@ -313,3 +313,14 @@ html .casebar .cbact button:disabled{opacity:.4;cursor:not-allowed}
 #results{scroll-margin-top:calc(var(--navh,60px) + 64px)}
 @media (max-width:640px){.runbox{padding:16px}.runbox .runb{width:100%}}
 @media (max-width:640px){.statusline{flex-direction:column;gap:3px}.statusline span+span::before{display:none}.statusline .ok{margin-left:0}}
+
+/* top bar: "Input data" title, one Report button with a menu */
+.casebar .cbtitle{font-family:var(--cond,inherit);font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#fff}
+.rptwrap{position:relative;display:inline-flex}
+.caret{width:6px;height:6px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin:-3px 0 0 4px}
+.rptmenu{position:absolute;right:0;top:calc(100% + 4px);z-index:30;display:flex;flex-direction:column;min-width:180px;background:var(--surface,#fff);border:1px solid var(--text,#0f1b2d);box-shadow:0 6px 18px rgba(0,0,0,.18)}
+.rptmenu[hidden]{display:none}
+html .casebar .cbact .rptmenu button{display:flex;justify-content:flex-start;width:100%;padding:9px 12px;border:0!important;border-bottom:1px solid var(--border,#d6dce4)!important;background:var(--surface,#fff)!important;color:var(--text,#0f1b2d)!important;font-size:13px;font-weight:600}
+html .casebar .cbact .rptmenu button:last-child{border-bottom:0!important}
+html .casebar .cbact .rptmenu button:hover,html .casebar .cbact .rptmenu button:focus-visible{background:color-mix(in srgb,var(--brand,#0b5cad) 10%,var(--surface,#fff))!important;outline:none}
+@media (max-width:640px){.rptwrap{flex:1}.rptwrap .rptbtn{width:100%}.casebar .cbtitle{width:100%}}

@@ -69,7 +69,7 @@ function Overview({ st, all, setAll, open, pick }) {
             <thead><tr>
               <th className="rx-no">No.</th><th>System</th>
               {COLS.map((c, j) => <th key={c[0]} className="rx-n" aria-sort={sort && sort[0] === j ? (sort[1] === 1 ? 'ascending' : 'descending') : 'none'}>
-                <button type="button" onClick={() => sortBy(j)}>{c[0]}<small>{c[1]}</small><span className="rx-ar">{sort && sort[0] === j ? (sort[1] === 1 ? '▲' : '▼') : ''}</span></button></th>)}
+                <button type="button" onClick={() => sortBy(j)}><span className={/^[a-z]/.test(c[0]) ? 'rx-nc' : undefined}>{c[0]}</span><small>{c[1]}</small><span className="rx-ar">{sort && sort[0] === j ? (sort[1] === 1 ? '▲' : '▼') : ''}</span></button></th>)}
               <th className="rx-goth">Simulation details</th>
             </tr></thead>
             <tbody>{rows.map((id) => { const r = RES[id], rw = Object.keys(WL).filter((w) => SCEN[w] === id), notes = notesOf(id), on = pick === id;

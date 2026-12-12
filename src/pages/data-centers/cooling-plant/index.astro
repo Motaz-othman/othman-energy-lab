@@ -48,8 +48,8 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
 </div>
 <main class="layout stack">
 <div class="casebar" id="casebar">
-  <span class="insum" id="insum"></span>
-  <span class="cbact"><button type="button" class="link runb" id="runSim">Run simulation</button><button type="button" class="link intog" id="intog" aria-expanded="true" aria-controls="inputs">Hide inputs</button><button type="button" class="link" id="xpdf" title="Open a print-ready report and save it as PDF"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>PDF report</button><button type="button" class="link" id="xport" title="Download every results table as an Excel workbook"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>Excel tables</button></span>
+  <span class="cbtitle">Input data</span>
+  <span class="cbact"><button type="button" class="link runb" id="runSim">Run simulation</button><button type="button" class="link intog" id="intog" aria-expanded="true" aria-controls="inputs">Hide inputs</button><span class="rptwrap"><button type="button" class="link rptbtn" id="rptBtn" aria-haspopup="menu" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>Report<span class="caret" aria-hidden="true"></span></button><span class="rptmenu" id="rptMenu" role="menu" hidden><button type="button" role="menuitem" class="link" id="xpdf" title="Open a print-ready report and save it as PDF"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>PDF report</button><button type="button" role="menuitem" class="link" id="xport" title="Download every results table as an Excel workbook"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>Excel tables</button></span></span></span>
 </div>
 <div class="incol">
 <aside class="card" id="inputs">
@@ -233,8 +233,6 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
       <div><label for="chA">Charge, air-cooled (kg/kW)</label><input type="number" id="chA" value="0.4" step="0.05" min="0"></div>
     </div>
     <div class="note" id="envNote">Blank = the city's values. Refrigerant charge and leak rate are assumptions; enter the chiller's data.</div>
-  </div>
-    <div class="note">Used for the annual PUE only.</div>
   </div>
   <div class="ifoot"><button type="button" class="link" id="resetIn">Reset to defaults</button></div>
   <input type="checkbox" id="wp1" checked hidden>
