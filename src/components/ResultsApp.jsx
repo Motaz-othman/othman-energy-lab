@@ -236,7 +236,8 @@ const Tower = ({ x, y, w, h, on, wet, coil }) => (
     <rect className={`lv-basin${wet ? '' : ' lv-dry'}`} x={x + 2} y={y + h - 14} width={w - 4} height="14" />
   </g>);
 
-function PlantSvg({ id, ac, fc, hxOn, chOn, still, t, byOn = !hxOn }) {
+const V2 = ({ x, y, vert }) => <g className="lv-v3">{vert ? <path d={`M${x - 6} ${y - 7} L${x + 6} ${y - 7} L${x - 6} ${y + 7} L${x + 6} ${y + 7} z`} /> : <path d={`M${x - 7} ${y - 6} L${x - 7} ${y + 6} L${x + 7} ${y - 6} L${x + 7} ${y + 6} z`} />}</g>;
+function PlantSvg({ id, ac, fc, hxOn, chOn, still, t, byOn = !hxOn, cbOn = !chOn }) {
   const KEY = { 'var(--lv-warm)': 'warm', 'var(--lv-cold)': 'cold', 'var(--lv-cw)': 'cw', 'var(--lv-cwc)': 'cwc', 'var(--lv-ref)': 'ref' };
   const pipe = (on, col, arrow = true) => ({ className: `lv-pipe${on ? (still ? '' : ' lv-flow') : ' lv-off'}`, stroke: col, markerEnd: arrow ? `url(#lva-${on ? KEY[col] : 'off'})` : undefined });
   const cwOn = hxOn || (chOn && !ac), spin = !still;
@@ -253,12 +254,14 @@ function PlantSvg({ id, ac, fc, hxOn, chOn, still, t, byOn = !hxOn }) {
         <text className="lv-zone" x="20" y="32">DATA HALL</text><text className="lv-zone" x="252" y="32">PLANT</text><text className="lv-zone" x="456" y="32">OUTDOORS</text>
         {fc ? <>
           {/* free cooling: loop return -> 3-way valve V-1 -> dry coolers (in series, ahead of the chillers) -> tee -> chillers; bypass when the dry coolers cannot help */}
-          <path d="M760 214 H730 V244 H150" {...pipe(true, 'var(--lv-cold)')} />
+          <path d="M760 214 H730" {...pipe(chOn, 'var(--lv-cold)', false)} /><path d="M730 214 V244 H150" {...pipe(true, 'var(--lv-cold)')} />
           <path d="M150 115 H322" {...pipe(true, 'var(--lv-warm)')} />
           <path d="M338 115 H620 V166 H600" {...pipe(hxOn, 'var(--lv-warm)')} />
           <path d="M600 214 H700 V166" {...pipe(hxOn, 'var(--lv-warm)', false)} />
           <path d="M330 107 V46 H700 V166" {...pipe(byOn, 'var(--lv-warm)', false)} /><text className="lv-sub" x="352" y="41">{t.by || (byOn ? 'bypass open' : 'bypass closed')}</text>
-          <path d="M700 166 H760" {...pipe(true, 'var(--lv-warm)')} />
+          <path d="M700 166 H730" {...pipe(true, 'var(--lv-warm)', false)} /><path d="M730 166 H760" {...pipe(chOn, 'var(--lv-warm)')} />
+          <path d="M730 166 V214" {...pipe(cbOn, 'var(--lv-warm)', false)} /><V2 x={730} y={190} vert /><text className="lv-tag" x="738" y="194">V-2</text>
+          <circle className="lv-tee" cx="730" cy="166" r="4" fill="var(--lv-warm)" /><circle className="lv-tee" cx="730" cy="214" r="4" fill="var(--lv-cold)" />
           <circle className="lv-tee" cx="700" cy="166" r="4.5" fill="var(--lv-warm)" />
           <g className="lv-v3"><path d="M322 108 L330 115 L322 122 z M338 108 L330 115 L338 122 z M323 107 L330 115 L337 107 z" /><line x1="330" y1="115" x2="330" y2="128" /><rect x="324" y="128" width="12" height="7" /></g>
           <text className="lv-lbl" x="268" y="150">3-way valve V-1</text><text className="lv-sub" x="268" y="165">{t.hx}</text>
@@ -296,9 +299,12 @@ function PlantSvg({ id, ac, fc, hxOn, chOn, still, t, byOn = !hxOn }) {
       <text className="lv-zone" x="20" y="32">DATA HALL</text><text className="lv-zone" x="252" y="32">PLANT</text><text className="lv-zone" x="732" y="32">OUTDOORS</text>
 
       {/* loop water: CDU -> plate HX (left face: in top, out bottom) -> evaporator (bottom face: in left, out right) -> pump -> CDU */}
-      {fc ? <><path d="M150 115 H290" {...pipe(true, 'var(--lv-warm)')} /><path d="M290 175 H265 V222 H490 V202" {...pipe(true, 'var(--lv-warm)')} /></>
-        : <path d="M150 115 H250 V222 H490 V202" {...pipe(true, 'var(--lv-warm)')} />}
-      <path d="M550 202 V244 H150" {...pipe(true, 'var(--lv-cold)')} />
+      {fc ? <><path d="M150 115 H290" {...pipe(true, 'var(--lv-warm)')} /><path d="M290 175 H265 V222 H470" {...pipe(true, 'var(--lv-warm)', false)} /></>
+        : <path d="M150 115 H250 V222 H470" {...pipe(true, 'var(--lv-warm)', false)} />}
+      <path d="M470 222 H490 V202" {...pipe(chOn, 'var(--lv-warm)')} /><path d="M550 202 V232" {...pipe(chOn, 'var(--lv-cold)', false)} />
+      <path d="M470 222 V232 H550" {...pipe(cbOn, 'var(--lv-warm)', false)} /><V2 x={512} y={232} /><text className="lv-tag" x="556" y="226">V-2</text>
+      <path d="M550 232 V244 H150" {...pipe(true, 'var(--lv-cold)')} />
+      <circle className="lv-tee" cx="470" cy="222" r="4" fill="var(--lv-warm)" /><circle className="lv-tee" cx="550" cy="232" r="4" fill="var(--lv-cold)" />
 
       {/* condenser water: return header to outdoors (top), supply header from outdoors (bottom) with a pump and tees */}
       {!ac && <><path d={`M640 40 H760 V${W.in[1]} H${W.in[0]}`} {...pipe(cwOn, 'var(--lv-cw)')} />
@@ -393,7 +399,7 @@ function PeriodView({ st, o, id, L, S, hrs, hs, play }) {
       <span><i className="lv-k-part" />Partial <b>{fmt(A.pa)} h</b> {pc(A.pa)}</span>
       <span><i className="lv-k-mech" />Chillers only <b>{fmt(A.me)} h</b> {pc(A.me)}</span>
     </div>
-    <PlantSvg id={id} ac={ac} fc={fc} hxOn={A.fr + A.pa > 0} chOn={A.pa + A.me > 0} byOn={A.me > 0} still={!play} t={{ ...t, by: `bypass · ${fmt(A.me)} h` }} />
+    <PlantSvg id={id} ac={ac} fc={fc} hxOn={A.fr + A.pa > 0} chOn={A.pa + A.me > 0} byOn={A.me > 0} cbOn={A.fr > 0} still={!play} t={{ ...t, by: `bypass · ${fmt(A.me)} h` }} />
   </>);
 }
 
