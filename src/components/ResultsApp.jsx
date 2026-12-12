@@ -215,8 +215,12 @@ function PlantSvg({ id, ac, fc, hxOn, chOn, still, t }) {
       <text className="lv-zone" x="20" y="32">DATA HALL</text><text className="lv-zone" x="252" y="32">PLANT</text><text className="lv-zone" x="732" y="32">OUTDOORS</text>
       {fc ? <><path d="M200 130 H310" {...pipe(true, 'var(--lv-warm)')} /><path d="M370 130 H450" {...pipe(true, 'var(--lv-warm)')} /></> : <path d="M200 130 H450" {...pipe(true, 'var(--lv-warm)')} />}
       <path d="M520 210 V230 H200" {...pipe(true, 'var(--lv-cold)')} />
-      {!ac && <><path d="M590 175 H660 V80 H760" {...pipe(chOn, 'var(--lv-cw)')} /><path d="M760 270 H660 V200 H590" {...pipe(chOn, 'var(--lv-cwc)')} /></>}
-      {fc && <><path d="M760 286 H340 V190" {...pipe(hxOn, 'var(--lv-cwc)')} /><path d="M340 100 V46 H700 V80 H760" {...pipe(hxOn, 'var(--lv-cw)')} /></>}
+      {/* condenser water: one supply header from outdoors and one return header to outdoors, with tees to the plate HX and the chiller condensers */}
+      {(!ac || fc) && <><path d="M760 286 H660" {...pipe(hxOn || (chOn && !ac), 'var(--lv-cwc)')} /><path d="M660 46 H845 V60" {...pipe(hxOn || (chOn && !ac), 'var(--lv-cw)')} /></>}
+      {!ac && <><path d="M660 286 V200 H590" {...pipe(chOn, 'var(--lv-cwc)')} /><path d="M590 175 H660 V46" {...pipe(chOn, 'var(--lv-cw)')} /></>}
+      {fc && <><path d="M660 286 H340 V190" {...pipe(hxOn, 'var(--lv-cwc)')} /><path d="M340 100 V46 H660" {...pipe(hxOn, 'var(--lv-cw)')} /></>}
+      {!ac && fc && <><circle className="lv-tee" cx="660" cy="286" r="5" fill="var(--lv-cwc)" /><circle className="lv-tee" cx="660" cy="46" r="5" fill="var(--lv-cw)" /></>}
+
       {ac && <><path d="M590 140 H760" {...pipe(chOn, 'var(--lv-ref)')} /><path d="M760 180 H590" {...pipe(chOn, 'var(--lv-ref)')} /></>}
       <rect className="lv-box" x="30" y="100" width="170" height="160" /><text className="lv-lbl" x="44" y="124">{t.hall}</text>
       <text className="lv-sub" x="44" y="142">{t.load}</text>
