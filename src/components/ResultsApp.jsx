@@ -66,7 +66,7 @@ function Overview({ st, all, setAll, open, pick }) {
         <div className="rx-scroll">
           <table className="rx-sched">
             <thead><tr>
-              <th className="rx-no">#</th><th>System</th>
+              <th className="rx-no">No.</th><th>System</th>
               {COLS.map((c, j) => <th key={c[0]} className="rx-n" aria-sort={sort && sort[0] === j ? (sort[1] === 1 ? 'ascending' : 'descending') : 'none'}>
                 <button type="button" onClick={() => sortBy(j)}>{c[0]}<small>{c[1]}</small><span className="rx-ar">{sort && sort[0] === j ? (sort[1] === 1 ? '▲' : '▼') : ''}</span></button></th>)}
               <th className="rx-recth">Recommendation</th><th aria-label="Details"></th>
@@ -74,13 +74,13 @@ function Overview({ st, all, setAll, open, pick }) {
             <tbody>{rows.map((id) => { const r = RES[id], rw = Object.keys(WL).filter((w) => SCEN[w] === id), notes = notesOf(id), on = pick === id;
               return (
                 <tr key={id} className={`${rw.length ? 'rx-recr' : ''}${r.excluded ? ' rx-offr' : ''}${on ? ' rx-sel' : ''}`} tabIndex={0} onClick={() => open(id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(id); } }}>
-                  <td className="rx-no">{num[id]}</td>
+                  <td className="rx-no">{String(num[id]).padStart(2, '0')}</td>
                   <td className="rx-sys"><b>{r.o.short}</b>
-                    {notes.length > 0 && <div className="rx-tags">{notes.map((n) => <span key={n} className="rx-tag rx-tw">{n}</span>)}</div>}</td>
+                    {notes.map((n) => <div key={n} className="rx-wn">{n}</div>)}</td>
                   {COLS.map((c, j) => { const hi = !r.excluded && best[j] != null && c[2](r) <= best[j] * (1 + 1e-6) + 1e-9;
-                    return <td key={c[0]} className={`rx-n${hi ? ' rx-best' : ''}`}>{j === 0 && <span className="rx-barw"><i style={{ width: `${(r.E / eMax) * 100}%` }} /></span>}{c[3](r)}</td>; })}
-                  <td className="rx-reccell">{r.excluded ? <span className="rx-tag rx-tx">Not applicable: {r.excluded}</span>
-                    : rw.length ? rw.map((w) => <span key={w} className="rx-tag">{WL[w]}</span>)
+                    return <td key={c[0]} className={`rx-n${hi ? ' rx-best' : ''}`}>{c[3](r)}</td>; })}
+                  <td className="rx-reccell">{r.excluded ? <div className="rx-wn rx-xn">Not applicable: {r.excluded}</div>
+                    : rw.length ? rw.map((w) => <div key={w} className="rx-rc">{WL[w]}</div>)
                     : <span className="rx-none">{r.o.water ? 'Needs TSE supply' : '–'}</span>}</td>
                   <td className="rx-gocell"><span className="rx-go">{on ? 'Close' : 'Details'}</span></td>
                 </tr>); })}
