@@ -236,7 +236,7 @@ const Tower = ({ x, y, w, h, on, wet, coil }) => (
     <rect className={`lv-basin${wet ? '' : ' lv-dry'}`} x={x + 2} y={y + h - 14} width={w - 4} height="14" />
   </g>);
 
-function PlantSvg({ id, ac, fc, hxOn, chOn, still, t }) {
+function PlantSvg({ id, ac, fc, hxOn, chOn, still, t, byOn = !hxOn }) {
   const KEY = { 'var(--lv-warm)': 'warm', 'var(--lv-cold)': 'cold', 'var(--lv-cw)': 'cw', 'var(--lv-cwc)': 'cwc', 'var(--lv-ref)': 'ref' };
   const pipe = (on, col, arrow = true) => ({ className: `lv-pipe${on ? (still ? '' : ' lv-flow') : ' lv-off'}`, stroke: col, markerEnd: arrow ? `url(#lva-${on ? KEY[col] : 'off'})` : undefined });
   const cwOn = hxOn || (chOn && !ac), spin = !still;
@@ -257,7 +257,7 @@ function PlantSvg({ id, ac, fc, hxOn, chOn, still, t }) {
           <path d="M150 115 H322" {...pipe(true, 'var(--lv-warm)')} />
           <path d="M338 115 H620 V166 H600" {...pipe(hxOn, 'var(--lv-warm)')} />
           <path d="M600 214 H700 V166" {...pipe(hxOn, 'var(--lv-warm)', false)} />
-          <path d="M330 107 V46 H700 V166" {...pipe(!hxOn, 'var(--lv-warm)', false)} />
+          <path d="M330 107 V46 H700 V166" {...pipe(byOn, 'var(--lv-warm)', false)} /><text className="lv-sub" x="352" y="41">{t.by || (byOn ? 'bypass open' : 'bypass closed')}</text>
           <path d="M700 166 H760" {...pipe(true, 'var(--lv-warm)')} />
           <circle className="lv-tee" cx="700" cy="166" r="4.5" fill="var(--lv-warm)" />
           <g className="lv-v3"><path d="M322 108 L330 115 L322 122 z M338 108 L330 115 L338 122 z M323 107 L330 115 L337 107 z" /><line x1="330" y1="115" x2="330" y2="128" /><rect x="324" y="128" width="12" height="7" /></g>
@@ -393,7 +393,7 @@ function PeriodView({ st, o, id, L, S, hrs, hs, play }) {
       <span><i className="lv-k-part" />Partial <b>{fmt(A.pa)} h</b> {pc(A.pa)}</span>
       <span><i className="lv-k-mech" />Chillers only <b>{fmt(A.me)} h</b> {pc(A.me)}</span>
     </div>
-    <PlantSvg id={id} ac={ac} fc={fc} hxOn={A.fr + A.pa > 0} chOn={A.pa + A.me > 0} still={!play} t={t} />
+    <PlantSvg id={id} ac={ac} fc={fc} hxOn={A.fr + A.pa > 0} chOn={A.pa + A.me > 0} byOn={A.me > 0} still={!play} t={{ ...t, by: `bypass · ${fmt(A.me)} h` }} />
   </>);
 }
 
