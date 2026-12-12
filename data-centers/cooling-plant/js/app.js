@@ -180,9 +180,16 @@ function downloadWeather(){
   downloadBlob(new Blob([out.join('\r\n')+'\r\n'],{type:'text/csv'}),`weather-year-${slug}.csv`);
 }
 
-function openSystem(id){ PICK=id; $('reco').hidden=true; $('p-sys').hidden=false; renderSystem(); Object.values(charts).forEach(c=>c.resize()); $('results').scrollIntoView({block:'start'}); }
+function openSystem(id){ PICK=id; showDetail('ov'); $('reco').hidden=true; $('p-sys').hidden=false; renderSystem(); Object.values(charts).forEach(c=>c.resize()); $('results').scrollIntoView({block:'start'}); }
 function closeSystem(){ $('p-sys').hidden=true; $('reco').hidden=false; $('results').scrollIntoView({block:'start'}); }
 $('sysBack').onclick=closeSystem;
+// detail tabs: one part of the system at a time
+function showDetail(t){ document.querySelectorAll('#dtabs button').forEach(b=>{ const on=b.dataset.d===t; b.classList.toggle('on',on); b.setAttribute('aria-selected',on); b.tabIndex=on?0:-1; });
+  document.querySelectorAll('.dpane').forEach(el=>el.hidden=el.id!=='d-'+t); Object.values(charts).forEach(c=>c.resize()); }
+$('dtabs').addEventListener('click',e=>{ const b=e.target.closest('button[data-d]'); if(b) showDetail(b.dataset.d); });
+$('dtabs').addEventListener('keydown',e=>{ if(e.key!=='ArrowRight'&&e.key!=='ArrowLeft') return;
+  const bs=[...document.querySelectorAll('#dtabs button')], i=bs.indexOf(document.activeElement); if(i<0) return;
+  const b=bs[(i+(e.key==='ArrowRight'?1:-1)+bs.length)%bs.length]; b.focus(); showDetail(b.dataset.d); });
 $('results').addEventListener('click',e=>{ const el=e.target.closest('[data-sys]'); if(el) openSystem(el.dataset.sys); });
 
 // events

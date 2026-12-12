@@ -239,21 +239,33 @@
     <div class="card sysdet">
       <button type="button" class="link back" id="sysBack">← All systems</button>
       <div class="syshead" id="sysHead"></div>
-      <div id="sysWarn"></div>
-      <div class="kpis" id="sysKpi"></div>
-      <div id="sysSvg"></div>
-      <div class="grid2 dgrid">
-        <div><h3>Equipment</h3><div id="sysEq"></div></div>
-        <div><h3>Peak hour</h3><div id="sysPk"></div></div>
+      <nav class="rtabs dtabs" id="dtabs" role="tablist" aria-label="System details">
+        <button role="tab" data-d="ov" class="on" aria-selected="true">Overview</button>
+        <button role="tab" data-d="eq" aria-selected="false">Equipment</button>
+        <button role="tab" data-d="op" aria-selected="false">Operation</button>
+        <button role="tab" data-d="ec" aria-selected="false">Energy &amp; cost</button>
+      </nav>
+      <div class="dpane" id="d-ov">
+        <div id="sysWarn"></div>
+        <div class="kpis" id="sysKpi"></div>
+        <div id="sysSvg"></div>
       </div>
-      <h3>Operating hours</h3><div id="sysHrs"></div>
-      <div class="ctitle" style="margin-top:16px">Operation by month</div>
-      <div class="climbar"><div class="seg" id="loopSeg"><button data-l="0" class="on">Liquid loop</button><button data-l="1">Air loop</button></div>
-      <div class="legend"><span><i style="background:var(--s3)"></i>Free cooling</span><span><i style="background:var(--s1)"></i>Partial</span><span><i style="background:var(--s2)"></i>Chiller only</span></div></div>
-      <div class="chartbox"><canvas id="cM"></canvas></div>
-      <div class="grid2 dgrid">
-        <div><h3>Energy, water and carbon</h3><div id="sysEn"></div></div>
-        <div><h3>Cost</h3><div id="sysCost"></div></div>
+      <div class="dpane" id="d-eq" hidden>
+        <h3>Equipment</h3><div id="sysEq"></div>
+        <h3>Peak hour</h3><div id="sysPk"></div>
+      </div>
+      <div class="dpane" id="d-op" hidden>
+        <h3>Operating hours</h3><div id="sysHrs"></div>
+        <div class="ctitle" style="margin-top:16px">Operation by month</div>
+        <div class="climbar"><div class="seg" id="loopSeg"><button data-l="0" class="on">Liquid loop</button><button data-l="1">Air loop</button></div>
+        <div class="legend"><span><i style="background:var(--s3)"></i>Free cooling</span><span><i style="background:var(--s1)"></i>Partial</span><span><i style="background:var(--s2)"></i>Chiller only</span></div></div>
+        <div class="chartbox"><canvas id="cM"></canvas></div>
+      </div>
+      <div class="dpane" id="d-ec" hidden>
+        <div class="grid2 dgrid">
+          <div><h3>Energy, water and carbon</h3><div id="sysEn"></div></div>
+          <div><h3>Cost</h3><div id="sysCost"></div></div>
+        </div>
       </div>
       <p class="note">The full comparison of all systems is in the PDF report and the Excel tables.</p>
       <p class="artlink">How each system works: <a href="../../articles/cooling-towers-vs-adiabatic-vs-dry-coolers/index.html">Cooling towers vs adiabatic vs dry coolers</a></p>

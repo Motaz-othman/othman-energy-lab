@@ -512,6 +512,7 @@ label.chk small{font-size:12px;color:var(--text2);line-height:1.4}
 .dgrid{align-items:start}
 .moresys{display:block;margin:14px auto 0;font-weight:600}
 .sysdet td:first-child{white-space:nowrap}
+.dtabs{margin:10px 0 14px;position:static}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <meta name="author" content="Mutaz Othman">
@@ -720,21 +721,33 @@ label.chk small{font-size:12px;color:var(--text2);line-height:1.4}
     <div class="card sysdet">
       <button type="button" class="link back" id="sysBack">← All systems</button>
       <div class="syshead" id="sysHead"></div>
-      <div id="sysWarn"></div>
-      <div class="kpis" id="sysKpi"></div>
-      <div id="sysSvg"></div>
-      <div class="grid2 dgrid">
-        <div><h3>Equipment</h3><div id="sysEq"></div></div>
-        <div><h3>Peak hour</h3><div id="sysPk"></div></div>
+      <nav class="rtabs dtabs" id="dtabs" role="tablist" aria-label="System details">
+        <button role="tab" data-d="ov" class="on" aria-selected="true">Overview</button>
+        <button role="tab" data-d="eq" aria-selected="false">Equipment</button>
+        <button role="tab" data-d="op" aria-selected="false">Operation</button>
+        <button role="tab" data-d="ec" aria-selected="false">Energy &amp; cost</button>
+      </nav>
+      <div class="dpane" id="d-ov">
+        <div id="sysWarn"></div>
+        <div class="kpis" id="sysKpi"></div>
+        <div id="sysSvg"></div>
       </div>
-      <h3>Operating hours</h3><div id="sysHrs"></div>
-      <div class="ctitle" style="margin-top:16px">Operation by month</div>
-      <div class="climbar"><div class="seg" id="loopSeg"><button data-l="0" class="on">Liquid loop</button><button data-l="1">Air loop</button></div>
-      <div class="legend"><span><i style="background:var(--s3)"></i>Free cooling</span><span><i style="background:var(--s1)"></i>Partial</span><span><i style="background:var(--s2)"></i>Chiller only</span></div></div>
-      <div class="chartbox"><canvas id="cM"></canvas></div>
-      <div class="grid2 dgrid">
-        <div><h3>Energy, water and carbon</h3><div id="sysEn"></div></div>
-        <div><h3>Cost</h3><div id="sysCost"></div></div>
+      <div class="dpane" id="d-eq" hidden>
+        <h3>Equipment</h3><div id="sysEq"></div>
+        <h3>Peak hour</h3><div id="sysPk"></div>
+      </div>
+      <div class="dpane" id="d-op" hidden>
+        <h3>Operating hours</h3><div id="sysHrs"></div>
+        <div class="ctitle" style="margin-top:16px">Operation by month</div>
+        <div class="climbar"><div class="seg" id="loopSeg"><button data-l="0" class="on">Liquid loop</button><button data-l="1">Air loop</button></div>
+        <div class="legend"><span><i style="background:var(--s3)"></i>Free cooling</span><span><i style="background:var(--s1)"></i>Partial</span><span><i style="background:var(--s2)"></i>Chiller only</span></div></div>
+        <div class="chartbox"><canvas id="cM"></canvas></div>
+      </div>
+      <div class="dpane" id="d-ec" hidden>
+        <div class="grid2 dgrid">
+          <div><h3>Energy, water and carbon</h3><div id="sysEn"></div></div>
+          <div><h3>Cost</h3><div id="sysCost"></div></div>
+        </div>
       </div>
       <p class="note">The full comparison of all systems is in the PDF report and the Excel tables.</p>
       <p class="artlink">How each system works: <a href="../../articles/cooling-towers-vs-adiabatic-vs-dry-coolers/index.html">Cooling towers vs adiabatic vs dry coolers</a></p>
@@ -1615,9 +1628,16 @@ function downloadWeather(){
   downloadBlob(new Blob([out.join('\r\n')+'\r\n'],{type:'text/csv'}),`weather-year-${slug}.csv`);
 }
 
-function openSystem(id){ PICK=id; $('reco').hidden=true; $('p-sys').hidden=false; renderSystem(); Object.values(charts).forEach(c=>c.resize()); $('results').scrollIntoView({block:'start'}); }
+function openSystem(id){ PICK=id; showDetail('ov'); $('reco').hidden=true; $('p-sys').hidden=false; renderSystem(); Object.values(charts).forEach(c=>c.resize()); $('results').scrollIntoView({block:'start'}); }
 function closeSystem(){ $('p-sys').hidden=true; $('reco').hidden=false; $('results').scrollIntoView({block:'start'}); }
 $('sysBack').onclick=closeSystem;
+// detail tabs: one part of the system at a time
+function showDetail(t){ document.querySelectorAll('#dtabs button').forEach(b=>{ const on=b.dataset.d===t; b.classList.toggle('on',on); b.setAttribute('aria-selected',on); b.tabIndex=on?0:-1; });
+  document.querySelectorAll('.dpane').forEach(el=>el.hidden=el.id!=='d-'+t); Object.values(charts).forEach(c=>c.resize()); }
+$('dtabs').addEventListener('click',e=>{ const b=e.target.closest('button[data-d]'); if(b) showDetail(b.dataset.d); });
+$('dtabs').addEventListener('keydown',e=>{ if(e.key!=='ArrowRight'&&e.key!=='ArrowLeft') return;
+  const bs=[...document.querySelectorAll('#dtabs button')], i=bs.indexOf(document.activeElement); if(i<0) return;
+  const b=bs[(i+(e.key==='ArrowRight'?1:-1)+bs.length)%bs.length]; b.focus(); showDetail(b.dataset.d); });
 $('results').addEventListener('click',e=>{ const el=e.target.closest('[data-sys]'); if(el) openSystem(el.dataset.sys); });
 
 // events
