@@ -1,10 +1,10 @@
 ---
 // Cooling Plant Selector: the checked plain-JavaScript tool (public/data-centers/cooling-plant/js) with React islands
-// for the live hour schematic and the hourly heat map. Scripts are kept as they are (is:inline).
-import LiveIsland from '../../../components/LiveIsland.jsx';
+// for the results (cards, details, live hour schematic, hourly heat map). Scripts are kept as they are (is:inline).
+import ResultsApp from '../../../components/ResultsApp.jsx';
 ---
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="eng">
 <head>
 <!-- Google tag (gtag.js) -->
 <script is:inline async src="https://www.googletagmanager.com/gtag/js?id=GTM-WMV8R23W"></script>
@@ -32,6 +32,7 @@ import LiveIsland from '../../../components/LiveIsland.jsx';
 <link rel="canonical" href="https://www.oenergylab.com/data-centers/cooling-plant/">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="../../shared/css/base.css">
+<link rel="stylesheet" href="../../shared/css/theme-eng.css?v=8">
 <link rel="stylesheet" href="style.css">
 <!-- Chart.js: local copy in shared/lib/ (works offline); CDN fallback -->
 <script is:inline src="../../shared/lib/chart.umd.min.js"></script>
@@ -238,50 +239,7 @@ import LiveIsland from '../../../components/LiveIsland.jsx';
 
 <section id="results">
   <div class="colhead"><b>Results</b><span class="xports"><button type="button" class="link" id="xpdf" title="Open a print-ready report and save it as PDF"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>PDF report</button><button type="button" class="link" id="xport" title="Download every results table as an Excel workbook"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>Excel tables</button></span></div>
-  <div class="card reco" id="reco"></div>
-
-  <div class="pane" id="p-sys" hidden>
-    <div class="card sysdet">
-      <button type="button" class="link back" id="sysBack">← All systems</button>
-      <div class="syshead" id="sysHead"></div>
-      <nav class="rtabs dtabs" id="dtabs" role="tablist" aria-label="System details">
-        <button role="tab" data-d="ov" class="on" aria-selected="true">Overview</button>
-        <button role="tab" data-d="lv" aria-selected="false">Live hour</button>
-        <button role="tab" data-d="eq" aria-selected="false">Equipment</button>
-        <button role="tab" data-d="op" aria-selected="false">Operation</button>
-        <button role="tab" data-d="ec" aria-selected="false">Energy &amp; cost</button>
-      </nav>
-      <div class="dpane" id="d-ov">
-        <div id="sysWarn"></div>
-        <div class="kpis" id="sysKpi"></div>
-        <div id="sysSvg"></div>
-      </div>
-      <div class="dpane" id="d-lv" hidden>
-        <LiveIsland client:only="react" mode="live" />
-      </div>
-      <div class="dpane" id="d-eq" hidden>
-        <h3>Equipment</h3><div id="sysEq"></div>
-        <h3>Peak hour</h3><div id="sysPk"></div>
-      </div>
-      <div class="dpane" id="d-op" hidden>
-        <h3>Operating hours</h3><div id="sysHrs"></div>
-        <div class="ctitle" style="margin-top:16px">Operation by month</div>
-        <div class="climbar"><div class="seg" id="loopSeg"><button data-l="0" class="on">Liquid loop</button><button data-l="1">Air loop</button></div>
-        <div class="legend"><span><i style="background:var(--s3)"></i>Free cooling</span><span><i style="background:var(--s1)"></i>Partial</span><span><i style="background:var(--s2)"></i>Chiller only</span></div></div>
-        <div class="chartbox"><canvas id="cM"></canvas></div>
-        <div class="ctitle" style="margin-top:18px">Every hour of the year</div>
-        <LiveIsland client:only="react" mode="heat" />
-      </div>
-      <div class="dpane" id="d-ec" hidden>
-        <div class="grid2 dgrid">
-          <div><h3>Energy, water and carbon</h3><div id="sysEn"></div></div>
-          <div><h3>Cost</h3><div id="sysCost"></div></div>
-        </div>
-      </div>
-      <p class="note">The full comparison of all systems is in the PDF report and the Excel tables.</p>
-      <p class="artlink">How each system works: <a href="../../articles/cooling-towers-vs-adiabatic-vs-dry-coolers/index.html">Cooling towers vs adiabatic vs dry coolers</a></p>
-    </div>
-  </div>
+  <ResultsApp client:only="react" />
 </section>
 </main>
 

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="eng">
 <head>
 <!-- Google tag (gtag.js) -->
 <script async src="https://www.googletagmanager.com/gtag/js?id=GTM-WMV8R23W"></script>
@@ -316,6 +316,137 @@ label.chk b{font-size:13.5px}
 label.chk small{font-size:12px;color:var(--text2);line-height:1.4}
 /* narrow phones: the logo already links home, so the Home item makes room for the rest of the menu */
 @media (max-width:430px){.sitebar .topnav a:first-child{display:none}}
+</style>
+<style>
+/* Engineering style (sample): loaded only with ?style=eng (kept for the visit; ?style=off returns to the current style).
+   White and light-grey surfaces, navy text, one engineering blue, square corners, thin rules instead of shadows,
+   Barlow (DIN-style) with tabular figures, dark navy header and footer. */
+@import url("https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap");
+
+html.eng{
+  --font:"Barlow","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --mono:"Barlow Semi Condensed","Barlow",sans-serif; --cond:"Barlow Semi Condensed","Barlow",sans-serif;
+  --bg:#f3f5f8; --surface:#ffffff; --border:#d6dce4; --text:#0f1b2d; --text2:#3b4a5e; --muted:#687588;
+  --brand:#0b5cad; --brand-ink:#0a4f95; --navy:#0f1b2d; --navy2:#16263d; --accent:#0f8b8d;
+  --good:#18794e; --warn:#a15c00; --bad:#b42318;
+}
+@media (prefers-color-scheme: dark){
+  html.eng:where(:not([data-theme="light"])){
+    --bg:#0b1220; --surface:#111a2b; --border:#26344c; --text:#e6edf5; --text2:#b7c3d3; --muted:#8a97aa;
+    --brand:#3d8fe0; --brand-ink:#8cc4ff; --navy:#070d18; --navy2:#0d1626; --accent:#35b8ba;
+  }
+}
+
+/* type: plain technical sans, tabular numbers, calmer headings */
+html.eng body{font-family:var(--font);font-feature-settings:normal;font-variant-numeric:tabular-nums;letter-spacing:0}
+html.eng h1,html.eng h2,html.eng h3{letter-spacing:-.005em;font-weight:600}
+html.eng .kv,html.eng .kpi .v,html.eng .scard .kv,html.eng td{font-variant-numeric:tabular-nums}
+html.eng .kpi .v,html.eng .scard .kv{font-family:var(--mono);font-weight:600;letter-spacing:-.01em}
+
+/* square corners and thin rules: no soft cards, no shadows */
+html.eng *:not(svg):not(svg *):not(.mark):not(canvas){border-radius:2px!important;box-shadow:none!important}
+
+/* header and footer: dark navy bars */
+html.eng .sitebar{background:var(--navy);border-bottom:3px solid var(--brand);backdrop-filter:none}
+html.eng .brand,html.eng .brand .bn{color:#fff}
+html.eng .brand b{color:#7cc0ff}
+html.eng .sitebar .topnav a{color:#c9d4e2;font-weight:500}
+html.eng .sitebar .topnav a:hover{color:#fff;background:rgba(255,255,255,.08)}
+html.eng .sitebar .topnav a[aria-current]{color:#fff;background:transparent;box-shadow:inset 0 -2px 0 #7cc0ff!important}
+html.eng .sitefoot{background:var(--navy);color:#c9d4e2;border-top:0}
+html.eng .sitefoot a,html.eng .sitefoot .fb span{color:#fff}
+html.eng .sitefoot .ft,html.eng .sitefoot .fn{color:#9fb0c6}
+
+/* cards: white panels with a hairline border; recommended systems get a blue top rule */
+html.eng .card{background:var(--surface);border:1px solid var(--border)}
+html.eng .scard{border:1px solid var(--border);background:var(--surface)}
+html.eng .scard.rec{border-top:3px solid var(--brand)}
+html.eng .scard .kn>div,html.eng .scard .kn>div.hi{background:none}
+html.eng .scard .kn>div.hi .kv{color:var(--brand-ink)}
+html.eng .kpi{background:var(--bg);border-left:3px solid var(--brand)}
+
+/* section labels: small caps in navy with a rule, not pink */
+html.eng .colhead b,html.eng .ctitle,html.eng .card h3,html.eng .more-h,html.eng .ih{color:var(--text)}
+html.eng .colhead{border-bottom:2px solid var(--text);padding-bottom:6px}
+html.eng .ih .n,html.eng .step .n{background:var(--navy);color:#fff}
+
+/* tags and badges: outlined rectangles instead of pastel pills */
+html.eng .tag,html.eng .best,html.eng .wrec{background:transparent!important;border:1px solid currentColor}
+html.eng .tag.ok{color:var(--good)} html.eng .tag.x{color:var(--bad)}
+html.eng .wrec{border-color:var(--border)}
+html.eng .wrec i{background:var(--navy)!important}
+html.eng .wrec small{color:var(--brand-ink)}
+
+/* buttons and tabs */
+html.eng button.link{border-color:var(--brand);color:var(--brand-ink)}
+html.eng .scard button.link,html.eng .tabs button.on,html.eng .seg button.on,html.eng .rtabs button.on{background:var(--brand);border-color:var(--brand);color:#fff}
+html.eng .rtabs{background:var(--surface);border:1px solid var(--border)}
+html.eng .tabs button,html.eng .seg button{background:var(--surface)}
+html.eng input[type=number],html.eng select{background:var(--surface);border-color:#c3ccd8}
+html.eng input[type=number]:focus,html.eng select:focus{outline:2px solid var(--brand);outline-offset:-1px}
+
+/* tables: header rule, zebra rows */
+html.eng th{color:var(--text);font-weight:600;border-bottom:2px solid var(--text)}
+html.eng tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--bg) 70%,transparent)}
+
+/* notices */
+html.eng .banner{background:color-mix(in srgb,var(--warn) 10%,var(--surface));border-left:3px solid var(--warn)}
+html.eng .cwarn{color:var(--warn)}
+
+/* ---- Cooling Plant Selector (sample) ---- */
+/* spec strip instead of the temperatures paragraph */
+html.eng .specstrip{display:flex;flex-wrap:wrap;align-items:stretch;border:1px solid var(--border);background:var(--bg);margin-bottom:4px}
+html.eng .specstrip>span{display:flex;flex-direction:column;justify-content:center;padding:8px 14px;border-right:1px solid var(--border);font-family:var(--mono);font-size:13.5px;font-weight:600;color:var(--text)}
+html.eng .specstrip b{font-family:var(--font);font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--brand-ink)}
+html.eng .specstrip small{font-family:var(--font);font-weight:400;font-size:11.5px;color:var(--muted)}
+html.eng .specstrip .link{margin:8px 12px 8px auto;align-self:center}
+/* recommendation as a band across the top of each card */
+html.eng .scard,html.eng .scard.rec{padding:0 16px 16px;border:1px solid var(--border);overflow:hidden}
+html.eng .scard.rec{border-color:color-mix(in srgb,var(--brand) 55%,var(--border))}
+html.eng .scard .stop{margin:0 -16px;padding:9px 16px;min-height:36px;background:var(--bg);border-bottom:1px solid var(--border);flex-wrap:wrap;gap:2px 16px;justify-content:flex-start}
+html.eng .scard.rec .stop{background:var(--navy);border-bottom-color:var(--navy)}
+html.eng .scard .wrec{border:0!important;padding:0;display:flex;align-items:center;min-height:0}
+html.eng .scard .wrec i{display:none}
+html.eng .scard .wrec>span{display:flex;gap:6px;align-items:baseline;font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--text2)}
+html.eng .scard .wrec small{display:inline;font-size:inherit;font-weight:700;color:var(--muted);text-transform:uppercase}
+html.eng .scard .wrec small::after{content:" ·"}
+html.eng .scard.rec .wrec>span{color:#fff}
+html.eng .scard.rec .wrec small{color:#7cc0ff}
+html.eng .scard .stop .tag{border:0;padding:0;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em}
+/* left-aligned system names, like a datasheet */
+html.eng .scard .sname,html.eng .scard.rec .sname{text-align:left;font-size:16px;font-weight:600;margin-top:4px}
+/* best value: blue with a marker, no tag boxes */
+html.eng .scard .best{display:none}
+html.eng .scard .kn>div.hi .kv::before{content:"▲";font-size:9px;vertical-align:4px;margin-right:4px;color:var(--brand)}
+/* warnings: a thin amber band */
+html.eng .scard .cwarn{border-left:3px solid var(--warn);background:color-mix(in srgb,var(--warn) 8%,var(--surface));padding:6px 10px;font-size:12.5px}
+html.eng .scard .cwarn::before{content:"Note";display:block;font-size:9.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin-bottom:1px}
+/* settings groups */
+html.eng #inputs details.sgroup>summary{font-weight:600;color:var(--text)}
+html.eng #inputs details.sgroup h4{margin:14px 0 6px;font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--brand-ink);border-bottom:1px solid var(--border);padding-bottom:4px}
+html.eng .scard .sname,html.eng .scard.rec .sname{justify-content:flex-start}
+html.eng .scard .wrec>span{flex-direction:row;flex-wrap:wrap}
+
+/* ---- datasheet refinements ---- */
+/* mono only in the spec strip; result numbers in Barlow with aligned digits */
+html.eng .kpi .v,html.eng .scard .kv{font-family:var(--font);font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums lining-nums}
+/* plain labels, no app icons, on the result rows */
+html.eng .scard .kl i{display:none}
+/* lowest value: bold blue with a small "lowest" label, no arrow */
+html.eng .scard .kn>div.hi .kv::before{content:none}
+html.eng .scard .kn>div.hi .kv{font-weight:700}
+html.eng .scard .kn>div.hi .kl::after{content:"lowest";margin-left:8px;font-size:9.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--brand-ink)}
+/* basis line under the tool title */
+html.eng .basisline{margin:-4px 0 14px;font-size:12.5px;color:var(--text2);letter-spacing:.01em}
+html.eng .basisline b{font-weight:600;color:var(--text)}
+html.eng .basisline span+span::before{content:"·";margin:0 8px;color:var(--muted)}
+html.eng .basisline a{color:var(--brand-ink)}
+html.eng .sysdet .back{border:0;padding:0;text-decoration:underline;text-underline-offset:3px}
+
+/* Barlow: DIN-style; condensed cut for headings, labels and figures */
+html.eng h1,html.eng h2,html.eng h3,html.eng .colhead b,html.eng .sname,html.eng .scard .kv,html.eng .kpi .v,html.eng .specstrip,html.eng .rtabs button,html.eng .brand{font-family:var(--cond)}
+html.eng body{font-size:15px}
+html.eng .scard .kv,html.eng .kpi .v,html.eng td{font-feature-settings:"tnum" 1,"lnum" 1}
 </style>
 <style>
 /* Result pages (Ride-Through Tank, Peak Shaving Tank, Liquid Rack Cooling): shared result styles (load after base.css) */

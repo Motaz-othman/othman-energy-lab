@@ -13,6 +13,16 @@
       "source": "/data-centers/cooling-co2/:path*",
       "destination": "/data-centers/low-carbon-cooling/:path*",
       "permanent": true
+    },
+    {
+      "source": "/lab/cooling-plant",
+      "destination": "/data-centers/cooling-plant/",
+      "permanent": true
+    },
+    {
+      "source": "/lab/cooling-plant/",
+      "destination": "/data-centers/cooling-plant/",
+      "permanent": true
     }
   ]
 }

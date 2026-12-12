@@ -1,0 +1,86 @@
+/* Cooling Plant Selector results (React island); classes prefixed rx- so they never clash with the page styles */
+.rx-panel{background:var(--surface,#fff);border:1px solid var(--border,#d6dce4);padding:16px}
+.rx-empty{padding:40px;text-align:center;color:var(--muted,#687588)}
+.rx-note,.rx-warn{border-left:3px solid var(--warn,#a15c00);background:color-mix(in srgb,var(--warn,#a15c00) 8%,var(--surface,#fff));padding:7px 10px;font-size:12.5px;color:var(--warn,#a15c00);margin-bottom:10px}
+.rx-warn::before{content:"Note";display:block;font-size:9.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.rx-note{color:var(--text,#0f1b2d)}
+.rx-line{font-size:12.5px;color:var(--text2,#3b4a5e);margin:0 0 12px}
+.rx-btn{font:inherit;font-weight:600;font-size:13px;cursor:pointer;padding:7px 16px;border:1px solid var(--brand,#0b5cad);background:var(--brand,#0b5cad);color:#fff}
+.rx-btn:hover{filter:brightness(1.08)}
+.rx-ghost{background:transparent;color:var(--brand-ink,#0a4f95)}
+.rx-lnk{font:inherit;background:none;border:0;padding:0;color:var(--brand-ink,#0a4f95);font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.rx-more{display:block;margin:14px auto 0}
+
+/* spec strip */
+.rx-spec{display:flex;flex-wrap:wrap;border:1px solid var(--border,#d6dce4);background:var(--surface,#fff);margin-bottom:12px}
+.rx-spec>div{padding:9px 14px;border-right:1px solid var(--border,#d6dce4);display:flex;flex-direction:column;justify-content:center}
+.rx-spec b{font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--brand-ink,#0a4f95)}
+.rx-v{font-family:var(--cond,inherit);font-weight:600;font-size:14.5px;font-feature-settings:"tnum" 1}
+.rx-spec small{font-size:11.5px;color:var(--muted,#687588)}
+.rx-act{margin-left:auto;border-right:0!important}
+
+/* system cards */
+.rx-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+@media (max-width:1150px){.rx-cards{grid-template-columns:1fr 1fr}}
+@media (max-width:640px){.rx-cards{grid-template-columns:1fr}}
+.rx-card{background:var(--surface,#fff);border:1px solid var(--border,#d6dce4);display:flex;flex-direction:column}
+.rx-rec{border-color:color-mix(in srgb,var(--brand,#0b5cad) 55%,var(--border,#d6dce4))}
+.rx-band{padding:9px 16px;min-height:36px;background:var(--bg,#f3f5f8);border-bottom:1px solid var(--border,#d6dce4);font-size:11.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--text2,#3b4a5e);display:flex;flex-wrap:wrap;gap:2px 14px}
+.rx-rec .rx-band{background:var(--navy,#0f1b2d);color:#fff;border-color:var(--navy,#0f1b2d)}
+.rx-band i{font-style:normal;color:#7cc0ff;font-weight:700}
+.rx-band.rx-x{color:var(--bad,#b42318)}
+.rx-body{padding:12px 16px 16px;display:flex;flex-direction:column;gap:10px;flex:1}
+.rx-off .rx-body{opacity:.6}
+.rx-body h3{margin:0;font-family:var(--cond,inherit);font-size:16.5px;font-weight:600;line-height:1.3;min-height:2.6em;text-transform:none;letter-spacing:0;color:var(--text,#0f1b2d)}
+.rx-kn{margin:0}
+.rx-kn div{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:8px 0;border-bottom:1px solid var(--border,#d6dce4)}
+.rx-kn dt{color:var(--text2,#3b4a5e);font-size:13px}
+.rx-kn dd{margin:0;font-family:var(--cond,inherit);font-weight:600;font-size:21px;font-feature-settings:"tnum" 1;white-space:nowrap}
+.rx-kn dd small{font-family:var(--font,inherit);font-size:11.5px;font-weight:400;color:var(--muted,#687588);margin-left:4px}
+.rx-hi dd{color:var(--brand-ink,#0a4f95);font-weight:700}
+.rx-hi dt::after{content:"lowest";margin-left:8px;font-size:9.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--brand-ink,#0a4f95)}
+.rx-body .rx-btn{align-self:center;margin-top:auto}
+
+/* details */
+.rx-det h2{font-family:var(--cond,inherit);font-size:20px;font-weight:600;margin:8px 0 2px}
+.rx-cap{font-size:12px;color:var(--muted,#687588);margin:4px 0 8px}
+.rx-foot{margin-top:16px}
+.rx-tabs{display:grid;grid-template-columns:repeat(5,1fr);border:1px solid var(--border,#d6dce4);margin:12px 0 16px}
+.rx-tabs button{font:inherit;font-family:var(--cond,inherit);font-weight:600;font-size:14px;padding:9px 6px;border:0;border-right:1px solid var(--border,#d6dce4);background:var(--surface,#fff);color:var(--text2,#3b4a5e);cursor:pointer}
+.rx-tabs button:last-child{border-right:0}
+.rx-tabs button[aria-selected=true]{background:var(--brand,#0b5cad);color:#fff}
+.rx-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.rx-kpi{background:var(--bg,#f3f5f8);border-left:3px solid var(--brand,#0b5cad);padding:9px 12px}
+.rx-kv{font-family:var(--cond,inherit);font-size:19px;font-weight:600;font-feature-settings:"tnum" 1}
+.rx-kl{font-size:12px;color:var(--text2,#3b4a5e)}
+.rx-sub{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:18px 0 8px;font-size:13.5px}
+.rx-two{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media (max-width:760px){.rx-two{grid-template-columns:1fr}}
+.rx-t{width:100%;border-collapse:collapse;font-size:13px}
+.rx-t th{text-align:left;font-weight:600;border-bottom:2px solid var(--text,#0f1b2d);padding:7px 8px;white-space:normal}
+.rx-t td{padding:7px 8px;border-bottom:1px solid var(--border,#d6dce4);vertical-align:top;white-space:normal}
+.rx-t td:first-child{white-space:nowrap}
+.rx-t small{display:block;font-size:11.5px;color:var(--muted,#687588)}
+.rx-n{text-align:right!important;font-feature-settings:"tnum" 1}
+.rx-tot td{font-weight:700;border-top:1px solid var(--border,#d6dce4)}
+.rx-month{display:block;width:100%;height:auto;border:0!important;background:none!important}
+.rx-scroll{overflow-x:auto}
+.rx-schem svg{display:block;width:100%;height:auto}
+
+/* phones: readable drawings (scroll sideways), short labels, two KPI tiles per row, tabs in rows */
+@media (max-width:640px){
+  .rx-scroll .lv-svg,.rx-schem{min-width:640px}
+  .rx-wide{display:none}
+  .rx-kpis{grid-template-columns:1fr 1fr}
+  .rx-tabs{grid-template-columns:repeat(3,1fr)}
+  .rx-tabs button{border-bottom:1px solid var(--border,#d6dce4)}
+  .rx-tabs button:nth-child(3){border-right:0}
+  .rx-t th,.rx-t td{padding:6px 5px;font-size:12.5px}
+  .rx-spec>div{border-right:0;border-bottom:1px solid var(--border,#d6dce4);width:100%}
+  .rx-act{margin-left:0}
+}
+
+/* colours for the mode keys and the month chart outside the .lv boxes */
+.rx-det{--lv-free:#17a673;--lv-part:#2f7bd8;--lv-mech:#e2672f;--lv-line:var(--border,#d6dce4)}
+.rx-t td{text-align:left}
+.rx-month .lv-sub{font-size:13px;fill:var(--muted,#687588)}

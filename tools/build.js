@@ -8,7 +8,7 @@ const ROOT=path.join(__dirname,'..','public'), DIST=path.join(__dirname,'..','di
 const CHART_CDN='<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>';
 
 function build(rel){
-  const name=path.basename(rel), dir=path.join(ROOT,rel), read=f=>fs.readFileSync(path.join(dir,f),'utf8').trimEnd();
+  const name=path.basename(rel), dir=path.join(ROOT,rel), read=f=>fs.readFileSync(path.join(dir,f.split('?')[0]),'utf8').trimEnd();
   let h=read('index.html');
   h=h.replace(/<!-- Chart\.js[^\n]*-->\n/,'').replace(/<script>window\.Chart\|\|document\.write[^\n]*<\/script>\n/,'');
   // a standalone file has no project site around it: drop the site bar, breadcrumb, footer and site script

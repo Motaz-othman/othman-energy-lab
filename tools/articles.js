@@ -169,7 +169,7 @@ ${table(['Item','Value'],[['Thermal design power','135 kW, up to about 155 kW pe
 ];
 
 const head=(title,desc,url,ld,root)=>`<!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="eng">
 <head>
 ${GA}
 <meta charset="utf-8">
@@ -190,6 +190,7 @@ ${GA}
 <link rel="canonical" href="${url}">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="${root}shared/css/base.css">
+<link rel="stylesheet" href="${root}shared/css/theme-eng.css?v=8">
 <style>
 .art{max-width:76ch;padding:36px 0 24px}
 .art h1{font-size:clamp(26px,3.4vw,38px);line-height:1.15;letter-spacing:-.02em;margin:6px 0 10px}

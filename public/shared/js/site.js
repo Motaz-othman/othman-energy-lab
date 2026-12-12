@@ -1,9 +1,11 @@
-﻿// ---------- engineering style: on for every page (?style=old shows the previous style for comparison) ----------
+﻿// ---------- engineering style: loaded in every page head (class="eng" on <html>); ?style=old shows the previous style ----------
 (function(){
-  if(new URLSearchParams(location.search).get('style')==='old') return;
+  const de=document.documentElement;
+  if(new URLSearchParams(location.search).get('style')==='old'){ de.classList.remove('eng'); return; }
+  de.classList.add('eng');
+  if(document.querySelector('link[href*="theme-eng.css"]')) return;   // already in the head (all pages)
   const r=(document.querySelector('[data-root]')||{dataset:{}}).dataset.root||'';
-  document.documentElement.classList.add('eng');
-  const l=document.createElement('link'); l.rel='stylesheet'; l.href=r+'shared/css/theme-eng.css?v=7'; document.head.appendChild(l);
+  const l=document.createElement('link'); l.rel='stylesheet'; l.href=r+'shared/css/theme-eng.css?v=8'; document.head.appendChild(l);
 })();
 
 // ---------- site header and footer, shared by every page ----------
