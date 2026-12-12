@@ -56,6 +56,14 @@ function Overview({ st, all, setAll, open, pick }) {
     return [r.warns.length ? `High-lift chillers: condenser water up to ${fmt(r.cwMax, 1)} °C` : d.warns.length ? `Condenser water above ${P.wcMax} °C at design` : mlc != null && r.mlc > mlc ? 'Exceeds ASHRAE 90.4 MLC' : '',
       r.dryH > 0 && !r.excluded ? `Held to the TSE allocation: less water for ${fmt(r.dryH)} h/yr` : '',
       r.shortH > 0 && !r.excluded ? `Chillers short when dry: ${fmt(r.shortH)} h/yr` : ''].filter(Boolean); };
+  // notes under the table: general basis first, then numbered notes for single systems (referenced from the table)
+  const s = WX.station, gen = [
+    <>Weather: {WX.name}{s ? `, ${s.station} (WMO ${s.wmo}), TMYx ${s.period} typical year` : WX.synthetic ? ', approximate year from monthly normals' : ', uploaded weather file'}, {fmt(WX.T.length)} h.</>,
+    <>Hourly simulation over the year at the usual operating load of {fmt(P.lf * 100)} %; peak power and peak day water at 100 % IT load.</>,
+    <>Standards: ASHRAE 90.1-2025, ASHRAE 90.4, AHRI 551/591. pPUE = (IT + cooling plant energy) / IT energy; WUE = site water / IT energy.</>,
+    <>Model v2026.12. Screening-level results; confirm with vendor selections and a detailed design. <a href="../../articles/how-to-use-cooling-plant-selector/index.html">Method notes</a>.</>];
+  const fns = [], fnOf = {};
+  order.forEach((id) => { const r = RES[id]; [r.excluded ? `Not applicable: ${r.excluded}` : '', ...notesOf(id)].filter(Boolean).forEach((n) => { const k = gen.length + fns.length + 1; fns.push([id, n, k]); (fnOf[id] = fnOf[id] || []).push(k); }); });
   const sortBy = (j) => setSort(sort && sort[0] === j ? (sort[1] === 1 ? [j, -1] : null) : [j, 1]);
   return (<>
     {WX.synthetic && <div className="rx-note">Approximate weather generated from monthly normals (station data could not load). Upload an EPW file for design-grade results.</div>}
@@ -66,6 +74,7 @@ function Overview({ st, all, setAll, open, pick }) {
       <div className="rx-schedbox" id="rx-sched">
         <div className="rx-scroll">
           <table className="rx-sched">
+            <colgroup><col className="rx-c-no" /><col className="rx-c-sys" />{COLS.map((c) => <col key={c[0]} className="rx-c-v" />)}<col className="rx-c-go" /></colgroup>
             <thead><tr>
               <th className="rx-no">No.</th><th>System</th>
               {COLS.map((c, j) => <th key={c[0]} className="rx-n" aria-sort={sort && sort[0] === j ? (sort[1] === 1 ? 'ascending' : 'descending') : 'none'}>
@@ -76,8 +85,7 @@ function Overview({ st, all, setAll, open, pick }) {
               return (
                 <tr key={id} className={`${rw.length ? 'rx-recr' : ''}${r.excluded ? ' rx-offr' : ''}${on ? ' rx-sel' : ''}`} tabIndex={0} onClick={() => open(id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(id); } }}>
                   <td className="rx-no">{String(num[id]).padStart(2, '0')}</td>
-                  <td className="rx-sys"><b>{r.o.short}</b>
-                    {r.excluded && <div className="rx-wn rx-xn">Not applicable: {r.excluded}</div>}{notes.map((n) => <div key={n} className="rx-wn">{n}</div>)}</td>
+                  <td className="rx-sys" title={r.o.name}><b>{r.o.short}</b>{(fnOf[id] || []).map((k) => <sup key={k} className={`rx-fn${r.excluded ? ' rx-xn' : ''}`}>{k}</sup>)}</td>
                   {COLS.map((c, j) => { const hi = !r.excluded && best[j] != null && c[2](r) <= best[j] * (1 + 1e-6) + 1e-9;
                     return <td key={c[0]} className={`rx-n${hi ? ' rx-best' : ''}`}>{c[3](r)}</td>; })}
                   
@@ -86,8 +94,9 @@ function Overview({ st, all, setAll, open, pick }) {
             </tbody>
           </table>
         </div>
-        <div className="rx-schedfoot">
-          
+        <div className="rx-notes">
+          <b>Notes</b>
+          <ol>{gen.map((g, i) => <li key={i}>{g}</li>)}{fns.map(([id, n, k]) => <li key={k} value={k} className={RES[id].excluded ? 'rx-xn' : 'rx-wnl'}><b>{String(num[id]).padStart(2, '0')} {RES[id].o.short}:</b> {n}.</li>)}</ol>
         </div>
       </div>
     </div>

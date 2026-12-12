@@ -209,3 +209,19 @@ html .rx-sched th button{align-items:center!important}
 html .rx-sched th:nth-child(2){text-align:left!important}
 html .rx-sched thead th{vertical-align:middle!important}
 html .rx-sched th .rx-nc{text-transform:none}
+
+/* uniform table: fixed layout, equal value columns, one-line rows; notes (with numbered system notes) under the table */
+html .rx-sched{table-layout:fixed;min-width:980px}
+.rx-c-no{width:52px}.rx-c-sys{width:30%}.rx-c-go{width:120px}
+html .rx-sched tbody td{height:36px;padding-top:0;padding-bottom:0}
+html .rx-sched td.rx-sys{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html .rx-sched thead th{height:52px}
+.rx-fn{margin-left:3px;font-size:10px;font-weight:700;color:var(--warn,#a15c00)}
+.rx-fn.rx-xn{color:var(--bad,#b42318)}
+.rx-notes{margin-top:10px;font-size:12px;color:var(--text2,#3b4a5e);line-height:1.55}
+.rx-notes>b{display:block;font-family:var(--cond,inherit);font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text,#0f1b2d);margin-bottom:2px}
+.rx-notes ol{margin:0;padding-left:20px}
+.rx-notes li{margin:1px 0}
+.rx-notes li b{font-weight:600;color:var(--text,#0f1b2d)}
+.rx-notes .rx-wnl{color:var(--warn,#a15c00)}
+.rx-notes .rx-xn{color:var(--bad,#b42318)}
