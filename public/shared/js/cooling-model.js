@@ -256,6 +256,8 @@ function simulate(wx,p,des){
       mFree:[new Array(12).fill(0),new Array(12).fill(0)],mPart:[new Array(12).fill(0),new Array(12).fill(0)],mMech:[new Array(12).fill(0),new Array(12).fill(0)],copSum:0,copN:0,cwMax:0,Wday:0,yIn:0,shortH:0,shortX:0,
       thr:[{fDb:null,fWb:null,mDb:null,mWb:null},{fDb:null,fWb:null,mDb:null,mWb:null}],chU:[0,0],chMax:[0,0]};   // thr: hottest free-cooling hour / coolest chiller-only hour; chU: chiller running unit-hours
     const day=new Array(Math.ceil(n*hs/24)).fill(0);   // water per day at 100% IT load (m³), for the peak day
+    // hourly series per loop at the usual load, for the Simulation view (kW, kg/h of water, mode 0 free / 1 partial / 2 chillers / 255 off, running chillers, temperatures)
+    const F=()=>new Float32Array(n), r_ser=[0,1].map(()=>({P:F(),Pc:F(),Pf:F(),W:F(),md:new Uint8Array(n).fill(255),nOn:F(),to:F().fill(NaN),cw:F().fill(NaN)}));
     const dP=des[o.id].P, capped=new Set((wx.station&&wx.station.capH)||[]);
     for(let h=0;h<n;h++){
       const db=wx.T[h], wb=wx.Twb[h], m=wx.mon[h]; let P100=0, sh=false; const q100=[0,0,0,0];
@@ -272,13 +274,15 @@ function simulate(wx,p,des){
         if(hd&&fa<1&&hd.ecw!=null){ if(hd.ecw>r.cwMax) r.cwMax=hd.ecw; if(hd.ecw>(r.cwDry||0)) r.cwDry=hd.ecw; }
         r.E+=a.P; r.Ec+=a.Pc; r.Ef+=a.Pf; r.Ep+=a.Pp; r.Et+=a.Pt;
         if(a.cop){r.copSum+=a.cop; r.copN++;}
-        r.W+=fa*waterKgH(o,aw.Qw,db,wb,p,hw.wet);
+        const wkg=fa*waterKgH(o,aw.Qw,db,wb,p,hw.wet); r.W+=wkg;
+        const S=r_ser[li]; S.P[h]=a.P; S.Pc[h]=a.Pc; S.Pf[h]=a.Pf; S.W[h]=wkg;
         if(!on) return;
+        S.md[h]=ff>=1?0:ff>0?1:2; if(isFinite(hm.Tout)) S.to[h]=hm.Tout; if(hm.ecw!=null) S.cw[h]=hm.ecw;
         if(hm.kind==='wc'&&hm.ecw>p.wcMax&&ff<1&&li===0) r.hotCW++;
         if(fa>0&&hw.ecw!=null&&hw.ecw>r.cwMax) r.cwMax=hw.ecw;
         if(ff>=1){r.free[li]++; r.mFree[li][m]++;} else if(ff>0){r.part[li]++; r.mPart[li][m]++;} else {r.mech[li]++; r.mMech[li][m]++;}
         const t=r.thr[li]; if(ff>=1){ if(t.fDb==null||db>t.fDb) t.fDb=db; if(t.fWb==null||wb>t.fWb) t.fWb=wb; } else if(ff<=0){ if(t.mDb==null||db<t.mDb) t.mDb=db; if(t.mWb==null||wb<t.mWb) t.mWb=wb; }
-        r.chU[li]+=(hd&&fa<0.5?hd.calc(L.Q).nOn:aw.nOn)||0;
+        const nn=(hd&&fa<0.5?hd.calc(L.Q).nOn:aw.nOn)||0; r.chU[li]+=nn; S.nOn[h]=nn;
       });
       if(sh) r.shortH+=hs;
       if(!capped.has(h)){ if(P100>r.yMax){ r.yMax=P100; r.yH=h; r.yParts=q100; } if(SB&&C.custom&&db<=C.A.db&&wb<=C.B.wb&&P100>r.yIn){ r.yIn=P100; r.yInH=h; r.yInParts=q100; } if(P100>dP+1e-6) r.yAbove+=hs; }   // flagged (capped) hours are not design hours
@@ -301,7 +305,7 @@ function simulate(wx,p,des){
     r.peak=C.custom?Math.max(d.P,r.yIn):Math.max(d.P,r.yMax); r.peakCase=r.peak>d.P+1e-6?'year':d.worst; r.yExcess=Math.max(0,r.yMax-d.P);
     // the peak hour and its power by component: a design case or an hour of the weather year
     { const yh=C.custom?r.yInH:r.yH; r.pk=r.peakCase==='year'?{src:'year',h:yh,db:wx.T[yh],wb:wx.Twb[yh],parts:C.custom?r.yInParts:r.yParts}:{src:d.worst,db:C[d.worst].db,wb:C[d.worst].wb,parts:d.cases[d.worst].parts}; }
-    r.chU=r.chU.map(v=>v*hs);
+    r.chU=r.chU.map(v=>v*hs); r.ser=r_ser;
     r.Wday=Math.max(0,...day);                       // peak day of the typical year, m³/day at 100% IT load
     r.Wpeak=d.W; r.WpeakLo=d.Wlo; r.WpeakHi=d.Whi;
     ['free','part','mech'].forEach(k=>r[k]=r[k].map(v=>v*hs));

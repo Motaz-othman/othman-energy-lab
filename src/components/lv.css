@@ -32,3 +32,19 @@
 .lv-key{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text2,#3b4a5e)}
 .lv-key i{display:inline-block;width:10px;height:10px;margin-left:8px}
 .lv-k-free{background:var(--lv-free)}.lv-k-part{background:var(--lv-part)}.lv-k-mech{background:var(--lv-mech)}
+
+/* simulation: Year / Month / Day / Hour with a period navigator, summary line and drill-down bars */
+.lv-res button{min-width:64px;font-weight:600}
+.lv-nav{display:inline-flex;align-items:center;gap:6px;font-feature-settings:"tnum" 1}
+.lv-nav b{min-width:120px;text-align:center;font-family:var(--cond,inherit);font-size:14px;font-weight:600}
+.lv-nav button{font:inherit;font-size:16px;line-height:1;width:28px;height:28px;border:1px solid var(--lv-line);background:var(--surface,#fff);color:var(--text,#0f1b2d);cursor:pointer}
+.lv-nav button:hover{border-color:var(--brand,#0b5cad);color:var(--brand,#0b5cad)}
+.lv-sum{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px;padding:8px 12px;border-bottom:1px solid var(--lv-line);font-size:12.5px;color:var(--text2,#3b4a5e);font-feature-settings:"tnum" 1}
+.lv-sum b{color:var(--text,#0f1b2d);font-weight:600}
+.lv-sum i{display:inline-block;width:9px;height:9px;margin-right:5px;vertical-align:0}
+.lv-bars{background:none!important;border-top:1px solid var(--lv-line)}
+.lv-bar{cursor:pointer}
+.lv-hit{fill:transparent}
+.lv-bar:hover .lv-hit,.lv-bar:focus-visible .lv-hit{fill:color-mix(in srgb,var(--brand,#0b5cad) 8%,transparent)}
+.lv-bar:focus{outline:none}
+@media (max-width:640px){.lv-nav b{min-width:90px}.lv-res button{min-width:0}}

@@ -160,55 +160,135 @@ function LoopSeg({ act, li, setLi }) {
 }
 
 // ---------- live hour: the plant at one hour of the year, animated ----------
+// ---------- simulation: the plant over the year, a month, a day or one hour (drill down from the bar chart) ----------
+const MONL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const RES_L = [['y', 'Year'], ['m', 'Month'], ['d', 'Day'], ['h', 'Hour']];
+
 function Live({ st, id }) {
   const { P, RES, WX } = st, o = G('OPTIONS').find((x) => x.id === id), r = RES[id], act = loopsOf(P);
+  const n = WX.T.length, hs = 8760 / n, dayOf = (h) => Math.floor((h * hs) / 24), hpd = Math.round(24 / hs);
   const peakH = r.pk && r.pk.src === 'year' && r.pk.h != null ? r.pk.h : WX.T.indexOf(Math.max(...WX.T)), coldH = WX.T.indexOf(Math.min(...WX.T));
-  const [li, setLi] = useState(act[0] ?? 0), [h, setH] = useState(peakH), [play, setPlay] = useState(false);
-  useEffect(() => { setH(peakH); setPlay(false); if (!act.includes(li)) setLi(act[0] ?? 0); }, [id, st.t]);
-  useEffect(() => { if (!play) return; const t = setInterval(() => setH((x) => (x + 1) % WX.T.length), 140); return () => clearInterval(t); }, [play, WX]);
+  const [li, setLi] = useState(act[0] ?? 0), [lvl, setLvl] = useState('y'), [fh, setFh] = useState(peakH), [play, setPlay] = useState(false);
+  useEffect(() => { setFh(peakH); setPlay(false); if (!act.includes(li)) setLi(act[0] ?? 0); }, [id, st.t]);
+  useEffect(() => { if (!play) return; const t = setInterval(() => setFh((x) => (x + 1) % n), 140); return () => clearInterval(t); }, [play, n]);
   const L = P.loops[li]; if (!L) return null;
-  const db = WX.T[h], wb = WX.Twb[h], hm = G('hourModel')(o, L, db, wb, P), a = hm.calc(L.Q);
-  const ff = hm.ff, md = ff >= 1 ? 'free' : ff > 0 ? 'part' : 'mech', fc = isFinite(hm.Tout), ac = hm.kind === 'ac', hxOn = fc && ff > 0, chOn = ff < 1;
-  const tMid = ff >= 1 ? L.Ts : ff > 0 ? Math.min(L.Tr, hm.Tout) : L.Tr;
-  const pipe = (on, col) => ({ className: `lv-pipe${on ? ' lv-flow' : ' lv-off'}`, stroke: col });
+  const S = r.ser && r.ser[li];
+  // the hours of the selected period, around the focus hour fh
+  const inP = (h, k = lvl) => k === 'y' || (k === 'm' ? WX.mon[h] === WX.mon[fh] : k === 'd' ? dayOf(h) === dayOf(fh) : h === fh);
+  const step = (dir) => { setPlay(false);
+    if (lvl === 'h') setFh((fh + dir + n) % n);
+    else if (lvl === 'd') setFh((fh + dir * hpd + n) % n);
+    else if (lvl === 'm') { const m = (WX.mon[fh] + dir + 12) % 12; setFh(WX.mon.indexOf(m)); } };
+  const period = lvl === 'y' ? 'Typical year' : lvl === 'm' ? MONL[WX.mon[fh]] : lvl === 'd' ? hourTxt(WX, fh).split(',')[0] : hourTxt(WX, fh);
+  const pick = (k) => { setPlay(false); setLvl(k); };
   return (
     <div className="lv">
       <div className="lv-head">
-        <span className={`lv-mode lv-${md}`}>{md === 'free' ? 'Free cooling' : md === 'part' ? 'Partial free cooling' : 'Chillers only'}</span>
-        <span className="lv-t">{hourTxt(WX, h)} · {fmt(db, 1)} °C db / {fmt(wb, 1)} °C wb</span>
+        <span className="lv-seg lv-res">{RES_L.map(([k, l]) => <button type="button" key={k} aria-pressed={lvl === k} onClick={() => pick(k)}>{l}</button>)}</span>
+        <span className="lv-nav">{lvl !== 'y' && <button type="button" aria-label="Previous" onClick={() => step(-1)}>‹</button>}<b>{period}</b>{lvl !== 'y' && <button type="button" aria-label="Next" onClick={() => step(1)}>›</button>}</span>
         <span className="lv-sp"><LoopSeg act={act} li={li} setLi={setLi} />
-          <span className="lv-seg"><button type="button" onClick={() => setH(peakH)}>Peak<span className="rx-wide"> hour</span></button><button type="button" onClick={() => setH(coldH)}>Coldest<span className="rx-wide"> hour</span></button></span></span>
+          {lvl === 'h' && <span className="lv-seg"><button type="button" onClick={() => setFh(peakH)}>Peak<span className="rx-wide"> hour</span></button><button type="button" onClick={() => setFh(coldH)}>Coldest<span className="rx-wide"> hour</span></button></span>}</span>
       </div>
-      <div className="rx-scroll"><svg className="lv-svg" viewBox="0 0 960 330" role="img" aria-label="The plant at the selected hour">
-        <line x1="236" y1="16" x2="236" y2="314" className="lv-div" /><line x1="716" y1="16" x2="716" y2="314" className="lv-div" />
-        <text className="lv-zone" x="20" y="32">DATA HALL</text><text className="lv-zone" x="252" y="32">PLANT</text><text className="lv-zone" x="732" y="32">OUTDOORS</text>
-        <path d="M200 130 H310" {...pipe(true, 'var(--lv-warm)')} /><path d="M370 130 H450" {...pipe(true, 'var(--lv-warm)')} />
-        <path d="M590 130 H630 V230 H200" {...pipe(true, 'var(--lv-cold)')} />
-        {!ac && <><path d="M590 175 H660 V80 H760" {...pipe(chOn, 'var(--lv-cw)')} /><path d="M760 270 H660 V200 H590" {...pipe(chOn, 'var(--lv-cwc)')} /></>}
-        {fc && <><path d="M340 190 V286 H760" {...pipe(hxOn, 'var(--lv-cwc)')} /><path d="M340 100 V46 H700 V80 H760" {...pipe(hxOn, 'var(--lv-cw)')} /></>}
-        {ac && <path d="M590 160 H760" {...pipe(chOn, 'var(--lv-ref)')} />}
-        <rect className="lv-box" x="30" y="100" width="170" height="160" /><text className="lv-lbl" x="44" y="124">{li ? 'Fan walls (air)' : 'CDUs (liquid)'}</text>
-        <text className="lv-sub" x="44" y="142">{fmt(L.Q / 1000, 1)} MW at usual load</text>
-        {fc && <><rect className={`lv-box${hxOn ? '' : ' lv-idle'}`} x="310" y="100" width="60" height="90" /><text className="lv-lbl" x="376" y="204">Plate HX</text><text className="lv-sub" x="376" y="220">{hxOn ? 'free cooling' : 'bypassed'}</text></>}
-        <rect className={`lv-box${chOn ? '' : ' lv-idle'}`} x="450" y="100" width="140" height="110" /><text className="lv-lbl" x="462" y="122">{ac ? 'Air-cooled chillers' : 'Water-cooled chillers'}</text>
-        <text className="lv-sub" x="462" y="142">{chOn ? `${a.nOn} of ${hm.N} running` : 'off'}</text>
-        <text className="lv-sub" x="462" y="160">{chOn && a.Pc > 0 ? `COP ${fmt(a.Qch / a.Pc, 1)} · lift ${fmt(hm.Tc - (L.Ts - 2), 0)} K` : ''}</text>
-        <text className="lv-sub" x="462" y="178">{chOn ? `${fmt(a.Pc / 1000, 2)} MW compressors` : ''}</text>
-        <rect className="lv-box" x="760" y="60" width="170" height="236" /><text className="lv-lbl" x="772" y="84">{HR[id] || 'Heat rejection'}</text>
-        <text className="lv-sub" x="772" y="102">{hm.wet > 0 ? 'wet (water in use)' : 'dry'}</text><text className="lv-sub" x="772" y="120">{fmt(a.Pf / 1000, 2)} MW fans</text>
-        <text className="lv-tmp" x="210" y="122" fill="var(--lv-warm)">{fmt(L.Tr, 1)} °C</text>
-        {fc && <text className="lv-tmp" x="378" y="122" fill="var(--lv-warm)">{fmt(tMid, 1)} °C</text>}
-        <text className="lv-tmp" x="210" y="252" fill="var(--lv-cold)">{fmt(L.Ts, 1)} °C</text>
-        {!ac && hm.ecw != null && <text className="lv-tmp" x="772" y="262" fill="var(--lv-cwc)">{fmt(hm.ecw, 1)} °C to plant</text>}
-        {fc && <text className="lv-tmp" x="420" y="280" fill="var(--lv-cwc)">{fmt(hm.Tout, 1)} °C from outdoors</text>}
-        {ac && <text className="lv-tmp" x="772" y="150" fill="var(--lv-ref)">condensing {fmt(hm.Tc, 1)} °C</text>}
-      </svg></div>
-      <div className="lv-slider">
+      {lvl === 'h' || !S
+        ? <HourView st={st} o={o} id={id} L={L} li={li} h={fh} />
+        : <PeriodView st={st} o={o} id={id} L={L} S={S} hrs={[...Array(n).keys()].filter((h) => inP(h))} lvl={lvl} hs={hs} dayOf={dayOf}
+            drill={(h) => { setFh(h); setLvl(lvl === 'y' ? 'm' : lvl === 'm' ? 'd' : 'h'); }} />}
+      {lvl === 'h' && <div className="lv-slider">
         <button type="button" className="lv-btn" onClick={() => setPlay(!play)}>{play ? 'Pause' : 'Play the year'}</button>
-        <input type="range" min="0" max={WX.T.length - 1} value={h} onChange={(e) => { setPlay(false); setH(+e.target.value); }} aria-label="Hour of the year" />
-      </div>
-      <div className="lv-cap">One hour at a time, at the usual operating load. Use the slider, or play the year to watch the plant switch between free cooling and chillers.</div>
+        <input type="range" min="0" max={n - 1} value={fh} onChange={(e) => { setPlay(false); setFh(+e.target.value); }} aria-label="Hour of the year" />
+      </div>}
+      <div className="lv-cap">{lvl === 'h' ? 'One hour at the usual operating load. Use the slider, or play the year to watch the plant switch between free cooling and chillers.'
+        : 'Totals and averages for the period at the usual operating load, for the selected loop. Click a bar to open that ' + (lvl === 'y' ? 'month.' : lvl === 'm' ? 'day.' : 'hour.')}</div>
     </div>);
+}
+
+// the plant drawing, shared by the hour and the period views
+function PlantSvg({ id, ac, fc, hxOn, chOn, still, t }) {
+  const pipe = (on, col) => ({ className: `lv-pipe${on ? (still ? '' : ' lv-flow') : ' lv-off'}`, stroke: col });
+  return (
+    <div className="rx-scroll"><svg className="lv-svg" viewBox="0 0 960 330" role="img" aria-label="The cooling plant">
+      <line x1="236" y1="16" x2="236" y2="314" className="lv-div" /><line x1="716" y1="16" x2="716" y2="314" className="lv-div" />
+      <text className="lv-zone" x="20" y="32">DATA HALL</text><text className="lv-zone" x="252" y="32">PLANT</text><text className="lv-zone" x="732" y="32">OUTDOORS</text>
+      <path d="M200 130 H310" {...pipe(true, 'var(--lv-warm)')} /><path d="M370 130 H450" {...pipe(true, 'var(--lv-warm)')} />
+      <path d="M590 130 H630 V230 H200" {...pipe(true, 'var(--lv-cold)')} />
+      {!ac && <><path d="M590 175 H660 V80 H760" {...pipe(chOn, 'var(--lv-cw)')} /><path d="M760 270 H660 V200 H590" {...pipe(chOn, 'var(--lv-cwc)')} /></>}
+      {fc && <><path d="M340 190 V286 H760" {...pipe(hxOn, 'var(--lv-cwc)')} /><path d="M340 100 V46 H700 V80 H760" {...pipe(hxOn, 'var(--lv-cw)')} /></>}
+      {ac && <path d="M590 160 H760" {...pipe(chOn, 'var(--lv-ref)')} />}
+      <rect className="lv-box" x="30" y="100" width="170" height="160" /><text className="lv-lbl" x="44" y="124">{t.hall}</text>
+      <text className="lv-sub" x="44" y="142">{t.load}</text>
+      {fc && <><rect className={`lv-box${hxOn ? '' : ' lv-idle'}`} x="310" y="100" width="60" height="90" /><text className="lv-lbl" x="376" y="204">Plate HX</text><text className="lv-sub" x="376" y="220">{t.hx}</text></>}
+      <rect className={`lv-box${chOn ? '' : ' lv-idle'}`} x="450" y="100" width="140" height="110" /><text className="lv-lbl" x="462" y="122">{ac ? 'Air-cooled chillers' : 'Water-cooled chillers'}</text>
+      {t.ch.map((s, i) => <text key={i} className="lv-sub" x="462" y={142 + 18 * i}>{s}</text>)}
+      <rect className="lv-box" x="760" y="60" width="170" height="236" /><text className="lv-lbl" x="772" y="84">{HR[id] || 'Heat rejection'}</text>
+      {t.rj.map((s, i) => <text key={i} className="lv-sub" x="772" y={102 + 18 * i}>{s}</text>)}
+      <text className="lv-tmp" x="210" y="122" fill="var(--lv-warm)">{t.ret}</text>
+      {fc && t.mid && <text className="lv-tmp" x="378" y="122" fill="var(--lv-warm)">{t.mid}</text>}
+      <text className="lv-tmp" x="210" y="252" fill="var(--lv-cold)">{t.sup}</text>
+      {!ac && t.ecw && <text className="lv-tmp" x="772" y="262" fill="var(--lv-cwc)">{t.ecw}</text>}
+      {fc && t.tout && <text className="lv-tmp" x="420" y="280" fill="var(--lv-cwc)">{t.tout}</text>}
+      {ac && t.tc && <text className="lv-tmp" x="772" y="150" fill="var(--lv-ref)">{t.tc}</text>}
+    </svg></div>);
+}
+
+function HourView({ st, o, id, L, li, h }) {
+  const { P, WX } = st, db = WX.T[h], wb = WX.Twb[h], hm = G('hourModel')(o, L, db, wb, P), a = hm.calc(L.Q);
+  const ff = hm.ff, md = ff >= 1 ? 'free' : ff > 0 ? 'part' : 'mech', fc = isFinite(hm.Tout), ac = hm.kind === 'ac', hxOn = fc && ff > 0, chOn = ff < 1;
+  const tMid = ff >= 1 ? L.Ts : ff > 0 ? Math.min(L.Tr, hm.Tout) : L.Tr;
+  const t = { hall: li ? 'Fan walls (air)' : 'CDUs (liquid)', load: `${fmt(L.Q / 1000, 1)} MW at usual load`, hx: hxOn ? 'free cooling' : 'bypassed',
+    ch: [chOn ? `${a.nOn} of ${hm.N} running` : 'off', chOn && a.Pc > 0 ? `COP ${fmt(a.Qch / a.Pc, 1)} · lift ${fmt(hm.Tc - (L.Ts - 2), 0)} K` : '', chOn ? `${fmt(a.Pc / 1000, 2)} MW compressors` : ''],
+    rj: [hm.wet > 0 ? 'wet (water in use)' : 'dry', `${fmt(a.Pf / 1000, 2)} MW fans`],
+    ret: `${fmt(L.Tr, 1)} °C`, mid: `${fmt(tMid, 1)} °C`, sup: `${fmt(L.Ts, 1)} °C`, ecw: hm.ecw != null ? `${fmt(hm.ecw, 1)} °C to plant` : '', tout: `${fmt(hm.Tout, 1)} °C from outdoors`, tc: `condensing ${fmt(hm.Tc, 1)} °C` };
+  return (<>
+    <div className="lv-sum"><span className={`lv-mode lv-${md}`}>{md === 'free' ? 'Free cooling' : md === 'part' ? 'Partial free cooling' : 'Chillers only'}</span>
+      <span>{fmt(db, 1)} °C db / {fmt(wb, 1)} °C wb</span><span>Plant <b>{fmt(a.P / 1000, 2)} MW</b></span></div>
+    <PlantSvg id={id} ac={ac} fc={fc} hxOn={hxOn} chOn={chOn} t={t} />
+  </>);
+}
+
+function PeriodView({ st, o, id, L, S, hrs, lvl, hs, dayOf, drill }) {
+  const { P, WX } = st;
+  const agg = (hh) => { const z = { E: 0, Ec: 0, Ef: 0, W: 0, fr: 0, pa: 0, me: 0, nS: 0, nMax: 0, db: 0, dbMax: -99, to: 0, toN: 0, cw: 0, cwN: 0 };
+    for (const h of hh) { z.E += S.P[h]; z.Ec += S.Pc[h]; z.Ef += S.Pf[h]; z.W += S.W[h]; const m = S.md[h]; if (m === 0) z.fr++; else if (m === 1) z.pa++; else if (m === 2) z.me++;
+      z.nS += S.nOn[h]; if (S.nOn[h] > z.nMax) z.nMax = S.nOn[h]; z.db += WX.T[h]; if (WX.T[h] > z.dbMax) z.dbMax = WX.T[h];
+      if (m < 2 && isFinite(S.to[h])) { z.to += S.to[h]; z.toN++; } if (m >= 1 && m < 255 && isFinite(S.cw[h])) { z.cw += S.cw[h]; z.cwN++; } }
+    const k = hh.length || 1; return { ...z, E: (z.E * hs) / 1000, Ec: (z.Ec * hs) / 1000, Ef: (z.Ef * hs) / 1000, W: (z.W * hs) / 1000, fr: z.fr * hs, pa: z.pa * hs, me: z.me * hs, H: hh.length * hs, nAvg: z.nS / k, db: z.db / k, to: z.toN ? z.to / z.toN : NaN, cw: z.cwN ? z.cw / z.cwN : NaN }; };
+  const A = agg(hrs), hm0 = G('hourModel')(o, L, WX.T[hrs[0]], WX.Twb[hrs[0]], P), fc = isFinite(hm0.Tout), ac = hm0.kind === 'ac';
+  const pc = (v) => `${fmt((v / (A.H || 1)) * 100)} %`, mwh = (v) => (v >= 100 ? `${fmt(v)} MWh` : `${fmt(v, 1)} MWh`);
+  const t = { hall: L === P.loops[0] ? 'CDUs (liquid)' : 'Fan walls (air)', load: `${fmt(L.Q / 1000, 1)} MW at usual load`, hx: `free cooling ${fmt(A.fr + A.pa)} h`,
+    ch: [A.pa + A.me > 0 ? `avg ${fmt(A.nAvg, 1)}, max ${fmt(A.nMax)} units` : 'off all period', `${mwh(A.Ec)} compressors`, `in use ${fmt(A.pa + A.me)} h`],
+    rj: [A.W > 0.5 ? `${fmt(A.W)} m³ water` : 'dry (no water)', `${mwh(A.Ef)} fans`],
+    ret: `${fmt(L.Tr, 1)} °C`, sup: `${fmt(L.Ts, 1)} °C`, ecw: isFinite(A.cw) ? `avg ${fmt(A.cw, 1)} °C to plant` : '', tout: isFinite(A.to) ? `avg ${fmt(A.to, 1)} °C from outdoors` : '', tc: '' };
+  // sub-periods for the bar chart: months of the year, days of the month, hours of the day
+  const groups = []; const key = (h) => (lvl === 'y' ? WX.mon[h] : lvl === 'm' ? dayOf(h) : h);
+  hrs.forEach((h) => { const k = key(h); let g = groups[groups.length - 1]; if (!g || g.k !== k) groups.push((g = { k, h0: h, hh: [] })); g.hh.push(h); });
+  const bars = groups.map((g) => ({ ...g, a: agg(g.hh) })), eMax = Math.max(...bars.map((b) => b.a.E), 1e-9);
+  const lab = (b, i) => (lvl === 'y' ? MON[b.k] : lvl === 'm' ? String(i + 1) : String(i).padStart(2, '0'));
+  const W = 960, H = 180, m = { l: 46, r: 10, t: 22, b: 26 }, bw = (W - m.l - m.r) / bars.length;
+  const unit = lvl === 'd' ? 'kWh' : 'MWh', sc = lvl === 'd' ? 1000 : 1;
+  const yTop = eMax * sc, yStep = (() => { const p = 10 ** Math.floor(Math.log10(yTop / 4)); return [1, 2, 2.5, 5, 10].map((k) => k * p).find((v) => yTop / v <= 4.5); })();
+  const Y = (v) => H - m.b - (v / (Math.ceil(yTop / yStep) * yStep)) * (H - m.t - m.b);
+  return (<>
+    <div className="lv-sum">
+      <span><i className="lv-k-free" />Free cooling <b>{fmt(A.fr)} h</b> {pc(A.fr)}</span>
+      <span><i className="lv-k-part" />Partial <b>{fmt(A.pa)} h</b> {pc(A.pa)}</span>
+      <span><i className="lv-k-mech" />Chillers only <b>{fmt(A.me)} h</b> {pc(A.me)}</span>
+      <span>Electricity <b>{mwh(A.E)}</b></span><span>Water <b>{fmt(A.W)} m³</b></span>
+      <span>Ambient <b>avg {fmt(A.db, 1)} °C</b>, max {fmt(A.dbMax, 1)} °C</span>
+    </div>
+    <PlantSvg id={id} ac={ac} fc={fc} hxOn={A.fr + A.pa > 0} chOn={A.pa + A.me > 0} still t={t} />
+    <div className="rx-scroll"><svg className="lv-svg lv-bars" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Electricity by ${lvl === 'y' ? 'month' : lvl === 'm' ? 'day' : 'hour'}, coloured by operating mode`}>
+      {[...Array(Math.ceil(yTop / yStep) + 1).keys()].map((i) => <g key={i}><line className="rx-grid" x1={m.l} x2={W - m.r} y1={Y(i * yStep)} y2={Y(i * yStep)} /><text className="rx-ax" x={m.l - 6} y={Y(i * yStep) + 4} textAnchor="end">{fmt(i * yStep, yStep < 1 ? 1 : 0)}</text></g>)}
+      <text className="rx-ax" x={m.l - 6} y={11} textAnchor="end">{unit}</text>
+      {bars.map((b, i) => { const x = m.l + i * bw + bw * 0.15, w = bw * 0.7, tot = b.a.fr + b.a.pa + b.a.me || 1, y0 = Y(b.a.E * sc), hh = H - m.b - y0;
+        const seg = [['free', b.a.fr], ['part', b.a.pa], ['mech', b.a.me]]; let yy = y0;
+        return (<g key={b.k} className="lv-bar" onClick={() => drill(b.h0)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') drill(b.h0); }}>
+          <title>{`${lvl === 'y' ? MONL[b.k] : lvl === 'm' ? hourTxt(WX, b.h0).split(',')[0] : hourTxt(WX, b.h0)}: ${fmt(b.a.E * sc, lvl === 'd' ? 0 : 1)} ${unit} · free ${fmt(b.a.fr)} h, partial ${fmt(b.a.pa)} h, chillers ${fmt(b.a.me)} h`}</title>
+          <rect className="lv-hit" x={m.l + i * bw} y={m.t} width={bw} height={H - m.t - m.b} />
+          {seg.map(([k, v]) => { const sh = (hh * v) / tot; const el = sh > 0 ? <rect key={k} x={x} y={yy} width={w} height={sh} fill={`var(--lv-${k})`} /> : null; yy += sh; return el; })}
+          {(lvl !== 'm' || i % 2 === 0) && <text className="rx-ax" x={x + w / 2} y={H - m.b + 15} textAnchor="middle">{lab(b, i)}</text>}
+        </g>); })}
+    </svg></div>
+  </>);
 }
 
 // ---------- operation: hours, months, every hour ----------
