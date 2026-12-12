@@ -312,3 +312,4 @@ html .casebar .cbact .intog{background:transparent!important;border-color:#4a5b7
 html .casebar .cbact button:disabled{opacity:.4;cursor:not-allowed}
 #results{scroll-margin-top:calc(var(--navh,60px) + 64px)}
 @media (max-width:640px){.runbox{padding:16px}.runbox .runb{width:100%}}
+@media (max-width:640px){.statusline{flex-direction:column;gap:3px}.statusline span+span::before{display:none}.statusline .ok{margin-left:0}}

@@ -12,55 +12,119 @@ const DRV = { wcc: 'wb', hyb: 'wb' };
 const hourTxt = (wx, h) => { const sc = 8760 / wx.T.length, hr = Math.floor(h * sc), m = wx.mon[h]; let d0 = 0; for (let i = 0; i < m; i++) d0 += MD[i]; return `${Math.floor(hr / 24) - d0 + 1} ${MON[m]}, ${String(hr % 24).padStart(2, '0')}:00`; };
 const readState = () => ({ P: G('P'), RES: G('RES'), DES: G('DES'), RANK: G('RANK'), SCEN: G('SCEN'), WX: G('WX'), t: Date.now() });
 const loopsOf = (P) => P.loops.map((L, i) => i).filter((i) => P.loops[i].Q > 0);
-const top = () => document.getElementById('results')?.scrollIntoView({ block: 'start' });
 
 export default function ResultsApp() {
   const [st, setSt] = useState(() => (G('RES') ? readState() : null));
   const [pick, setPick] = useState(null);
   const [all, setAll] = useState(false);
   useEffect(() => { const on = () => setSt(readState()); window.addEventListener('oel:run', on); if (G('RES')) on(); return () => window.removeEventListener('oel:run', on); }, []);
-  const open = (id) => { setPick(id); G('setPick')?.(id); top(); };
-  const back = () => { setPick(null); G('setPick')?.(null); top(); };
+  const go = (el) => setTimeout(() => document.getElementById(el)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+  const open = (id) => { if (id === pick) return back(); setPick(id); G('setPick')?.(id); go('rx-det'); };
+  const back = () => { setPick(null); G('setPick')?.(null); go('rx-sched'); };
   if (!st || !st.RES) return <div className="rx-panel rx-empty">Loading the weather year…</div>;
-  return pick && st.RES[pick] ? <Details st={st} id={pick} back={back} /> : <Overview st={st} all={all} setAll={setAll} open={open} />;
+  return (<>
+    <Overview st={st} all={all} setAll={setAll} open={open} pick={pick} />
+    {pick && st.RES[pick] && <Details st={st} id={pick} back={back} />}
+  </>);
 }
 
 const WLf = () => ({ plenty: G('tseOn')?.() ? 'Within TSE allocation' : 'If TSE is available', limited: 'If TSE is limited', none: 'If there is no water' });
 
-function Overview({ st, all, setAll, open }) {
-  const { P, RES, RANK, SCEN, WX } = st, C = P.cases, WL = WLf();
-  const yMax = Math.max(...WX.T), yMin = Math.min(...WX.T), ash = WX.station && WX.station.ashrae;
-  const src = (v) => (!isNaN(v) ? 'entered' : ash ? 'ASHRAE extreme' : 'hottest hour'), sD = src(P.dbIn), sW = src(P.wbIn);
+// the compared values: label, unit, raw value, text
+const COLS = [
+  ['Electricity', 'GWh/yr', (r) => r.E, (r) => fmt(r.E / 1000, 1)],
+  ['Peak power', 'MW', (r) => r.peak, (r) => fmt(r.peak / 1000, 1)],
+  ['Water', 'k m³/yr', (r) => r.W, (r) => (r.W < 1 ? '0' : fmt(r.W / 1000))],
+  ['Peak day water', 'm³/day', (r) => r.Wday, (r) => (r.Wday < 1 ? '0' : fmt(r.Wday))],
+  ['CO₂', 'kt/yr', (r) => r.co2, (r) => fmt(r.co2 / 1000, 1)],
+  ['PUE', 'annual', (r) => r.pue, (r) => r.pue.toFixed(3)]];
+
+function Overview({ st, all, setAll, open, pick }) {
+  const { P, RES, RANK, SCEN, WX } = st, WL = WLf();
+  const [sort, setSort] = useState(null);
   const recIds = [...new Set(Object.keys(WL).map((w) => SCEN[w]).filter(Boolean))];
   const order = [...recIds, ...G('order')().filter((i) => !recIds.includes(i))];
-  const nRec = recIds.length || order.length, shown = all ? order : order.slice(0, nRec);
-  const key = [['Electricity', (r) => r.E, (r) => fmt(r.E / 1000, 1), 'GWh/yr'], ['Peak power', (r) => r.peak, (r) => fmt(r.peak / 1000, 1), 'MW'],
-    ['Water', (r) => r.W, (r) => (r.W < 1 ? '0' : fmt(r.W / 1000)), 'k m³/yr'], ['Peak day water', (r) => r.Wday, (r) => (r.Wday < 1 ? '0' : fmt(r.Wday)), 'm³/day'], ['CO₂', (r) => r.co2, (r) => fmt(r.co2 / 1000, 1), 'kt/yr']];
-  const best = key.map(([, v]) => (RANK.length ? Math.min(...RANK.map((i) => v(RES[i]))) : null));
+  const num = Object.fromEntries(order.map((id, i) => [id, i + 1]));
+  const nRec = recIds.length || order.length;
+  let rows = all ? order : order.slice(0, nRec);
+  if (sort) rows = [...rows].sort((a, b) => (COLS[sort[0]][2](RES[a]) - COLS[sort[0]][2](RES[b])) * sort[1]);
+  const best = COLS.map((c) => (RANK.length ? Math.min(...RANK.map((i) => c[2](RES[i]))) : null));
+  const eMax = Math.max(...order.map((id) => RES[id].E));
   const tot = P.lcp + P.acp, pc = (v) => fmt(v * 100), mlc = G('mlcLim')?.();
+  const notesOf = (id) => { const r = RES[id], d = st.DES[id];
+    return [r.warns.length ? `High-lift chillers: condenser water up to ${fmt(r.cwMax, 1)} °C` : d.warns.length ? `Condenser water above ${P.wcMax} °C at design` : mlc != null && r.mlc > mlc ? 'Exceeds ASHRAE 90.4 MLC' : '',
+      r.dryH > 0 && !r.excluded ? `Held to the TSE allocation: less water for ${fmt(r.dryH)} h/yr` : '',
+      r.shortH > 0 && !r.excluded ? `Chillers short when dry: ${fmt(r.shortH)} h/yr` : ''].filter(Boolean); };
+  const sortBy = (j) => setSort(sort && sort[0] === j ? (sort[1] === 1 ? [j, -1] : null) : [j, 1]);
   return (<>
     {WX.synthetic && <div className="rx-note">Approximate weather generated from monthly normals (station data could not load). Upload an EPW file for design-grade results.</div>}
     {!RANK.length && <div className="rx-note"><b>No system meets every constraint.</b> Try allowing water, raising the loop supply temperatures, or checking the design conditions and chiller limits.</div>}
     {tot > 1.0001 && <p className="rx-line"><b>Equipment sized for {pc(tot)}% of IT load</b> (liquid {pc(P.lcp)}%, air {pc(P.acp)}%) for flexibility. Results use the real heat, 100%: peak at liquid {pc(1 - P.acp)}% / air {pc(P.acp)}%, annual at liquid {pc(P.lcp)}% / air {pc(1 - P.lcp)}%.</p>}
     {tot <= 1.0001 && P.acp > P.acpIn + 1e-6 && <p className="rx-line">Air loop raised to {pc(P.acp)}% so the two loops cover 100% of the IT load.</p>}
-    <div className="rx-cards">
-      {shown.map((id) => { const r = RES[id], d = st.DES[id], rw = Object.keys(WL).filter((w) => SCEN[w] === id);
-        const notes = [r.warns.length ? `High-lift chillers required: condenser water up to ${fmt(r.cwMax, 1)} °C` : d.warns.length ? `Condenser water above ${P.wcMax} °C at design` : mlc != null && r.mlc > mlc ? 'Exceeds ASHRAE 90.4 MLC' : '',
-          r.dryH > 0 && !r.excluded ? `Held to the TSE allocation: less water for ${fmt(r.dryH)} h/yr` : '',
-          r.shortH > 0 && !r.excluded ? `Chillers short of capacity when dry: ${fmt(r.shortH)} h/yr (up to ${fmt((r.shortX - 1) * 100)}% over); size them for dry operation` : ''].filter(Boolean);
-        return (
-          <article key={id} className={`rx-card${rw.length ? ' rx-rec' : ''}${r.excluded ? ' rx-off' : ''}`}>
-            <div className={`rx-band${r.excluded ? ' rx-x' : ''}`}>{r.excluded ? r.excluded : rw.length ? rw.map((w) => <span key={w}><i>Recommended ·</i> {WL[w]}</span>) : r.o.water ? <span>Uses water · needs TSE supply</span> : null}</div>
-            <div className="rx-body">
-              <h3>{r.o.short}</h3>
-              <dl className="rx-kn">{key.map(([l, v, t, u], j) => <div key={l} className={!r.excluded && best[j] != null && v(r) <= best[j] * (1 + 1e-6) + 1e-9 ? 'rx-hi' : ''}><dt>{l}</dt><dd>{t(r)}<small>{u}</small></dd></div>)}</dl>
-              {notes.map((n) => <div className="rx-warn" key={n}>{n}</div>)}
-              <button type="button" className="rx-btn" onClick={() => open(id)}>Details</button>
-            </div>
-          </article>); })}
+    <div className="rx-res">
+      <div className="rx-schedbox" id="rx-sched">
+        <div className="rx-scroll">
+          <table className="rx-sched">
+            <thead><tr>
+              <th className="rx-no">#</th><th>System</th>
+              {COLS.map((c, j) => <th key={c[0]} className="rx-n" aria-sort={sort && sort[0] === j ? (sort[1] === 1 ? 'ascending' : 'descending') : 'none'}>
+                <button type="button" onClick={() => sortBy(j)}>{c[0]}<small>{c[1]}</small><span className="rx-ar">{sort && sort[0] === j ? (sort[1] === 1 ? '▲' : '▼') : ''}</span></button></th>)}
+              <th aria-label="Details"></th>
+            </tr></thead>
+            <tbody>{rows.map((id) => { const r = RES[id], rw = Object.keys(WL).filter((w) => SCEN[w] === id), notes = notesOf(id), on = pick === id;
+              return (
+                <tr key={id} className={`${rw.length ? 'rx-recr' : ''}${r.excluded ? ' rx-offr' : ''}${on ? ' rx-sel' : ''}`} tabIndex={0} onClick={() => open(id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(id); } }}>
+                  <td className="rx-no">{num[id]}</td>
+                  <td className="rx-sys"><b>{r.o.short}</b>
+                    <div className="rx-tags">{r.excluded ? <span className="rx-tag rx-tx">Not applicable: {r.excluded}</span>
+                      : rw.length ? rw.map((w) => <span key={w} className="rx-tag">Recommended · {WL[w].replace(/^If /, 'if ').replace(/^Within/, 'within')}</span>)
+                      : r.o.water ? <span className="rx-tag rx-tq">Needs TSE supply</span> : null}
+                      {notes.map((n) => <span key={n} className="rx-tag rx-tw">{n}</span>)}</div></td>
+                  {COLS.map((c, j) => { const hi = !r.excluded && best[j] != null && c[2](r) <= best[j] * (1 + 1e-6) + 1e-9;
+                    return <td key={c[0]} className={`rx-n${hi ? ' rx-best' : ''}`}>{j === 0 && <span className="rx-barw"><i style={{ width: `${(r.E / eMax) * 100}%` }} /></span>}{c[3](r)}</td>; })}
+                  <td className="rx-gocell"><span className="rx-go">{on ? 'Close' : 'Details'}</span></td>
+                </tr>); })}
+            </tbody>
+          </table>
+        </div>
+        <div className="rx-schedfoot">
+          {order.length > nRec && <button type="button" className="rx-lnk" onClick={() => setAll(!all)}>{all ? 'Show the recommended systems only' : `Show all ${order.length} systems`}</button>}
+          <span>Best value in each column in <b className="rx-bestk">blue</b>. Click a column to sort, a row for its details.</span>
+        </div>
+      </div>
+      <TradeOff st={st} ids={order} num={num} rec={recIds} pick={pick} open={open} />
     </div>
-    {order.length > nRec && <button type="button" className="rx-btn rx-ghost rx-more" onClick={() => setAll(!all)}>{all ? 'Hide the other systems' : `Show the other ${order.length - nRec} systems`}</button>}
   </>);
+}
+
+// electricity against water for every applicable system; the line joins the systems no other beats on both
+function TradeOff({ st, ids, num, rec, pick, open }) {
+  const { RES } = st;
+  const pts = ids.filter((id) => !RES[id].excluded).map((id) => ({ id, x: RES[id].E / 1000, y: RES[id].W / 1000 }));
+  if (pts.length < 2) return null;
+  const W = 380, H = 300, m = { l: 50, r: 16, t: 16, b: 44 };
+  const step = (span) => { const p = 10 ** Math.floor(Math.log10((span || 1) / 5)); return [1, 2, 2.5, 5, 10].map((k) => k * p).find((v) => span / v <= 5); };
+  const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+  const sx = step(Math.max(...xs) - Math.min(...xs) || 1), x0 = Math.floor(Math.min(...xs) / sx) * sx, x1 = Math.ceil(Math.max(...xs) / sx) * sx || x0 + sx;
+  const sy = step(Math.max(...ys) || 1), y1 = Math.ceil(Math.max(...ys) / sy) * sy || sy;
+  const X = (v) => m.l + ((v - x0) / (x1 - x0 || 1)) * (W - m.l - m.r), Y = (v) => H - m.b - (v / y1) * (H - m.t - m.b);
+  const tick = (a, b, s) => { const t = []; for (let v = a; v <= b + s / 1e6; v += s) t.push(+v.toFixed(6)); return t; };
+  const pos = {}; pts.forEach((p) => { let px = X(p.x); const py = Y(p.y); while (Object.values(pos).some((q) => Math.abs(q[0] - px) < 21 && Math.abs(q[1] - py) < 21)) px += 22; pos[p.id] = [px, py]; });
+  const front = []; let minY = Infinity; [...pts].sort((a, b) => a.x - b.x || a.y - b.y).forEach((p) => { if (p.y < minY - 1e-9) { front.push(p); minY = p.y; } });
+  return (
+    <figure className="rx-trade">
+      <figcaption><b>Trade-off: electricity against water</b><span>Lower left is better. The line joins the systems that no other beats on both.</span></figcaption>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Annual electricity against annual water for each system">
+        {tick(x0, x1, sx).map((v) => <g key={'x' + v}><line className="rx-grid" x1={X(v)} x2={X(v)} y1={m.t} y2={H - m.b} /><text className="rx-ax" x={X(v)} y={H - m.b + 16} textAnchor="middle">{fmt(v, sx < 1 ? 1 : 0)}</text></g>)}
+        {tick(0, y1, sy).map((v) => <g key={'y' + v}><line className="rx-grid" x1={m.l} x2={W - m.r} y1={Y(v)} y2={Y(v)} /><text className="rx-ax" x={m.l - 6} y={Y(v) + 4} textAnchor="end">{fmt(v, sy < 1 ? 1 : 0)}</text></g>)}
+        <text className="rx-axt" x={(m.l + W - m.r) / 2} y={H - 6} textAnchor="middle">Electricity, GWh/yr</text>
+        <text className="rx-axt" transform={`translate(13 ${(m.t + H - m.b) / 2}) rotate(-90)`} textAnchor="middle">Water, k m³/yr</text>
+        {front.length > 1 && <polyline className="rx-front" points={front.map((p) => pos[p.id].join(',')).join(' ')} />}
+        {pts.map((p) => <g key={p.id} className={`rx-pt${rec.includes(p.id) ? ' rx-ptr' : ''}${pick === p.id ? ' rx-pts' : ''}`} onClick={() => open(p.id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') open(p.id); }}>
+          <title>{`${num[p.id]}. ${RES[p.id].o.short}: ${fmt(p.x, 1)} GWh/yr, ${fmt(p.y)} k m³/yr`}</title>
+          <rect x={pos[p.id][0] - 10} y={pos[p.id][1] - 10} width="20" height="20" /><text x={pos[p.id][0]} y={pos[p.id][1] + 4} textAnchor="middle">{num[p.id]}</text></g>)}
+      </svg>
+    </figure>);
 }
 
 function Details({ st, id, back }) {
@@ -69,8 +133,8 @@ function Details({ st, id, back }) {
   const { RES, SCEN } = st, r = RES[id], WL = WLf(), rw = Object.keys(WL).filter((w) => SCEN[w] === id);
   const tabs = [['ov', 'Overview'], ['lv', 'Live hour'], ['op', 'Operation'], ['eq', 'Equipment'], ['ec', 'Energy & cost']];
   return (
-    <div className="rx-panel rx-det">
-      <button type="button" className="rx-lnk" onClick={back}>Back to all systems</button>
+    <div className="rx-panel rx-det" id="rx-det">
+      <button type="button" className="rx-lnk" onClick={back}>Close details</button>
       <h2>{r.o.name}</h2>
       <div className="rx-cap">{r.excluded ? `Not applicable: ${r.excluded}` : rw.length ? `Recommended ${rw.map((w) => WL[w].replace(/^If/, 'if').replace(/^Within/, 'within')).join(' and ')}` : ''}</div>
       <div className="rx-tabs" role="tablist">{tabs.map(([k, l]) => <button type="button" key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
