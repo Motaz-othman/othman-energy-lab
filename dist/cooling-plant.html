@@ -1680,6 +1680,9 @@ document.querySelectorAll('#inputs label[for]').forEach(l=>{ const el=$(l.htmlFo
 
 // engineering style sample: the nine setting sections in three groups
 if(document.documentElement.classList.contains('eng')){
+  // basis line under the title
+  const h1=document.querySelector('h1'); if(h1){ const b=document.createElement('p'); b.className='basisline';
+    b.innerHTML='<span><b>Method</b> hourly simulation, 8,760 h</span><span><b>Standards</b> ASHRAE 90.1-2025 · 90.4 · AHRI 551/591</span><span><b>Weather</b> TMYx typical year (climate.onebuilding.org)</span>'; h1.after(b); }
   const all=[...document.querySelectorAll('#inputs details')], at=document.createElement('span'), name=d=>d.querySelector('summary').textContent;
   all[0].before(at);   // placeholder where the groups go
   [['Design & climate',['Operating load','Design condition']],['Equipment',['Chillers','Heat rejection','Pumps']],['Costs & carbon',['Utility tariffs','Initial cost','Environmental','Electrical']]].forEach(([g,keys])=>{
