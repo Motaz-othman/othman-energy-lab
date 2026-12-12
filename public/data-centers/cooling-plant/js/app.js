@@ -116,36 +116,39 @@ document.querySelectorAll('#inputs label[for]').forEach(l=>{ const el=$(l.htmlFo
   const w=document.createElement('span'); w.className='ubox'; el.replaceWith(w); w.append(el);
   const u=document.createElement('span'); u.className='u'; u.textContent=m[2]; w.append(u); el.style.paddingRight=Math.round(m[2].length*6.6+18)+'px'; });
 
-// engineering style sample: the nine setting sections in three groups
-if(document.documentElement.classList.contains('eng')){
-  // basis line under the title
-  const h1=document.querySelector('h1'); if(h1){ const b=document.createElement('p'); b.className='basisline';
-    b.innerHTML='<span><b>Method</b> hourly simulation, 8,760 h</span><span><b>Standards</b> ASHRAE 90.1-2025 · 90.4 · AHRI 551/591</span><span><b>Weather</b> TMYx typical year (climate.onebuilding.org)</span><span><b>Model</b> v2026.12 · updated 12 Dec 2026 · <a href="../../articles/how-to-use-cooling-plant-selector/index.html">method notes</a></span>';
-    if($('sysBack')) $('sysBack').textContent='Back to all systems'; h1.after(b); }
-  const all=[...document.querySelectorAll('#inputs details')], at=document.createElement('span'), name=d=>d.querySelector('summary').textContent;
-  all[0].before(at);   // placeholder where the groups go
-  [['Design & climate',['Operating load','Design condition']],['Equipment',['Chillers','Heat rejection','Pumps']],['Costs & carbon',['Utility tariffs','Initial cost','Environmental','Electrical']]].forEach(([g,keys])=>{
-    const box=document.createElement('details'); box.className='sgroup'; box.innerHTML=`<summary>${g}</summary>`;
-    keys.forEach(k=>{ const d=all.find(x=>name(x).startsWith(k)); if(!d) return; const h=document.createElement('h4'); h.textContent=name(d); box.append(h);
-      [...d.childNodes].filter(n=>n.nodeName!=='SUMMARY').forEach(n=>box.append(n)); d.remove(); });
-    at.parentNode.insertBefore(box,at); });
-  at.remove();
-}
-// inputs above the results: "Hide inputs" folds them into a one-line summary of the case (remembered per browser)
+// input workspace: case toolbar (summary + actions, pinned), input tabs, changed-value markers, reset, status line under the results
 (function(){
   const col=document.querySelector('.incol'), tog=$('intog'), sum=$('insum'); if(!col||!tog||!sum) return;
   const v=id=>{ const e=$(id); return e?e.value.trim():''; };
-  const line=()=>{ const city=WX&&WX.name?WX.name:($('city').selectedOptions[0]||{}).textContent||'', db=v('dbD'), wb=v('wbD'), td=v('tseD'), ty=v('tseY'),
-      it=+v('it')||0, d=[];
-    d.push(`<b>${esc(city)}</b>`, `<b>${fmt(it,it<10?1:0)} MW</b> IT`, `liquid ${esc(v('lcp'))} % · air ${esc(v('acp'))} %`,
+  const line=()=>{ const city=WX&&WX.name?WX.name:($('city').selectedOptions[0]||{}).textContent||'', db=v('dbD'), wb=v('wbD'), td=v('tseD'), ty=v('tseY'), it=+v('it')||0;
+    sum.innerHTML=[`<b>${esc(city)}</b>`, `<b>${fmt(it,it<10?1:0)} MW</b> IT`, `liquid ${esc(v('lcp'))} % · air ${esc(v('acp'))} %`,
       db||wb?`design ${db?esc(db)+' °C db':''}${db&&wb?' / ':''}${wb?esc(wb)+' °C wb':''} (entered)`:'ASHRAE design',
-      td||ty?`TSE ${td?fmt(+td)+' m³/day':''}${td&&ty?', ':''}${ty?fmt(+ty)+' k m³/yr':''}`:'TSE no limit');
-    sum.innerHTML=d.join(' · '); };
-  const set=f=>{ col.classList.toggle('folded',f); sum.hidden=!f; tog.textContent=f?'Edit inputs':'Hide inputs'; tog.setAttribute('aria-expanded',String(!f));
-    if(f) line(); try{ localStorage.setItem('oel-cp-fold',f?'1':'0'); }catch(e){} };
-  tog.onclick=()=>set(!col.classList.contains('folded')); sum.onclick=()=>set(false);
-  addEventListener('oel:run',()=>{ if(col.classList.contains('folded')) line(); });
-  let f=false; try{ f=localStorage.getItem('oel-cp-fold')==='1'; }catch(e){} if(f) set(true);
+      td||ty?`TSE ${td?fmt(+td)+' m³/day':''}${td&&ty?', ':''}${ty?fmt(+ty)+' k m³/yr':''}`:'TSE no limit'].map(x=>`<span>${x}</span>`).join(''); };
+  // fold: inputs hidden, results only (remembered per browser)
+  const fold=f=>{ col.classList.toggle('folded',f); tog.textContent=f?'Edit inputs':'Hide inputs'; tog.setAttribute('aria-expanded',String(!f));
+    try{ localStorage.setItem('oel-cp-fold',f?'1':'0'); }catch(e){} };
+  tog.onclick=()=>fold(!col.classList.contains('folded')); sum.onclick=()=>{ if(col.classList.contains('folded')) fold(false); };
+  let f0=false; try{ f0=localStorage.getItem('oel-cp-fold')==='1'; }catch(e){} if(f0) fold(true);
+  // tabs: one input section at a time
+  const tabs=[...document.querySelectorAll('.itabs [role=tab]')];
+  const show=t=>{ tabs.forEach(b=>{ const on=b===t; b.setAttribute('aria-selected',String(on)); b.tabIndex=on?0:-1; $(b.getAttribute('aria-controls')).hidden=!on; }); };
+  tabs.forEach((b,i)=>{ b.onclick=()=>show(b); b.onkeydown=e=>{ const k={ArrowRight:1,ArrowLeft:-1}[e.key]; if(!k) return; const n=tabs[(i+k+tabs.length)%tabs.length]; show(n); n.focus(); }; });
+  show(tabs[0]);
+  // values changed from the defaults: marked in the list and on the tab; Reset to defaults puts them back
+  const fields=()=>[...document.querySelectorAll('.ipanel input[type=number], .ipanel select:not(#city)')];
+  const defIdx=e=>Math.max(0,[...e.options].findIndex(o=>o.defaultSelected)), isChg=e=>e.tagName==='SELECT'?e.selectedIndex!==defIdx(e):e.value!==e.defaultValue;
+  // every value box in a .ubox wrapper (unit boxes already have one), so the list rows line up
+  document.querySelectorAll('.ipanel input[type=number], .ipanel select').forEach(e=>{ if(e.closest('.ubox')||e.closest('#rates')||e.id==='city') return; const w=document.createElement('span'); w.className='ubox'; e.replaceWith(w); w.append(e); });
+  const mark=()=>{ let n=0; fields().forEach(e=>{ const c=isChg(e); n+=c; (e.closest('.ubox')||e).classList.toggle('chg',c);
+      const l=document.querySelector(`label[for="${e.id}"]`); if(l) l.classList.toggle('chg',c); });
+    tabs.forEach(b=>b.classList.toggle('chg',fields().some(e=>$(b.getAttribute('aria-controls')).contains(e)&&isChg(e))));
+    $('chgnote').textContent=n?`${n} value${n>1?'s':''} changed from the defaults`:'All values at their defaults'; $('resetIn').hidden=!n; };
+  $('resetIn').onclick=()=>{ fields().forEach(e=>{ if(e.tagName==='SELECT') e.selectedIndex=defIdx(e); else e.value=e.defaultValue; }); mark(); run(); };
+  document.querySelector('#inputs').addEventListener('input',mark);
+  // status line under the results: weather, method, standards, model
+  const status=()=>{ const st=$('statusline'); if(!st||!WX) return;
+    st.innerHTML=`<span><b>Weather</b> ${esc(WX.name||'')}${WX.station?' · TMYx typical year':' · uploaded file'} · ${fmt(WX.T.length)} h</span><span><b>Method</b> hourly simulation</span><span><b>Standards</b> ASHRAE 90.1-2025 · 90.4 · AHRI 551/591</span><span><b>Model</b> v2026.12 · <a href="../../articles/how-to-use-cooling-plant-selector/index.html">method notes</a></span><span class="ok">Results up to date</span>`; };
+  addEventListener('oel:run',()=>{ line(); status(); mark(); }); line(); mark();
 })();
 if(window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',run);
 loadCity();

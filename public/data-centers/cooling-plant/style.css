@@ -200,22 +200,55 @@
   .sysdet th,.sysdet td{padding-left:6px;padding-right:6px;font-size:13px}
 }
 
-/* inputs on top, results below (desktop-software layout): input blocks side by side, settings groups in a row, fold to a one-line summary */
-main.layout.stack{grid-template-columns:minmax(0,1fr)}
-.stack #inputs{padding:16px 18px}
-.stack .inrow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0}
-.stack .inblk{min-width:0;padding:0 18px;border-left:1px solid var(--border)}
-.stack .inblk:first-child{padding-left:0;border-left:0}
-.stack .inblk:last-child{padding-right:0}
-.stack .inblk h2.ih{margin-top:0}
-.stack .inblk h3:first-of-type{margin-top:6px}
-.stack .moregrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start}
-.stack .moregrid>details{margin:0}
-.stack #inputs .more-h{margin-top:18px;padding-top:14px;border-top:1px solid var(--border)}
-@media (max-width:1100px){.stack .inrow{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:18px}.stack .inblk:nth-child(3){padding-left:0;border-left:0}.stack .inblk:nth-child(2){padding-right:0}}
-@media (max-width:760px){.stack .inrow,.stack .moregrid{grid-template-columns:minmax(0,1fr)}.stack .inblk{padding:0;border-left:0}.stack .inblk+.inblk{padding-top:14px;border-top:1px solid var(--border)}}
-.colhead .intog{margin-left:auto;padding:4px 10px;font-size:13px}
-.colhead .insum{font-size:13px;color:var(--text2);font-feature-settings:"tnum" 1}
-.colhead .insum b{font-size:inherit;letter-spacing:0;text-transform:none;color:var(--text);font-weight:600}
+/* input workspace (desktop-software layout): pinned case toolbar, input tabs with a property list, results full width, status line */
+main.layout.stack{grid-template-columns:minmax(0,1fr);gap:12px}
+.casebar{position:sticky;top:calc(var(--navh,60px) + env(safe-area-inset-top,0px));z-index:15;display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;padding:8px 12px;background:var(--navy,#0f1b2d);color:#fff}
+.casebar .insum{display:flex;flex-wrap:wrap;gap:2px 0;font-size:13px;color:#c9d4e3;font-feature-settings:"tnum" 1;min-width:0}
+.casebar .insum span+span::before{content:"·";margin:0 8px;color:#7d8ba0}
+.casebar .insum b{color:#fff;font-weight:600}
 .incol.folded #inputs{display:none}
-.incol.folded .insum{cursor:pointer}
+.casebar .cbact{margin-left:auto;display:flex;flex-wrap:wrap;gap:6px}
+html .casebar .cbact button{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;font-size:13px;font-weight:600;background:transparent!important;color:#fff!important;border:1px solid #4a5b75!important;border-radius:0;cursor:pointer;transform:none}
+html .casebar .cbact button:hover{border-color:#fff!important}
+html .casebar .cbact .intog{background:var(--brand,#0b5cad)!important;border-color:var(--brand,#0b5cad)!important}
+#inputs{padding:0}
+.itabs{display:flex;flex-wrap:wrap;border-bottom:1px solid var(--border)}
+.itabs button{font:inherit;font-family:var(--cond,inherit);font-weight:600;font-size:14px;padding:10px 16px;border:0;border-right:1px solid var(--border);background:var(--surface);color:var(--text2);cursor:pointer;position:relative}
+.itabs button[aria-selected=true]{color:var(--text);box-shadow:inset 0 -3px 0 var(--brand)}
+.itabs button.chg::after{content:"";position:absolute;top:8px;right:6px;width:6px;height:6px;background:var(--brand)}
+.ipanel{padding:14px 18px 6px}
+/* property list: label left, value box right, two pairs per row on wide screens */
+.ipanel:not(.isite){display:grid;grid-template-columns:minmax(0,300px) 180px minmax(0,300px) 180px;column-gap:28px;align-items:stretch}
+.ipanel:not(.isite) .row,.ipanel:not(.isite) .row>div,.ipanel:not(.isite) #rates>div{display:contents}
+.ipanel:not(.isite) label{margin:0;padding:8px 0;border-bottom:1px solid var(--border);display:flex;align-items:center;font-size:13px;color:var(--text2)}
+.ipanel:not(.isite) .ubox,.ipanel:not(.isite) #rates .row{border-bottom:1px solid var(--border);padding:4px 0;margin:0;display:flex;align-items:center}
+.ipanel:not(.isite) .ubox>input,.ipanel:not(.isite) .ubox>select{width:100%}
+.ipanel[hidden]{display:none!important}
+.ipanel:not(.isite) input,.ipanel:not(.isite) select{margin:0;height:32px}
+.ipanel:not(.isite) #rates .row{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.ipanel h3,.ipanel h4,.ipanel .note,.ipanel>div:not(.row):not(#rates):not(.ubox){grid-column:1/-1}
+.ipanel h3,.ipanel h4{margin:14px 0 2px;font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--brand-ink)}
+.ipanel>h3:first-child,.ipanel>h4:first-child{margin-top:0}
+.ipanel .note{margin:6px 0 8px}
+#rates{display:contents}
+label.chg{color:var(--text)!important;font-weight:600}
+label.chg::before{content:"";width:3px;align-self:stretch;background:var(--brand);margin-right:7px}
+.ubox.chg input,input.chg{border-color:var(--brand)}
+.isite{max-width:720px}
+.ifoot{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:8px 18px 12px;border-top:1px solid var(--border);font-size:12.5px;color:var(--muted)}
+.ifoot .link{margin-left:auto;font-size:12.5px;padding:3px 10px}
+.statusline{display:flex;flex-wrap:wrap;gap:4px 0;margin:16px 0 0;padding:8px 12px;border:1px solid var(--border);background:var(--surface);font-size:12px;color:var(--text2)}
+.statusline span+span::before{content:"";display:inline-block;width:1px;height:11px;background:var(--border);margin:0 12px;vertical-align:-1px}
+.statusline b{font-weight:600;color:var(--text);margin-right:4px}
+.statusline .ok{margin-left:auto;color:#17734f;font-weight:600}
+.statusline .ok::before{display:none!important}
+.statusline .ok::after{content:"";display:inline-block;width:7px;height:7px;background:#17a673;margin-left:7px}
+.statusline:empty{display:none}
+@media (max-width:1100px){.ipanel:not(.isite){grid-template-columns:minmax(0,320px) 180px}}
+@media (max-width:640px){
+  .casebar{gap:6px}.casebar .insum{font-size:12px}.casebar .insum span:nth-child(n+3){display:none}
+  .casebar .cbact{margin-left:0;width:100%}html .casebar .cbact button{flex:1;justify-content:center;padding:6px 4px;font-size:12.5px;white-space:nowrap}.casebar .cbact .ic{display:none}
+  .itabs{display:grid;grid-template-columns:repeat(4,1fr)}.itabs button{padding:9px 4px;font-size:13px;border-bottom:1px solid var(--border)}
+  .ipanel{padding:12px 12px 4px}.ipanel:not(.isite){grid-template-columns:minmax(0,1fr) 150px}
+  .statusline .ok{margin-left:0}
+}

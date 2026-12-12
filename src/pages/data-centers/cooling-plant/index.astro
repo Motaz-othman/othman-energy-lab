@@ -47,12 +47,14 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
   <h1>Cooling Plant Selector</h1>
 </div>
 <main class="layout stack">
+<div class="casebar" id="casebar">
+  <span class="insum" id="insum"></span>
+  <span class="cbact"><button type="button" class="link intog" id="intog" aria-expanded="true" aria-controls="inputs">Hide inputs</button><button type="button" class="link" id="xpdf" title="Open a print-ready report and save it as PDF"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>PDF report</button><button type="button" class="link" id="xport" title="Download every results table as an Excel workbook"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>Excel tables</button></span>
+</div>
 <div class="incol">
-<div class="colhead"><b>Inputs</b><span class="insum" id="insum" hidden></span><button type="button" class="link intog" id="intog" aria-expanded="true" aria-controls="inputs">Hide inputs</button></div>
 <aside class="card" id="inputs">
- <div class="inrow">
- <div class="inblk">
-  <h2 class="ih"><span class="n">1</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>Site</h2>
+  <div class="itabs" role="tablist"><button type="button" role="tab" id="itab-site" aria-controls="ip-site" aria-selected="true">Site</button><button type="button" role="tab" id="itab-hall" aria-controls="ip-hall" aria-selected="false">Data hall</button><button type="button" role="tab" id="itab-loops" aria-controls="ip-loops" aria-selected="false">Loops</button><button type="button" role="tab" id="itab-water" aria-controls="ip-water" aria-selected="false">Water (TSE)</button><button type="button" role="tab" id="itab-design" aria-controls="ip-design" aria-selected="false">Design</button><button type="button" role="tab" id="itab-equip" aria-controls="ip-equip" aria-selected="false">Equipment</button><button type="button" role="tab" id="itab-cost" aria-controls="ip-cost" aria-selected="false">Costs & carbon</button></div>
+  <div class="ipanel isite" id="ip-site" role="tabpanel" aria-labelledby="itab-site">
   <div class="tabs"><button id="tabCity" class="on">City</button><button id="tabFile">Weather file</button></div>
   <div id="cityPane">
     <label for="city">City</label>
@@ -77,17 +79,19 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
   </div>
 
   <input type="hidden" id="water" value="plenty">
- </div>
- <div class="inblk">
-  <h2 class="ih"><span class="n">2</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h.01M6 17.5h.01"/></svg>Data hall</h2>
+  </div>
+  <div class="ipanel" id="ip-hall" role="tabpanel" aria-labelledby="itab-hall" hidden>
   <label for="it">Cooling (IT) load (MW)</label><input type="number" id="it" value="20" min="0.1" step="0.5">
   <div class="row">
     <div><label for="lcp">Liquid loop (% of IT)</label><input type="number" id="lcp" value="80" min="0" max="100" step="5"></div>
     <div><label for="acp">Air loop (% of IT)</label><input type="number" id="acp" value="20" min="0" max="100" step="5"></div>
   </div>
- </div>
- <div class="inblk">
-  <h2 class="ih"><span class="n">3</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/></svg>Loop temperatures</h2>
+    <h4>Operating load</h4>
+    <label for="lf">Usual operating load (% of design)</label><input type="number" id="lf" value="80" min="10" max="100" step="5">
+    <div class="note">For annual results; peaks always use 100%.</div>
+  
+  </div>
+  <div class="ipanel" id="ip-loops" role="tabpanel" aria-labelledby="itab-loops" hidden>
   <h3>Liquid cooling loop</h3>
   <div class="row">
     <div><label for="lcs">Supply (°C)</label><input type="number" id="lcs" value="30" min="5" max="50" step="1"></div>
@@ -98,47 +102,24 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
     <div><label for="acs">Supply (°C)</label><input type="number" id="acs" value="20" min="5" max="40" step="1"></div>
     <div><label for="acr">Return (°C)</label><input type="number" id="acr" value="30" min="6" max="50" step="1"></div>
   </div>
- </div>
- <div class="inblk">
-  <h2 class="ih"><span class="n">4</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.7s6 6.3 6 11.3a6 6 0 0 1-12 0c0-5 6-11.3 6-11.3Z"/></svg>Treated water (TSE)</h2>
+  </div>
+  <div class="ipanel" id="ip-water" role="tabpanel" aria-labelledby="itab-water" hidden>
   <div class="row">
     <div><label for="tseD">TSE per day (m³/day)</label><input type="number" id="tseD" min="0" step="50" placeholder="no limit"></div>
     <div><label for="tseY">TSE per year (k m³/yr)</label><input type="number" id="tseY" min="0" step="10" placeholder="no limit"></div>
   </div>
   <div class="note">Blank = no limit. Systems that use water are kept within it.</div>
- </div>
- </div>
-
-  <h2 class="more-h"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>More settings</h2>
-  <input type="checkbox" id="wp1" checked hidden>
- <div class="moregrid">
-  <details>
-    <summary>Operating load</summary>
-    <label for="lf">Usual operating load (% of design)</label><input type="number" id="lf" value="80" min="10" max="100" step="5">
-    <div class="note">For annual results; peaks always use 100%.</div>
-  </details>
-  <details>
-    <summary>Design condition (extreme weather)</summary>
+  </div>
+  <div class="ipanel" id="ip-design" role="tabpanel" aria-labelledby="itab-design" hidden>
     <div class="row">
       <div><label for="dbD">Design dry-bulb (°C)</label><input type="number" id="dbD" step="0.1" placeholder="auto"></div>
       <div><label for="wbD">Design wet-bulb (°C)</label><input type="number" id="wbD" step="0.1" placeholder="auto"></div>
     </div>
     <div class="note">Blank = the ASHRAE extreme values for the station, and the peak also checks the hottest hours of the weather year. Entered values set the peak.</div>
-  </details>
-
-
-
-  <details>
-    <summary>Utility tariffs (running cost)</summary>
-    <div class="row">
-      <div><label for="tE">Electricity ($/kWh)</label><input type="number" id="tE" value="0.10" step="0.01" min="0"></div>
-      <div><label for="tW">Water incl. treatment ($/m³)</label><input type="number" id="tW" value="2.5" step="0.1" min="0"></div>
-    </div>
-    <div class="row"><div><label for="tD">Demand charge ($/kW per month)</label><input type="number" id="tD" value="0" step="1" min="0"></div><div></div></div>
-    <div class="note">Indicative defaults; enter the local tariff.</div>
-  </details>
-  <details>
-    <summary>Chillers (ASHRAE 90.1-2025 Path B / AHRI 551/591)</summary>
+  
+  </div>
+  <div class="ipanel" id="ip-equip" role="tabpanel" aria-labelledby="itab-equip" hidden>
+    <h4>Chillers (ASHRAE 90.1-2025 Path B / AHRI 551/591)</h4>
     <div class="row">
       <div><label for="copA">Air-cooled rated COP</label><input type="number" id="copA" value="2.866" step="0.1" min="1"></div>
       <div><label for="copW">Water-cooled rated COP</label><input type="number" id="copW" value="6.018" step="0.1" min="1"></div>
@@ -160,9 +141,8 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
       <div></div>
     </div>
     <div class="note">Rated COP: ASHRAE 90.1-2025 Path B at AHRI 551/591.</div>
-  </details>
-  <details>
-    <summary>Heat rejection</summary>
+  
+    <h4>Heat rejection</h4>
     <div class="row">
       <div><label for="aCT">Tower approach to wb (K)</label><input type="number" id="aCT" value="5.56" step="0.1"></div>
       <div><label for="aDC">Dry cooler approach to db (K)</label><input type="number" id="aDC" value="5.56" step="0.1"></div>
@@ -192,9 +172,8 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
       <div></div>
     </div>
     <div class="note">Approaches: ASHRAE 90.1-2025 rating points.</div>
-  </details>
-  <details>
-    <summary>Pumps and fan wall units</summary>
+  
+    <h4>Pumps and fan wall units</h4>
     <div class="row">
       <div><label for="dpCDU">CDU pumps head (kPa)</label><input type="number" id="dpCDU" value="320" step="10" min="0"></div>
       <div><label for="dpPri">Primary pumps head (kPa)</label><input type="number" id="dpPri" value="200" step="10" min="0"></div>
@@ -216,9 +195,23 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
       <div></div>
     </div>
     <div class="note">Pump and fan heat is added to the chiller load.</div>
-  </details>
-  <details>
-    <summary>Environmental impact (carbon)</summary>
+  
+  </div>
+  <div class="ipanel" id="ip-cost" role="tabpanel" aria-labelledby="itab-cost" hidden>
+    <h4>Utility tariffs</h4>
+    <div class="row">
+      <div><label for="tE">Electricity ($/kWh)</label><input type="number" id="tE" value="0.10" step="0.01" min="0"></div>
+      <div><label for="tW">Water incl. treatment ($/m³)</label><input type="number" id="tW" value="2.5" step="0.1" min="0"></div>
+    </div>
+    <div class="row"><div><label for="tD">Demand charge ($/kW per month)</label><input type="number" id="tD" value="0" step="1" min="0"></div><div></div></div>
+    <div class="note">Indicative defaults; enter the local tariff.</div>
+  
+    <h4>Initial cost rates ($ per kW, low / high)</h4>
+    <div id="rates"></div>
+    <div class="row"><div><label for="red">Redundancy (%)</label><input type="number" id="red" value="25" step="5" min="0"></div><div></div></div>
+    <div class="note">Indicative; replace with local quotes.</div>
+  
+    <h4>Environmental impact</h4>
     <div class="row">
       <div><label for="envEF">Grid emission factor (kg CO₂/kWh)</label><input type="number" id="envEF" step="0.01" min="0" placeholder="auto"></div>
       <div><label for="envW">Water supply energy (kWh/m³)</label><input type="number" id="envW" step="0.1" min="0" placeholder="auto"></div>
@@ -232,28 +225,23 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
       <div><label for="chA">Charge, air-cooled (kg/kW)</label><input type="number" id="chA" value="0.4" step="0.05" min="0"></div>
     </div>
     <div class="note" id="envNote">Blank = the city's values. Refrigerant charge and leak rate are assumptions; enter the chiller's data.</div>
-  </details>
-  <details>
-    <summary>Electrical losses</summary>
+  
+    <h4>Electrical losses</h4>
     <div class="row">
       <div><label for="ups">UPS efficiency (%)</label><input type="number" id="ups" value="96" step="0.5" min="80" max="100"></div>
       <div><label for="dloss">Transformer + distribution losses (%)</label><input type="number" id="dloss" value="2" step="0.5" min="0" max="10"></div>
     </div>
     <div class="note">Used for the annual PUE only.</div>
-  </details>
-  <details>
-    <summary>Initial cost rates ($ per kW of capacity)</summary>
-    <div id="rates"></div>
-    <div class="row"><div><label for="red">Redundancy (%)</label><input type="number" id="red" value="25" step="5" min="0"></div><div></div></div>
-    <div class="note">Indicative; replace with local quotes.</div>
-  </details>
- </div>
+  
+  </div>
+  <div class="ifoot"><span class="chgnote" id="chgnote"></span><button type="button" class="link" id="resetIn">Reset to defaults</button></div>
+  <input type="checkbox" id="wp1" checked hidden>
 </aside>
 </div>
 
 <section id="results">
-  <div class="colhead"><b>Results</b><span class="xports"><button type="button" class="link" id="xpdf" title="Open a print-ready report and save it as PDF"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>PDF report</button><button type="button" class="link" id="xport" title="Download every results table as an Excel workbook"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>Excel tables</button></span></div>
   <ResultsApp client:only="react" />
+  <p class="statusline" id="statusline"></p>
 </section>
 </main>
 
