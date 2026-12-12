@@ -37,7 +37,7 @@ const COLS = [
   ['Water', 'k m³/yr', (r) => r.W, (r) => (r.W < 1 ? '0' : fmt(r.W / 1000))],
   ['Peak day water', 'm³/day', (r) => r.Wday, (r) => (r.Wday < 1 ? '0' : fmt(r.Wday))],
   ['CO₂', 'kt/yr', (r) => r.co2, (r) => fmt(r.co2 / 1000, 1)],
-  ['PUE', 'annual', (r) => r.pue, (r) => r.pue.toFixed(3)],
+  ['pPUE', 'cooling', (r) => r.ppue, (r) => r.ppue.toFixed(3)],
   ['WUE', 'L/kWh', (r) => r.wue, (r) => (r.W < 1 ? '0' : r.wue.toFixed(2))]];
 
 function Overview({ st, all, setAll, open, pick }) {
@@ -122,7 +122,7 @@ function OverviewTab({ st, id }) {
   const svg = useMemo(() => G('schematic')?.(id) || '', [id, st.t]);
   return (<>
     {notes.map((n) => <div className="rx-warn" key={n}>{n}</div>)}
-    <div className="rx-kpis">{[[`${fmt(r.E / 1000, 1)} GWh/yr`, 'Electricity'], [`${fmt(r.peak / 1000, 2)} MW`, 'Peak power'], [r.W < 1 ? '0' : `${fmt(r.W / 1000)} k m³/yr`, 'Water'], [r.Wday < 1 ? '0' : `${fmt(r.Wday)} m³/day`, 'Peak day water'], [`${fmt(r.co2 / 1000, 1)} kt/yr`, 'CO₂'], [r.pue.toFixed(3), 'Annual PUE'], [r.W < 1 ? '0' : `${r.wue.toFixed(2)} L/kWh`, 'Annual WUE']].map(([v, l]) => <div className="rx-kpi" key={l}><div className="rx-kv">{v}</div><div className="rx-kl">{l}</div></div>)}</div>
+    <div className="rx-kpis">{[[`${fmt(r.E / 1000, 1)} GWh/yr`, 'Electricity'], [`${fmt(r.peak / 1000, 2)} MW`, 'Peak power'], [r.W < 1 ? '0' : `${fmt(r.W / 1000)} k m³/yr`, 'Water'], [r.Wday < 1 ? '0' : `${fmt(r.Wday)} m³/day`, 'Peak day water'], [`${fmt(r.co2 / 1000, 1)} kt/yr`, 'CO₂'], [r.ppue.toFixed(3), 'Annual pPUE (cooling)'], [r.W < 1 ? '0' : `${r.wue.toFixed(2)} L/kWh`, 'Annual WUE']].map(([v, l]) => <div className="rx-kpi" key={l}><div className="rx-kv">{v}</div><div className="rx-kl">{l}</div></div>)}</div>
     <div className="rx-scroll"><div className="rx-schem" dangerouslySetInnerHTML={{ __html: svg }} /></div>
     <p className="rx-cap">How each system works: <a href="../../articles/cooling-towers-vs-adiabatic-vs-dry-coolers/index.html">Cooling towers vs adiabatic vs dry coolers</a>. At the usual operating load of {fmt(P.lf * 100)}%.</p>
   </>);
@@ -238,9 +238,9 @@ function Equipment({ st, id }) {
 function Energy({ st, id }) {
   const r = st.RES[id], P = st.P, m = G('mlcLim')?.();
   const rows = [['Chiller compressors', `${fmt(r.Ec)} MWh/yr`], ['Heat-rejection fans', `${fmt(r.Ef)} MWh/yr`], ['Pumps', `${fmt(r.Ep)} MWh/yr`], ['CDU pumps + fan walls', `${fmt(r.Et)} MWh/yr`],
-    ['Annual PUE', r.pue.toFixed(3)], ['Annual MLC', `${r.mlc.toFixed(3)}${m != null ? (r.mlc <= m ? ' (meets 90.4)' : ` (exceeds 90.4 max ${m.toFixed(2)})`) : ''}`],
+    ['Annual pPUE (cooling)', r.ppue.toFixed(3)], ['Annual MLC', `${r.mlc.toFixed(3)}${m != null ? (r.mlc <= m ? ' (meets 90.4)' : ` (exceeds 90.4 max ${m.toFixed(2)})`) : ''}`],
     ['Water', G('wTxt')?.(r) ?? `${fmt(r.W)} m³/yr`], ['CO₂: electricity / water / refrigerant', `${fmt(r.co2E)} / ${fmt(r.co2W)} / ${fmt(r.co2R)} t/yr`]];
-  const cost = [['Initial cost (estimate)', G('costTxt')?.(r)], ['Running cost', G('runTxt')?.(r)], ['Payback vs air-cooled', G('payback')?.(r)?.txt], ['Facility peak (grid)', `${fmt(r.facPeak / 1000, 1)} MW`]];
+  const cost = [['Initial cost (estimate)', G('costTxt')?.(r)], ['Running cost', G('runTxt')?.(r)], ['Payback vs air-cooled', G('payback')?.(r)?.txt]];
   return (
     <div className="rx-two">
       <div><div className="rx-sub"><b>Energy, water and carbon</b></div><table className="rx-t"><tbody>{rows.map(([l, v]) => <tr key={l}><td>{l}</td><td className="rx-n">{v}</td></tr>)}</tbody></table></div>

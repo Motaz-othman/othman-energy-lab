@@ -28,7 +28,7 @@ function params(){
     ef:isNaN(g('envEF'))?cityEF():g('envEF'),wkwh:isNaN(g('envW'))?waterKwh(cityId()):g('envW'),wco2:isNaN(g('envW'))&&cityId()?waterCo2(cityId()):null,refr:$('refr').value,chW:Math.max(0,g('chW')),chA:Math.max(0,g('chA')),leak:Math.max(0,g('leak'))/100,
     dpFWU:g('dpFWU')/1000,dtAir:Math.max(2,g('dtAir')),etaF:Math.min(1,Math.max(0.2,g('etaF')/100)),
     tE:g('tE'),tW:g('tW'),tD:g('tD'),
-    red:g('red')/100,ups:Math.min(1,Math.max(0.5,g('ups')/100)),dloss:Math.min(0.3,Math.max(0,g('dloss')/100)),rates,...Object.fromEntries(WEIGHTS.map(w=>[w.id,w.v]))};
+    red:g('red')/100,rates,...Object.fromEntries(WEIGHTS.map(w=>[w.id,w.v]))};
 }
 // built-in city: measured station year + ASHRAE design conditions; generated year if that cannot load
 let cityReq=0;
@@ -211,8 +211,6 @@ const INPUT_NAMES={lcp:'Liquid loop share (%)',acp:'Air loop share (%)',lcs:'Liq
     leak:['Refrigerant lost each year as a share of the charge.','1–3 %/yr',''],
     chW:['Refrigerant charge per kW of water-cooled chiller capacity.','0.2–0.4 kg/kW','Vendor data'],
     chA:['Refrigerant charge per kW of air-cooled chiller capacity.','0.3–0.5 kg/kW','Vendor data'],
-    ups:['UPS efficiency, for the annual PUE only.','95–97 %',''],
-    dloss:['Transformer and distribution losses, for the annual PUE only.','1–3 %',''],
     tE:['Electricity tariff for the running cost.','',''],
     tW:['Water tariff including treatment, for the running cost.','',''],
     tD:['Monthly demand charge on the peak power.','',''],
@@ -314,7 +312,7 @@ function exportReport(){
     [['Free cooling',r.mFree],['Partial',r.mPart],['Chiller only',r.mMech]].forEach(([m,a])=>{ const v=a[i].map(x=>Math.round(x*sc)); hrs.push([r.o.name,`${loopName(i)} ${L.Ts}/${L.Tr} °C`,m,...v,v.reduce((s,x)=>s+x,0)]); }); }); });
   const sheets=[
     {name:'Summary',rows:summary,widths:[46,48,20]},
-    {name:'Results',rows:[['Option','Electricity MWh/yr','Peak power MW','Facility peak MW','Annual PUE','Annual WUE L/kWh','Annual MLC','Water m³/yr','CO₂ t/yr','Running cost k$/yr','Initial cost low M$','Initial cost high M$','Payback vs air-cooled','Peak day water m³/day','Chillers MWh/yr','Heat-rejection fans MWh/yr','Pumps MWh/yr','CDU pumps + fan walls MWh/yr','CO₂ electricity t/yr','CO₂ water t/yr','CO₂ refrigerant t/yr','Status'],...order().map(id=>{ const r=RES[id]; return [r.o.name,Math.round(r.E),+(r.peak/1000).toFixed(2),+(r.facPeak/1000).toFixed(1),+r.pue.toFixed(3),+r.wue.toFixed(3),+r.mlc.toFixed(3),Math.round(r.W),Math.round(r.co2),Math.round(r.run/1e3),+(r.capLo/1e6).toFixed(1),+(r.capHi/1e6).toFixed(1),payback(r).txt,Math.round(r.Wday),Math.round(r.Ec),Math.round(r.Ef),Math.round(r.Ep),Math.round(r.Et),Math.round(r.co2E),Math.round(r.co2W),Math.round(r.co2R),r.excluded||'']; })],head:[0]},
+    {name:'Results',rows:[['Option','Electricity MWh/yr','Peak power MW','Annual pPUE (cooling)','Annual WUE L/kWh','Annual MLC','Water m³/yr','CO₂ t/yr','Running cost k$/yr','Initial cost low M$','Initial cost high M$','Payback vs air-cooled','Peak day water m³/day','Chillers MWh/yr','Heat-rejection fans MWh/yr','Pumps MWh/yr','CDU pumps + fan walls MWh/yr','CO₂ electricity t/yr','CO₂ water t/yr','CO₂ refrigerant t/yr','Status'],...order().map(id=>{ const r=RES[id]; return [r.o.name,Math.round(r.E),+(r.peak/1000).toFixed(2),+r.ppue.toFixed(3),+r.wue.toFixed(3),+r.mlc.toFixed(3),Math.round(r.W),Math.round(r.co2),Math.round(r.run/1e3),+(r.capLo/1e6).toFixed(1),+(r.capHi/1e6).toFixed(1),payback(r).txt,Math.round(r.Wday),Math.round(r.Ec),Math.round(r.Ef),Math.round(r.Ep),Math.round(r.Et),Math.round(r.co2E),Math.round(r.co2W),Math.round(r.co2R),r.excluded||'']; })],head:[0]},
     {name:'Operating hours',rows:hrs,head:[0]}];
   const slug=String(WX.name).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'site';
   downloadBlob(xlsxBlob(sheets),`cooling-plant-report-${slug}-${new Date().toISOString().slice(0,10)}.xlsx`);

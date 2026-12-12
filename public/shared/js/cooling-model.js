@@ -308,14 +308,10 @@ function simulate(wx,p,des){
     r.mlc=r.E*1000/(Qyr*hs);
     r.cop=r.copN?r.copSum/r.copN:null;
     r.peakRatio=r.peak/loops.reduce((s,L)=>s+L.Qd,0);
-    // electrical losses for the annual PUE only (peaks are cooling plant only): UPS on the IT load; transformers + distribution on IT + cooling
-    const fac=(it,cool)=>(it/p.ups+cool)/(1-p.dloss);
+    // cooling partial PUE (The Green Grid pPUE): (IT + cooling plant) / IT over the year; building and electrical losses are not modelled
     r.Eit=Qyr*hs/1000;                                // MWh, IT energy = cooling load
-    r.Efac=fac(r.Eit,r.E); r.Eloss=r.Efac-r.Eit-r.E;  // MWh
-    r.pue=r.Efac/r.Eit;
+    r.ppue=(r.Eit+r.E)/r.Eit;
     r.wue=r.W/r.Eit;                                  // WUE, L/kWh: site water m³ / IT MWh (same ratio)
-    // facility electrical peak (grid connection): IT at 100% through the UPS + cooling peak, plus distribution losses; same factors as the PUE
-    r.facPeak=fac(loops.reduce((s,L)=>s+L.Qd,0),r.peak); r.coolShare=r.peak/r.facPeak;
     // annual running cost of cooling, $: electricity + water + demand charge (cooling peak, every month)
     r.costE=r.E*1000*p.tE; r.costW=r.W*p.tW; r.costD=r.peak*12*p.tD;
     r.run=r.costE+r.costW+r.costD;
