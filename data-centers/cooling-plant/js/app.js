@@ -105,11 +105,13 @@ function renderReco(){
   const yMax=Math.max(...WX.T);
   const sD=src(P.dbIn), sW=src(P.wbIn);
   const basis=`<div class="dbasis"><b>Temperatures used:</b> peak power at ${fmt(C.A.db,1)} °C dry-bulb${sD===sW?'':` (${sD})`} and ${fmt(C.B.wb,1)} °C wet-bulb (${sW})${C.custom?'':`, or a hotter hour of the weather year (up to ${fmt(yMax,1)} °C)`}. Annual results: 8,760 hours, ${fmt(Math.min(...WX.T),1)} to ${fmt(yMax,1)} °C. <button type="button" class="link" id="wxDl">Download the weather year (CSV)</button></div>`;
+  const ENG=document.documentElement.classList.contains('eng');
+  const basisOut=ENG?`<div class="specstrip"><span><b>Peak</b>${fmt(C.A.db,1)} °C db / ${fmt(C.B.wb,1)} °C wb<small>${sD===sW?sD:sD+' / '+sW}${C.custom?'':`, or a hotter hour up to ${fmt(yMax,1)} °C`}</small></span><span><b>Annual</b>8,760 h, ${fmt(Math.min(...WX.T),1)} to ${fmt(yMax,1)} °C<small>at ${fmt(P.lf*100)}% usual load</small></span><button type="button" class="link" id="wxDl">⤓ Weather CSV</button></div>`:basis;
   const tot=P.lcp+P.acp, pc=v=>fmt(v*100);
   const split=tot>1.0001?`<div class="dbasis"><b>Equipment sized for ${pc(tot)}% of IT load</b> (liquid ${pc(P.lcp)}%, air ${pc(P.acp)}%) for flexibility. Results use the real heat, 100%: peak at liquid ${pc(1-P.acp)}% / air ${pc(P.acp)}%, annual at liquid ${pc(P.lcp)}% / air ${pc(1-P.lcp)}%.</div>`:P.acp>P.acpIn+1e-6?`<div class="dbasis">Air loop raised to ${pc(P.acp)}% so the two loops cover 100% of the IT load.</div>`:'';
   const nRec=recIds.length||cards.length, more=cards.length-nRec;
   const tog=more>0?`<button type="button" class="link moresys" id="moreSys">${SHOWALL?'Hide the other systems':`Show the other ${more} systems`}</button>`:'';
-  $('reco').innerHTML=`${banners}${verdict}${basis}${split}<div class="scards">${cards.slice(0,nRec).join('')}</div>${more>0&&SHOWALL?`<div class="scards">${cards.slice(nRec).join('')}</div>`:''}${tog}`;
+  $('reco').innerHTML=`${banners}${verdict}${basisOut}${split}<div class="scards">${cards.slice(0,nRec).join('')}</div>${more>0&&SHOWALL?`<div class="scards">${cards.slice(nRec).join('')}</div>`:''}${tog}`;
   $('wxDl').onclick=downloadWeather;
   if($('moreSys')) $('moreSys').onclick=()=>{ SHOWALL=!SHOWALL; renderReco(); };
 }
@@ -222,6 +224,17 @@ document.querySelectorAll('#inputs label[for]').forEach(l=>{ const el=$(l.htmlFo
   const w=document.createElement('span'); w.className='ubox'; el.replaceWith(w); w.append(el);
   const u=document.createElement('span'); u.className='u'; u.textContent=m[2]; w.append(u); el.style.paddingRight=Math.round(m[2].length*6.6+18)+'px'; });
 
+// engineering style sample: the nine setting sections in three groups
+if(document.documentElement.classList.contains('eng')){
+  const all=[...document.querySelectorAll('#inputs details')], at=document.createElement('span'), name=d=>d.querySelector('summary').textContent;
+  all[0].before(at);   // placeholder where the groups go
+  [['Design & climate',['Operating load','Design condition']],['Equipment',['Chillers','Heat rejection','Pumps']],['Costs & carbon',['Utility tariffs','Initial cost','Environmental','Electrical']]].forEach(([g,keys])=>{
+    const box=document.createElement('details'); box.className='sgroup'; box.innerHTML=`<summary>${g}</summary>`;
+    keys.forEach(k=>{ const d=all.find(x=>name(x).startsWith(k)); if(!d) return; const h=document.createElement('h4'); h.textContent=name(d); box.append(h);
+      [...d.childNodes].filter(n=>n.nodeName!=='SUMMARY').forEach(n=>box.append(n)); d.remove(); });
+    at.parentNode.insertBefore(box,at); });
+  at.remove();
+}
 document.querySelectorAll('#loopSeg button').forEach(b=>b.onclick=()=>{ document.querySelectorAll('#loopSeg button').forEach(x=>x.classList.remove('on')); b.classList.add('on'); LOOP=+b.dataset.l; renderMonthly(); });
 if(window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',run);
 loadCity();
