@@ -271,8 +271,6 @@ function PeriodView({ st, o, id, L, S, hrs, hs, play }) {
       <span><i className="lv-k-free" />Free cooling <b>{fmt(A.fr)} h</b> {pc(A.fr)}</span>
       <span><i className="lv-k-part" />Partial <b>{fmt(A.pa)} h</b> {pc(A.pa)}</span>
       <span><i className="lv-k-mech" />Chillers only <b>{fmt(A.me)} h</b> {pc(A.me)}</span>
-      <span>Electricity <b>{mwh(A.E)}</b></span><span>Water <b>{fmt(A.W)} m³</b></span>
-      <span>Ambient <b>avg {fmt(A.db, 1)} °C</b>, max {fmt(A.dbMax, 1)} °C</span>
     </div>
     <PlantSvg id={id} ac={ac} fc={fc} hxOn={A.fr + A.pa > 0} chOn={A.pa + A.me > 0} still={!play} t={t} />
   </>);
