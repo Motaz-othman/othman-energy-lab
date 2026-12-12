@@ -208,9 +208,9 @@ function Live({ st, id }) {
 
 // the plant drawing, shared by the hour and the period views
 function PlantSvg({ id, ac, fc, hxOn, chOn, still, t }) {
-  // every pipe ends with an arrow at the equipment (or tee) it flows into; grey when the branch is not running
+  // every pipe into equipment ends with an arrow; branches into tees end plain; grey when the branch is not running
   const KEY = { 'var(--lv-warm)': 'warm', 'var(--lv-cold)': 'cold', 'var(--lv-cw)': 'cw', 'var(--lv-cwc)': 'cwc', 'var(--lv-ref)': 'ref' };
-  const pipe = (on, col) => ({ className: `lv-pipe${on ? (still ? '' : ' lv-flow') : ' lv-off'}`, stroke: col, markerEnd: `url(#lva-${on ? KEY[col] : 'off'})` });
+  const pipe = (on, col, arrow = true) => ({ className: `lv-pipe${on ? (still ? '' : ' lv-flow') : ' lv-off'}`, stroke: col, markerEnd: arrow ? `url(#lva-${on ? KEY[col] : 'off'})` : undefined });
   const cwOn = hxOn || (chOn && !ac);
   return (
     <div className="rx-scroll"><svg className="lv-svg" viewBox="0 0 960 330" role="img" aria-label="The cooling plant">
@@ -218,26 +218,28 @@ function PlantSvg({ id, ac, fc, hxOn, chOn, still, t }) {
         <marker key={k} id={`lva-${k}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="3.4" markerHeight="3.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill={c} /></marker>)}</defs>
       <line x1="236" y1="16" x2="236" y2="314" className="lv-div" /><line x1="716" y1="16" x2="716" y2="314" className="lv-div" />
       <text className="lv-zone" x="20" y="32">DATA HALL</text><text className="lv-zone" x="252" y="32">PLANT</text><text className="lv-zone" x="732" y="32">OUTDOORS</text>
-      {/* loop: return from the hall into the plate HX (top left), out of the HX (bottom right) into the chiller evaporator (left); supply from the evaporator (bottom) back to the hall */}
-      {fc ? <><path d="M200 115 H310" {...pipe(true, 'var(--lv-warm)')} /><path d="M370 175 H450" {...pipe(true, 'var(--lv-warm)')} /></>
-        : <path d="M200 115 H420 V175 H450" {...pipe(true, 'var(--lv-warm)')} />}
-      <path d="M520 210 V240 H200" {...pipe(true, 'var(--lv-cold)')} />
-      {/* condenser water: supply header from outdoors with tees to the HX (bottom left) and the condenser (bottom right); return header from the HX (top right) and the condenser (top right) to outdoors */}
-      {(!ac || fc) && <><path d="M760 286 H660" {...pipe(cwOn, 'var(--lv-cwc)')} /><path d="M660 46 H845 V60" {...pipe(cwOn, 'var(--lv-cw)')} /></>}
-      {!ac && <><path d="M660 286 V190 H590" {...pipe(chOn, 'var(--lv-cwc)')} /><path d="M590 120 H660 V46" {...pipe(chOn, 'var(--lv-cw)')} /></>}
-      {fc && <><line className="lv-halo" x1="300" y1="231" x2="300" y2="249" /><path d="M660 286 H300 V175 H310" {...pipe(hxOn, 'var(--lv-cwc)')} /><path d="M370 115 H390 V46 H660" {...pipe(hxOn, 'var(--lv-cw)')} /></>}
+      {/* loop water. Plate HX, left face: in top, out bottom. Chiller evaporator, bottom face: in left, out right. Supply back to the hall. */}
+      {fc ? <><path d="M200 115 H290" {...pipe(true, 'var(--lv-warm)')} /><path d="M290 175 H265 V222 H470 V210" {...pipe(true, 'var(--lv-warm)')} /></>
+        : <path d="M200 115 H250 V222 H470 V210" {...pipe(true, 'var(--lv-warm)')} />}
+      <path d="M570 210 V244 H200" {...pipe(true, 'var(--lv-cold)')} />
+      {/* condenser water. Supply header from outdoors (bottom) with tees to the condenser and the HX; return header to outdoors (top).
+          Plate HX, right face: in bottom, out top. Chiller condenser, right face: in bottom, out top. */}
+      {(!ac || fc) && <><path d="M760 286 H660" {...pipe(cwOn, 'var(--lv-cwc)', false)} /><path d="M660 46 H845 V60" {...pipe(cwOn, 'var(--lv-cw)')} /></>}
+      {!ac && <><path d="M660 286 V190 H590" {...pipe(chOn, 'var(--lv-cwc)')} /><path d="M590 120 H660 V46" {...pipe(chOn, 'var(--lv-cw)', false)} /></>}
+      {fc && <><line className="lv-halo" x1="400" y1="213" x2="400" y2="231" /><line className="lv-halo" x1="400" y1="235" x2="400" y2="253" />
+        <path d="M660 286 H400 V175 H350" {...pipe(hxOn, 'var(--lv-cwc)')} /><path d="M350 115 H375 V46 H660" {...pipe(hxOn, 'var(--lv-cw)', false)} /></>}
       {!ac && fc && <><circle className="lv-tee" cx="660" cy="286" r="5" fill="var(--lv-cwc)" /><circle className="lv-tee" cx="660" cy="46" r="5" fill="var(--lv-cw)" /></>}
       {ac && <><path d="M590 120 H760" {...pipe(chOn, 'var(--lv-ref)')} /><path d="M760 190 H590" {...pipe(chOn, 'var(--lv-ref)')} /></>}
       <rect className="lv-box" x="30" y="100" width="170" height="160" /><text className="lv-lbl" x="44" y="138">{t.hall}</text>
       <text className="lv-sub" x="44" y="156">{t.load}</text>
-      {fc && <><rect className={`lv-box${hxOn ? '' : ' lv-idle'}`} x="310" y="100" width="60" height="90" /><text className="lv-lbl" x="376" y="204">Plate HX</text><text className="lv-sub" x="376" y="220">{t.hx}</text></>}
+      {fc && <><rect className={`lv-box${hxOn ? '' : ' lv-idle'}`} x="290" y="95" width="60" height="100" /><text className="lv-lbl" x="268" y="72">Plate HX</text><text className="lv-sub" x="268" y="87">{t.hx}</text></>}
       <rect className={`lv-box${chOn ? '' : ' lv-idle'}`} x="450" y="100" width="140" height="110" /><text className="lv-lbl" x="462" y="122">{ac ? 'Air-cooled chillers' : 'Water-cooled chillers'}</text>
       {t.ch.map((s, i) => <text key={i} className="lv-sub" x="462" y={142 + 18 * i}>{s}</text>)}
       <rect className="lv-box" x="760" y="60" width="170" height="236" /><text className="lv-lbl" x="772" y="84">{HR[id] || 'Heat rejection'}</text>
       {t.rj.map((s, i) => <text key={i} className="lv-sub" x="772" y={102 + 18 * i}>{s}</text>)}
       <text className="lv-tmp" x="206" y="107" fill="var(--lv-warm)">{t.ret}</text>
-      {fc && t.mid && <text className="lv-tmp" x="378" y="167" fill="var(--lv-warm)">{t.mid}</text>}
-      <text className="lv-tmp" x="206" y="258" fill="var(--lv-cold)">{t.sup}</text>
+      {fc && t.mid && <text className="lv-tmp" x="410" y="216" fill="var(--lv-warm)">{t.mid}</text>}
+      <text className="lv-tmp" x="206" y="262" fill="var(--lv-cold)">{t.sup}</text>
       {!ac && t.ecw && <text className="lv-tmp" x="772" y="262" fill="var(--lv-cwc)">{t.ecw}</text>}
       {fc && hxOn && t.tout && <text className="lv-tmp" x="420" y="280" fill="var(--lv-cwc)">{t.tout}</text>}
       {ac && t.tc && <text className="lv-tmp" x="772" y="150" fill="var(--lv-ref)">{t.tc}</text>}
