@@ -236,7 +236,10 @@ const Tower = ({ x, y, w, h, on, wet, coil }) => (
     <rect className={`lv-basin${wet ? '' : ' lv-dry'}`} x={x + 2} y={y + h - 14} width={w - 4} height="14" />
   </g>);
 
-const V2 = ({ x, y, vert }) => <g className="lv-v3">{vert ? <path d={`M${x - 6} ${y - 7} L${x + 6} ${y - 7} L${x - 6} ${y + 7} L${x + 6} ${y + 7} z`} /> : <path d={`M${x - 7} ${y - 6} L${x - 7} ${y + 6} L${x + 7} ${y - 6} L${x + 7} ${y + 6} z`} />}</g>;
+// 2-way control valve: valve body with a motorised actuator (stem and head), as V-1
+const V2 = ({ x, y, vert }) => <g className="lv-v3">{vert
+  ? <><path d={`M${x - 6} ${y - 7} L${x + 6} ${y - 7} L${x - 6} ${y + 7} L${x + 6} ${y + 7} z`} /><line x1={x} y1={y} x2={x + 13} y2={y} /><rect x={x + 13} y={y - 6} width="7" height="12" /></>
+  : <><path d={`M${x - 7} ${y - 6} L${x - 7} ${y + 6} L${x + 7} ${y - 6} L${x + 7} ${y + 6} z`} /><line x1={x} y1={y} x2={x} y2={y - 13} /><rect x={x - 6} y={y - 20} width="12" height="7" /></>}</g>;
 function PlantSvg({ id, ac, fc, hxOn, chOn, still, t, byOn = !hxOn, cbOn = !chOn }) {
   const KEY = { 'var(--lv-warm)': 'warm', 'var(--lv-cold)': 'cold', 'var(--lv-cw)': 'cw', 'var(--lv-cwc)': 'cwc', 'var(--lv-ref)': 'ref' };
   const pipe = (on, col, arrow = true) => ({ className: `lv-pipe${on ? (still ? '' : ' lv-flow') : ' lv-off'}`, stroke: col, markerEnd: arrow ? `url(#lva-${on ? KEY[col] : 'off'})` : undefined });
@@ -260,7 +263,7 @@ function PlantSvg({ id, ac, fc, hxOn, chOn, still, t, byOn = !hxOn, cbOn = !chOn
           <path d="M600 214 H700 V166" {...pipe(hxOn, 'var(--lv-warm)', false)} />
           <path d="M330 107 V46 H700 V166" {...pipe(byOn, 'var(--lv-warm)', false)} /><text className="lv-sub" x="352" y="41">{t.by || (byOn ? 'bypass open' : 'bypass closed')}</text>
           <path d="M700 166 H730" {...pipe(true, 'var(--lv-warm)', false)} /><path d="M730 166 H760" {...pipe(chOn, 'var(--lv-warm)')} />
-          <path d="M730 166 V214" {...pipe(cbOn, 'var(--lv-warm)', false)} /><V2 x={730} y={190} vert /><text className="lv-tag" x="738" y="194">V-2</text>
+          <path d="M730 166 V214" {...pipe(cbOn, 'var(--lv-warm)', false)} /><V2 x={730} y={190} vert /><text className="lv-tag" x="738" y="207">V-2</text>
           <circle className="lv-tee" cx="730" cy="166" r="4" fill="var(--lv-warm)" /><circle className="lv-tee" cx="730" cy="214" r="4" fill="var(--lv-cold)" />
           <circle className="lv-tee" cx="700" cy="166" r="4.5" fill="var(--lv-warm)" />
           <g className="lv-v3"><path d="M322 108 L330 115 L322 122 z M338 108 L330 115 L338 122 z M323 107 L330 115 L337 107 z" /><line x1="330" y1="115" x2="330" y2="128" /><rect x="324" y="128" width="12" height="7" /></g>
