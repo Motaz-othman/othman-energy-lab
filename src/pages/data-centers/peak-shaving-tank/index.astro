@@ -1,9 +1,14 @@
+---
+// Peak Shaving Tank: the checked plain-JavaScript tool (public/data-centers/peak-shaving-tank/js) with the Cooling Plant Selector
+// layout (shared tool shell) and a tank simulation of the hottest design day (React island). Scripts kept as they are (is:inline).
+import TankSim from '../../../components/TankSim.jsx';
+---
 <!DOCTYPE html>
 <html lang="en" class="eng">
 <head>
 <!-- Google tag (gtag.js) -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=GTM-WMV8R23W"></script>
-<script>
+<script is:inline async src="https://www.googletagmanager.com/gtag/js?id=GTM-WMV8R23W"></script>
+<script is:inline>
   window.dataLayer = window.dataLayer || [];
   function gtag(){dataLayer.push(arguments);}
   gtag('js', new Date());
@@ -29,13 +34,14 @@
 <link rel="stylesheet" href="../../shared/css/base.css">
 <link rel="stylesheet" href="../../shared/css/theme-eng.css?v=8">
 <link rel="stylesheet" href="../../shared/css/results.css">
+<link rel="stylesheet" href="../../shared/css/tool-shell.css">
 <!-- Chart.js: local copy in shared/lib/ (works offline); CDN fallback -->
-<script src="../../shared/lib/chart.umd.min.js"></script>
-<script>window.Chart||document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"><\/script>')</script>
+<script is:inline src="../../shared/lib/chart.umd.min.js"></script>
+<script is:inline>window.Chart||document.write('<script is:inline src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"><\/script>')</script>
 <meta name="author" content="Mutaz Othman">
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","name":"Peak Shaving Tank","url":"https://www.oenergylab.com/data-centers/peak-shaving-tank/","description":"Size a chilled-water tank that shaves the rare extreme-hour peak of a data center cooling plant, so the plant and its electrical supply need less rated power. By Othman Energy Lab.","applicationCategory":"BusinessApplication","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"creator":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"author":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Data Centers","item":"https://www.oenergylab.com/data-centers/"},{"@type":"ListItem","position":3,"name":"Peak Shaving Tank","item":"https://www.oenergylab.com/data-centers/peak-shaving-tank/"}]}]}</script>
+<script is:inline type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","name":"Peak Shaving Tank","url":"https://www.oenergylab.com/data-centers/peak-shaving-tank/","description":"Size a chilled-water tank that shaves the rare extreme-hour peak of a data center cooling plant, so the plant and its electrical supply need less rated power. By Othman Energy Lab.","applicationCategory":"BusinessApplication","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"creator":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"author":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Data Centers","item":"https://www.oenergylab.com/data-centers/"},{"@type":"ListItem","position":3,"name":"Peak Shaving Tank","item":"https://www.oenergylab.com/data-centers/peak-shaving-tank/"}]}]}</script>
 </head>
-<body class="wide">
+<body class="wide" data-shell="Run simulation">
 <header class="sitebar" data-root="../../" data-page="data-centers"></header>
 <div class="pagehead">
   <nav class="crumbs" aria-label="Breadcrumb"><a href="../../index.html">Home</a> / <a href="../index.html">Data Centers</a> / Peak Shaving Tank</nav>
@@ -97,6 +103,7 @@
 <section class="results">
   <div class="colhead"><b>Results</b><span id="gStatus"></span></div>
   <div class="card hero" id="gRes"><div class="note">Calculating…</div></div>
+  <div class="card simcard" id="simCard"><TankSim kind="peak" client:only="react" /></div>
   <div class="card" id="gCurves">
     <div class="ctitle" id="gChartTitle">Hottest day: cooling plant power</div>
     <div class="legend"><span><i style="background:var(--grey2)"></i>Without tank</span><span><i style="background:var(--brand)"></i>With tank</span><span><i class="sw shave"></i>Covered by the tank</span><span><i class="sw rech"></i>Night recharge</span></div>
@@ -110,14 +117,15 @@
 <p class="toolfoot">How it works and how to read the results: <a href="../../articles/how-to-use-peak-shaving-tank/index.html">How to use the Peak Shaving Tank</a>. Screening-level results; confirm with vendor selections and a detailed design.</p>
 
 <footer class="sitefoot" data-root="../../"></footer>
-<script src="../../shared/js/site.js"></script>
-<script src="../../shared/js/ui.js"></script>
-<script src="../../shared/js/cities.js"></script>
-<script src="../../shared/js/psychro.js"></script>
-<script src="../../shared/js/weather.js"></script>
-<script src="../../shared/js/cooling-model.js"></script>
-<script src="../../shared/js/tank.js"></script>
-<script src="js/peak.js"></script>
-<script src="js/app.js"></script>
+<script is:inline src="../../shared/js/site.js"></script>
+<script is:inline src="../../shared/js/ui.js"></script>
+<script is:inline src="../../shared/js/cities.js"></script>
+<script is:inline src="../../shared/js/psychro.js"></script>
+<script is:inline src="../../shared/js/weather.js"></script>
+<script is:inline src="../../shared/js/cooling-model.js"></script>
+<script is:inline src="../../shared/js/tank.js"></script>
+<script is:inline src="../../shared/js/tool-shell.js"></script>
+<script is:inline src="js/peak.js"></script>
+<script is:inline src="js/app.js"></script>
 </body>
 </html>

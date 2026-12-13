@@ -8,10 +8,12 @@ function rideThroughTank(i){
   return {dT,E,Vnet,V,...tankShape(V,i.Hmax),cost:V*i.costV};
 }
 
+var SIM_RT=null;
 function run(){
   const lim=(v,a,b)=>Math.min(b,Math.max(a,v));   // typed values are not held to the min / max of the fields
   const i={Q:Math.max(0.1,num('eQ',20))*1000,min:Math.max(0.5,num('eMin',10)),Ts:num('eTs',30),Tr:num('eTr',40),eff:lim(num('eEff',85),50,100)/100,margin:Math.max(0,num('eMar',20))/100,Hmax:Math.max(3,num('eH',15)),costV:Math.max(0,num('eCost',500))};
   const r=rideThroughTank(i);
+  SIM_RT={Q:i.Q,min:i.min,Ts:i.Ts,Tr:i.Tr,V:r.V,E:r.E,margin:i.margin};   // the tank simulation (React island): the changeover, minute by minute
   $('eRes').innerHTML=`
     <div class="big4">
       <div class="bn"><div class="v good">${fmt(r.V)} <small>m³</small></div><div class="l">Tank volume, with ${fmt(i.margin*100)}% margin</div></div>
@@ -22,5 +24,5 @@ function run(){
     <div class="tankrow">${tankSvg(r.D,r.H)}</div>`;
 
 }
-document.querySelectorAll('#inEmg input').forEach(el=>el.addEventListener('input',run));
-run();
+document.querySelectorAll('#inEmg input').forEach(el=>el.addEventListener('input',()=>{ run(); window.dispatchEvent(new Event('oel:run')); }));
+run(); window.dispatchEvent(new Event('oel:run'));

@@ -159,14 +159,21 @@ export default function BmsPlant({ v }) {
           onPointerDown={pDown} onPointerMove={pMove} onPointerUp={pUp} onPointerCancel={pUp} onDoubleClick={() => setVb(FIT)}
           onClickCapture={(e) => { if (ptr.current.moved) { e.stopPropagation(); ptr.current.moved = false; } }} role="img" aria-label="Cooling plant: equipment, lines, temperatures and status" className={tip ? 'bm-dim' : ''}>
           <Defs />
-          {v.kind === 'wc' ? <WcPlant v={v} L={L} pre={pre} T={T} F={F} /> : <AcPlant v={v} L={L} pre={pre} T={T} F={F} />}
-          <g>
+          {v.kind === 'tank' ? <TankPlant v={v} L={L} T={T} F={F} /> : v.kind === 'wc' ? <WcPlant v={v} L={L} pre={pre} T={T} F={F} /> : <AcPlant v={v} L={L} pre={pre} T={T} F={F} />}
+          {v.power && <g>
+            <rect x="930" y="40" width="206" height="62" fill="#24282d" stroke="#5d656e" />
+            <path d="M950 52 l-8 18 h8 l-4 16 l12 -22 h-8 l4 -12 z" fill={v.power.ok ? '#f0c419' : '#e2672f'} stroke="#111" />
+            <text className="bm-lbl" x="966" y="56">Power supply</text>
+            <text className="bm-tmp" x="966" y="76" fill="#fff">{v.power.src}</text>
+            <text className="bm-sm" x="966" y="93">{v.power.note}</text>
+          </g>}
+          {v.amb && <g>
             <rect x="960" y="40" width="176" height="62" fill="#24282d" stroke="#5d656e" />
             <rect x="972" y="50" width="8" height="34" rx="4" fill="#e8ebef" stroke="#111" /><rect x="974" y="62" width="4" height="20" fill="#e53935" /><circle cx="976" cy="88" r="7" fill="#e53935" stroke="#111" />
             <text className="bm-lbl" x="992" y="56">{v.ambT}</text>
             <text className="bm-sm" x="992" y="74">Dry-bulb</text><text className="bm-tmp" x="1128" y="74" textAnchor="end" fill="#fff">{fmtT(v.amb.db)}</text>
-            <text className="bm-sm" x="992" y="92">Wet-bulb</text><text className="bm-tmp" x="1128" y="92" textAnchor="end" fill="#fff">{fmtT(v.amb.wb)}</text>
-          </g>
+            {v.amb.wb != null && <><text className="bm-sm" x="992" y="92">Wet-bulb</text><text className="bm-tmp" x="1128" y="92" textAnchor="end" fill="#fff">{fmtT(v.amb.wb)}</text></>}
+          </g>}
         </svg>
       </div>
     </div>);
@@ -316,5 +323,45 @@ function AcPlant({ v, L, pre, T, F }) {
     </>}
     <Chev x={200} y={232} c="warm" />{fc && v.hxOn && <><Chev x={500} y={232} c="warm" /><Chev x={610} y={350} r={90} c={pre} /></>}{fc && v.byOn && <Chev x={600} y={150} c="warm" />}<Chev x={600} y={470} r={180} c="cold" />
     <Tmp x={130} y={224} v={T.ret} c="warm" />{fc && v.hxOn && <Tmp x={616} y={356} v={T.mid} c={pre} />}
+  </g>);
+}
+
+// chilled-water storage plant (Peak Shaving Tank, Ride-Through Tank): air-cooled chillers outdoors, a stratified tank between the
+// return and supply headers. Discharging: warm return water enters the top, cold water leaves the bottom to the supply.
+// Charging: the chillers make more cold water than the load takes; it enters the bottom and pushes warm water out of the top.
+function TankPlant({ v, L, T, F }) {
+  const k = v.tank, lv = Math.max(0, Math.min(1, k.level)), x = 516, y = 266, w = 88, h = 170, ch = (h - 8) * lv, dis = k.dis > 0, chg = !dis && k.chg > 0;
+  const tInfo = (a) => [a, k.flowT || '', ''];
+  return (<g>
+    <Zones split={820} />
+    {L('M110 232 H560', 'warm', true, ['Loop return from the ' + (v.air ? 'fan walls' : 'CDUs'), fmtT(T.ret), fmtF(F.loop)])}
+    {L('M560 232 H760 V380 H860', 'warm', v.chOn, ['Return to the chillers', fmtT(T.ret), v.chOn ? fmtF(F.ch) : ''])}
+    {L('M860 424 H780 V470 H560', 'cold', v.chOn, ['Chilled water leaving the chillers', fmtT(T.sup), v.chOn ? fmtF(F.ch) : ''])}
+    {L('M560 470 H344', 'cold', true, ['Chilled water to P-1', fmtT(T.sup), fmtF(F.loop)])}
+    {chg ? <>{L('M560 266 V232', 'warm', true, tInfo('Warm water pushed out of the tank top (charging)'))}{L('M560 470 V436', 'cold', true, tInfo('Cold water into the tank bottom (charging)'))}</>
+      : <>{L('M560 232 V266', 'warm', dis, tInfo(dis ? 'Warm return water into the tank top (discharging)' : 'Tank top connection (idle)'))}{L('M560 436 V470', 'cold', dis, tInfo(dis ? 'Cold water from the tank bottom to the supply (discharging)' : 'Tank bottom connection (idle)'))}</>}
+    <circle cx="560" cy="232" r="4.5" fill={COL.warm} stroke="#111" /><circle cx="560" cy="470" r="4.5" fill={COL.cold} stroke="#111" />
+    <g>
+      <rect x={x} y={y} width={w} height={h} rx="8" fill="url(#bm-metalH)" stroke="#222" strokeWidth="1.4" />
+      <rect x={x + 4} y={y + 4} width={w - 8} height={h - 8 - ch} rx="4" fill="#b8483f" />
+      <rect x={x + 4} y={y + h - 4 - ch} width={w - 8} height={ch} rx="4" fill="#2f6fbf" />
+      {lv > 0.01 && lv < 0.99 && <rect x={x + 4} y={y + h - 4 - ch - 3} width={w - 8} height="6" fill="#8a6fa0" opacity=".8" />}
+      <text className="bm-tmp" x={x + w / 2} y={y + h / 2 + 5} textAnchor="middle" fill="#fff">{Math.round(lv * 100)} %</text>
+      <line x1={x + w + 8} y1={y + 6} x2={x + w + 8} y2={y + h - 6} stroke="#9aa3ad" strokeDasharray="3 3" />
+    </g>
+    <Lbl x={x + w + 16} y={y + 14} t="TES tank" on={dis || chg} />
+    <text className="bm-sm" x={x + w + 16} y={y + 32}>{k.volT}</text>
+    <text className="bm-sm" x={x + w + 16} y={y + 48}>{dis ? 'Discharging' : chg ? 'Charging' : 'Holding'}</text>
+    {k.rateT && (dis || chg) && <text className="bm-tmp" x={x + w + 16} y={y + 66} fill={dis ? TXT.warm : TXT.cold}>{k.rateT}</text>}
+    <Valve x={560} y={453} vert /><Lbl x={578} y={466} t="V-7" on={dis || chg} />
+    <SupplyP1 v={v} L={L} T={T} F={F} />
+    <Hall v={v} />
+    <g className={v.chOn ? '' : 'bm-off'}><Coil x={860} y={360} w={150} h={80} on={v.chOn} /></g>
+    <Lbl x={860} y={326} t="Air-cooled chillers" on={v.chOn} />
+    {v.chT && <text className="bm-tmp" x="870" y="470" fill={v.chOn ? '#7fe0a8' : '#ffb3aa'}>{v.chT}</text>}
+    <Chev x={200} y={232} c="warm" /><Chev x={450} y={470} r={180} c="cold" />
+    {dis && <Chev x={560} y={250} r={90} c="warm" />}
+    {chg && <Chev x={560} y={250} r={-90} c="warm" />}
+    <Tmp x={130} y={224} v={T.ret} c="warm" />
   </g>);
 }

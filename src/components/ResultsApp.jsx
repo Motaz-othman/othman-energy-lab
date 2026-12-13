@@ -171,7 +171,7 @@ const RES_L = [['y', 'Year'], ['m', 'Month'], ['d', 'Day'], ['h', 'Hour']];
 
 // timeline under the plant screen: transport buttons, segmented track with labelled ticks, the steps played filled in,
 // a playhead that glides between steps while playing; click or drag to seek, arrow keys / Home / End on the track
-function Timeline({ N, i, seek, lab, pos, ms, what, play, toggle, stop }) {
+export function Timeline({ N, i, seek, lab, pos, ms, what, play, toggle, stop }) {
   const tr = useRef(null), go = (k) => { stop(); seek(Math.max(0, Math.min(N - 1, k))); };
   const at = (e) => { const r = tr.current.getBoundingClientRect(); return Math.floor(((e.clientX - r.left) / r.width) * N); };
   const x = ((i + 0.5) / N) * 100, ease = play ? `${ms}ms linear` : '160ms ease-out';

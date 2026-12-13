@@ -4,6 +4,7 @@ const rgba=(hex,a)=>{ const h=hex.replace('#',''), n=parseInt(h.length===3?h.spl
 const MW=kw=>fmt(kw/1000,2);
 
 let WX=null, ST=null, I=null, YC=null, timer=null, req=0;
+var SIM_TANK=null;   // the tank simulation (React island): the hottest design day, hour by hour
 [...new Set(CITIES.map(c=>c.g))].forEach(g=>{ const og=document.createElement('optgroup'); og.label=g;
   CITIES.filter(c=>c.g===g).forEach(c=>{ const o=document.createElement('option'); o.value=c.id; o.textContent=c.name; og.appendChild(o); }); $('gCity').appendChild(og); });
 // the method's heatwave is built from dry-bulb, so it applies to air-cooled systems; wet systems peak in humid hours
@@ -71,6 +72,10 @@ function render(){
     </div>
     <div class="verdict${c.safe?'':' warn'}">${msg}${c.cut<0.03*c.Prated0?` <span class="note">The cut is small: a tank adds little here.</span>`:''}</div>${uses}${safeNote}`;
   charts_(c);
+  const day=hotDay(ST.base,ST.DR);
+  SIM_TANK={E:c.graph.E,V:c.V,Prated:c.Prated,Ts:I.Ts,Tr:I.Tr,hrs:c.graph.tank.map((g,j)=>{ const h=(6+j)%24, dy=isDay(I,h);
+    return {h,db:day[h].db,wb:day[h].wb,day:dy,q:dy?I.Q:I.Q*I.night,P:g.P,P0:c.graph.orig[j].P,dis:g.dis,chg:g.chg,soc:g.soc}; })};
+  window.dispatchEvent(new Event('oel:run'));
   const yc=yearCheck(ST,I,WX,{a:num('gKa',1.35)/100,w:num('gKw',0)/100},c); YC=yc;
   if(c.cut>0) $('gRes').insertAdjacentHTML('beforeend',`<div class="note">Typical-year check: ${yc.ok?`covered, ${fmt(yc.hours)} h/yr, deepest draw ${fmt(yc.share*100)}% of the storage`:`<b>not covered</b>: deepest draw ${fmt(yc.share*100)}% of the storage`}.</div>`);
 }
