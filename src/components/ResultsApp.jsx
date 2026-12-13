@@ -91,7 +91,7 @@ function Overview({ st, all, setAll, open, pick }) {
                   {COLS.map((c, j) => { const hi = !r.excluded && best[j] != null && c[2](r) <= best[j] * (1 + 1e-6) + 1e-9;
                     return <td key={c[0]} className={`rx-n${hi ? ' rx-best' : ''}`}>{c[3](r)}</td>; })}
                   
-                  <td className="rx-gocell"><span className="rx-go">{on ? 'Close' : 'Open'}</span></td>
+                  <td className="rx-gocell"><span className="rx-go">{on ? 'Close' : 'Run'}</span></td>
                 </tr>); })}
             </tbody>
           </table>
