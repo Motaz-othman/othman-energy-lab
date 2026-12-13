@@ -189,3 +189,7 @@ html.rv-on .rv.in{opacity:1;transform:none}
 .lab h2{margin-bottom:6px}
 .hx-lead{max-width:34ch}
 @media (max-width:900px){.hx-top{grid-template-columns:1fr;gap:16px}.hx-lead{max-width:none;font-size:16.5px}.cx-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-right:-16px;padding-right:16px}.cx-chips button{flex:none}}
+/* articles: grid of six, no carousel */
+.agrid.ag3{grid-template-columns:repeat(3,1fr)}
+@media (max-width:900px){.agrid.ag3{grid-template-columns:1fr 1fr}}
+@media (max-width:560px){.agrid.ag3{grid-template-columns:1fr}.agrid.ag3 .acard{flex-direction:row;align-items:center;gap:0;padding:0}.agrid.ag3 .acard>.photo{flex:none;width:110px;height:84px;margin:0}.agrid.ag3 .acard>:not(.photo){margin:0 14px}.agrid.ag3 .acard .atag{display:none}}

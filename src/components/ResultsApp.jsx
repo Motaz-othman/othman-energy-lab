@@ -76,6 +76,7 @@ function Overview({ st, all, setAll, open, pick }) {
     {tot > 1.0001 && <p className="rx-line"><b>Equipment sized for {pc(tot)}% of IT load</b> (liquid {pc(P.lcp)}%, air {pc(P.acp)}%) for flexibility. Results use the real heat, 100%: peak at liquid {pc(1 - P.acp)}% / air {pc(P.acp)}%, annual at liquid {pc(P.lcp)}% / air {pc(1 - P.lcp)}%.</p>}
     {tot <= 1.0001 && P.acp > P.acpIn + 1e-6 && <p className="rx-line">Air loop raised to {pc(P.acp)}% so the two loops cover 100% of the IT load.</p>}
     <Basis st={st} />
+    <Verdict st={st} />
     <div className="rx-res">
       <div className="rx-schedbox" id="rx-sched">
         <div className="rx-scroll">
@@ -107,6 +108,37 @@ function Overview({ st, all, setAll, open, pick }) {
       </div>
     </div>
   </>);
+}
+
+// how firm the ranking is: #1 against #2, and whether #1 stays first when one priority counts 25 % or 50 % more or less
+const CRIT = [['Electricity', 'E'], ['Water', 'W'], ['Peak power', 'peak'], ['Initial cost', 'capMid'], ['CO₂', 'co2']];
+const LVL = { clear: ['Clear winner', 'rx-firm'], lead: ['Leads', 'rx-lead'], close: ['Close call', 'rx-close'] };
+function Verdict({ st }) {
+  const { P, RES, DES, RANK } = st, score = G('score'), W = G('WEIGHTS');
+  const v = useMemo(() => {
+    if (!score || !W || !RANK || RANK.length < 2) return null;
+    const a = RANK[0], b = RANK[1], clone = () => Object.fromEntries(Object.entries(RES).map(([k, r]) => [k, { ...r }]));
+    const flipsAt = (f) => { const fl = {};
+      W.forEach((w) => { if (!P[w.id]) return; const l = w.l.replace(/ \(.*\)/, '').toLowerCase();
+        [[1 + f, 'more'], [1 - f, 'less']].forEach(([m, t]) => { const r = score(clone(), { ...P, [w.id]: P[w.id] * m }, DES); if (r[0] && r[0] !== a) (fl[r[0]] = fl[r[0]] || []).push(`${l} counts ${f * 100} % ${t}`); }); });
+      return fl; };
+    const f25 = flipsAt(0.25), f50 = Object.keys(f25).length ? f25 : flipsAt(0.5);
+    const lvl = Object.keys(f25).length ? 'close' : Object.keys(f50).length ? 'lead' : 'clear';
+    const diff = CRIT.map(([l, k]) => { const x = RES[a][k], y = RES[b][k]; return [l, Math.abs(y) < 1e-9 ? (Math.abs(x) < 1e-9 ? 0 : null) : (x - y) / y * 100]; });
+    return { a, b, gap: RES[a].score - RES[b].score, flips: lvl === 'clear' ? {} : f50, lvl, diff };
+  }, [st.t]);
+  if (!v) return null;
+  const { a, b, gap, flips, lvl, diff } = v, nm = (id) => RES[id].o.short;
+  const why = Object.entries(flips).map(([id, labs], i) => <span key={id}>{i ? ' ' : ''}<b>{nm(id)}</b> ranks first if {labs.slice(0, 2).join(', or ')}{labs.length > 2 ? ` (+${labs.length - 2} more)` : ''}.</span>);
+  return (
+    <section className={`rx-verdict ${LVL[lvl][1]}`} aria-label="How firm the ranking is">
+      <div className="rx-vh"><span className="rx-vtag">{LVL[lvl][0]}</span>
+        <p>{lvl === 'clear' && <><b>{nm(a)}</b> stays first when any one priority counts 50 % more or less.</>}
+          {lvl === 'lead' && <><b>{nm(a)}</b> stays first within ±25 % on each priority. {why}</>}
+          {lvl === 'close' && <><b>{nm(a)}</b> leads by {fmt(gap, 1)} of 100 points. {why}</>}</p></div>
+      <div className="rx-vd"><span className="rx-vl">#1 against #2 ({nm(b)})</span>
+        {diff.map(([l, d]) => <span key={l} className={d == null ? 'rx-dn' : d < -0.5 ? 'rx-up' : d > 0.5 ? 'rx-dn' : ''}>{l} <b>{d == null ? 'vs none' : Math.abs(d) < 0.5 ? 'same' : d > 200 ? `×${fmt(1 + d / 100, 0)}` : `${d > 0 ? '+' : '−'}${fmt(Math.abs(d), Math.abs(d) < 10 ? 1 : 0)} %`}</b></span>)}</div>
+    </section>);
 }
 
 // the case the simulation was run for, above the results table
