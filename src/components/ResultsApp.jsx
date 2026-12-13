@@ -273,7 +273,7 @@ function PeriodView({ st, o, id, L, S, hrs, hs, play }) {
   const T = { ret: L.Tr, sup: L.Ts, mid: fc && z.toN ? Math.min(L.Tr, z.to / z.toN) : null, cwS: wc && z.cwN ? z.cw / z.cwN : null };
   const v = { kind: ac ? 'ac' : 'wc', id, fc, air: L.name === 'Air', hallT: `${L.name === 'Air' ? 'Fan walls' : 'CDUs'} · ${fmt(L.Q / 1000, 1)} MW`, outT: OUT_T[id] || '',
     ambT: 'Ambient (avg)', amb: { db: z.db / k, wb: z.wb / k }, hxOn, chOn, cbOn: fr > 0, byOn: fc && me > 0, cwOn, fanOn: Ef > 0, wet: Wm > 0.5,
-    T, F: { loop: Fl }, tc: null, water, panels, still: !play };
+    T, F: { loop: Fl }, tc: null, water, panels };
   return <BmsPlant v={v} />;
 }
 
