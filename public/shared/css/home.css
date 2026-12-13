@@ -209,3 +209,52 @@ main>section.paths+section.wrap{padding-top:48px}
 @media (max-width:820px){.paths-in{grid-template-columns:1fr}.path{border-left:0;border-top:1px solid var(--border)}.path:first-child{border-top:0}}
 .path p{flex-direction:column;align-items:flex-start;gap:4px}
 .cx-basis a{color:var(--brand-ink);font-weight:600;text-decoration:none}.cx-basis a:hover{text-decoration:underline}
+
+/* ---- v4: platform home ---- */
+/* showcase: four areas, one stage */
+.sx{margin:0;background:var(--navy);border:1px solid var(--navy)}
+.sx-tabs{display:flex;align-items:stretch;border-bottom:3px solid var(--brand)}
+.sx-tabs [role=tab]{flex:1;display:flex;align-items:center;gap:10px;padding:12px 16px;background:transparent;border:0;border-right:1px solid #22344e;color:#9fb0c6;font:600 15px var(--font);text-align:left;cursor:pointer}
+.sx-tabs [role=tab] b{font-family:var(--cond);font-size:13px;color:#5f7391}
+.sx-tabs [role=tab]:hover{color:#fff}
+.sx-tabs [role=tab][aria-selected=true]{background:#16263d;color:#fff}
+.sx-tabs [role=tab][aria-selected=true] b{color:#7cc0ff}
+.sx-tabs .hx-pp{flex:none;margin:auto 12px}
+.sx-stage{position:relative;aspect-ratio:1280/664;background:#1d2733;overflow:hidden}
+.sx-pane{position:absolute;inset:0;opacity:0;transition:opacity .5s ease;pointer-events:none}
+.sx-pane.on{opacity:1;pointer-events:auto}
+.sx-pane video,.sx-pane img{display:block;width:100%;height:100%;object-fit:cover;object-position:left top;background:#fff}
+.sx-pane img{transform:scale(1.02);transition:transform 7s linear}
+.sx-pane.on img{transform:scale(1.07)}
+.sx-cap{position:relative;padding:10px 16px;min-height:44px;color:#c9d4e2;font-size:14px;background:var(--navy)}
+.sx-c{display:none}.sx-c.on{display:block}
+.sx-c b{color:#fff;font-family:var(--cond);font-size:15px;font-weight:600;margin-right:10px}
+.sx-c a{color:#7cc0ff;font-weight:600;text-decoration:none;margin-left:10px;white-space:nowrap}
+.sx-c a:hover{text-decoration:underline}
+.sx-prog{position:absolute;left:0;top:0;height:2px;width:0;background:#7cc0ff}
+.sx-prog.run{animation:sxp var(--d,7s) linear forwards}
+@keyframes sxp{to{width:100%}}
+@media (max-width:760px){.sx-tabs{flex-wrap:wrap}.sx-tabs [role=tab]{flex:1 1 50%;padding:10px 12px;font-size:13.5px;border-bottom:1px solid #22344e}.sx-tabs .hx-pp{display:none}}
+@media (prefers-reduced-motion:reduce){.sx-pane,.sx-pane img{transition:none!important;transform:none!important}.sx-prog{display:none}}
+/* engineering areas */
+main>section.dx{padding-top:56px}
+.dx-grid{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--border);background:var(--surface)}
+.dx-c{display:flex;flex-direction:column;gap:6px;padding:22px 22px 20px;border-left:1px solid var(--border)}
+.dx-c:first-child{border-left:0}
+.dx-i{width:44px;height:44px;display:grid;place-items:center;border:1px solid var(--border);color:var(--brand);margin-bottom:6px}
+.dx-i svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.dx-c h3{margin:0;font-size:18px;color:var(--text);text-transform:none;letter-spacing:0}
+.dx-c p{margin:0;font-size:14px;color:var(--text2);line-height:1.5}
+.dx-c ul{list-style:none;margin:8px 0 0;padding:10px 0 0;border-top:1px solid var(--border);display:grid;gap:5px}
+.dx-c a{font-size:14px;font-weight:600;color:var(--brand-ink);text-decoration:none}
+.dx-c a::after{content:" →"}
+.dx-c a:hover{text-decoration:underline;text-underline-offset:3px}
+@media (max-width:1000px){.dx-grid{grid-template-columns:1fr 1fr}.dx-c:nth-child(3){border-left:0}.dx-c:nth-child(n+3){border-top:1px solid var(--border)}}
+@media (max-width:560px){.dx-grid{grid-template-columns:1fr}.dx-c{border-left:0!important;border-top:1px solid var(--border)}.dx-c:first-child{border-top:0}}
+/* tools: six equal cards with their area */
+.tx-grid.tx-6{grid-template-columns:repeat(3,1fr)}
+.tx-d{font-family:var(--cond);font-size:11.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+.tx-card .tx-go{top:auto;bottom:16px}
+@media (max-width:900px){.tx-grid.tx-6{grid-template-columns:1fr 1fr}}
+@media (max-width:540px){.tx-grid.tx-6{grid-template-columns:1fr}}
+.mores{display:flex;gap:20px;flex-wrap:wrap}

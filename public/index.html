@@ -29,7 +29,7 @@
 <link rel="preload" as="image" href="shared/img/home/plant-sim.jpg">
 <link rel="stylesheet" href="shared/css/base.css">
 <link rel="stylesheet" href="shared/css/theme-eng.css?v=8">
-<link rel="stylesheet" href="shared/css/home.css?v=3">
+<link rel="stylesheet" href="shared/css/home.css?v=4">
 <meta name="author" content="Mutaz Othman">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://www.oenergylab.com/#org","name":"Othman Energy Lab","url":"https://www.oenergylab.com/","logo":"https://www.oenergylab.com/shared/img/apple-touch-icon.png","email":"Mutaz.othman@outlook.com","slogan":"Code-based. Beyond the minimum.","founder":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"description":"Engineering tools and analysis that guide engineers and clients to the right cooling and energy system for critical and high-demand buildings: less energy, lower cost and a cleaner planet."},{"@type":"WebSite","@id":"https://www.oenergylab.com/#website","name":"Othman Energy Lab","url":"https://www.oenergylab.com/","publisher":{"@id":"https://www.oenergylab.com/#org"},"inLanguage":"en"},{"@type":"Person","@id":"https://www.oenergylab.com/about/#mutaz-othman","name":"Mutaz Othman","honorificPrefix":"Eng.","jobTitle":"Mechanical Design Engineer, Mission-Critical and High-Demand Buildings","description":"Mechanical design engineer with 11 years of experience in the GCC, designing HVAC and cooling systems for mission-critical facilities (data centers, healthcare) and high-demand buildings such as malls and high-rise towers. Founder of Othman Energy Lab.","url":"https://www.oenergylab.com/about/","sameAs":["https://www.linkedin.com/in/mutaz-othman-48aa1556/"],"worksFor":{"@id":"https://www.oenergylab.com/#org"},"knowsAbout":["Data center cooling","HVAC design","Chilled water plants","Liquid cooling","Thermal energy storage","ASHRAE 90.1","ASHRAE 90.4","Energy efficiency","Healthcare HVAC","High-rise building HVAC"]}]}</script>
 </head>
@@ -41,42 +41,61 @@
     <div class="wrap">
       <div class="hx-top">
         <div>
-          <p class="hx-eye">Data center cooling</p>
+          <p class="hx-eye">Engineering platform · data center cooling and energy</p>
           <h1>Choose the right system.</h1>
         </div>
         <div class="hx-side">
-          <p class="hx-lead">Seven cooling plants, simulated hour by hour for your city and load.</p>
-          <div class="hx-cta"><a class="btn primary" href="data-centers/cooling-plant/index.html">Open the Cooling Plant Selector</a><a class="btn" href="#tools">All tools</a></div>
+          <p class="hx-lead">Simulation tools, benchmarks and design guides for cooling plants, thermal storage and liquid cooling. Measured weather, ASHRAE basis.</p>
+          <div class="hx-cta"><a class="btn primary" href="#tools">Explore the tools</a><a class="btn" href="data-centers/benchmarks/index.html">View benchmarks</a></div>
         </div>
       </div>
-      <figure class="hx-sim">
-        <figcaption><span class="dotlive" aria-hidden="true"></span><b>Live model</b><span class="hx-chips"><span>Dubai</span><span>20 MW IT</span><span>Water-cooled + towers</span><span>Year view</span></span><button type="button" class="hx-pp" aria-label="Pause video">Pause</button></figcaption>
-        <video class="hx-vid" src="shared/img/home/plant-sim.mp4" poster="shared/img/home/plant-sim.jpg" muted loop playsinline preload="metadata" width="1280" height="664" aria-label="Recording of the plant simulation: valves, pumps, chillers and the cooling tower change state month by month over a year in Dubai"></video>
+      <figure class="sx" id="showcase">
+        <div class="sx-tabs" role="tablist" aria-label="Platform areas">
+          <button type="button" role="tab" aria-selected="true" data-i="0"><b>01</b>Cooling plants</button>
+          <button type="button" role="tab" aria-selected="false" data-i="1"><b>02</b>Thermal storage</button>
+          <button type="button" role="tab" aria-selected="false" data-i="2"><b>03</b>Liquid cooling</button>
+          <button type="button" role="tab" aria-selected="false" data-i="3"><b>04</b>Benchmarks</button>
+          <button type="button" class="hx-pp" aria-label="Pause">Pause</button>
+        </div>
+        <div class="sx-stage">
+          <div class="sx-pane on" data-i="0"><video class="hx-vid" src="shared/img/home/plant-sim.mp4" poster="shared/img/home/plant-sim.jpg" muted playsinline preload="metadata" width="1280" height="664" aria-label="Plant simulation: valves, pumps, chillers and the cooling tower change state month by month over a year in Dubai"></video></div>
+          <div class="sx-pane" data-i="1"><img src="shared/img/home/peak-shaving-tank.jpg" alt="Peak Shaving Tank simulation: the chilled-water tank discharging on the hottest design day" width="960" height="540" loading="lazy" decoding="async"></div>
+          <div class="sx-pane" data-i="2"><img src="shared/img/home/rack-cooling.jpg" alt="Liquid Rack Cooling: coolant flow per GPU rack and the coolant return after a load jump" width="960" height="540" loading="lazy" decoding="async"></div>
+          <div class="sx-pane" data-i="3"><img src="shared/img/home/benchmarks.svg" alt="Chart: cooling pPUE of the top-ranked plant against air-cooled chillers in twelve cities" width="1280" height="664" loading="lazy" decoding="async"></div>
+        </div>
+        <figcaption class="sx-cap">
+          <span class="sx-c on" data-i="0"><b>Cooling Plant Selector</b> Seven plants simulated hour by hour · Dubai · 20 MW · year view <a href="data-centers/cooling-plant/index.html">Open →</a></span>
+          <span class="sx-c" data-i="1"><b>Peak Shaving Tank</b> Chilled-water tank carrying the hottest design day <a href="data-centers/peak-shaving-tank/index.html">Open →</a></span>
+          <span class="sx-c" data-i="2"><b>Liquid Rack Cooling</b> Coolant flow, supply temperature and safe minimum flow per GPU rack <a href="data-centers/rack-cooling/index.html">Open →</a></span>
+          <span class="sx-c" data-i="3"><b>Benchmarks</b> 33 cities × 7 cooling plants from the same hourly model <a href="data-centers/benchmarks/index.html">Open →</a></span>
+          <i class="sx-prog" aria-hidden="true"></i>
+        </figcaption>
       </figure>
     </div>
   </section>
 
   <section class="facts" aria-label="Key figures">
     <div class="wrap facts-in">
-      <div><b data-n="8760">8,760</b><span>hours per year</span></div>
-      <div><b data-n="7">7</b><span>cooling plants</span></div>
-      <div><b data-n="33">33</b><span>cities</span></div>
-      <div><b data-n="5">5</b><span>free tools</span></div>
+      <div><b data-n="4">4</b><span>engineering areas</span></div>
+      <div><b data-n="6">6</b><span>tools and datasets</span></div>
+      <div><b data-n="33">33</b><span>cities, measured weather</span></div>
+      <div><b data-n="8760">8,760</b><span>hours per simulation</span></div>
     </div>
   </section>
 
-  <section class="paths wrap rv" aria-label="Start here">
-    <p class="kick">Start here</p>
-    <div class="paths-in">
-      <div class="path"><span class="pn">01</span><h3>Which plant for my site?</h3><p><a href="data-centers/cooling-plant/index.html">Cooling Plant Selector</a><a href="data-centers/low-carbon-cooling/index.html">Low-Carbon Cooling</a></p></div>
-      <div class="path"><span class="pn">02</span><h3>How big a chilled-water tank?</h3><p><a href="data-centers/peak-shaving-tank/index.html">Peak Shaving Tank</a><a href="data-centers/ride-through-tank/index.html">Ride-Through Tank</a></p></div>
-      <div class="path"><span class="pn">03</span><h3>How much coolant per GPU rack?</h3><p><a href="data-centers/rack-cooling/index.html">Liquid Rack Cooling</a></p></div>
+  <section class="dx wrap rv" aria-label="What the platform covers">
+    <div class="cx-head"><div><p class="kick">What the platform covers</p><h2>Four engineering areas.</h2></div></div>
+    <div class="dx-grid">
+      <div class="dx-c"><span class="dx-i"><svg viewBox="0 0 32 32"><rect x="3" y="12" width="12" height="14"/><circle cx="9" cy="19" r="3.5"/><rect x="19" y="6" width="10" height="20"/><path d="M15 16h4M15 22h4M21 10h6M21 14h6"/></svg></span><h3>Cooling plant selection</h3><p>Which plant for the site, from 8,760 hours of weather.</p><ul><li><a href="data-centers/cooling-plant/index.html">Cooling Plant Selector</a></li><li><a href="data-centers/benchmarks/index.html">Benchmarks, 33 cities</a></li></ul></div>
+      <div class="dx-c"><span class="dx-i"><svg viewBox="0 0 32 32"><rect x="9" y="4" width="14" height="24" rx="2"/><path d="M9 17h14"/><path d="M12 21h8M12 24h8" /><path d="M3 8h6M23 24h6"/></svg></span><h3>Thermal energy storage</h3><p>Chilled-water tanks for peak power and power cuts.</p><ul><li><a href="data-centers/peak-shaving-tank/index.html">Peak Shaving Tank</a></li><li><a href="data-centers/ride-through-tank/index.html">Ride-Through Tank</a></li></ul></div>
+      <div class="dx-c"><span class="dx-i"><svg viewBox="0 0 32 32"><rect x="8" y="3" width="16" height="26"/><path d="M11 8h10M11 12h10M11 16h10M11 20h10"/><path d="M4 10v12M28 10v12M4 22h4M24 10h4"/></svg></span><h3>Liquid cooling</h3><p>Coolant flow and response for high-density GPU racks.</p><ul><li><a href="data-centers/rack-cooling/index.html">Liquid Rack Cooling</a></li><li><a href="articles/gb300-nvl72-liquid-cooling/index.html">GB300 NVL72 worked example</a></li></ul></div>
+      <div class="dx-c"><span class="dx-i"><svg viewBox="0 0 32 32"><path d="M6 26C6 13 14 6 27 5c0 13-7 21-20 21z"/><path d="M6 26l12-12"/><path d="M4 30h24"/></svg></span><h3>Carbon and water</h3><p>CO₂ from electricity, water supply and refrigerant.</p><ul><li><a href="data-centers/low-carbon-cooling/index.html">Low-Carbon Cooling Selector</a></li><li><a href="articles/ashrae-90-4-mlc/index.html">ASHRAE 90.4 MLC limits</a></li></ul></div>
     </div>
   </section>
 
   <section class="cx wrap rv" id="cities">
     <div class="cx-head">
-      <div><p class="kick">Results by city</p><h2>33 climates. One data hall.</h2></div>
+      <div><p class="kick">Engineering data</p><h2>Benchmarks: 33 climates, one data hall.</h2></div>
       <label class="cx-pick"><span>All cities</span><select id="cxCity" aria-label="City"><option value="dubai">Dubai, UAE</option></select></label>
     </div>
     <div class="cx-chips" id="cxChips" role="tablist" aria-label="Quick pick"></div>
@@ -102,39 +121,19 @@
   </section>
 
   <section class="tx wrap rv" id="tools">
-    <div class="cx-head"><div><p class="kick">Tools</p><h2>Run it on your project.</h2></div><a class="more" href="data-centers/index.html">All data center tools →</a></div>
-    <a class="tx-main card" href="data-centers/cooling-plant/index.html">
-      <span class="tx-img"><img src="shared/img/home/cooling-plant.jpg" alt="Cooling Plant Selector results table: seven plants ranked by electricity, peak power, water, CO₂, pPUE and WUE" width="960" height="541" loading="lazy" decoding="async"></span>
-      <span class="tx-body">
-        <span class="tx-tag">Most used</span>
-        <h3>Cooling Plant Selector</h3>
-        <p>Rank seven plants for your site.</p>
-        <span class="tx-list"><span>8,760 h simulation</span><span>Plant view</span><span>ASHRAE 90.4 MLC</span><span>PDF / Excel</span></span>
-        <span class="tx-go" aria-hidden="true">→</span>
-      </span>
-    </a>
-    <div class="tx-grid">
-      <a class="tx-card card" href="data-centers/low-carbon-cooling/index.html">
-        <span class="tx-img"><img src="shared/img/home/low-carbon-cooling.jpg" alt="Low-Carbon Cooling Selector: annual CO₂ of each plant by source" width="960" height="540" loading="lazy" decoding="async"></span>
-        <span class="tx-body"><h3>Low-Carbon Cooling</h3><p>CO₂ of each plant</p><span class="tx-go" aria-hidden="true">→</span></span>
-      </a>
-      <a class="tx-card card" href="data-centers/peak-shaving-tank/index.html">
-        <span class="tx-img"><img src="shared/img/home/peak-shaving-tank.jpg" alt="Peak Shaving Tank simulation: the tank discharging on the hottest design day" width="960" height="540" loading="lazy" decoding="async"></span>
-        <span class="tx-body"><h3>Peak Shaving Tank</h3><p>Cut the peak power</p><span class="tx-go" aria-hidden="true">→</span></span>
-      </a>
-      <a class="tx-card card" href="data-centers/ride-through-tank/index.html">
-        <span class="tx-img"><img src="shared/img/home/ride-through-tank.jpg" alt="Ride-Through Tank simulation: cooling held through a power changeover until the chillers restart" width="960" height="540" loading="lazy" decoding="async"></span>
-        <span class="tx-body"><h3>Ride-Through Tank</h3><p>Cooling through a power cut</p><span class="tx-go" aria-hidden="true">→</span></span>
-      </a>
-      <a class="tx-card card" href="data-centers/rack-cooling/index.html">
-        <span class="tx-img"><img src="shared/img/home/rack-cooling.jpg" alt="Liquid Rack Cooling: coolant flow per rack and the coolant return after a load jump" width="960" height="540" loading="lazy" decoding="async"></span>
-        <span class="tx-body"><h3>Liquid Rack Cooling</h3><p>Coolant flow per GPU rack</p><span class="tx-go" aria-hidden="true">→</span></span>
-      </a>
+    <div class="cx-head"><div><p class="kick">Tools</p><h2>Calculate and simulate.</h2></div><a class="more" href="data-centers/index.html">All data center tools →</a></div>
+    <div class="tx-grid tx-6">
+      <a class="tx-card card" href="data-centers/cooling-plant/index.html"><span class="tx-img"><img src="shared/img/home/cooling-plant.jpg" alt="Cooling Plant Selector results table" width="960" height="541" loading="lazy" decoding="async"></span><span class="tx-body"><span class="tx-d">Cooling plant selection</span><h3>Cooling Plant Selector</h3><p>Rank seven plants for your site</p><span class="tx-go" aria-hidden="true">→</span></span></a>
+      <a class="tx-card card" href="data-centers/peak-shaving-tank/index.html"><span class="tx-img"><img src="shared/img/home/peak-shaving-tank.jpg" alt="Peak Shaving Tank simulation" width="960" height="540" loading="lazy" decoding="async"></span><span class="tx-body"><span class="tx-d">Thermal energy storage</span><h3>Peak Shaving Tank</h3><p>Cut the plant’s peak power</p><span class="tx-go" aria-hidden="true">→</span></span></a>
+      <a class="tx-card card" href="data-centers/ride-through-tank/index.html"><span class="tx-img"><img src="shared/img/home/ride-through-tank.jpg" alt="Ride-Through Tank simulation" width="960" height="540" loading="lazy" decoding="async"></span><span class="tx-body"><span class="tx-d">Thermal energy storage</span><h3>Ride-Through Tank</h3><p>Cooling through a power cut</p><span class="tx-go" aria-hidden="true">→</span></span></a>
+      <a class="tx-card card" href="data-centers/rack-cooling/index.html"><span class="tx-img"><img src="shared/img/home/rack-cooling.jpg" alt="Liquid Rack Cooling results" width="960" height="540" loading="lazy" decoding="async"></span><span class="tx-body"><span class="tx-d">Liquid cooling</span><h3>Liquid Rack Cooling</h3><p>Coolant flow per GPU rack</p><span class="tx-go" aria-hidden="true">→</span></span></a>
+      <a class="tx-card card" href="data-centers/low-carbon-cooling/index.html"><span class="tx-img"><img src="shared/img/home/low-carbon-cooling.jpg" alt="Low-Carbon Cooling Selector results" width="960" height="540" loading="lazy" decoding="async"></span><span class="tx-body"><span class="tx-d">Carbon and water</span><h3>Low-Carbon Cooling</h3><p>CO₂ of each plant by source</p><span class="tx-go" aria-hidden="true">→</span></span></a>
+      <a class="tx-card card" href="data-centers/benchmarks/index.html"><span class="tx-img"><img src="shared/img/home/benchmarks.svg" alt="Benchmarks chart: pPUE by city" width="1280" height="664" loading="lazy" decoding="async"></span><span class="tx-body"><span class="tx-d">Engineering data</span><h3>Benchmarks</h3><p>33 cities × 7 plants, CSV</p><span class="tx-go" aria-hidden="true">→</span></span></a>
     </div>
   </section>
 
   <section id="articles" class="wrap rv">
-    <div class="cx-head"><div><p class="kick">Articles</p><h2>Method and worked examples.</h2></div><a class="more" href="articles/index.html">All articles →</a></div>
+    <div class="cx-head"><div><p class="kick">Knowledge</p><h2>Knowledge: method and worked examples.</h2></div><span class="mores"><a class="more" href="learn/data-center-cooling-roadmap/index.html">Design roadmap →</a><a class="more" href="articles/index.html">All articles →</a></span></div>
     <div class="agrid ag3">
       <a class="card acard" href="articles/how-to-use-cooling-plant-selector/index.html"><div class="photo" aria-hidden="true"><img src="shared/img/articles/how-to-use-cooling-plant-selector.jpg" alt="" loading="lazy" decoding="async"></div><span class="atag">Cooling Plant Selector</span><h3>How to use the Cooling Plant Selector</h3></a>
       <a class="card acard" href="articles/how-to-use-peak-shaving-tank/index.html"><div class="photo" aria-hidden="true"><img src="shared/img/articles/how-to-use-peak-shaving-tank.jpg" alt="" loading="lazy" decoding="async"></div><span class="atag">Peak Shaving Tank</span><h3>How to use the Peak Shaving Tank</h3></a>
@@ -158,6 +157,6 @@
 
 <footer class="sitefoot" data-root=""></footer>
 <script src="shared/js/site.js"></script>
-<script src="shared/js/home.js?v=2"></script>
+<script src="shared/js/home.js?v=4"></script>
 </body>
 </html>
