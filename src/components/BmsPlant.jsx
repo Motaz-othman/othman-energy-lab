@@ -264,9 +264,9 @@ function WcPlant({ v, L, pre, T, F }) {
     {v.water && <>
       {L(tower ? 'M1140 440 H1096 V481 H1056' : 'M1140 345 H1066', 'mk', v.water.make > 0, ['Make-up water', '', v.water.mkT], 3.5)}
       {tower && <Valve x={1076} y={481} />}
-      {tower ? <><text className="bm-sm" x="1146" textAnchor="end" y="416">Make-up</text><text className="bm-sm" x="1146" textAnchor="end" y="430">{v.water.mkT}</text></>
-        : <text className="bm-sm" x="1146" textAnchor="end" y="337">Make-up {v.water.mkT}</text>}
-      {tower && <>{L('M1044 492 V540 H1140', 'mk', v.water.blow > 0, ['Blowdown to drain', '', v.water.blT], 3)}<text className="bm-sm" x="1146" textAnchor="end" y="558">Blowdown {v.water.blT}</text></>}
+      {tower ? <><text className="bm-sm" x="1138" textAnchor="end" y="416">Make-up</text><text className="bm-sm" x="1138" textAnchor="end" y="430">{v.water.mkT}</text></>
+        : <text className="bm-sm" x="1138" textAnchor="end" y="337">Make-up {v.water.mkT}</text>}
+      {tower && <>{L('M1044 492 V540 H1140', 'mk', v.water.blow > 0, ['Blowdown to drain', '', v.water.blT], 3)}<text className="bm-sm" x="1138" textAnchor="end" y="558">Blowdown {v.water.blT}</text></>}
       {v.water.evap > 0 && <g className="bm-vap" stroke="#cfe9f7" strokeWidth="2" fill="none" strokeLinecap="round">{[994, 1006, 1018].map((k) => <path key={k} d={`M${k} ${tower ? 268 : 270} q4 -6 0 -12 q-4 -6 0 -12`} />)}</g>}
       <text className="bm-sm" x="1030" y={tower ? 252 : 252}>Evaporation</text><text className="bm-sm" x="1030" y={tower ? 265 : 265}>{v.water.evT}</text>
     </>}
