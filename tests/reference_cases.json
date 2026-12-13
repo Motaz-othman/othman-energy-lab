@@ -1,0 +1,4 @@
+{
+  "_format": "Acceptance cases read from the reference duct calculator. One object per case in \"cases\". Fields: units (\"SI\" or \"IP\"), material (galv, smooth, avg, liner, flex, or custom with \"eps\" in mm / ft), temp (°C or °F), altitude (m or ft), shape (\"round\" or \"rect\"), fixed (round: the two values typed in, from Q, V, friction, D_or_A; rect: the two round values typed in plus D_or_A for the fixed side A), Q, V, friction, D_or_A (round diameter, or side A of a rectangle), B (side B of a rectangle, else null), source (where the numbers came from). Values in the units of the case: SI = L/s, m/s, Pa/m, mm; IP = cfm, fpm, in. wg/100 ft, in. Every value that is not fixed must match within 1 %.",
+  "cases": []
+}

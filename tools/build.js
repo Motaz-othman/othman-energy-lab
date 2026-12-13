@@ -31,6 +31,8 @@ const SRC=path.join(__dirname,'..','src','pages'), isAstro=r=>fs.existsSync(path
 const isDir=p=>fs.statSync(p).isDirectory();
 const all=fs.readdirSync(ROOT).filter(a=>!a.startsWith('.')&&!NOT_AREAS.includes(a)&&isDir(path.join(ROOT,a)))
   .flatMap(a=>fs.readdirSync(path.join(ROOT,a)).filter(t=>isDir(path.join(ROOT,a,t))&&(fs.existsSync(path.join(ROOT,a,t,'index.html'))||isAstro(a+'/'+t))).map(t=>a+'/'+t));
+// tools that exist only as Astro pages (no folder in public/)
+fs.readdirSync(SRC).filter(a=>isDir(path.join(SRC,a))).forEach(a=>fs.readdirSync(path.join(SRC,a)).filter(t=>isDir(path.join(SRC,a,t))&&isAstro(a+'/'+t)&&!all.includes(a+'/'+t)).forEach(t=>all.push(a+'/'+t)));
 const dup=all.map(r=>path.basename(r)).find((n,i,a)=>a.indexOf(n)!==i);
 if(dup) throw new Error(`two tools are named "${dup}"; tool folder names must be unique across focus areas`);
 const want=process.argv[2], list=want?all.filter(r=>r===want||path.basename(r)===want):all;
