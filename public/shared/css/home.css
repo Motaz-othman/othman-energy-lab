@@ -258,3 +258,24 @@ main>section.dx{padding-top:56px}
 @media (max-width:900px){.tx-grid.tx-6{grid-template-columns:1fr 1fr}}
 @media (max-width:540px){.tx-grid.tx-6{grid-template-columns:1fr}}
 .mores{display:flex;gap:20px;flex-wrap:wrap}
+
+/* learning path: the seven roadmap steps as a numbered track */
+.lp-track{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(7,1fr);border:1px solid var(--border);background:var(--surface);counter-reset:none}
+.lp-s{position:relative;display:flex;flex-direction:column;border-left:1px solid var(--border);overflow:hidden}
+.lp-s:first-child{border-left:0}
+.lp-a{flex:1;display:flex;flex-direction:column;gap:6px;padding:18px 16px 14px;color:var(--text);text-decoration:none}
+.lp-n{position:relative;align-self:flex-start;font-family:var(--cond);font-weight:700;font-size:13px;letter-spacing:.06em;color:var(--brand-ink);border:1px solid var(--brand);padding:3px 7px;background:var(--surface);z-index:1}
+.lp-s:not(:last-child) .lp-n::after{content:"";position:absolute;left:100%;top:50%;width:400px;border-top:1px dashed var(--border);z-index:-1}
+.lp-s:not(:first-child) .lp-n::before{content:"";position:absolute;right:100%;top:50%;width:17px;border-top:1px dashed var(--border);z-index:-1}
+.lp-a b{font-size:15.5px;line-height:1.25;margin-top:4px}
+.lp-d{font-size:13px;color:var(--text2);line-height:1.45}
+.lp-a:hover{background:var(--bg)}
+.lp-a:hover b{color:var(--brand-ink)}
+.lp-a:hover .lp-n{background:var(--brand);color:#fff}
+.lp-t{align-self:flex-start;margin:0 16px 14px;white-space:nowrap;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--accent,#0f8b8d);border:1px solid currentColor;padding:2px 7px;text-decoration:none}
+.lp-t::after{content:" →"}
+.lp-t:hover{background:var(--accent,#0f8b8d);color:#fff}
+.lp-go{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;margin-top:14px}
+.lp-go span{margin-right:auto;font-size:14.5px;color:var(--text2)}
+@media (max-width:1100px){.lp-track{grid-template-columns:repeat(4,1fr)}.lp-s:nth-child(5){border-left:0}.lp-s:nth-child(n+5){border-top:1px solid var(--border)}.lp-s:nth-child(4) .lp-n::after,.lp-s:nth-child(5) .lp-n::before{display:none}}
+@media (max-width:640px){.lp-track{grid-template-columns:1fr}.lp-s{border-left:0!important;border-top:1px solid var(--border)}.lp-s:first-child{border-top:0}.lp-n::after,.lp-n::before{display:none!important}.lp-a{display:grid;grid-template-columns:auto 1fr;column-gap:12px}.lp-n{grid-row:span 2}.lp-a b{margin-top:0}.lp-t{margin-left:62px}.lp-go span{flex-basis:100%}}
