@@ -1,7 +1,7 @@
 // ---------- PDF report: a print-ready A4 page built from the current results; saved with the browser's "Save as PDF" ----------
-const RPT_C={s1:'#2a78d6',s2:'#eb6834',s3:'#1baf7a',s4:'#eda100',grey:'#c9c8c3',grey2:'#9f9e99',brand:'#a8326e',text:'#0b0b0b',text2:'#52514e',border:'#e3e2de'};
+const RPT_C={s1:'#2a78d6',s2:'#eb6834',s3:'#1baf7a',s4:'#eda100',grey:'#c9c8c3',grey2:'#9f9e99',brand:'#0b5cad',text:'#0b0b0b',text2:'#52514e',border:'#e3e2de'};
 const RPT_CSS=`
-:root{--bg:#f6f6f4;--surface:#fff;--border:#e3e2de;--text:#0b0b0b;--text2:#52514e;--muted:#6f6e69;--s1:#2a78d6;--s2:#eb6834;--s3:#1baf7a;--s4:#eda100;--grey:#c9c8c3;--grey2:#9f9e99;--good:#1a7f37;--warn:#b26b00;--bad:#c62828;--brand:#a8326e;--brand-ink:#8e2a5d}
+:root{--bg:#f6f6f4;--surface:#fff;--border:#e3e2de;--text:#0b0b0b;--text2:#52514e;--muted:#6f6e69;--s1:#2a78d6;--s2:#eb6834;--s3:#1baf7a;--s4:#eda100;--grey:#c9c8c3;--grey2:#9f9e99;--good:#1a7f37;--warn:#b26b00;--bad:#c62828;--brand:#0b5cad;--brand-ink:#0a4f95}
 @page{size:A4;margin:14mm 13mm 16mm}
 @page{@bottom-left{content:"Othman Energy Lab · Cooling Plant Selector";font:8pt system-ui,sans-serif;color:#6f6e69}@bottom-right{content:"Page " counter(page) " of " counter(pages);font:8pt system-ui,sans-serif;color:#6f6e69}}
 *{box-sizing:border-box}
@@ -37,7 +37,7 @@ th{text-align:left;font-weight:700;background:#f2f2ef;border-bottom:1px solid va
 td{border-bottom:1px solid var(--border);padding:3.5px 5px;vertical-align:top}
 th:not(:first-child),td:not(:first-child){text-align:right}td.l,th.l{text-align:left!important}
 tr.best td{background:#eef7f2;font-weight:600}td.hi{color:var(--brand-ink);font-weight:700}
-.tag{display:inline-block;font-size:7pt;font-weight:700;border-radius:9px;padding:0 6px;margin-left:5px;background:#fbe7f0;color:var(--brand-ink);white-space:nowrap}.tag.x{background:#fbeaea;color:var(--bad)}.tag.ok{background:#fbe7f0;color:var(--good)}
+.tag{display:inline-block;font-size:7pt;font-weight:700;border-radius:9px;padding:0 6px;margin-left:5px;background:#e6eef8;color:var(--brand-ink);white-space:nowrap}.tag.x{background:#fbeaea;color:var(--bad)}.tag.ok{background:#e7f3ec;color:var(--good)}
 .sbar{display:none}
 .note{font-size:7.8pt;color:var(--muted);margin:3px 0 0}
 .chart{break-inside:avoid;margin:6px 0 10px}.chart .ct{font-weight:700;font-size:9pt;margin-bottom:2px}
