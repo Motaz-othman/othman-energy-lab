@@ -11,10 +11,10 @@ const KEY_UNITS = 'oel-units';   // shared with the other tools: 'si' | 'us'
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } } };
 
 const FIELDS = [
-  { k: 'Q', q: 'Q', name: 'Airflow' },
-  { k: 'S', q: 'S', name: 'Friction rate' },
+  { k: 'Q', q: 'Q', name: 'Flow rate' },
+  { k: 'S', q: 'S', name: 'Head loss' },
   { k: 'V', q: 'V', name: 'Velocity' },
-  { k: 'D', q: 'D', name: 'Diameter' },
+  { k: 'D', q: 'D', name: 'Equivalent diameter' },
 ];
 // default decimals by quantity and system (the "Auto" setting)
 const DEC = { SI: { Q: 0, V: 2, S: 2, D: 0, L: 1, T: 1, Z: 0, P: 1, Pt: 0, eps: 3, rho: 3 }, IP: { Q: 0, V: 0, S: 3, D: 1, L: 0, T: 1, Z: 0, P: 3, Pt: 2, eps: 5, rho: 4 } };
@@ -38,7 +38,7 @@ export default function DuctCalc() {
   const [edit, setEdit] = useState({});           // text being typed, by field
   const [tab, setTab] = useState('round');
   const [rmode, setRmode] = useState('A');        // 'A': fix side A, solve B; 'AB': both sides entered
-  const [ra, setRa] = useState(0.5), [rb, setRb] = useState(0.3), [rround, setRround] = useState(true);
+  const [ra, setRa] = useState(NaN), [rb, setRb] = useState(NaN), [rround, setRround] = useState(false);
   const [lenM, setLenM] = useState(30);
   const [fits, setFits] = useState([{ id: 1, name: 'Elbow, 90°', C: 0.3, qty: 2 }]);
   const [pvFrom, setPvFrom] = useState('round');
@@ -50,12 +50,12 @@ export default function DuctCalc() {
     const u = store.get(KEY_UNITS) === 'us' ? 'IP' : 'SI';
     const p = new URLSearchParams(location.search);
     if (p.has('l')) {
-      const S = p.get('u') === 'ip' ? 'IP' : 'SI', n = (k, d) => (p.has(k) && isFinite(+p.get(k)) ? +p.get(k) : d);
+      const S = p.get('u') === 'ip' ? 'IP' : 'SI', n = (k, d) => (p.has(k) && p.get(k) !== '' && isFinite(+p.get(k)) ? +p.get(k) : d);
       setSys(S); setM3h(p.get('qh') === '1'); setMat(p.get('m') || CONFIG.material); setEpsMm(n('e', 0.09)); setTempC(n('t', CONFIG.tempC)); setAltM(n('z', 0));
       const l = (p.get('l') || 'QS').split('').filter((x) => 'QVSD'.includes(x)).slice(0, 2); if (l.length === 2 && l[0] !== l[1]) setLocks(l);
       const v = {}; ['Q', 'V', 'S', 'D'].forEach((k) => { if (p.has(k)) v[k] = +p.get(k); }); setVals(v);
       setTab(['round', 'rect', 'fit'].includes(p.get('tab')) ? p.get('tab') : 'round');
-      setRmode(p.get('rm') === 'AB' ? 'AB' : 'A'); setRa(n('ra', 0.5)); setRb(n('rb', 0.3)); setRround(p.get('rr') !== '0'); setLenM(n('L', 30)); setPvFrom(p.get('pv') === 'rect' ? 'rect' : 'round');
+      setRmode(p.get('rm') === 'AB' ? 'AB' : 'A'); setRa(n('ra', NaN)); setRb(n('rb', NaN)); setRround(p.get('rr') === '1'); setLenM(n('L', 30)); setPvFrom(p.get('pv') === 'rect' ? 'rect' : 'round');
       if (p.has('f')) setFits(p.get('f').split('|').filter(Boolean).map((s) => { const [name, C, qty] = s.split('~'); return { id: Math.random(), name: decodeURIComponent(name || ''), C: +C || 0, qty: +qty || 0 }; }));
       if (p.has('d')) setDec(p.get('d'));
     } else if (u === 'IP') { setSys('IP'); setVals({ ...DEFAULTS.IP }); }
@@ -77,9 +77,9 @@ export default function DuctCalc() {
     const sizes = sys === 'SI' ? SIZES_SI : SIZES_IP, nb = neighbours(o.r.D, sizes);
     o.nb = [nb.smaller, nb.larger].filter((x) => x != null).map((d) => roundState(o.r.Q, d, ctx));
     try {
-      if (!(ra > 0)) throw new Error('Enter side A.');
-      if (rmode === 'A') o.rect = rectFromDe(o.r.D, ra, o.r.Q, ctx, rround ? (sys === 'SI' ? CONFIG.roundStepSI : CONFIG.roundStepIP) : undefined);
-      else { if (!(rb > 0)) throw new Error('Enter side B.'); o.rect = rectState(ra, rb, o.r.Q, ctx); }
+      if (!(ra > 0)) { /* no duct size: results for the round duct */ }
+      else if (rmode === 'A') o.rect = rectFromDe(o.r.D, ra, o.r.Q, ctx, rround ? (sys === 'SI' ? CONFIG.roundStepSI : CONFIG.roundStepIP) : undefined);
+      else if (rb > 0) o.rect = rectState(ra, rb, o.r.Q, ctx);
     } catch (e) { o.rectErr = e.message; }
     const src = pvFrom === 'rect' && o.rect ? o.rect : o.r;
     try { o.run = { ...runLoss(src.S, lenM, fits, src.Pv), src: pvFrom === 'rect' && o.rect ? 'rect' : 'round', Pv: src.Pv, S: src.S }; } catch (e) { o.run = { err: e.message }; }
@@ -93,7 +93,7 @@ export default function DuctCalc() {
     else if (k === 'Z') setAltM(isFinite(v) ? toSI(sys, 'Z', v) : NaN);
     else if (k === 'eps') setEpsMm(isFinite(v) ? toSI(sys, 'eps', v) * 1000 : NaN);
     else if (k === 'ra') setRa(isFinite(v) ? toSI(sys, 'D', v) : NaN);
-    else if (k === 'rb') setRb(isFinite(v) ? toSI(sys, 'D', v) : NaN);
+    else if (k === 'rb') { if (String(text).trim() === '') { setRmode('A'); setRb(NaN); } else { setRmode('AB'); setRb(isFinite(v) ? toSI(sys, 'D', v) : NaN); } }
     else if (k === 'L') setLenM(isFinite(v) ? toSI(sys, 'L', v) : NaN);
     else setVals((p) => ({ ...p, [k]: isFinite(v) ? toSI(sys, q, v, m3h) : NaN }));
   };
@@ -142,104 +142,122 @@ export default function DuctCalc() {
     setTimeout(() => setNote(''), 2500);
   };
 
-  // ---- one row of the round-duct box: label, value, unit, Fix ----
+
+  // ---- air presets (dropdown), as in a classic duct calculator; "Custom" opens temperature and altitude ----
+  const AIR_T = [0, 10, 20, 30, 40, 50, 60];
+  const airSel = altM === 0 && AIR_T.includes(Math.round(tempC * 1e6) / 1e6) ? `t${tempC}` : 'custom';
+  const [custom, setCustom] = useState(false);
+  const airName = (t) => (sys === 'SI' ? `${t} °C air, sea level${t === 20 ? ' (standard)' : ''}` : `${Math.round(t * 1.8 + 32)} °F air, sea level${t === 20 ? ' (standard)' : ''}`);
+  const CP = 1006;   // J/(kg·K), dry air
+  const clearAll = () => { setVals({}); setRa(NaN); setRb(NaN); setRmode('A'); setEdit({}); };
+
+  // result list: for the rectangle when a duct size is entered, else for the round duct
+  const res = rc ? { De: rc.De, area: rc.area, V: rc.V, Re: rc.Re, f: rc.f, Pv: rc.Pv, S: rc.S } : r ? { De: r.D, area: r.area, V: r.V, Re: r.Re, f: r.f, Pv: r.Pv, S: r.S } : null;
+  const msgs = [out.err, ...(r ? r.warnings : []), ...(rc ? rc.warnings.filter((w) => !(r && r.warnings.includes(w))) : [])].filter(Boolean);
+
   const row = ({ k, q, name }) => {
     const on = locks.includes(k);
     return (
       <div key={k} className={`dz-r${on ? ' on' : ''}`}>
-        <label htmlFor={`dc-${k}`}>{name}</label>
+        <label className="dz-fix"><input type="checkbox" checked={on} onChange={() => doLock(k)} aria-label={`Fix ${name.toLowerCase()}`} /><span>{name}</span></label>
         {numIn(k, q, on ? vals[k] : r ? r[k] : NaN, {
-          id: `dc-${k}`, readOnly: !on, className: 'dz-v', 'aria-describedby': 'dc-help',
-          title: on ? 'Fixed value' : 'Calculated: click to fix it',
+          id: `dc-${k}`, readOnly: !on, className: 'dz-v', 'aria-label': `${name} (${U(q)})`,
+          title: on ? 'Fixed value' : 'Calculated: tick the box (or click here) to fix it',
           onClick: on ? undefined : () => doLock(k), onKeyDown: on ? undefined : (e) => { if (e.key === 'Enter') doLock(k); },
         })}
-        <span className="dz-u">{U(q)}</span>
-        <label className="dz-fix" title={on ? 'Fixed: fix another value to free this one' : 'Fix this value'}>
-          <input type="checkbox" checked={on} onChange={() => doLock(k)} aria-label={`Fix ${name.toLowerCase()}`} /><span>Fix</span>
-        </label>
+        {k === 'Q' && sys === 'SI'
+          ? <select className="dz-us" aria-label="Airflow unit" value={m3h ? 'h' : 's'} onChange={(e) => { setM3h(e.target.value === 'h'); setEdit({}); }}><option value="s">L/s</option><option value="h">m³/h</option></select>
+          : <span className="dz-u">{U(q)}</span>}
       </div>);
   };
-  const outRow = (name, value, u, cls = '') => (
-    <div className={`dz-r dz-o ${cls}`}><span className="dz-l">{name}</span><output className="dz-v">{value}</output><span className="dz-u">{u}</span><span /></div>);
-  const inRow = (id, name, k, q, si, u) => (
-    <div className="dz-r dz-i"><label htmlFor={id}>{name}</label>{numIn(k, q, si, { id, className: 'dz-v' })}<span className="dz-u">{u}</span><span /></div>);
-  const msgs = [out.err, ...(r ? r.warnings : []), out.rectErr && r ? out.rectErr : null, ...(rc ? rc.warnings.filter((w) => !(r && r.warnings.includes(w))) : [])].filter(Boolean);
+  const prop = (name, v, u) => <div className="dz-p"><span>{name}</span><b>{v}</b><i>{u}</i></div>;
+  const resRow = (name, v, u) => <div className="dz-p dz-res"><span>{name}</span><b>{v}</b><i>{u}</i></div>;
+  const bVal = edit.rb != null ? edit.rb : rmode === 'AB' ? plain(show('D', rb), D('D') + 1) : rc ? plain(show('D', rc.b), D('D') + 1) : '';
 
   return (
-    <div className="dz">
-      <div className="casebar dz-title">
-        <b className="cbtitle">Duct Sizing Calculator</b>
-        <div className="unitsw" role="group" aria-label="Units"><span>Units</span>
-          <button type="button" aria-pressed={sys === 'SI'} onClick={() => changeSys('SI')} title="SI: L/s, m/s, Pa/m, mm">SI</button>
-          <button type="button" aria-pressed={sys === 'IP'} onClick={() => changeSys('IP')} title="I-P: cfm, fpm, in. wg/100 ft, in">I-P</button></div>
-        <span className="cbact">
-          <button type="button" onClick={() => copy(lines(), 'Results copied')} disabled={!r}>Copy results</button>
-          <button type="button" onClick={() => copy(link(), 'Link copied')}>Share link</button>
-          <button type="button" onClick={() => window.print()} disabled={!r}>Print / PDF</button>
-        </span>
-        <span className="dc-note" role="status" aria-live="polite">{note}</span>
-      </div>
+    <div className="dz-wrap">
+      <div className="dz">
+        <div className="dz-title"><b>Duct Sizing Calculator</b><span className="dc-note" role="status" aria-live="polite">{note}</span></div>
+        <nav className="dz-menu" aria-label="Calculator menu">
+          <button type="button" onClick={() => window.print()} disabled={!r}>Print</button>
+          <button type="button" onClick={clearAll}>Clear</button>
+          <button type="button" onClick={() => changeSys(sys === 'SI' ? 'IP' : 'SI')} aria-label={`Units: ${sys === 'SI' ? 'SI' : 'I-P'}. Switch to ${sys === 'SI' ? 'I-P' : 'SI'}`}>Units: <u>{sys === 'SI' ? 'SI' : 'I-P'}</u></button>
+          <button type="button" onClick={() => copy(lines(), 'Results copied')} disabled={!r}>Copy</button>
+          <button type="button" onClick={() => copy(link(), 'Link copied')}>Share</button>
+        </nav>
 
-      <div className="dz-tools" aria-label="Air and duct">
-        <div className="dz-t dz-mat"><label htmlFor="dc-mat">Duct material</label>
-          <select id="dc-mat" value={mat} onChange={(e) => setMat(e.target.value)}>
-            {MATERIALS.map((m) => <option key={m.id} value={m.id}>{m.name} (ε {sys === 'SI' ? `${m.epsMm} mm` : `${nf(m.epsMm / 304.8, 5)} ft`})</option>)}
-            <option value={CUSTOM_ID}>Custom roughness</option>
-          </select></div>
-        {mat === CUSTOM_ID && <div className="dz-t"><label htmlFor="dc-eps">Roughness ε</label><span className="dz-iu">{numIn('eps', 'eps', epsMm / 1000, { id: 'dc-eps' })}<span>{U('eps')}</span></span></div>}
-        <div className="dz-t"><label htmlFor="dc-T">Air temperature</label><span className="dz-iu">{numIn('T', 'T', tempC, { id: 'dc-T' })}<span>{U('T')}</span></span></div>
-        <div className="dz-t"><label htmlFor="dc-Z">Altitude</label><span className="dz-iu">{numIn('Z', 'Z', altM, { id: 'dc-Z' })}<span>{U('Z')}</span></span></div>
-        {sys === 'SI' && <div className="dz-t"><label htmlFor="dc-qu">Airflow in</label><select id="dc-qu" value={m3h ? 'h' : 's'} onChange={(e) => { setM3h(e.target.value === 'h'); setEdit({}); }}><option value="s">L/s</option><option value="h">m³/h</option></select></div>}
-        <div className="dz-t"><label htmlFor="dc-dec">Decimals</label><select id="dc-dec" value={dec} onChange={(e) => { setDec(e.target.value); setEdit({}); }}><option value="auto">Auto</option>{[0, 1, 2, 3, 4].map((d) => <option key={d} value={d}>{d}</option>)}</select></div>
-      </div>
-
-      <div className="dz-body">
-        <fieldset className="dz-box">
-          <legend>Round duct</legend>
-          <p className="dz-hint" id="dc-help">Fix any two values; the other two are calculated.</p>
-          {FIELDS.map((f) => row(f))}
-          <div className="dz-sep" />
-          {outRow('Velocity pressure', r ? fmt('P', r.Pv) : '–', U('P'))}
-          {outRow('Area', r ? nf(sys === 'SI' ? r.area : r.area / 0.09290304, sys === 'SI' ? 4 : 3) : '–', sys === 'SI' ? 'm²' : 'ft²')}
-          {outRow('Reynolds number', r ? nf(r.Re, 0) : '–', r ? r.regime : '')}
-          {outRow('Friction factor f', r ? nf(r.f, 5) : '–', '')}
-        </fieldset>
-
-        <fieldset className="dz-box">
-          <legend>Rectangular duct</legend>
-          <div className="dz-radio" role="radiogroup" aria-label="Rectangle input">
-            <label><input type="radio" name="dz-rm" checked={rmode === 'A'} onChange={() => setRmode('A')} /> Fix side A, size side B</label>
-            <label><input type="radio" name="dz-rm" checked={rmode === 'AB'} onChange={() => setRmode('AB')} /> Check both sides</label>
+        <div className="dz-sec">
+          <select className="dz-air" aria-label="Air condition" value={custom ? 'custom' : airSel}
+            onChange={(e) => { const v = e.target.value; if (v === 'custom') setCustom(true); else { setCustom(false); setTempC(+v.slice(1)); setAltM(0); setEdit((p) => { const n = { ...p }; delete n.T; delete n.Z; return n; }); } }}>
+            {AIR_T.map((t) => <option key={t} value={`t${t}`}>{airName(t)}</option>)}
+            <option value="custom">Custom: temperature and altitude</option>
+          </select>
+          {(custom || airSel === 'custom') && <div className="dz-cus">
+            <label>Temperature<span className="dz-iu">{numIn('T', 'T', tempC, { 'aria-label': 'Air temperature' })}<span>{U('T')}</span></span></label>
+            <label>Altitude<span className="dz-iu">{numIn('Z', 'Z', altM, { 'aria-label': 'Altitude' })}<span>{U('Z')}</span></span></label>
+          </div>}
+          {out.ctx && <div className="dz-props">
+            {prop('Air density', fmt('rho', out.ctx.rho), U('rho'))}
+            {prop('Air viscosity', sys === 'SI' ? nf(out.ctx.mu * 1e6, 2) : nf(out.ctx.mu * 2419.088, 4), sys === 'SI' ? 'µPa·s' : 'lb/ft·h')}
+            {prop('Specific heat', sys === 'SI' ? nf(CP / 1000, 3) : nf(CP / 4186.8, 3), sys === 'SI' ? 'kJ/kg·K' : 'Btu/lb·°F')}
+            {prop('Energy factor', sys === 'SI' ? nf(out.ctx.rho * CP / 1000, 3) : nf(out.ctx.rho / 16.018463 * (CP / 4186.8) * 60, 3), sys === 'SI' ? 'W/(L/s)·K' : 'Btu/h·°F·cfm')}
+          </div>}
+          <div className="dz-matrow">
+            <select id="dc-mat" aria-label="Duct material" value={mat} onChange={(e) => setMat(e.target.value)}>
+              {MATERIALS.map((m) => <option key={m.id} value={m.id}>{m.name} (ε {sys === 'SI' ? `${m.epsMm} mm` : `${nf(m.epsMm / 304.8, 5)} ft`})</option>)}
+              <option value={CUSTOM_ID}>Custom roughness</option>
+            </select>
+            {mat === CUSTOM_ID && <span className="dz-iu">{numIn('eps', 'eps', epsMm / 1000, { 'aria-label': 'Absolute roughness' })}<span>{U('eps')}</span></span>}
           </div>
-          {outRow('Airflow', r ? fmt('Q', r.Q) : '–', U('Q'))}
-          {inRow('dc-ra', 'Side A', 'ra', 'D', ra, U('D'))}
-          {rmode === 'AB'
-            ? inRow('dc-rb', 'Side B', 'rb', 'D', rb, U('D'))
-            : outRow('Side B', rc ? fmt('D', rc.b) : '–', U('D'), 'hi')}
-          {rmode === 'A' && <div className="dz-r dz-chk"><span /><label><input type="checkbox" checked={rround} onChange={(e) => setRround(e.target.checked)} /> Round side B up to {sys === 'SI' ? '50 mm' : '2 in'}{rc && rround && Math.abs(rc.b - rc.bExact) > 1e-9 ? ` (exact ${fmt('D', rc.bExact, D('D') + 1)})` : ''}</label></div>}
-          <div className="dz-sep" />
-          {outRow('Equivalent diameter', rc ? fmt('D', rc.De) : '–', U('D'))}
-          {outRow('Velocity', rc ? fmt('V', rc.V) : '–', U('V'))}
-          {outRow('Friction rate', rc ? fmt('S', rc.S) : '–', U('S'))}
-          {outRow('Velocity pressure', rc ? fmt('P', rc.Pv) : '–', U('P'))}
-          {outRow('Aspect ratio', rc ? `${nf(rc.aspect, 1)} : 1` : '–', rc ? (rc.aspect > CONFIG.maxAspect ? 'above 4:1' : '') : '', rc && rc.aspect > CONFIG.maxAspect ? 'bad' : '')}
-          <p className="dz-hint">Equal friction to the round duct at the same airflow. Velocity uses the actual area A × B.</p>
-        </fieldset>
+        </div>
 
-        <fieldset className="dz-box">
-          <legend>Standard round sizes</legend>
-          <table className="dz-tb"><thead><tr><th>Diameter</th><th>Velocity<small>{U('V')}</small></th><th>Friction<small>{U('S')}</small></th><th>Vel. pressure<small>{U('P')}</small></th></tr></thead>
+        <div className="dz-sec dz-inputs">
+          {FIELDS.map((f) => row(f))}
+          <div className="dz-r dz-size">
+            <span className="dz-fixsp">Duct size</span>
+            <span className="dz-ab">
+              {numIn('ra', 'D', ra, { className: 'dz-v', 'aria-label': `Duct side A (${U('D')})`, placeholder: 'A' })}
+              <span className="dz-x">{U('D')} ×</span>
+              <input type="text" inputMode="decimal" autoComplete="off" className={`dz-v${rmode === 'AB' ? '' : ' calc'}`} aria-label={`Duct side B (${U('D')}); leave empty to calculate it`} placeholder="B"
+                value={bVal} onChange={(e) => onType('rb', 'D', e.target.value)} onBlur={() => onBlur('rb', 'D')} />
+              <span className="dz-u">{U('D')}</span>
+            </span>
+          </div>
+          <div className="dz-sizehelp">
+            Enter side A: side B gives the same friction as the round duct. Type side B too to check a rectangle.
+            {rmode === 'A' && ra > 0 && <label><input type="checkbox" checked={rround} onChange={(e) => setRround(e.target.checked)} /> round B up to {sys === 'SI' ? '50 mm' : '2 in'}</label>}
+          </div>
+        </div>
+
+        <div className="dz-sec dz-out" aria-label="Results">
+          {resRow('Equivalent diameter', res ? fmt('D', res.De) : '', U('D'))}
+          {resRow('Flow area', res ? nf(sys === 'SI' ? res.area : res.area / 0.09290304, sys === 'SI' ? 4 : 3) : '', sys === 'SI' ? 'm²' : 'ft²')}
+          {resRow('Air velocity', res ? fmt('V', res.V) : '', U('V'))}
+          {resRow('Reynolds number', res ? nf(res.Re, 0) : '', '')}
+          {resRow('Friction factor', res ? nf(res.f, 5) : '', '')}
+          {resRow('Velocity pressure', res ? fmt('P', res.Pv) : '', U('P'))}
+          {resRow('Head loss', res ? fmt('S', res.S) : '', U('S'))}
+          {rc && resRow('Aspect ratio', `${nf(rc.aspect, 1)} : 1`, rc.aspect > CONFIG.maxAspect ? 'above 4:1' : '')}
+          <p className="dz-for">{res ? (rc ? `For the ${fmt('D', rc.a)} × ${fmt('D', rc.b)} ${U('D')} duct.` : 'For the round duct.') : 'Tick two values and enter them.'}</p>
+        </div>
+        {msgs.length > 0 && <ul className={`dz-msg${out.err ? ' err' : ''}`} role="alert">{msgs.map((m) => <li key={m}>{m}</li>)}</ul>}
+        <div className="dz-foot">oenergylab.com</div>
+      </div>
+
+      <div className="dz-side">
+        <section className="dz-box">
+          <h2>Standard round sizes</h2>
+          <table className="dz-tb"><thead><tr><th>Diameter</th><th>Velocity<small>{U('V')}</small></th><th>Head loss<small>{U('S')}</small></th><th>Vel. pressure<small>{U('P')}</small></th></tr></thead>
             <tbody>{(out.nb || []).map((n) => <tr key={n.D}><td>{roundTxt(n.D)}</td><td>{fmt('V', n.V)}</td><td>{fmt('S', n.S)}</td><td>{fmt('P', n.Pv)}</td></tr>)}</tbody></table>
           <p className="dz-hint">{sys === 'SI' ? 'EN 1506 metric spiral sizes' : 'US round duct sizes'} at the same airflow.</p>
-        </fieldset>
-
-        <fieldset className="dz-box">
-          <legend>Duct run and fittings</legend>
+        </section>
+        <section className="dz-box">
+          <h2>Duct run and fittings</h2>
           <div className="dz-radio" role="radiogroup" aria-label="Duct for the run">
             <label><input type="radio" name="dz-pv" checked={pvFrom === 'round'} onChange={() => setPvFrom('round')} /> Round duct</label>
-            <label><input type="radio" name="dz-pv" checked={pvFrom === 'rect'} disabled={!rc} onChange={() => setPvFrom('rect')} /> Rectangular duct</label>
+            <label><input type="radio" name="dz-pv" checked={pvFrom === 'rect'} disabled={!rc} onChange={() => setPvFrom('rect')} /> Duct size A × B</label>
           </div>
-          {inRow('dc-L', 'Straight length', 'L', 'L', lenM, U('L'))}
+          <label className="dz-len">Straight length<span className="dz-iu">{numIn('L', 'L', lenM, { 'aria-label': 'Straight duct length' })}<span>{U('L')}</span></span></label>
           <table className="dz-tb dz-ft"><thead><tr><th>Fitting</th><th>C</th><th>Qty</th><th>Loss<small>{U('P')}</small></th><th><span className="vh">Remove</span></th></tr></thead>
             <tbody>{fits.map((f, i) => {
               const up = (k, v) => setFits((a) => a.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
@@ -248,18 +266,14 @@ export default function DuctCalc() {
                 <td><input type="text" inputMode="decimal" defaultValue={f.C} aria-label={`Fitting ${i + 1} loss coefficient C`} onChange={(e) => up('C', Math.max(0, parse(e.target.value) || 0))} /></td>
                 <td><input type="text" inputMode="decimal" defaultValue={f.qty} aria-label={`Fitting ${i + 1} quantity`} onChange={(e) => up('qty', Math.max(0, parse(e.target.value) || 0))} /></td>
                 <td>{fitPv != null ? fmt('P', f.C * f.qty * fitPv) : '–'}</td>
-                <td><button type="button" className="dz-x" aria-label={`Remove fitting ${i + 1}`} onClick={() => setFits((a) => a.filter((_, j) => j !== i))}>×</button></td></tr>; })}</tbody></table>
+                <td><button type="button" className="dz-xb" aria-label={`Remove fitting ${i + 1}`} onClick={() => setFits((a) => a.filter((_, j) => j !== i))}>×</button></td></tr>; })}</tbody></table>
           <button type="button" className="dz-add" onClick={() => setFits((a) => [...a, { id: Math.random(), name: 'Fitting', C: 0, qty: 1 }])}>+ Add fitting</button>
-          <div className="dz-sep" />
-          {outRow('Straight duct', out.run && !out.run.err ? fmt('P', out.run.straight) : '–', U('P'))}
-          {outRow('Fittings (Δp = C × Pv)', out.run && !out.run.err ? fmt('P', out.run.fittings) : '–', U('P'))}
-          {outRow('Total', out.run && !out.run.err ? fmt('P', out.run.total) : '–', U('P'), 'hi')}
-        </fieldset>
-      </div>
-
-      <div className="dz-status" role="status" aria-live="polite">
-        {out.ctx && <span>Air {fmt('T', tempC)} {U('T')} · {fmt('Z', altM)} {U('Z')} · ρ {fmt('rho', out.ctx.rho)} {U('rho')} · μ {nf(out.ctx.mu * 1e6, 2)} µPa·s · ε {mat === CUSTOM_ID ? nf(show('eps', epsMm / 1000), D('eps')) : nf(show('eps', out.ctx.eps), D('eps'))} {U('eps')}</span>}
-        {msgs.length > 0 ? <ul className={out.err ? 'err' : 'warn'}>{msgs.map((m) => <li key={m}>{m}</li>)}</ul> : r && <span className="ok">Ready</span>}
+          <div className="dz-tot">
+            <span>Straight duct <b>{out.run && !out.run.err ? fmt('P', out.run.straight) : '–'}</b></span>
+            <span>Fittings (C × Pv) <b>{out.run && !out.run.err ? fmt('P', out.run.fittings) : '–'}</b></span>
+            <span className="hi">Total <b>{out.run && !out.run.err ? fmt('P', out.run.total) : '–'}</b> {U('P')}</span>
+          </div>
+        </section>
       </div>
 
       {r && <section className="dc-print" aria-hidden="true">
