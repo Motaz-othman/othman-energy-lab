@@ -142,3 +142,10 @@ html.eng .scard .kv,html.eng .kpi .v,html.eng td{font-feature-settings:"tnum" 1,
 .unitsw button[aria-pressed="true"]{background:var(--brand,#0b5cad);border-color:var(--brand,#0b5cad);color:#fff}
 .unitsw button:focus-visible{outline:2px solid var(--brand,#0b5cad);outline-offset:2px}
 @media (max-width:700px){.unitsw{position:static;margin:8px 0 4px}}
+/* the units switch inside the dark "Input data" bar, styled like Quick / Advanced */
+.casebar .unitsw{position:static;display:inline-flex;align-items:center}
+.casebar .unitsw span{color:#9fb0c6;margin-right:6px}
+html.eng .casebar .unitsw button{font:600 13px var(--font,inherit);padding:5px 12px;min-width:0;background:transparent;color:#c9d4e2;border:1px solid #4a5b75}
+html.eng .casebar .unitsw button+button{border-left:0}
+html.eng .casebar .unitsw button[aria-pressed="true"]{background:#fff;color:var(--navy,#0f1b2d);border-color:#fff}
+html.eng .casebar .unitsw button:not([aria-pressed="true"]):hover{color:#fff}

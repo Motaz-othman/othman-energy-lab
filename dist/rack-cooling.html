@@ -462,6 +462,13 @@ html.eng .scard .kv,html.eng .kpi .v,html.eng td{font-feature-settings:"tnum" 1,
 .unitsw button[aria-pressed="true"]{background:var(--brand,#0b5cad);border-color:var(--brand,#0b5cad);color:#fff}
 .unitsw button:focus-visible{outline:2px solid var(--brand,#0b5cad);outline-offset:2px}
 @media (max-width:700px){.unitsw{position:static;margin:8px 0 4px}}
+/* the units switch inside the dark "Input data" bar, styled like Quick / Advanced */
+.casebar .unitsw{position:static;display:inline-flex;align-items:center}
+.casebar .unitsw span{color:#9fb0c6;margin-right:6px}
+html.eng .casebar .unitsw button{font:600 13px var(--font,inherit);padding:5px 12px;min-width:0;background:transparent;color:#c9d4e2;border:1px solid #4a5b75}
+html.eng .casebar .unitsw button+button{border-left:0}
+html.eng .casebar .unitsw button[aria-pressed="true"]{background:#fff;color:var(--navy,#0f1b2d);border-color:#fff}
+html.eng .casebar .unitsw button:not([aria-pressed="true"]):hover{color:#fff}
 </style>
 <style>
 /* Result pages (Ride-Through Tank, Peak Shaving Tank, Liquid Rack Cooling): shared result styles (load after base.css) */
@@ -888,18 +895,24 @@ function hbar(id,labels,data,unit,d){
     window.dispatchEvent(new CustomEvent('oel:units',{detail:s}));
   }
   function switcher(){
-    const spot=document.querySelector('[data-units-here]'), head=spot||document.querySelector('.pagehead'); if(!head||document.querySelector('.unitsw')) return;
-    const w=document.createElement('div'); w.className='unitsw'; w.setAttribute('role','group'); w.setAttribute('aria-label','Units');
-    w.innerHTML=`<span>Units</span><button type="button" data-s="si" title="SI: °C, m³, L/s, kPa, m">SI</button><button type="button" data-s="us" title="US: °F, gal, gpm, ft H₂O, ft. Power stays in kW / MW.">US</button>`;
-    w.querySelectorAll('button').forEach(b=>{ b.setAttribute('aria-pressed',String(b.dataset.s===SYS)); b.onclick=()=>setSys(b.dataset.s); });
-    if(spot) spot.replaceWith(w); else head.appendChild(w);
+    let w=document.querySelector('.unitsw');
+    if(!w){ w=document.createElement('div'); w.className='unitsw'; w.setAttribute('role','group'); w.setAttribute('aria-label','Units');
+      w.innerHTML=`<span>Units</span><button type="button" data-s="si" title="SI: °C, m³, L/s, kPa, m">SI</button><button type="button" data-s="us" title="US: °F, gal, gpm, ft H₂O, ft. Power stays in kW / MW.">US</button>`;
+      w.querySelectorAll('button').forEach(b=>{ b.setAttribute('aria-pressed',String(b.dataset.s===SYS)); b.onclick=()=>setSys(b.dataset.s); }); }
+    // in the "Input data" bar (after Quick / Advanced when there), else a marked spot, else the page head
+    const bar=document.querySelector('.casebar'), spot=document.querySelector('[data-units-here]');
+    if(bar){ const after=bar.querySelector('.imode')||bar.querySelector('.cbtitle'); if(after) after.after(w); else bar.prepend(w); }
+    else if(spot) spot.replaceWith(w);
+    else{ const head=document.querySelector('.pagehead'); if(head&&!w.isConnected) head.appendChild(w); }
   }
+
 
   window.UNITS={get sys(){ return SYS; }, set:setSys, text:convText, chartCfg, watch, uOf, html, xl, row};
   document.documentElement.dataset.units=SYS;
   const init=()=>{ switcher(); boxes(); document.querySelectorAll('main').forEach(watch); };
   // scripts sit at the end of <body>: the page is parsed, and the inputs must be managed before the tool reads them
   if(document.querySelector('main')) init(); else document.addEventListener('DOMContentLoaded',init);
+  document.addEventListener('DOMContentLoaded',switcher);
 })();
 // Tool shell: gives a tool page the Cooling Plant Selector layout (body[data-shell="<run button text>"]).
 // - "Input data" bar with Run and Hide inputs above the inputs

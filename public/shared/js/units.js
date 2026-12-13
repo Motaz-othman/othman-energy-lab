@@ -233,16 +233,22 @@
     window.dispatchEvent(new CustomEvent('oel:units',{detail:s}));
   }
   function switcher(){
-    const spot=document.querySelector('[data-units-here]'), head=spot||document.querySelector('.pagehead'); if(!head||document.querySelector('.unitsw')) return;
-    const w=document.createElement('div'); w.className='unitsw'; w.setAttribute('role','group'); w.setAttribute('aria-label','Units');
-    w.innerHTML=`<span>Units</span><button type="button" data-s="si" title="SI: °C, m³, L/s, kPa, m">SI</button><button type="button" data-s="us" title="US: °F, gal, gpm, ft H₂O, ft. Power stays in kW / MW.">US</button>`;
-    w.querySelectorAll('button').forEach(b=>{ b.setAttribute('aria-pressed',String(b.dataset.s===SYS)); b.onclick=()=>setSys(b.dataset.s); });
-    if(spot) spot.replaceWith(w); else head.appendChild(w);
+    let w=document.querySelector('.unitsw');
+    if(!w){ w=document.createElement('div'); w.className='unitsw'; w.setAttribute('role','group'); w.setAttribute('aria-label','Units');
+      w.innerHTML=`<span>Units</span><button type="button" data-s="si" title="SI: °C, m³, L/s, kPa, m">SI</button><button type="button" data-s="us" title="US: °F, gal, gpm, ft H₂O, ft. Power stays in kW / MW.">US</button>`;
+      w.querySelectorAll('button').forEach(b=>{ b.setAttribute('aria-pressed',String(b.dataset.s===SYS)); b.onclick=()=>setSys(b.dataset.s); }); }
+    // in the "Input data" bar (after Quick / Advanced when there), else a marked spot, else the page head
+    const bar=document.querySelector('.casebar'), spot=document.querySelector('[data-units-here]');
+    if(bar){ const after=bar.querySelector('.imode')||bar.querySelector('.cbtitle'); if(after) after.after(w); else bar.prepend(w); }
+    else if(spot) spot.replaceWith(w);
+    else{ const head=document.querySelector('.pagehead'); if(head&&!w.isConnected) head.appendChild(w); }
   }
+
 
   window.UNITS={get sys(){ return SYS; }, set:setSys, text:convText, chartCfg, watch, uOf, html, xl, row};
   document.documentElement.dataset.units=SYS;
   const init=()=>{ switcher(); boxes(); document.querySelectorAll('main').forEach(watch); };
   // scripts sit at the end of <body>: the page is parsed, and the inputs must be managed before the tool reads them
   if(document.querySelector('main')) init(); else document.addEventListener('DOMContentLoaded',init);
+  document.addEventListener('DOMContentLoaded',switcher);
 })();

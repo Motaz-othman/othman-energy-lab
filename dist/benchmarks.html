@@ -463,6 +463,13 @@ html.eng .scard .kv,html.eng .kpi .v,html.eng td{font-feature-settings:"tnum" 1,
 .unitsw button[aria-pressed="true"]{background:var(--brand,#0b5cad);border-color:var(--brand,#0b5cad);color:#fff}
 .unitsw button:focus-visible{outline:2px solid var(--brand,#0b5cad);outline-offset:2px}
 @media (max-width:700px){.unitsw{position:static;margin:8px 0 4px}}
+/* the units switch inside the dark "Input data" bar, styled like Quick / Advanced */
+.casebar .unitsw{position:static;display:inline-flex;align-items:center}
+.casebar .unitsw span{color:#9fb0c6;margin-right:6px}
+html.eng .casebar .unitsw button{font:600 13px var(--font,inherit);padding:5px 12px;min-width:0;background:transparent;color:#c9d4e2;border:1px solid #4a5b75}
+html.eng .casebar .unitsw button+button{border-left:0}
+html.eng .casebar .unitsw button[aria-pressed="true"]{background:#fff;color:var(--navy,#0f1b2d);border-color:#fff}
+html.eng .casebar .unitsw button:not([aria-pressed="true"]):hover{color:#fff}
 </style>
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Dataset","name":"Data center cooling plant benchmarks: 33 cities, 7 plants","description":"Cooling electricity, pPUE, water and CO₂ of seven data center cooling plants in 33 cities, from an hourly simulation of a 20 MW data hall over each city’s measured weather year.","url":"https://www.oenergylab.com/data-centers/benchmarks/","creator":{"@id":"https://www.oenergylab.com/#org"},"publisher":{"@id":"https://www.oenergylab.com/#org"},"isAccessibleForFree":true,"variableMeasured":["Cooling plant electricity (GWh/yr)","pPUE (cooling)","Water use (m³/yr)","CO₂ emissions (t/yr)"],"measurementTechnique":"Hourly simulation over a TMYx typical weather year (8,760 h), Cooling Plant Selector model v2026.12","spatialCoverage":"Dubai, UAE; Abu Dhabi, UAE; Riyadh, Saudi Arabia; Jeddah, Saudi Arabia; Dammam, Saudi Arabia; Manama, Bahrain; Cairo, Egypt; Northern Virginia, USA; Dallas–Fort Worth, USA; Phoenix, USA; Chicago, USA; Atlanta, USA; Columbus (New Albany), USA; Silicon Valley (San Jose), USA; Hillsboro (Portland), USA; Reno, USA; Salt Lake City, USA; Abilene, USA; San Antonio, USA; Des Moines, USA; New York / New Jersey (Newark), USA; Charlotte, USA; Northern Louisiana (Monroe), USA; São Paulo, Brazil; Frankfurt, Germany; London, UK; Dublin, Ireland; Madrid, Spain; Stockholm, Sweden; Singapore; Mumbai, India; Tokyo, Japan; Sydney, Australia","isBasedOn":"https://www.oenergylab.com/data-centers/cooling-plant/"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Data Centers","item":"https://www.oenergylab.com/data-centers/"},{"@type":"ListItem","position":3,"name":"Benchmarks","item":"https://www.oenergylab.com/data-centers/benchmarks/"}]}]}</script>
 <style>
@@ -814,18 +821,24 @@ html.eng .bt td.top{box-shadow:inset 0 0 0 2px var(--brand)!important}
     window.dispatchEvent(new CustomEvent('oel:units',{detail:s}));
   }
   function switcher(){
-    const spot=document.querySelector('[data-units-here]'), head=spot||document.querySelector('.pagehead'); if(!head||document.querySelector('.unitsw')) return;
-    const w=document.createElement('div'); w.className='unitsw'; w.setAttribute('role','group'); w.setAttribute('aria-label','Units');
-    w.innerHTML=`<span>Units</span><button type="button" data-s="si" title="SI: °C, m³, L/s, kPa, m">SI</button><button type="button" data-s="us" title="US: °F, gal, gpm, ft H₂O, ft. Power stays in kW / MW.">US</button>`;
-    w.querySelectorAll('button').forEach(b=>{ b.setAttribute('aria-pressed',String(b.dataset.s===SYS)); b.onclick=()=>setSys(b.dataset.s); });
-    if(spot) spot.replaceWith(w); else head.appendChild(w);
+    let w=document.querySelector('.unitsw');
+    if(!w){ w=document.createElement('div'); w.className='unitsw'; w.setAttribute('role','group'); w.setAttribute('aria-label','Units');
+      w.innerHTML=`<span>Units</span><button type="button" data-s="si" title="SI: °C, m³, L/s, kPa, m">SI</button><button type="button" data-s="us" title="US: °F, gal, gpm, ft H₂O, ft. Power stays in kW / MW.">US</button>`;
+      w.querySelectorAll('button').forEach(b=>{ b.setAttribute('aria-pressed',String(b.dataset.s===SYS)); b.onclick=()=>setSys(b.dataset.s); }); }
+    // in the "Input data" bar (after Quick / Advanced when there), else a marked spot, else the page head
+    const bar=document.querySelector('.casebar'), spot=document.querySelector('[data-units-here]');
+    if(bar){ const after=bar.querySelector('.imode')||bar.querySelector('.cbtitle'); if(after) after.after(w); else bar.prepend(w); }
+    else if(spot) spot.replaceWith(w);
+    else{ const head=document.querySelector('.pagehead'); if(head&&!w.isConnected) head.appendChild(w); }
   }
+
 
   window.UNITS={get sys(){ return SYS; }, set:setSys, text:convText, chartCfg, watch, uOf, html, xl, row};
   document.documentElement.dataset.units=SYS;
   const init=()=>{ switcher(); boxes(); document.querySelectorAll('main').forEach(watch); };
   // scripts sit at the end of <body>: the page is parsed, and the inputs must be managed before the tool reads them
   if(document.querySelector('main')) init(); else document.addEventListener('DOMContentLoaded',init);
+  document.addEventListener('DOMContentLoaded',switcher);
 })();
 </script>
 <script>
