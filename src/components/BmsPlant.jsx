@@ -54,15 +54,16 @@ const Dot = ({ x, y, on }) => <circle cx={x} cy={y} r="4" fill={on ? '#2ecc57' :
 const Lbl = ({ x, y, t, on }) => (<g><text className="bm-lbl" x={x} y={y}>{t}</text>{on != null && <Dot x={x + t.length * 7.4 + 10} y={y - 4} on={on} />}</g>);
 const Tmp = ({ x, y, v, c, a }) => (v == null || !isFinite(v) ? null : <text className="bm-tmp" x={x} y={y} fill={TXT[c]} textAnchor={a}>{v.toFixed(1)} °C{a === 'mixed' ? '' : ''}</text>);
 
-// finned V-coil unit with fans on top (dry cooler, adiabatic cooler, packaged air-cooled chiller); pads on the sides when wetted
+// finned V-coil unit with its fans in the fan deck at the top of the casing (dry cooler, adiabatic cooler, packaged air-cooled chiller); pads on the sides when wetted
 const Coil = ({ x, y, w, h, on, pads, wet }) => {
   const n = Math.floor((h - 12) / 6);
   return (
     <g>
-      <rect x={x} y={y} width={w} height={h} fill="url(#bm-metalH)" stroke="#222" strokeWidth="1.3" />
+      <rect x={x} y={y - 26} width={w} height={h + 26} fill="url(#bm-metalH)" stroke="#222" strokeWidth="1.3" />
+      <rect x={x + 3} y={y - 23} width={w - 6} height="21" fill="#3a4047" stroke="#222" />
       <path d={`M${x + 6} ${y + 6} L${x + w / 2} ${y + h - 6} L${x + w - 6} ${y + 6}`} fill="none" stroke="#3b4148" strokeWidth="1.6" />
       {[...Array(n)].map((_, i) => <line key={i} x1={x + 6 + ((w / 2 - 6) * i * 6) / (h - 12)} y1={y + 6 + i * 6} x2={x + w - 6 - ((w / 2 - 6) * i * 6) / (h - 12)} y2={y + 6 + i * 6} stroke="#9aa2ab" />)}
-      {[0, 1, 2].map((i) => <Fan key={i} x={x + (w / 3) * (i + 0.5)} y={y - 12} s={0.78} on={on} />)}
+      {[0, 1, 2].map((i) => <Fan key={i} x={x + (w / 3) * (i + 0.5)} y={y - 12.5} s={0.72} on={on} />)}
       {pads && <><rect x={x - 7} y={y + 4} width="6" height={h - 8} fill={wet ? '#9fd3ee' : '#4a5a66'} stroke="#7f93a5" /><rect x={x + w + 1} y={y + 4} width="6" height={h - 8} fill={wet ? '#9fd3ee' : '#4a5a66'} stroke="#7f93a5" /></>}
       <line x1={x + 4} y1={y + h} x2={x + 4} y2={y + h + 6} stroke="#222" strokeWidth="1.4" /><line x1={x + w - 4} y1={y + h} x2={x + w - 4} y2={y + h + 6} stroke="#222" strokeWidth="1.4" />
     </g>);
@@ -220,7 +221,7 @@ function WcPlant({ v, L, pre, T, F }) {
       {L('M918 486 V520 H900', 'cwc', v.cwOn, ['Condenser water to P-2', fmtT(T.cwS), fmtF(F.cw)])}
       <circle cx="885" cy="250" r="4.5" fill={COL.cw} stroke="#111" /><circle cx="918" cy="486" r="4.5" fill={COL.cwc} stroke="#111" />
       <Valve x={918} y={380} vert /><Lbl x={926} y={410} t="V-5" on={v.cwOn && !twOn} />
-      <Coil x={905} y={150} w={90} h={60} on={dcOn} /><Lbl x={905} y={120} t="Dry coolers" on={dcOn} />
+      <Coil x={905} y={150} w={90} h={60} on={dcOn} /><Lbl x={905} y={116} t="Dry coolers" on={dcOn} />
     </> : <>
       {L(`M820 80 H870 V${inY} H${tower ? 970 : 962}`, 'cw', v.cwOn, ['Condenser water to the ' + v.outT.toLowerCase() + ' (mixed)', fmtT(T.cwMix), fmtF(F.cw)])}
       {L(outD, 'cwc', v.cwOn, ['Condenser water from the ' + v.outT.toLowerCase(), fmtT(T.cwS), fmtF(F.cw)])}
@@ -258,17 +259,17 @@ function WcPlant({ v, L, pre, T, F }) {
     <Lbl x={590} y={208} t="Chillers" on={v.chOn} />
     {/* outdoor unit */}
     {tower ? <Tower on={twOn} wet={v.wet} /> : <Coil x={962} y={300} w={96} h={90} on={v.fanOn} pads={v.id === 'adia'} wet={v.wet} />}
-    <Lbl x={956} y={tower ? 226 : 232} t={v.outT} on={hyb ? twOn : v.fanOn} />
+    <Lbl x={956} y={tower ? 226 : 230} t={v.outT} on={hyb ? twOn : v.fanOn} />
     {v.water && <>
       {L(tower ? 'M1140 440 H1066 V470' : 'M1140 345 H1066', 'mk', v.water.make > 0, ['Make-up water', '', v.water.mkT], 3.5)}
       <text className="bm-sm" x="1146" textAnchor="end" y={tower ? 430 : 337}>Make-up {v.water.mkT}</text>
       {tower && <>{L('M1044 492 V540 H1140', 'mk', v.water.blow > 0, ['Blowdown to drain', '', v.water.blT], 3)}<text className="bm-sm" x="1146" textAnchor="end" y="558">Blowdown {v.water.blT}</text></>}
-      {v.water.evap > 0 && <g className="bm-vap" stroke="#cfe9f7" strokeWidth="2" fill="none" strokeLinecap="round">{[994, 1006, 1018].map((k) => <path key={k} d={`M${k} ${tower ? 268 : 280} q4 -6 0 -12 q-4 -6 0 -12`} />)}</g>}
-      <text className="bm-sm" x="1030" y={tower ? 252 : 262}>Evaporation</text><text className="bm-sm" x="1030" y={tower ? 265 : 275}>{v.water.evT}</text>
+      {v.water.evap > 0 && <g className="bm-vap" stroke="#cfe9f7" strokeWidth="2" fill="none" strokeLinecap="round">{[994, 1006, 1018].map((k) => <path key={k} d={`M${k} ${tower ? 268 : 270} q4 -6 0 -12 q-4 -6 0 -12`} />)}</g>}
+      <text className="bm-sm" x="1030" y={tower ? 252 : 252}>Evaporation</text><text className="bm-sm" x="1030" y={tower ? 265 : 265}>{v.water.evT}</text>
     </>}
     {/* flow arrows and temperatures */}
     <Chev x={200} y={232} c="warm" /><Chev x={460} y={400} c={pre} />{v.chOn && <Chev x={610} y={360} r={-90} c={pre} />}{v.chOn && <Chev x={700} y={380} r={90} c="cold" />}<Chev x={560} y={470} r={180} c="cold" />
-    {v.hxOn && <Chev x={384} y={150} r={-90} c="cw" />}{v.cwOn && <><Chev x={600} y={80} c="cw" /><Chev x={870} y={190} r={90} c="cw" /><Chev x={600} y={520} r={180} c="cwc" /></>}{v.chOn && <><Chev x={760} y={258} c="cw" /><Chev x={790} y={380} r={-90} c="cwc" /></>}{v.hxOn && <Chev x={392} y={360} r={-90} c="cwc" />}
+    {v.hxOn && <Chev x={384} y={150} r={-90} c="cw" />}{v.cwOn && <><Chev x={600} y={80} c="cw" /><Chev x={870} y={hyb ? 122 : 190} r={90} c="cw" /><Chev x={600} y={520} r={180} c="cwc" /></>}{v.chOn && <><Chev x={760} y={258} c="cw" /><Chev x={790} y={380} r={-90} c="cwc" /></>}{v.hxOn && <Chev x={392} y={360} r={-90} c="cwc" />}
     <Tmp x={130} y={224} v={T.ret} c="warm" /><Tmp x={414} y={392} v={T.mid} c={pre} /><Tmp x={708} y={370} v={v.chOn ? T.sup : null} c="cold" />
     {v.hxOn && <Tmp x={392} y={140} v={T.cwHX} c="cw" />}{v.chOn && <Tmp x={730} y={250} v={T.cwCond} c="cw" />}
     {v.cwOn && <text className="bm-tmp" x={hyb ? 724 : 876} y={hyb ? 72 : inY - 10} fill={TXT.cw}>{fmtT(T.cwMix)}{T.cwMix != null && isFinite(T.cwMix) ? ' mixed' : ''}</text>}
