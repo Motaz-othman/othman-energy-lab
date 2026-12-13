@@ -22,6 +22,10 @@ export default function ResultsApp() {
   const go = (el) => setTimeout(() => document.getElementById(el)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
   const open = (id) => { if (id === pick) return back(); setPick(id); G('setPick')?.(id); go('rx-det'); };
   const back = () => { setPick(null); G('setPick')?.(null); go('rx-sched'); };
+  // after every run the top system (first row of the table) opens with its simulation, without moving the page
+  useEffect(() => { if (!st || !st.RES) return; const sc = st.SCEN || {}, WL = WLf();
+    const rec = [...new Set(Object.keys(WL).map((w) => sc[w]).filter(Boolean))], top = [...rec, ...G('order')().filter((i) => !rec.includes(i))].find((i) => st.RES[i]);
+    if (top) { setPick(top); G('setPick')?.(top); } }, [st && st.t]);
   if (!st || !st.RES) return <div className="rx-panel rx-empty">Loading the weather year…</div>;
   return (<>
     <Overview st={st} all={all} setAll={setAll} open={open} pick={pick} />
