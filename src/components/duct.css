@@ -1,9 +1,9 @@
-/* Duct Sizing Calculator: a compact calculator window (classic layout) in the platform look, with the
-   standard sizes and the duct run beside it. Colours, type and graphics are the platform's own. */
-.dz-wrap{display:grid;grid-template-columns:minmax(0,470px) minmax(0,1fr);gap:16px;align-items:start;margin-bottom:8px}
+/* Duct Sizing Calculator: a compact calculator window (classic layout) in the platform look.
+   Colours, type and graphics are the platform's own. */
+.dz-wrap{max-width:520px;margin-bottom:8px}
 .dz{--on:var(--brand,#0b5cad);--val:var(--brand-ink,#0a4f95);border:1px solid var(--border);background:var(--surface);box-shadow:0 1px 0 var(--border)}
-.dz input[type=text],.dz select,.dz-side input[type=text]{font:inherit;font-size:15px;height:32px;padding:3px 8px;border:1px solid var(--border);background:var(--surface);color:var(--text);min-width:0}
-.dz input:focus-visible,.dz select:focus-visible,.dz button:focus-visible,.dz-side input:focus-visible,.dz-side button:focus-visible{outline:2px solid var(--on);outline-offset:1px}
+.dz input[type=text],.dz select{font:inherit;font-size:15px;height:32px;padding:3px 8px;border:1px solid var(--border);background:var(--surface);color:var(--text);min-width:0}
+.dz input:focus-visible,.dz select:focus-visible,.dz button:focus-visible{outline:2px solid var(--on);outline-offset:1px}
 
 /* title and menu bar */
 .dz-title{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;background:var(--navy,#0f1b2d);color:#fff}
@@ -55,39 +55,14 @@
 .dz-for{margin:6px 0 0;font-size:12.5px;color:var(--muted)}
 .dz-msg{margin:0;padding:8px 16px 8px 30px;font-size:13px;border-bottom:1px solid var(--border);background:color-mix(in srgb,#c98a00 9%,transparent);color:var(--text)}
 .dz-msg.err{background:color-mix(in srgb,var(--bad,#c0392b) 9%,transparent);color:var(--bad,#c0392b);font-weight:600}
-.dz-foot{padding:8px 16px;text-align:right;font-size:12.5px;color:var(--on)}
-
-/* side column */
-.dz-side{display:flex;flex-direction:column;gap:16px;min-width:0}
-.dz-box{border:1px solid var(--border);background:var(--surface);padding:12px 14px}
-.dz-box h2{font-family:var(--cond,inherit);font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--brand-ink,#0a4f95);margin:0 0 8px}
-.dz-hint{margin:6px 0 0;font-size:12.5px;color:var(--muted)}
-.dz-tb{width:100%;border-collapse:collapse;font-size:13.5px}
-.dz-tb th{text-align:right;font-size:12px;font-weight:700;color:var(--text2);border-bottom:1px solid var(--text2);padding:5px 8px}
-.dz-tb th small{display:block;font-weight:400;color:var(--muted)}
-.dz-tb th:first-child,.dz-tb td:first-child{text-align:left}
-.dz-tb td{text-align:right;border-bottom:1px solid var(--border);padding:6px 8px;font-variant-numeric:tabular-nums}
-.dz-radio{display:flex;flex-wrap:wrap;gap:4px 18px;margin-bottom:6px}
-.dz-radio label{display:flex;align-items:center;gap:6px;font-size:13.5px;color:var(--text);min-height:32px;cursor:pointer}
-.dz-radio input{width:16px;height:16px;accent-color:var(--brand,#0b5cad)}
-.dz-len{display:grid;grid-template-columns:minmax(0,1fr) 150px;align-items:center;font-size:14px;color:var(--text);margin-bottom:6px}
-.dz-ft td{padding:4px}
-.dz-ft input[type=text]{width:100%;height:30px}
-.dz-ft td:nth-child(2) input,.dz-ft td:nth-child(3) input{text-align:right}
-.dz-ft td:nth-child(2),.dz-ft td:nth-child(3){width:70px}
-.dz-xb{width:30px;height:30px;border:1px solid var(--border);background:var(--surface);color:var(--text2);cursor:pointer;font-size:16px;line-height:1}
-.dz-xb:hover{color:var(--bad,#c0392b);border-color:currentColor}
-.dz-add{margin-top:8px;height:32px;padding:0 12px;font:600 13px var(--font,inherit);border:1px solid var(--brand,#0b5cad);background:var(--surface);color:var(--brand-ink,#0a4f95);cursor:pointer}
-.dz-tot{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:10px;padding-top:8px;border-top:1px solid var(--border);font-size:13.5px;color:var(--text2)}
-.dz-tot b{color:var(--text);font-variant-numeric:tabular-nums}
-.dz-tot .hi b{color:var(--brand-ink,#0a4f95);font-size:16px}
+.dz-foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:8px 16px;font-size:12.5px;color:var(--on)}
+.dz-foot a{color:var(--brand-ink,#0a4f95);font-weight:600}
 
 .dc-print{display:none}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
-@media (max-width:900px){.dz-wrap{grid-template-columns:1fr}.dz{max-width:520px}}
 @media (max-width:560px){
-  .dz input[type=text],.dz select,.dz-side input[type=text]{height:44px;font-size:16px}
+  .dz input[type=text],.dz select{height:44px;font-size:16px}
   .dz-menu button{min-height:44px;padding:8px 10px}
   .dz-sec{padding:12px}
   .dz-r{grid-template-columns:minmax(0,1fr) 112px 64px;min-height:50px}
@@ -96,10 +71,7 @@
   .dz-fixsp{padding-left:0}
   .dz-ab{grid-template-columns:1fr auto 1fr auto}
   .dz-sizehelp{margin-left:0}
-  .dz-fix input,.dz-radio input,.dz-sizehelp input{width:22px;height:22px}
-  .dz-ft td:nth-child(4),.dz-ft th:nth-child(4){display:none}
-  .dz-xb{width:44px;height:44px}
-  .dz-len{grid-template-columns:1fr 140px}
+  .dz-fix input,.dz-sizehelp input{width:22px;height:22px}
 }
 @media print{
   body *{visibility:hidden}

@@ -2,8 +2,8 @@
 // display and input. Lock any two of airflow, velocity, friction rate and diameter; the other two are calculated.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  MATERIALS, CUSTOM_ID, CONFIG, context, solve, rectFromDe, rectState, roundState, neighbours, SIZES_SI, SIZES_IP,
-  runLoss, lock, unit, toSI, fromSI,
+  MATERIALS, CUSTOM_ID, CONFIG, context, solve, rectFromDe, rectState,
+  lock, unit, toSI, fromSI,
 } from '../lib/ductcalc';
 import './duct.css';
 
@@ -39,9 +39,6 @@ export default function DuctCalc() {
   const [tab, setTab] = useState('round');
   const [rmode, setRmode] = useState('A');        // 'A': fix side A, solve B; 'AB': both sides entered
   const [ra, setRa] = useState(NaN), [rb, setRb] = useState(NaN), [rround, setRround] = useState(false);
-  const [lenM, setLenM] = useState(30);
-  const [fits, setFits] = useState([{ id: 1, name: 'Elbow, 90°', C: 0.3, qty: 2 }]);
-  const [pvFrom, setPvFrom] = useState('round');
   const [note, setNote] = useState('');
   const timers = useRef({});
 
@@ -55,8 +52,7 @@ export default function DuctCalc() {
       const l = (p.get('l') || 'QS').split('').filter((x) => 'QVSD'.includes(x)).slice(0, 2); if (l.length === 2 && l[0] !== l[1]) setLocks(l);
       const v = {}; ['Q', 'V', 'S', 'D'].forEach((k) => { if (p.has(k)) v[k] = +p.get(k); }); setVals(v);
       setTab(['round', 'rect', 'fit'].includes(p.get('tab')) ? p.get('tab') : 'round');
-      setRmode(p.get('rm') === 'AB' ? 'AB' : 'A'); setRa(n('ra', NaN)); setRb(n('rb', NaN)); setRround(p.get('rr') === '1'); setLenM(n('L', 30)); setPvFrom(p.get('pv') === 'rect' ? 'rect' : 'round');
-      if (p.has('f')) setFits(p.get('f').split('|').filter(Boolean).map((s) => { const [name, C, qty] = s.split('~'); return { id: Math.random(), name: decodeURIComponent(name || ''), C: +C || 0, qty: +qty || 0 }; }));
+      setRmode(p.get('rm') === 'AB' ? 'AB' : 'A'); setRa(n('ra', NaN)); setRb(n('rb', NaN)); setRround(p.get('rr') === '1');
       if (p.has('d')) setDec(p.get('d'));
     } else if (u === 'IP') { setSys('IP'); setVals({ ...DEFAULTS.IP }); }
   }, []);
@@ -69,22 +65,18 @@ export default function DuctCalc() {
 
   // ---- calculation (cheap; inputs are debounced while typing) ----
   const out = useMemo(() => {
-    const o = { err: null, r: null, rect: null, rectErr: null, nb: null, run: null };
+    const o = { err: null, r: null, rect: null, rectErr: null };
     let ctx;
     try { ctx = context(mat, tempC, altM, mat === CUSTOM_ID ? epsMm : undefined); } catch (e) { o.err = e.message; return o; }
     o.ctx = ctx;
     try { o.r = solve(locks, vals, ctx); } catch (e) { o.err = e.message; return o; }
-    const sizes = sys === 'SI' ? SIZES_SI : SIZES_IP, nb = neighbours(o.r.D, sizes);
-    o.nb = [nb.smaller, nb.larger].filter((x) => x != null).map((d) => roundState(o.r.Q, d, ctx));
     try {
       if (!(ra > 0)) { /* no duct size: results for the round duct */ }
       else if (rmode === 'A') o.rect = rectFromDe(o.r.D, ra, o.r.Q, ctx, rround ? (sys === 'SI' ? CONFIG.roundStepSI : CONFIG.roundStepIP) : undefined);
       else if (rb > 0) o.rect = rectState(ra, rb, o.r.Q, ctx);
     } catch (e) { o.rectErr = e.message; }
-    const src = pvFrom === 'rect' && o.rect ? o.rect : o.r;
-    try { o.run = { ...runLoss(src.S, lenM, fits, src.Pv), src: pvFrom === 'rect' && o.rect ? 'rect' : 'round', Pv: src.Pv, S: src.S }; } catch (e) { o.run = { err: e.message }; }
     return o;
-  }, [mat, epsMm, tempC, altM, locks, vals, ra, rb, rmode, rround, lenM, fits, pvFrom, sys]);
+  }, [mat, epsMm, tempC, altM, locks, vals, ra, rb, rmode, rround, sys]);
 
   // ---- field editing ----
   const commit = (k, q, text) => {
@@ -94,7 +86,6 @@ export default function DuctCalc() {
     else if (k === 'eps') setEpsMm(isFinite(v) ? toSI(sys, 'eps', v) * 1000 : NaN);
     else if (k === 'ra') setRa(isFinite(v) ? toSI(sys, 'D', v) : NaN);
     else if (k === 'rb') { if (String(text).trim() === '') { setRmode('A'); setRb(NaN); } else { setRmode('AB'); setRb(isFinite(v) ? toSI(sys, 'D', v) : NaN); } }
-    else if (k === 'L') setLenM(isFinite(v) ? toSI(sys, 'L', v) : NaN);
     else setVals((p) => ({ ...p, [k]: isFinite(v) ? toSI(sys, q, v, m3h) : NaN }));
   };
   const onType = (k, q, text) => {
@@ -115,8 +106,6 @@ export default function DuctCalc() {
 
   // ---- outputs ----
   const r = out.r, rc = out.rect;
-  const fitPv = out.run && !out.run.err ? out.run.Pv : null;
-  const roundTxt = (d) => (sys === 'SI' ? `${nf(d * 1000, 0)} mm` : `${nf(d / 0.0254, 0)} in`);
 
   const lines = () => {
     if (!r) return '';
@@ -126,14 +115,12 @@ export default function DuctCalc() {
       `Fixed: ${locks.map((k) => FIELDS.find((f) => f.k === k).name.toLowerCase()).join(' and ')}`,
       `Round duct: ${fmt('D', r.D)} ${U('D')} · airflow ${fmt('Q', r.Q)} ${U('Q')} · velocity ${fmt('V', r.V)} ${U('V')} · friction ${fmt('S', r.S)} ${U('S')} · velocity pressure ${fmt('P', r.Pv)} ${U('P')}`];
     if (rc) L.push(`Rectangular: ${fmt('D', rc.a)} × ${fmt('D', rc.b)} ${U('D')} (De ${fmt('D', rc.De)} ${U('D')}, aspect ${nf(rc.aspect, 1)}:1) · velocity ${fmt('V', rc.V)} ${U('V')} · friction ${fmt('S', rc.S)} ${U('S')}`);
-    if (out.run && !out.run.err) L.push(`Duct run: ${fmt('L', lenM)} ${U('L')} straight ${fmt('P', out.run.straight)} + fittings ${fmt('P', out.run.fittings)} = ${fmt('P', out.run.total)} ${U('P')}`);
     return L.join('\n');
   };
   const link = () => {
-    const p = new URLSearchParams({ u: sys === 'IP' ? 'ip' : 'si', m: mat, t: sig(tempC), z: sig(altM), l: locks.join(''), tab, rm: rmode, ra: sig(ra), rb: sig(rb), rr: rround ? '1' : '0', L: sig(lenM), pv: pvFrom, d: dec });
+    const p = new URLSearchParams({ u: sys === 'IP' ? 'ip' : 'si', m: mat, t: sig(tempC), z: sig(altM), l: locks.join(''), tab, rm: rmode, ra: sig(ra), rb: sig(rb), rr: rround ? '1' : '0', d: dec });
     if (m3h) p.set('qh', '1'); if (mat === CUSTOM_ID) p.set('e', sig(epsMm));
     locks.forEach((k) => p.set(k, sig(vals[k])));
-    p.set('f', fits.map((f) => `${encodeURIComponent(f.name)}~${f.C}~${f.qty}`).join('|'));
     return `${location.origin}${location.pathname}?${p}`;
   };
   const copy = async (text, msg) => {
@@ -241,45 +228,12 @@ export default function DuctCalc() {
           <p className="dz-for">{res ? (rc ? `For the ${fmt('D', rc.a)} × ${fmt('D', rc.b)} ${U('D')} duct.` : 'For the round duct.') : 'Tick two values and enter them.'}</p>
         </div>
         {msgs.length > 0 && <ul className={`dz-msg${out.err ? ' err' : ''}`} role="alert">{msgs.map((m) => <li key={m}>{m}</li>)}</ul>}
-        <div className="dz-foot">oenergylab.com</div>
-      </div>
-
-      <div className="dz-side">
-        <section className="dz-box">
-          <h2>Standard round sizes</h2>
-          <table className="dz-tb"><thead><tr><th>Diameter</th><th>Velocity<small>{U('V')}</small></th><th>Head loss<small>{U('S')}</small></th><th>Vel. pressure<small>{U('P')}</small></th></tr></thead>
-            <tbody>{(out.nb || []).map((n) => <tr key={n.D}><td>{roundTxt(n.D)}</td><td>{fmt('V', n.V)}</td><td>{fmt('S', n.S)}</td><td>{fmt('P', n.Pv)}</td></tr>)}</tbody></table>
-          <p className="dz-hint">{sys === 'SI' ? 'EN 1506 metric spiral sizes' : 'US round duct sizes'} at the same airflow.</p>
-        </section>
-        <section className="dz-box">
-          <h2>Duct run and fittings</h2>
-          <div className="dz-radio" role="radiogroup" aria-label="Duct for the run">
-            <label><input type="radio" name="dz-pv" checked={pvFrom === 'round'} onChange={() => setPvFrom('round')} /> Round duct</label>
-            <label><input type="radio" name="dz-pv" checked={pvFrom === 'rect'} disabled={!rc} onChange={() => setPvFrom('rect')} /> Duct size A × B</label>
-          </div>
-          <label className="dz-len">Straight length<span className="dz-iu">{numIn('L', 'L', lenM, { 'aria-label': 'Straight duct length' })}<span>{U('L')}</span></span></label>
-          <table className="dz-tb dz-ft"><thead><tr><th>Fitting</th><th>C</th><th>Qty</th><th>Loss<small>{U('P')}</small></th><th><span className="vh">Remove</span></th></tr></thead>
-            <tbody>{fits.map((f, i) => {
-              const up = (k, v) => setFits((a) => a.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
-              return <tr key={f.id}>
-                <td><input type="text" value={f.name} aria-label={`Fitting ${i + 1} name`} onChange={(e) => up('name', e.target.value)} /></td>
-                <td><input type="text" inputMode="decimal" defaultValue={f.C} aria-label={`Fitting ${i + 1} loss coefficient C`} onChange={(e) => up('C', Math.max(0, parse(e.target.value) || 0))} /></td>
-                <td><input type="text" inputMode="decimal" defaultValue={f.qty} aria-label={`Fitting ${i + 1} quantity`} onChange={(e) => up('qty', Math.max(0, parse(e.target.value) || 0))} /></td>
-                <td>{fitPv != null ? fmt('P', f.C * f.qty * fitPv) : '–'}</td>
-                <td><button type="button" className="dz-xb" aria-label={`Remove fitting ${i + 1}`} onClick={() => setFits((a) => a.filter((_, j) => j !== i))}>×</button></td></tr>; })}</tbody></table>
-          <button type="button" className="dz-add" onClick={() => setFits((a) => [...a, { id: Math.random(), name: 'Fitting', C: 0, qty: 1 }])}>+ Add fitting</button>
-          <div className="dz-tot">
-            <span>Straight duct <b>{out.run && !out.run.err ? fmt('P', out.run.straight) : '–'}</b></span>
-            <span>Fittings (C × Pv) <b>{out.run && !out.run.err ? fmt('P', out.run.fittings) : '–'}</b></span>
-            <span className="hi">Total <b>{out.run && !out.run.err ? fmt('P', out.run.total) : '–'}</b> {U('P')}</span>
-          </div>
-        </section>
+        <div className="dz-foot"><a href="../../articles/how-to-use-duct-sizing-calculator/index.html">How to use it, design values and equations</a><span>oenergylab.com</span></div>
       </div>
 
       {r && <section className="dc-print" aria-hidden="true">
         <h2>Duct sizing results</h2>
         <pre>{lines()}</pre>
-        <table className="dz-tb"><thead><tr><th>Fitting</th><th>C</th><th>Qty</th><th>Loss ({U('P')})</th></tr></thead><tbody>{fits.map((f) => <tr key={f.id}><td>{f.name}</td><td>{f.C}</td><td>{f.qty}</td><td>{fitPv != null ? fmt('P', f.C * f.qty * fitPv) : '–'}</td></tr>)}</tbody></table>
         <p>Screening-level calculation, ASHRAE Fundamentals duct design method. oenergylab.com</p>
       </section>}
     </div>);

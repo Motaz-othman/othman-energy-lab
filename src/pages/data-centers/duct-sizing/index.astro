@@ -3,7 +3,7 @@
 // Engine: src/lib/ductcalc (TypeScript, SI inside, tested with Vitest); UI: React island rendered on the server.
 import DuctCalc from '../../../components/DuctCalc.jsx';
 const title = 'Online Duct Sizing Calculator: round and rectangular · Othman Energy Lab';
-const desc = 'Free online duct sizing calculator. Fix any two of airflow, velocity, friction rate and diameter; get round and equal-friction rectangular sizes in SI or I-P, with air temperature, altitude, duct material and fitting losses.';
+const desc = 'Free online duct sizing calculator. Fix any two of airflow, velocity, friction rate and diameter; get round and equal-friction rectangular sizes in SI or I-P, with air temperature, altitude and duct material.';
 const url = 'https://www.oenergylab.com/data-centers/duct-sizing/';
 const ld = {"@context":"https://schema.org","@graph":[
   {"@type":"WebApplication","name":"Duct Sizing Calculator","url":url,"description":desc,"applicationCategory":"EngineeringApplication","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"creator":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"author":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},
@@ -43,16 +43,10 @@ const ld = {"@context":"https://schema.org","@graph":[
 <meta name="author" content="Mutaz Othman">
 <script is:inline type="application/ld+json" set:html={JSON.stringify(ld)}></script>
 <style>
-  .dhelp{max-width:960px;margin:26px 0 0;padding:0 28px 8px}
-  .dhelp h2{font-size:20px;margin:28px 0 8px;text-transform:none;letter-spacing:0}
-  .dhelp h3{font-size:16px;margin:18px 0 6px;text-transform:none;letter-spacing:0}
-  .dhelp p,.dhelp li{font-size:15px;line-height:1.6;color:var(--text2)}
-  .dhelp table{border-collapse:collapse;font-size:14px;margin:8px 0;width:100%;max-width:760px}
-  .dhelp th,.dhelp td{border-bottom:1px solid var(--border);padding:7px 10px;text-align:left}
-  .dhelp th{font-size:12.5px;color:var(--text2)}
-  .dhelp code{font-size:14px;background:var(--surface);border:1px solid var(--border);padding:1px 6px}
   .dmain{padding:0 28px}
-  @media (max-width:900px){.dmain{padding:0 16px}.dhelp{padding:0 16px}}
+  .dlink{max-width:520px;margin:14px 0 28px;padding:0 28px;font-size:14.5px;line-height:1.6;color:var(--text2)}
+  .dlink a{color:var(--brand-ink);font-weight:600}
+  @media (max-width:900px){.dmain{padding:0 16px}.dlink{padding:0 16px}}
 </style>
 </head>
 <body class="wide">
@@ -66,44 +60,7 @@ const ld = {"@context":"https://schema.org","@graph":[
   <DuctCalc client:load />
 </main>
 
-<article class="dhelp">
-  <h2>How to use it</h2>
-  <p>A duct has four linked values: <b>flow rate</b>, <b>head loss</b> (friction loss per length), <b>velocity</b> and <b>equivalent diameter</b>. Tick any two boxes, enter their values, and the calculator works out the other two as you type.</p>
-  <ol>
-    <li>Pick the air condition (standard air is 20 °C / 68 °F at sea level) and the duct material.</li><li>Tick and enter the flow rate.</li>
-    <li>Tick and enter a design head loss (equal-friction method) or a design velocity (velocity method). The equivalent round diameter follows.</li>
-    <li>For a rectangular duct, enter side A in <b>Duct size</b>: side B gives the same friction. Type side B as well to check a given rectangle. The results list then shows that duct.</li>
-        <li>For a duct run, enter the straight length in <b>Duct run and fittings</b> and the loss coefficient C of each fitting from your own fitting data.</li>
-  </ol>
-  <p>Ticking a third box frees the oldest one. <b>Units</b> switches between SI and I-P; <b>Share</b> copies a link that reopens the same calculation; <b>Copy</b> gives plain text for a report or an email.</p>
-
-  <h2>Typical design values</h2>
-  <p>Common starting points for low-pressure comfort and data hall air systems. Project requirements, noise limits and fan power targets come first.</p>
-  <table>
-    <thead><tr><th>Duct</th><th>Friction rate</th><th>Velocity</th></tr></thead>
-    <tbody>
-      <tr><td>Supply mains (equal friction)</td><td>0.8–1.2 Pa/m (0.10–0.15 in. wg/100 ft)</td><td>5–8 m/s (1,000–1,600 fpm)</td></tr>
-      <tr><td>Branches and run-outs</td><td>0.6–1.0 Pa/m (0.08–0.12 in. wg/100 ft)</td><td>3–5 m/s (600–1,000 fpm)</td></tr>
-      <tr><td>Return ducts</td><td>0.6–0.8 Pa/m (0.08–0.10 in. wg/100 ft)</td><td>4–6 m/s (800–1,200 fpm)</td></tr>
-      <tr><td>Noise-sensitive rooms</td><td>at or below 0.8 Pa/m</td><td>below 4 m/s near the room</td></tr>
-    </tbody>
-  </table>
-
-  <h2>Equations</h2>
-  <p>From the ASHRAE Handbook of Fundamentals, Duct Design chapter.</p>
-  <ul>
-    <li>Continuity: <code>Q = V × A</code></li>
-    <li>Darcy-Weisbach friction loss: <code>Δp/L = f × (1/D) × ρV²/2</code></li>
-    <li>Reynolds number: <code>Re = ρVD/μ</code>; laminar below 2,300: <code>f = 64/Re</code></li>
-    <li>Colebrook, solved iteratively: <code>1/√f = −2 log₁₀( ε/(3.7D) + 2.51/(Re√f) )</code></li>
-    <li>Rectangular equivalent diameter (Huebscher): <code>De = 1.30 (ab)^0.625 / (a+b)^0.25</code>. The velocity in the rectangle uses its actual area a × b; the friction rate is that of a round duct of diameter De carrying the same airflow.</li>
-    <li>Velocity pressure: <code>Pv = ρV²/2</code>; fitting loss: <code>Δp = C × Pv</code></li>
-    <li>Air: barometric pressure <code>p = 101.325 (1 − 2.25577×10⁻⁵ Z)^5.2559</code> kPa, density from the ideal gas law, viscosity from Sutherland's law.</li>
-  </ul>
-  <h3>Duct materials (absolute roughness ε)</h3>
-  <p>Smooth (PVC, aluminium, stainless) 0.03 mm · galvanized steel 0.09 mm · average 0.15 mm · fibrous glass liner or duct board 0.9 mm · flexible duct, fully extended 3.0 mm · or your own value.</p>
-  <p>Screening-level sizing; confirm with the project specification, the duct construction standard and the fitting data you use.</p>
-</article>
+<p class="dlink">Tick any two of flow rate, head loss, velocity and equivalent diameter; the other two are calculated. <a href="../../articles/how-to-use-duct-sizing-calculator/index.html">How to use it, typical design values and the ASHRAE equations →</a></p>
 
 <footer class="sitefoot" data-root="../../"></footer>
 <script is:inline src="../../shared/js/site.js"></script>

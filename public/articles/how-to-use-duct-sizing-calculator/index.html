@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en" class="eng">
+<head>
+<!-- Google tag (gtag.js) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=GTM-WMV8R23W"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-FSNWF5QMP9');
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to use the Duct Sizing Calculator · Othman Energy Lab</title>
+<meta name="description" content="Step-by-step guide to the free Duct Sizing Calculator: tick any two of flow rate, head loss, velocity and equivalent diameter, size round and rectangular ducts, with typical design values and the ASHRAE equations used.">
+<link rel="icon" href="../../shared/img/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../shared/img/apple-touch-icon.png">
+<meta name="theme-color" content="#0f1b2d">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Othman Energy Lab">
+<meta property="og:title" content="How to use the Duct Sizing Calculator">
+<meta property="og:description" content="Step-by-step guide to the free Duct Sizing Calculator: tick any two of flow rate, head loss, velocity and equivalent diameter, size round and rectangular ducts, with typical design values and the ASHRAE equations used.">
+<meta property="og:url" content="https://www.oenergylab.com/articles/how-to-use-duct-sizing-calculator/">
+<meta property="og:image" content="https://www.oenergylab.com/shared/img/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<link rel="canonical" href="https://www.oenergylab.com/articles/how-to-use-duct-sizing-calculator/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../../shared/css/base.css">
+<link rel="stylesheet" href="../../shared/css/theme-eng.css?v=8">
+<style>
+.art{max-width:76ch;padding:36px 0 24px}
+.art h1{font-size:clamp(26px,3.4vw,38px);line-height:1.15;letter-spacing:-.02em;margin:6px 0 10px}
+.art .meta{font-size:13px;color:var(--muted);margin:0 0 22px}
+.art h2{font-size:21px;margin:28px 0 8px}
+.art p,.art li{font-size:16px;line-height:1.65;color:var(--text2)}
+.art ul{padding-left:20px}
+.art .eq{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14.5px;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px 14px;color:var(--text)}
+.art .tw{overflow-x:auto;margin:10px 0}
+.art table{border-collapse:collapse;width:100%;font-size:14px}
+.art th,.art td{border-bottom:1px solid var(--border);padding:7px 8px;text-align:left;vertical-align:top}
+.art th{background:var(--surface)}
+.art .eqi{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:1px 6px;color:var(--text);overflow-wrap:anywhere}
+.art ol{padding-left:22px}
+.art .cta{margin:28px 0 8px}
+.art a:not(.btn),.alist a{color:var(--brand-ink)}
+.art a:not(.btn):hover{text-decoration-thickness:2px}
+.alist{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;padding:8px 0 40px}
+.artpic{margin:18px 0 10px}.artpic img{display:block;width:100%;max-height:260px;object-fit:cover;border-radius:14px;filter:saturate(.85) brightness(1.03)}.artpic figcaption{font-size:11.5px;color:var(--muted);margin-top:6px}.artpic figcaption a{color:inherit}
+.photo{height:140px;overflow:hidden;background:var(--bg)}.photo img{display:block;width:100%;height:100%;object-fit:cover;filter:saturate(.85) brightness(1.04);transition:transform .4s ease}a:hover>.photo img{transform:scale(1.04)}
+.alist .acard2{padding:0;overflow:hidden;display:flex;flex-direction:column}.alist .acard2 .ab{padding:16px 20px 20px}
+.alist a.acard2:hover{transform:translateY(-3px);border-color:var(--brand)}
+.alist .card{text-decoration:none;display:block}
+.alist h2{font-size:19px;margin:0 0 6px;color:var(--text)}
+.alist p{margin:0;color:var(--text2);font-size:14.5px;line-height:1.55}
+</style>
+<meta name="author" content="Mutaz Othman">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"TechArticle","headline":"How to use the Duct Sizing Calculator","description":"Step-by-step guide to the free Duct Sizing Calculator: tick any two of flow rate, head loss, velocity and equivalent diameter, size round and rectangular ducts, with typical design values and the ASHRAE equations used.","url":"https://www.oenergylab.com/articles/how-to-use-duct-sizing-calculator/","mainEntityOfPage":"https://www.oenergylab.com/articles/how-to-use-duct-sizing-calculator/","datePublished":"2026-12-14","dateModified":"2026-12-14","inLanguage":"en","author":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"publisher":{"@id":"https://www.oenergylab.com/#org"},"image":"https://www.oenergylab.com/shared/img/og-image.png","about":{"@type":"WebApplication","name":"Duct Sizing Calculator","url":"https://www.oenergylab.com/data-centers/duct-sizing/"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Articles","item":"https://www.oenergylab.com/articles/"},{"@type":"ListItem","position":3,"name":"How to use the Duct Sizing Calculator","item":"https://www.oenergylab.com/articles/how-to-use-duct-sizing-calculator/"}]}]}</script>
+</head>
+<body>
+<header class="sitebar" data-root="../../" data-page="articles"></header>
+<main class="wrap">
+<article class="art">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../../index.html">Home</a> / <a href="../index.html">Articles</a></nav>
+  <h1>How to use the Duct Sizing Calculator</h1>
+  <p class="meta">By <a href="../../about/index.html#founder">Eng. Mutaz Othman</a> · 14 December 2026</p>
+  <figure class="artpic"><img src="../../shared/img/articles/how-to-use-duct-sizing-calculator.jpg" alt="" loading="lazy" decoding="async"><figcaption>Flow rate and head loss ticked; velocity and diameter calculated (I-P units)</figcaption></figure>
+<p>A duct has four linked values: <b>flow rate</b>, <b>head loss</b> (friction loss per length), <b>velocity</b> and <b>equivalent diameter</b>. In the <a href="../../data-centers/duct-sizing/index.html">Duct Sizing Calculator</a> you tick any two boxes, enter their values, and the calculator works out the other two as you type.</p>
+<h2>How to use it</h2>
+<ol><li>Pick the air condition (standard air is 20 °C / 68 °F at sea level) and the duct material.</li>
+<li>Tick and enter the flow rate.</li>
+<li>Tick and enter a design head loss (equal-friction method) or a design velocity (velocity method). The equivalent round diameter follows.</li>
+<li>For a rectangular duct, enter side A in <b>Duct size</b>: side B gives the same friction. Type side B as well to check a given rectangle. The results list then shows that duct.</li></ol>
+<p>Ticking a third box frees the oldest one. <b>Units</b> switches between SI and I-P; <b>Share</b> copies a link that reopens the same calculation; <b>Copy</b> gives plain text for a report or an email.</p>
+<h2>Typical design values</h2>
+<p>Common starting points for low-pressure comfort and data hall air systems. Project requirements, noise limits and fan power targets come first.</p>
+<div class="tw"><table><thead><tr><th>Duct</th><th>Friction rate</th><th>Velocity</th></tr></thead><tbody><tr><td>Supply mains (equal friction)</td><td>0.8–1.2 Pa/m (0.10–0.15 in. wg/100 ft)</td><td>5–8 m/s (1,000–1,600 fpm)</td></tr><tr><td>Branches and run-outs</td><td>0.6–1.0 Pa/m (0.08–0.12 in. wg/100 ft)</td><td>3–5 m/s (600–1,000 fpm)</td></tr><tr><td>Return ducts</td><td>0.6–0.8 Pa/m (0.08–0.10 in. wg/100 ft)</td><td>4–6 m/s (800–1,200 fpm)</td></tr><tr><td>Noise-sensitive rooms</td><td>at or below 0.8 Pa/m</td><td>below 4 m/s near the room</td></tr></tbody></table></div>
+<h2>Equations</h2>
+<p>From the ASHRAE Handbook of Fundamentals, Duct Design chapter.</p>
+<ul><li>Continuity: <span class="eqi">Q = V × A</span></li>
+<li>Darcy-Weisbach friction loss: <span class="eqi">Δp/L = f × (1/D) × ρV²/2</span></li>
+<li>Reynolds number: <span class="eqi">Re = ρVD/μ</span>; laminar below 2,300: <span class="eqi">f = 64/Re</span></li>
+<li>Colebrook, solved iteratively: <span class="eqi">1/√f = −2 log₁₀( ε/(3.7D) + 2.51/(Re√f) )</span></li>
+<li>Rectangular equivalent diameter (Huebscher): <span class="eqi">De = 1.30 (ab)^0.625 / (a+b)^0.25</span>. The velocity in the rectangle uses its actual area a × b; the friction rate is that of a round duct of diameter De carrying the same airflow.</li>
+<li>Velocity pressure: <span class="eqi">Pv = ρV²/2</span></li>
+<li>Air: barometric pressure <span class="eqi">p = 101.325 (1 − 2.25577×10⁻⁵ Z)^5.2559</span> kPa, density from the ideal gas law, viscosity from Sutherland's law.</li></ul>
+<h2>Duct materials (absolute roughness ε)</h2>
+<p>Smooth (PVC, aluminium, stainless) 0.03 mm · galvanized steel 0.09 mm · average 0.15 mm · fibrous glass liner or duct board 0.9 mm · flexible duct, fully extended 3.0 mm · or your own value.</p>
+<p><i>Screening-level sizing; confirm with the project specification, the duct construction standard and the fitting data you use.</i></p>
+  <p class="cta"><a class="btn primary" href="../../data-centers/duct-sizing/index.html">Open the Duct Sizing Calculator →</a></p>
+</article>
+</main>
+<footer class="sitefoot" data-root="../../"></footer>
+<script src="../../shared/js/site.js"></script>
+</body>
+</html>

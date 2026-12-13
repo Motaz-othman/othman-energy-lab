@@ -88,6 +88,37 @@ const ARTICLES=[
   [`Why does recharge time matter?`,`After the hottest afternoon the tank must be full again before the next hot day. If it needs more than about 4 hours at the night load, recharging may not be safe during a heatwave: raise the design temperature or add a standby chiller.`],
   [`Is this the same as a ride-through tank?`,`No. A ride-through tank covers a few minutes of full cooling during a power changeover. A peak shaving tank covers the extreme-weather hours and lets the plant be rated lower. A reserve can be kept full for ride-through.`]]},
 
+{slug:'how-to-use-duct-sizing-calculator', date:'2026-12-14', tool:['Duct Sizing Calculator','data-centers/duct-sizing/'],
+ title:'How to use the Duct Sizing Calculator',
+ desc:'Step-by-step guide to the free Duct Sizing Calculator: tick any two of flow rate, head loss, velocity and equivalent diameter, size round and rectangular ducts, with typical design values and the ASHRAE equations used.',
+ caption:'Flow rate and head loss ticked; velocity and diameter calculated (I-P units)',
+ body:`<p>A duct has four linked values: <b>flow rate</b>, <b>head loss</b> (friction loss per length), <b>velocity</b> and <b>equivalent diameter</b>. In the <a href="../../data-centers/duct-sizing/index.html">Duct Sizing Calculator</a> you tick any two boxes, enter their values, and the calculator works out the other two as you type.</p>
+<h2>How to use it</h2>
+<ol><li>Pick the air condition (standard air is 20 °C / 68 °F at sea level) and the duct material.</li>
+<li>Tick and enter the flow rate.</li>
+<li>Tick and enter a design head loss (equal-friction method) or a design velocity (velocity method). The equivalent round diameter follows.</li>
+<li>For a rectangular duct, enter side A in <b>Duct size</b>: side B gives the same friction. Type side B as well to check a given rectangle. The results list then shows that duct.</li></ol>
+<p>Ticking a third box frees the oldest one. <b>Units</b> switches between SI and I-P; <b>Share</b> copies a link that reopens the same calculation; <b>Copy</b> gives plain text for a report or an email.</p>
+<h2>Typical design values</h2>
+<p>Common starting points for low-pressure comfort and data hall air systems. Project requirements, noise limits and fan power targets come first.</p>
+${table(['Duct','Friction rate','Velocity'],[
+ ['Supply mains (equal friction)','0.8–1.2 Pa/m (0.10–0.15 in. wg/100 ft)','5–8 m/s (1,000–1,600 fpm)'],
+ ['Branches and run-outs','0.6–1.0 Pa/m (0.08–0.12 in. wg/100 ft)','3–5 m/s (600–1,000 fpm)'],
+ ['Return ducts','0.6–0.8 Pa/m (0.08–0.10 in. wg/100 ft)','4–6 m/s (800–1,200 fpm)'],
+ ['Noise-sensitive rooms','at or below 0.8 Pa/m','below 4 m/s near the room']])}
+<h2>Equations</h2>
+<p>From the ASHRAE Handbook of Fundamentals, Duct Design chapter.</p>
+<ul><li>Continuity: <span class="eqi">Q = V × A</span></li>
+<li>Darcy-Weisbach friction loss: <span class="eqi">Δp/L = f × (1/D) × ρV²/2</span></li>
+<li>Reynolds number: <span class="eqi">Re = ρVD/μ</span>; laminar below 2,300: <span class="eqi">f = 64/Re</span></li>
+<li>Colebrook, solved iteratively: <span class="eqi">1/√f = −2 log₁₀( ε/(3.7D) + 2.51/(Re√f) )</span></li>
+<li>Rectangular equivalent diameter (Huebscher): <span class="eqi">De = 1.30 (ab)^0.625 / (a+b)^0.25</span>. The velocity in the rectangle uses its actual area a × b; the friction rate is that of a round duct of diameter De carrying the same airflow.</li>
+<li>Velocity pressure: <span class="eqi">Pv = ρV²/2</span></li>
+<li>Air: barometric pressure <span class="eqi">p = 101.325 (1 − 2.25577×10⁻⁵ Z)^5.2559</span> kPa, density from the ideal gas law, viscosity from Sutherland's law.</li></ul>
+<h2>Duct materials (absolute roughness ε)</h2>
+<p>Smooth (PVC, aluminium, stainless) 0.03 mm · galvanized steel 0.09 mm · average 0.15 mm · fibrous glass liner or duct board 0.9 mm · flexible duct, fully extended 3.0 mm · or your own value.</p>
+<p><i>Screening-level sizing; confirm with the project specification, the duct construction standard and the fitting data you use.</i></p>`},
+
 {slug:'ride-through-tank-sizing', date:'2026-11-22', tool:['Ride-Through Tank','data-centers/ride-through-tank/'],
  title:'How to size a chilled-water ride-through tank for a data center',
  desc:'How to size a chilled-water tank that keeps a data center cooled while the generators start and the chillers restart: the equation, a worked 20 MW example, recommended ride-through times and what must be on UPS.',
@@ -203,6 +234,8 @@ ${GA}
 .art table{border-collapse:collapse;width:100%;font-size:14px}
 .art th,.art td{border-bottom:1px solid var(--border);padding:7px 8px;text-align:left;vertical-align:top}
 .art th{background:var(--surface)}
+.art .eqi{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:1px 6px;color:var(--text);overflow-wrap:anywhere}
+.art ol{padding-left:22px}
 .art .cta{margin:28px 0 8px}
 .art a:not(.btn),.alist a{color:var(--brand-ink)}
 .art a:not(.btn):hover{text-decoration-thickness:2px}
@@ -222,7 +255,7 @@ ${GA}
 // ---------- photos: one per article (Wikimedia Commons; licence and author credited on the article) ----------
 const PHOTO={"how-to-use-cooling-plant-selector":{"src":"https://commons.wikimedia.org/wiki/File:Chiller_in_a_large_commercial_building,_Brisbane.jpg","lic":"CC BY-SA 4.0","artist":"Kgbo"},"how-to-use-low-carbon-cooling-selector":{"src":"https://commons.wikimedia.org/wiki/File:Power_County_Wind_Farm_002.jpg","lic":"Public domain","artist":"ENERGY.GOV"},"how-to-use-peak-shaving-tank":{"src":"https://commons.wikimedia.org/wiki/File:Thermal_Storage_Tanks_(9806162026).jpg","lic":"CC BY 2.0","artist":"NAVFAC"},"ride-through-tank-sizing":{"src":"https://commons.wikimedia.org/wiki/File:Power_generator_of_a_hospital_data_center.jpg","lic":"CC0","artist":"Mikael Häggström"},"ashrae-90-4-mlc":{"src":"https://commons.wikimedia.org/wiki/File:Datacenter_Server_Racks_(22370909788).jpg","lic":"CC BY 2.0","artist":"Carl Lender"},"cooling-towers-vs-adiabatic-vs-dry-coolers":{"src":"https://commons.wikimedia.org/wiki/File:Induced_Draft_Cooling_Tower_for_HVAC.jpg","lic":"CC BY-SA 4.0","artist":"Aloofmanish"},"gb300-nvl72-liquid-cooling":{"src":"https://commons.wikimedia.org/wiki/File:U.S._Department_of_Energy_-_Science_-_477_021_010_(9444538061).jpg","lic":"Public domain","artist":"U.S. Department of Energy"}};
 const pic=(a,root)=>`<img src="${root}shared/img/articles/${a.slug}.jpg" alt="" loading="lazy" decoding="async">`;
-const credit=a=>{ const p=PHOTO[a.slug]; return p?`Photo: <a href="${p.src}" rel="noopener">${p.artist}</a>, ${p.lic}, via Wikimedia Commons`:''; };
+const credit=a=>{ const p=PHOTO[a.slug]; if(a.caption) return a.caption; return p?`Photo: <a href="${p.src}" rel="noopener">${p.artist}</a>, ${p.lic}, via Wikimedia Commons`:''; };
 const crumbs=list=>({'@type':'BreadcrumbList',itemListElement:list.map(([name,url],i)=>({'@type':'ListItem',position:i+1,name,item:B+url}))});
 
 for(const a of ARTICLES){
