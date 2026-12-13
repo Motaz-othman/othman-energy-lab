@@ -280,8 +280,14 @@ const INPUT_NAMES={lcp:'Liquid loop share (%)',acp:'Air loop share (%)',lcs:'Liq
   if(rb&&rm){ const shut=()=>{ rm.hidden=true; rb.setAttribute('aria-expanded','false'); };
     rb.onclick=e=>{ e.stopPropagation(); const o=rm.hidden; rm.hidden=!o; rb.setAttribute('aria-expanded',String(o)); if(o) rm.querySelector('button').focus(); };
     rm.addEventListener('click',()=>setTimeout(shut,0)); document.addEventListener('click',e=>{ if(!rm.contains(e.target)) shut(); }); addEventListener('keydown',e=>{ if(e.key==='Escape') shut(); }); }
-  // results are shown after "Run simulation"; from then on they follow every input change (the model always runs, so this is instant)
-  const sec=$('results'), go=()=>{ sec.classList.remove('pending'); $('runSim').hidden=true; ['xpdf','xport','rptBtn'].forEach(id=>$(id)&&($(id).disabled=false)); sec.scrollIntoView({behavior:'smooth',block:'start'}); };
+  // results are shown after "Run simulation"; any input change (the model reruns on every change: fields, city, weather file, reset)
+  // hides them again until the simulation is run again
+  const sec=$('results'), rbx=$('runbox'), msg0=rbx&&rbx.querySelector('p').innerHTML;
+  const stale=()=>{ if(!sec||sec.classList.contains('pending')) return; sec.classList.add('pending'); $('runSim').hidden=false;
+    ['xpdf','xport','rptBtn'].forEach(id=>$(id)&&($(id).disabled=true));
+    if(rbx) rbx.querySelector('p').innerHTML='<b>Inputs changed.</b><br>Run the simulation again to see the results for the new inputs.'; };
+  addEventListener('oel:run',stale);
+  const go=()=>{ if(rbx) rbx.querySelector('p').innerHTML=msg0; sec.classList.remove('pending'); $('runSim').hidden=true; ['xpdf','xport','rptBtn'].forEach(id=>$(id)&&($(id).disabled=false)); sec.scrollIntoView({behavior:'smooth',block:'start'}); };
   if(sec&&$('runSim')){ ['xpdf','xport','rptBtn'].forEach(id=>$(id)&&($(id).disabled=true)); $('runSim').onclick=go; $('runSim2').onclick=go; }
 })();
 // ---------- export: every results table as an Excel workbook, one sheet each ----------
