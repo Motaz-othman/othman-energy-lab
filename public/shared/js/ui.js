@@ -14,7 +14,7 @@ function baseOpts(){
   return {responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},tooltip:{intersect:false}},
     scales:{x:{grid:{display:false},ticks:{color:tx}},y:{grid:{color:gr},border:{display:false},ticks:{color:tx}}}};
 }
-function mk(id,cfg){ if(!window.Chart) return; if(charts[id]) charts[id].destroy(); charts[id]=new Chart($(id),cfg); }
+function mk(id,cfg){ if(!window.Chart) return; (window.UNITS_CFG=window.UNITS_CFG||{})[id]=cfg; if(window.UNITS) cfg=UNITS.chartCfg(cfg); if(charts[id]) charts[id].destroy(); charts[id]=new Chart($(id),cfg); }
 function hbar(id,labels,data,unit,d){
   const o=baseOpts(); o.indexAxis='y';
   o.scales.x={grid:{color:css('--border')},border:{display:false},ticks:{color:css('--text2')},title:{display:true,text:unit,color:css('--text2')},beginAtZero:true};

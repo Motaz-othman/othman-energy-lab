@@ -65,7 +65,7 @@ const html=`<!DOCTYPE html>
 <meta name="twitter:card" content="summary_large_image">
 <meta name="author" content="Mutaz Othman">
 <link rel="stylesheet" href="../../shared/css/base.css">
-<link rel="stylesheet" href="../../shared/css/theme-eng.css?v=8">
+<link rel="stylesheet" href="../../shared/css/theme-eng.css?v=9">
 <script type="application/ld+json">${JSON.stringify(ld)}</script>
 <style>
 .bh{padding:36px 0 8px}.bh h1{font-size:clamp(28px,3.6vw,40px);line-height:1.1;margin:6px 0 10px}.bh .lead{margin:0;color:var(--text2);font-size:16px;max-width:70ch}
@@ -82,7 +82,7 @@ const html=`<!DOCTYPE html>
 .seg button+button{border-left:1px solid var(--border)}
 .seg button[aria-pressed=true]{background:var(--navy);color:#fff}
 .bctl select{font:600 14px var(--font);padding:7px 10px;color:var(--text)}
-.bctl .csv{margin-left:auto;font:600 14px var(--font);padding:8px 14px;border:1px solid var(--brand);background:var(--surface);color:var(--brand-ink);cursor:pointer}
+.bctl .unitsw{position:static;margin-left:auto}.bctl .csv{font:600 14px var(--font);padding:8px 14px;border:1px solid var(--brand);background:var(--surface);color:var(--brand-ink);cursor:pointer}
 .bwrap{overflow-x:auto;border:1px solid var(--border);background:var(--surface)}
 table.bt{border-collapse:collapse;width:100%;min-width:1080px;font-size:14px}
 .bt th,.bt td{padding:8px 10px;border-bottom:1px solid var(--border);text-align:left;white-space:nowrap}
@@ -125,11 +125,11 @@ html.eng .bt td.top{box-shadow:inset 0 0 0 2px var(--brand)!important}
   <div class="bctl">
     <span class="seg" role="group" aria-label="Metric">${Object.entries(MET).map(([k,v],i)=>`<button type="button" data-m="${k}" aria-pressed="${i?'false':'true'}">${v[0]}</button>`).join('')}</span>
     <label><select id="bReg" aria-label="Region"><option value="">All regions</option>${groups.map(g=>`<option>${esc(g)}</option>`).join('')}</select></label>
-    <button type="button" class="csv" id="bCsv">Download CSV</button>
+    <span data-units-here></span><button type="button" class="csv" id="bCsv">Download CSV</button>
   </div>
   <div class="bwrap">
     <table class="bt" id="bt">
-      <thead><tr><th scope="col" data-k="name">City</th><th scope="col" data-k="g">Region</th><th scope="col" class="n" data-k="max">Hottest<small>°C db</small></th><th scope="col" data-k="best">Top ranked</th>${COLS.map(([id,s,f])=>`<th scope="col" class="n" data-k="${id}" title="${esc(f)}">${esc(s)}<small class="u">${MET.E[1]}</small></th>`).join('')}</tr></thead>
+      <thead><tr><th scope="col" data-k="name">City</th><th scope="col" data-k="g">Region</th><th scope="col" class="n" data-k="max">Hottest hour<small>°C</small></th><th scope="col" data-k="best">Top ranked</th>${COLS.map(([id,s,f])=>`<th scope="col" class="n" data-k="${id}" title="${esc(f)}">${esc(s)}<small class="mu">${MET.E[1]}</small></th>`).join('')}</tr></thead>
       <tbody>
 ${rowsHTML('E')}
       </tbody>
@@ -152,6 +152,7 @@ ${rowsHTML('E')}
 </main>
 <footer class="sitefoot" data-root="../../"></footer>
 <script src="../../shared/js/site.js"></script>
+<script src="../../shared/js/units.js"></script>
 <script>
 (function(){
   var D=${JSON.stringify({cities:D.cities.map(c=>({id:c.id,n:c.name,g:c.g,max:c.max,b:c.best,r:c.r}))})};
@@ -166,16 +167,17 @@ ${rowsHTML('E')}
     tb.innerHTML=list.map(function(c){ var ok=COLS.filter(function(k){return !c.r[k].x;}), lo=Math.min.apply(null,ok.map(function(k){return c.r[k][m];}));
       return '<tr data-g="'+c.g+'"'+(reg&&c.g!==reg?' hidden':'')+'><th scope="row"><a href="../cooling-plant/index.html?city='+c.id+'">'+c.n+'</a></th><td class="g">'+c.g+'</td><td class="n">'+nf(c.max,1)+'</td><td class="tp">'+SHORT[c.b]+'</td>'+
         COLS.map(function(k){ var r=c.r[k], on=!r.x&&r[m]<=lo*(1+1e-9); return '<td class="n'+(on?' lo':'')+(k===c.b?' top':'')+'">'+(r.x?'–':nf(r[m]/MET[m][1],MET[m][2]))+'</td>'; }).join('')+'</tr>'; }).join('');
-    document.querySelectorAll('#bt thead small.u').forEach(function(s){ s.textContent=MET[m][0]; });
+    document.querySelectorAll('#bt thead small.mu').forEach(function(s){ s.textContent=MET[m][0]; });
     th.forEach(function(h){ h.setAttribute('aria-sort',h.dataset.k===sk?(sd>0?'ascending':'descending'):'none'); });
   }
   document.querySelectorAll('.seg button').forEach(function(b){ b.onclick=function(){ m=b.dataset.m; document.querySelectorAll('.seg button').forEach(function(x){ x.setAttribute('aria-pressed',String(x===b)); }); draw(); }; });
   th.forEach(function(h){ h.tabIndex=0; var go=function(){ var k=h.dataset.k; if(sk===k) sd=-sd; else { sk=k; sd=1; } draw(); }; h.onclick=go; h.onkeydown=function(e){ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); go(); } }; });
   document.getElementById('bReg').onchange=function(e){ reg=e.target.value; draw(); };
   document.getElementById('bCsv').onclick=function(){
-    var head=['City','Region','Hottest hour (°C db)','Top-ranked plant'];
-    COLS.forEach(function(k){ ['Electricity MWh/yr','pPUE','Water m3/yr','CO2 t/yr'].forEach(function(u){ head.push(FULL[k]+': '+u); }); });
+    var head=['City','Region','Hottest hour, dry-bulb (°C)','Top-ranked plant'];
+    COLS.forEach(function(k){ ['Electricity MWh/yr','pPUE','Water m³/yr','CO2 t/yr'].forEach(function(u){ head.push(FULL[k]+': '+u); }); });
     var rows=[head].concat(D.cities.map(function(c){ var o=[c.n,c.g,c.max,FULL[c.b]]; COLS.forEach(function(k){ var r=c.r[k]; o.push(r.E,r.ppue,r.W,r.co2); }); return o; }));
+    if(window.UNITS) rows=UNITS.xl([{rows:rows,head:[0]}])[0].rows;
     var csv=rows.map(function(r){ return r.map(function(v){ v=String(v); return /[",\\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }).join(','); }).join('\\r\\n');
     var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['\\ufeff'+csv],{type:'text/csv'})); a.download='oenergylab-cooling-plant-benchmarks.csv'; document.body.appendChild(a); a.click(); a.remove();
   };

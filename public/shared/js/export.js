@@ -55,6 +55,6 @@ function inputRows(root,names={},auto={}){
   return [...root.querySelectorAll('input,select')].filter(e=>e.type!=='file'&&e.type!=='button'&&!e.closest('[hidden]:not([role=tabpanel])')).map(e=>{
     const lab=(root.querySelector(`label[for="${e.id}"]`)||{}).textContent||e.getAttribute('aria-label')||e.id;
     const v=e.tagName==='SELECT'?(e.selectedOptions[0]||{}).textContent:(e.value===''?(auto[e.id]?auto[e.id]():(e.placeholder||'auto')):e.value);
-    return [names[e.id]||lab.replace(/\s+/g,' ').trim(),v]; });
+    const r=[names[e.id]||lab.replace(/\s+/g,' ').trim(),v]; return window.UNITS?UNITS.row(e,r[0],r[1]):r; });
 }
 function downloadBlob(blob,name){ const url=URL.createObjectURL(blob), a=document.createElement('a'); a.href=url; a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),1000); }

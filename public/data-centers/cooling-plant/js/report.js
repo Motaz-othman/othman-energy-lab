@@ -123,7 +123,7 @@ function buildReport(){
    <div class="disc">Screening-level study made with the Othman Energy Lab Cooling Plant Selector (oenergylab.com). Results depend on the inputs listed and on typical equipment performance; confirm with vendor selections and a detailed design before procurement.</div></section>`;
   const title=`Cooling plant report – ${WX.name} – ${now.toISOString().slice(0,10)}`;
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><style>${RPT_CSS}</style></head>
-<body><div class="bar"><button onclick="print()">Save as PDF / Print</button><span>In the print dialog choose “Save as PDF”.</span></div><div class="doc">${h}</div>
+<body><div class="bar"><button onclick="print()">Save as PDF / Print</button><span>In the print dialog choose “Save as PDF”.</span></div><div class="doc">${window.UNITS?UNITS.html(h):h}</div>
 <script>addEventListener('load',()=>setTimeout(()=>print(),400));<\/script></body></html>`;
 }
 function openReport(){

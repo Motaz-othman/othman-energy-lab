@@ -115,13 +115,7 @@ $('csvSample').onclick=()=>{ const c=sampleCity(), y=WX&&WX.station&&WX.name===c
   setTimeout(()=>URL.revokeObjectURL(url),1000); };
 $('city').addEventListener('change',showSampleNote); showSampleNote();
 document.querySelectorAll('#inputs input:not([type=file]), #inputs select:not(#city)').forEach(el=>el.addEventListener('input',run));
-// units inside the number boxes (as on the result cards): the unit in brackets at the end of a label is shown after the number;
-// it stays in the label text (hidden), so the Excel inputs sheet keeps it
-document.querySelectorAll('#inputs label[for]').forEach(l=>{ const el=$(l.htmlFor); if(!el||el.type!=='number') return;
-  const m=l.innerHTML.match(/^(.*?)\s*\(([^()]+)\)\s*$/s); if(!m||m[2].length>8) return;   // long units stay in the label
-  l.innerHTML=`${m[1]}<span class="vh"> (${m[2]})</span>`;
-  const w=document.createElement('span'); w.className='ubox'; el.replaceWith(w); w.append(el);
-  const u=document.createElement('span'); u.className='u'; u.textContent=m[2]; w.append(u); el.style.paddingRight=Math.round(m[2].length*6.6+18)+'px'; });
+// units inside the number boxes and the SI / US switch: shared/js/units.js
 
 // input workspace: case toolbar (summary + actions, pinned), input tabs, changed-value markers, reset, status line under the results
 (function(){
@@ -333,7 +327,7 @@ function exportReport(){
     [],
     [B('Load')],
     ['Cooling load (MW)',P.Qd/1000],
-    ...P.loops.map((L,i)=>[`${loopName(i)}: equipment sized MW, supply / return °C`,L.Qs/1000,`${L.Ts} / ${L.Tr}`]),
+    ...P.loops.flatMap((L,i)=>[[`${loopName(i)}: equipment sized (MW)`,L.Qs/1000],[`${loopName(i)}: supply / return (°C)`,`${L.Ts} / ${L.Tr}`]]),
     ...P.loops.map((L,i)=>[`${loopName(i)}: heat MW at peak / annual split`,L.Qd/1000,+(L.Q/P.lf/1000).toFixed(3)]),
     [],
     ...(order().some(id=>RES[id].excluded)?[[B('Not applicable')],...order().filter(id=>RES[id].excluded).map(id=>[RES[id].o.name,RES[id].excluded])]:[]),
@@ -348,6 +342,6 @@ function exportReport(){
     {name:'Results',rows:[['Option','Electricity MWh/yr','Peak power MW','Annual pPUE (cooling)','Annual WUE L/kWh','Annual MLC','Water m³/yr','CO₂ t/yr','Running cost k$/yr','Initial cost low M$','Initial cost high M$','Payback vs air-cooled','Peak day water m³/day','Chillers MWh/yr','Heat-rejection fans MWh/yr','Pumps MWh/yr','CDU pumps + fan walls MWh/yr','CO₂ electricity t/yr','CO₂ water t/yr','CO₂ refrigerant t/yr','Status'],...order().map(id=>{ const r=RES[id]; return [r.o.name,Math.round(r.E),+(r.peak/1000).toFixed(2),+r.ppue.toFixed(3),+r.wue.toFixed(3),+r.mlc.toFixed(3),Math.round(r.W),Math.round(r.co2),Math.round(r.run/1e3),+(r.capLo/1e6).toFixed(1),+(r.capHi/1e6).toFixed(1),payback(r).txt,Math.round(r.Wday),Math.round(r.Ec),Math.round(r.Ef),Math.round(r.Ep),Math.round(r.Et),Math.round(r.co2E),Math.round(r.co2W),Math.round(r.co2R),r.excluded||'']; })],head:[0]},
     {name:'Operating hours',rows:hrs,head:[0]}];
   const slug=String(WX.name).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'site';
-  downloadBlob(xlsxBlob(sheets),`cooling-plant-report-${slug}-${new Date().toISOString().slice(0,10)}.xlsx`);
+  downloadBlob(xlsxBlob(window.UNITS?UNITS.xl(sheets):sheets),`cooling-plant-report-${slug}-${new Date().toISOString().slice(0,10)}.xlsx`);
 }
 $('xport').onclick=exportReport;
