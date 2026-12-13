@@ -1,0 +1,255 @@
+// Plant screen of the Simulation tab, in the style of a building management system (BMS) graphic:
+// fixed point panels on the left, a 2D plant drawing with realistic equipment, temperatures on the lines,
+// one status light per item, moving flow on the running lines, and hover / tap details for each line.
+// Everything it shows comes in the `v` object built by the hour and period views in ResultsApp.
+import { useState } from 'react';
+import './bms.css';
+
+const COL = { warm: '#e53935', cold: '#2f7bd8', cw: '#f0a020', cwc: '#e046b0', mk: '#7cd3ff', idle: '#6b737c' };
+const TXT = { warm: '#ff7b6e', cold: '#7fb3f0', cw: '#ffc25a', cwc: '#f28ad3' };
+
+function Defs() {
+  return (
+    <defs>
+      <linearGradient id="bm-metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#f1f3f5" /><stop offset=".45" stopColor="#c4cad1" /><stop offset=".55" stopColor="#b3bac2" /><stop offset="1" stopColor="#e6e9ec" /></linearGradient>
+      <linearGradient id="bm-metalH" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#e6e9ec" /><stop offset=".5" stopColor="#b8bfc7" /><stop offset="1" stopColor="#eef0f2" /></linearGradient>
+      <linearGradient id="bm-green" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#b9e35a" /><stop offset="1" stopColor="#5c9a1e" /></linearGradient>
+      <linearGradient id="bm-motor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#d6dbe0" /><stop offset=".5" stopColor="#7f8891" /><stop offset="1" stopColor="#c3c9cf" /></linearGradient>
+      <linearGradient id="bm-brass" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#f3dc7a" /><stop offset="1" stopColor="#b08a2a" /></linearGradient>
+      <linearGradient id="bm-water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#9fd3ee" /><stop offset="1" stopColor="#4f9fcf" /></linearGradient>
+      <path id="bm-chev" d="M-5 -5 L4 0 L-5 5" fill="none" strokeWidth="2.4" />
+    </defs>);
+}
+
+// end-suction pump (80 %): suction into the eye from the right, discharge up, motor on the left, on a base
+const Pump = ({ x, y }) => (
+  <g transform={`translate(${x} ${y}) scale(.8)`}>
+    <rect x="-62" y="14" width="80" height="6" fill="#3d444b" stroke="#111" />
+    <rect x="-58" y="-10" width="38" height="22" rx="4" fill="url(#bm-motor)" stroke="#222" />
+    <g stroke="#59616a">{[-52, -46, -40, -34, -28].map((k) => <line key={k} x1={k} y1="-8" x2={k} y2="10" />)}</g>
+    <rect x="-20" y="-5" width="8" height="12" fill="#8e979f" stroke="#222" />
+    <circle r="13" fill="url(#bm-green)" stroke="#2e4d0f" strokeWidth="1.4" />
+    <rect x="-6" y="-24" width="12" height="12" fill="url(#bm-green)" stroke="#2e4d0f" />
+    <rect x="12" y="-6" width="8" height="12" fill="url(#bm-green)" stroke="#2e4d0f" />
+    <g className="bm-imp" stroke="#2e4d0f" strokeWidth="2" strokeLinecap="round"><line x1="0" y1="0" x2="0" y2="-8" /><line x1="0" y1="0" x2="6.9" y2="4" /><line x1="0" y1="0" x2="-6.9" y2="4" /></g>
+    <circle r="2.5" fill="#3f6b14" />
+  </g>);
+const Fan = ({ x, y, s = 1, on }) => (
+  <g transform={`translate(${x} ${y}) scale(${s})`}>
+    <circle r="13" fill="#2a2f35" stroke="#8d969f" strokeWidth="1.2" />
+    <g className={on ? 'bm-blades' : ''} stroke="#e6e9ec" strokeWidth="3.4" strokeLinecap="round"><line x1="0" y1="0" x2="0" y2="-10" /><line x1="0" y1="0" x2="8.7" y2="5" /><line x1="0" y1="0" x2="-8.7" y2="5" /></g>
+    <circle r="2.6" fill="#e6e9ec" />
+  </g>);
+// 2-way control valve: globe body in line, stem and dome actuator (up for a horizontal line, to the side for a vertical one)
+const Valve = ({ x, y, vert }) => (vert
+  ? <g><path d={`M${x - 8} ${y - 10} L${x + 8} ${y - 10} L${x} ${y} Z M${x - 8} ${y + 10} L${x + 8} ${y + 10} L${x} ${y} Z`} fill="url(#bm-brass)" stroke="#5a4510" strokeWidth="1.1" />
+      <line x1={x} y1={y} x2={x + 14} y2={y} stroke="#cfd6de" strokeWidth="2" /><path d={`M${x + 14} ${y - 10} A8 10 0 0 1 ${x + 14} ${y + 10} Z`} fill="url(#bm-motor)" stroke="#222" /></g>
+  : <g><path d={`M${x - 10} ${y - 8} L${x - 10} ${y + 8} L${x} ${y} Z M${x + 10} ${y - 8} L${x + 10} ${y + 8} L${x} ${y} Z`} fill="url(#bm-brass)" stroke="#5a4510" strokeWidth="1.1" />
+      <line x1={x} y1={y} x2={x} y2={y - 14} stroke="#cfd6de" strokeWidth="2" /><path d={`M${x - 10} ${y - 14} A10 8 0 0 1 ${x + 10} ${y - 14} Z`} fill="url(#bm-motor)" stroke="#222" /></g>);
+// 3-way valve: two ports on the line, one port up to the bypass, actuator below
+const Valve3 = ({ x, y }) => (
+  <g><path d={`M${x - 10} ${y - 8} L${x - 10} ${y + 8} L${x} ${y} Z M${x + 10} ${y - 8} L${x + 10} ${y + 8} L${x} ${y} Z M${x - 8} ${y - 10} L${x + 8} ${y - 10} L${x} ${y} Z`} fill="url(#bm-brass)" stroke="#5a4510" strokeWidth="1.1" />
+    <line x1={x} y1={y} x2={x} y2={y + 14} stroke="#cfd6de" strokeWidth="2" /><path d={`M${x - 10} ${y + 14} A10 8 0 0 0 ${x + 10} ${y + 14} Z`} fill="url(#bm-motor)" stroke="#222" /></g>);
+const Dot = ({ x, y, on }) => <circle cx={x} cy={y} r="4" fill={on ? '#2ecc57' : '#9aa3ad'} stroke="#d0d5db" strokeWidth="1.5" />;
+const Lbl = ({ x, y, t, on }) => (<g><text className="bm-lbl" x={x} y={y}>{t}</text>{on != null && <Dot x={x + t.length * 6.5 + 10} y={y - 4} on={on} />}</g>);
+const Tmp = ({ x, y, v, c, a }) => (v == null || !isFinite(v) ? null : <text className="bm-tmp" x={x} y={y} fill={TXT[c]} textAnchor={a}>{v.toFixed(1)} °C{a === 'mixed' ? '' : ''}</text>);
+
+// finned V-coil unit with fans on top (dry cooler, adiabatic cooler, packaged air-cooled chiller); pads on the sides when wetted
+const Coil = ({ x, y, w, h, on, pads, wet }) => {
+  const n = Math.floor((h - 12) / 6);
+  return (
+    <g>
+      <rect x={x} y={y} width={w} height={h} fill="url(#bm-metalH)" stroke="#222" strokeWidth="1.3" />
+      <path d={`M${x + 6} ${y + 6} L${x + w / 2} ${y + h - 6} L${x + w - 6} ${y + 6}`} fill="none" stroke="#3b4148" strokeWidth="1.6" />
+      {[...Array(n)].map((_, i) => <line key={i} x1={x + 6 + ((w / 2 - 6) * i * 6) / (h - 12)} y1={y + 6 + i * 6} x2={x + w - 6 - ((w / 2 - 6) * i * 6) / (h - 12)} y2={y + 6 + i * 6} stroke="#9aa2ab" />)}
+      {[0, 1, 2].map((i) => <Fan key={i} x={x + (w / 3) * (i + 0.5)} y={y - 12} s={0.78} on={on} />)}
+      {pads && <><rect x={x - 7} y={y + 4} width="6" height={h - 8} fill={wet ? '#9fd3ee' : '#4a5a66'} stroke="#7f93a5" /><rect x={x + w + 1} y={y + 4} width="6" height={h - 8} fill={wet ? '#9fd3ee' : '#4a5a66'} stroke="#7f93a5" /></>}
+      <line x1={x + 4} y1={y + h} x2={x + 4} y2={y + h + 6} stroke="#222" strokeWidth="1.4" /><line x1={x + w - 4} y1={y + h} x2={x + w - 4} y2={y + h + 6} stroke="#222" strokeWidth="1.4" />
+    </g>);
+};
+// counterflow cooling tower: fan inside the casing, spray header and spray, fill (a coil for the hybrid unit), louvres, basin
+const Tower = ({ on, wet, coil }) => (
+  <g>
+    <path d="M972 276 H1040 L1048 470 H964 Z" fill="url(#bm-metalH)" stroke="#222" strokeWidth="1.3" />
+    <rect x="986" y="281" width="40" height="30" fill="#3a4047" stroke="#222" /><Fan x={1006} y={296} s={0.85} on={on} />
+    <line x1="970" y1="330" x2="1042" y2="330" stroke={COL.cw} strokeWidth="3" />
+    <g fill={COL.cw}>{[978, 994, 1010, 1026].map((k) => <rect key={k} x={k} y="332" width="3.5" height="4" />)}</g>
+    {wet && <g className="bm-spray" stroke="#3aa7dc" strokeWidth="1.3" strokeDasharray="2 3" fill="none">{[980, 996, 1012, 1028].map((k) => <path key={k} d={`M${k} 337 L${k - 6} 356 M${k} 337 L${k} 356 M${k} 337 L${k + 6} 356`} />)}</g>}
+    {coil ? <g stroke="#3b4148" strokeWidth="1.6" fill="none"><path d="M974 362 h64 M974 370 h64 M974 378 h64 M974 386 h64" /></g>
+      : <><rect x="972" y="360" width="70" height="32" fill="#d3d9df" stroke="#777" /><g stroke="#9aa2ab"><line x1="972" y1="370" x2="1042" y2="370" /><line x1="972" y1="380" x2="1042" y2="380" /></g></>}
+    <g stroke="#59616a" strokeWidth="2.4">{[412, 424, 436, 448, 460].map((k) => <line key={k} x1="968" y1={k} x2="1044" y2={k} />)}</g>
+    <rect x="956" y="470" width="100" height="22" fill={wet ? 'url(#bm-water)' : '#5d6670'} stroke="#222" />
+  </g>);
+
+// one line: outline, colour, moving flow when running, and a hit area for hover / tap details
+function Line({ d, c, on, info, setTip, still, w = 5 }) {
+  const col = on ? COL[c] : COL.idle;
+  const enter = (e) => info && setTip({ x: e.clientX, y: e.clientY, t: info, c });
+  return (<g>
+    {w >= 5 && <path d={d} fill="none" stroke="#111" strokeWidth={w + 3} />}
+    <path d={d} fill="none" stroke={col} strokeWidth={w} className={`bm-p bm-c-${c}`} />
+    {on && !still && <path d={d} className="bm-mv" />}
+    {info && <path d={d} className="bm-hit" tabIndex={0} aria-label={info.join(' ')} onMouseMove={enter} onClick={enter} onMouseLeave={() => setTip(null)}
+      onFocus={(e) => { const b = e.target.getBoundingClientRect(); setTip({ x: b.left + b.width / 2, y: b.top + b.height / 2, t: info, c }); }} onBlur={() => setTip(null)} />}
+  </g>);
+}
+const Chev = ({ x, y, r = 0, c }) => <use href="#bm-chev" transform={`translate(${x} ${y}) rotate(${r})`} stroke={COL[c]} />;
+const fmtT = (v) => (v == null || !isFinite(v) ? '' : `${v.toFixed(1)} °C`);
+const fmtF = (v) => (v == null || !isFinite(v) || v <= 0 ? '' : `${Math.round(v).toLocaleString('en-US')} L/s`);
+
+export default function BmsPlant({ v }) {
+  const [tip, setTip] = useState(null), [paused, setPaused] = useState(() => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const still = paused || v.still, T = v.T, F = v.F, L = (d, c, on, info, w) => <Line d={d} c={c} on={on} info={info} setTip={setTip} still={still} w={w} />;
+  const pre = v.hxOn && !v.chOn ? 'cold' : 'warm';   // water after the free-cooling equipment is chilled water when the chillers are off
+  const tipBox = tip && (() => { const r = document.getElementById('bm-graphic')?.getBoundingClientRect(); return r ? { left: Math.min(tip.x - r.left + 12, r.width - 270), top: tip.y - r.top + 14 } : null; })();
+  return (
+    <div className={`bm${still ? ' bm-still' : ''}`}>
+      <div className="bm-side">
+        {v.panels.map((p) => (
+          <div className="bm-box" key={p.t}><h3>{p.t}</h3><table><tbody>{p.rows.filter(Boolean).map(([k, val, dot]) => (
+            <tr key={k}><td>{k}</td><td>{val}{dot != null && <span className={`bm-dot ${dot ? 'on' : 'off'}`} />}</td></tr>))}</tbody></table></div>))}
+        <div className="bm-box bm-legend"><span><span className="bm-dot on" />ON</span><span><span className="bm-dot off" />OFF</span></div>
+      </div>
+      <div className="bm-graphic" id="bm-graphic">
+        <div className="bm-ctl"><button type="button" onClick={() => setPaused(!paused)} aria-pressed={!paused}>{paused ? 'Play flow' : 'Pause flow'}</button><span>Hover or tap a line to see what flows in it.</span></div>
+        {tip && tipBox && <div className="bm-tip" style={tipBox}><b>{tip.t[0]}</b>{tip.t.slice(1).filter(Boolean).join(' · ')}</div>}
+        <svg viewBox="0 0 1150 590" role="img" aria-label="Cooling plant: equipment, lines, temperatures and status" className={tip ? `bm-dim bm-on-${tip.c === 'cold' ? 'warm' : tip.c === 'cwc' ? 'cw' : tip.c}` : ''}>
+          <Defs />
+          {v.kind === 'wc' ? <WcPlant v={v} L={L} pre={pre} T={T} F={F} /> : <AcPlant v={v} L={L} pre={pre} T={T} F={F} />}
+          <g>
+            <rect x="960" y="40" width="176" height="62" fill="#24282d" stroke="#5d656e" />
+            <rect x="972" y="50" width="8" height="34" rx="4" fill="#e8ebef" stroke="#111" /><rect x="974" y="62" width="4" height="20" fill="#e53935" /><circle cx="976" cy="88" r="7" fill="#e53935" stroke="#111" />
+            <text className="bm-lbl" x="992" y="56">{v.ambT}</text>
+            <text className="bm-sm" x="992" y="74">Dry-bulb</text><text className="bm-tmp" x="1128" y="74" textAnchor="end" fill="#fff">{fmtT(v.amb.db)}</text>
+            <text className="bm-sm" x="992" y="92">Wet-bulb</text><text className="bm-tmp" x="1128" y="92" textAnchor="end" fill="#fff">{fmtT(v.amb.wb)}</text>
+          </g>
+        </svg>
+      </div>
+    </div>);
+}
+
+// CDU cabinet (liquid loop) or fan wall (air loop), shared by both layouts
+function Hall({ v }) {
+  return (<g>
+    {v.air ? <><rect x="66" y="214" width="44" height="200" fill="url(#bm-metalH)" stroke="#222" strokeWidth="1.3" />{[260, 330].map((y) => <Fan key={y} x={88} y={y} s={1.3} on />)}</>
+      : <><rect x="66" y="214" width="44" height="200" fill="url(#bm-metalH)" stroke="#222" strokeWidth="1.3" /><line x1="88" y1="219" x2="88" y2="409" stroke="#8a929b" />
+        <rect x="70" y="220" width="15" height="10" fill="#163126" stroke="#111" /><rect x="91" y="238" width="15" height="80" fill="#d8dde2" stroke="#666" />
+        <g stroke="#9aa2ab"><line x1="95" y1="242" x2="95" y2="314" /><line x1="99" y1="242" x2="99" y2="314" /><line x1="103" y1="242" x2="103" y2="314" /></g>
+        <g stroke="#6d757e" strokeWidth="2"><line x1="70" y1="350" x2="85" y2="350" /><line x1="70" y1="360" x2="85" y2="360" /><line x1="70" y1="370" x2="85" y2="370" /></g></>}
+    <Lbl x={60} y={200} t={v.hallT} on />
+  </g>);
+}
+const Zones = ({ split }) => (<g>
+  <text className="bm-zone" x="22" y="26">DATA HALL</text><text className="bm-zone" x="252" y="26">PLANT ROOM</text><text className="bm-zone" x={split + 16} y="26">OUTDOORS</text>
+  <line x1="230" y1="12" x2="230" y2="578" stroke="#454c54" strokeWidth="2" /><line x1={split} y1="12" x2={split} y2="578" stroke="#454c54" strokeWidth="2" />
+</g>);
+// P-1 on the chilled-water supply with its discharge loop over the motor, back into the CDUs
+const SupplyP1 = ({ v, L, T, F }) => (<g>
+  {L('M330 451 V436 H262 V470 H150 V400 H110', 'cold', true, ['Chilled-water supply to the ' + (v.air ? 'fan walls' : 'CDUs') + ' (P-1)', fmtT(T.sup), fmtF(F.loop)])}
+  <Pump x={330} y={470} /><Lbl x={294} y={506} t="P-1" on />
+  <Chev x={206} y={470} r={180} c="cold" /><Tmp x={160} y={462} v={T.sup} c="cold" />
+</g>);
+
+// water-cooled plants: plate HX-1 for free cooling, chillers with condenser and evaporator shells, condenser water to the outdoor unit
+function WcPlant({ v, L, pre, T, F }) {
+  const tower = v.id === 'wcc' || v.id === 'hyb', inY = tower ? 330 : 320, outD = tower ? 'M956 486 H930 V520 H900' : 'M962 374 H930 V520 H900';
+  return (<g>
+    <Zones split={896} />
+    {L('M110 232 H320', 'warm', true, ['Loop return to HX-1', fmtT(T.ret), fmtF(F.loop)])}
+    {L('M320 316 H296 V400 H520', pre, true, ['Loop after HX-1', fmtT(T.mid), fmtF(F.loop)])}
+    {L('M520 400 H610 V314', pre, v.chOn, ['Loop to the evaporator', fmtT(T.mid), v.chOn ? fmtF(F.loop) : ''])}
+    {L('M700 314 V470 H640', 'cold', v.chOn, ['Chilled water leaving the evaporator', fmtT(T.sup), v.chOn ? fmtF(F.loop) : ''])}
+    {L('M520 400 V440 H640 V470', pre, v.cbOn, ['Chiller bypass (V-2)', v.cbOn ? 'open' : 'closed'], 4)}
+    {L('M640 470 H344', 'cold', true, ['Chilled water to P-1', fmtT(T.sup), fmtF(F.loop)])}
+    <circle cx="520" cy="400" r="4.5" fill={COL[pre]} stroke="#111" /><circle cx="640" cy="470" r="4.5" fill={COL.cold} stroke="#111" />
+    <Valve x={580} y={440} /><Lbl x={598} y={428} t="V-2" on={v.cbOn} />
+    <SupplyP1 v={v} L={L} T={T} F={F} />
+    {/* condenser water: return header from HX-1 and the condenser, supply header through P-2 */}
+    {L('M364 228 H384 V80 H820', 'cw', v.hxOn, ['Condenser water leaving HX-1', fmtT(T.cwHX), fmtF(F.cwHX)])}
+    {L('M720 258 H820 V80', 'cw', v.chOn, ['Condenser water leaving the condenser', fmtT(T.cwCond), fmtF(F.cwCond)])}
+    {L(`M820 80 H870 V${inY} H${tower ? 970 : 962}`, 'cw', v.cwOn, ['Condenser water to the ' + v.outT.toLowerCase() + ' (mixed)', fmtT(T.cwMix), fmtF(F.cw)])}
+    {L(outD, 'cwc', v.cwOn, ['Condenser water from the ' + v.outT.toLowerCase(), fmtT(T.cwS), fmtF(F.cw)])}
+    {L('M886 501 V500 H812 V520 H790', 'cwc', v.cwOn, ['Condenser-water supply (P-2)', fmtT(T.cwS), fmtF(F.cw)])}
+    {L('M790 520 V276 H720', 'cwc', v.chOn, ['Condenser water to the condenser', fmtT(T.cwS), fmtF(F.cwCond)])}
+    <rect x="383" y="391" width="18" height="18" fill="#2f343a" /><rect x="383" y="461" width="18" height="18" fill="#2f343a" />
+    {L('M790 520 H392 V316 H364', 'cwc', v.hxOn, ['Condenser water to HX-1', fmtT(T.cwS), fmtF(F.cwHX)])}
+    <circle cx="820" cy="80" r="5" fill={COL.cw} stroke="#111" /><circle cx="790" cy="520" r="5" fill={COL.cwc} stroke="#111" />
+    <Pump x={886} y={520} /><Lbl x={834} y={552} t="P-2" on={v.cwOn} />
+    <Hall v={v} />
+    {/* plate heat exchanger HX-1 */}
+    <g className={v.hxOn ? '' : 'bm-off'}>
+      <rect x="315" y="204" width="54" height="5" fill="#2d3339" stroke="#111" />
+      <rect x="320" y="209" width="8" height="122" fill="#3f6d9e" stroke="#11263d" /><rect x="356" y="209" width="8" height="122" fill="#3f6d9e" stroke="#11263d" />
+      <rect x="328" y="214" width="28" height="112" fill="url(#bm-metalH)" stroke="#444" />
+      <g stroke="#7f8790">{[332, 336, 340, 344, 348, 352].map((k) => <line key={k} x1={k} y1="216" x2={k} y2="324" />)}</g>
+      <rect x="317" y="331" width="50" height="6" fill="#2d3339" />
+    </g>
+    <Lbl x={315} y={194} t="HX-1" on={v.hxOn} />
+    {/* water-cooled chiller: condenser and evaporator shells attached, compressor on top */}
+    <g className={v.chOn ? '' : 'bm-off'}>
+      <rect x="590" y="250" width="130" height="32" rx="15" fill="url(#bm-metal)" stroke="#222" strokeWidth="1.3" />
+      <rect x="590" y="282" width="130" height="32" rx="15" fill="url(#bm-metal)" stroke="#222" strokeWidth="1.3" />
+      <rect x="598" y="250" width="6" height="64" fill="#9aa2ab" /><rect x="706" y="250" width="6" height="64" fill="#9aa2ab" />
+      <text x="655" y="270" textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#3b4148" letterSpacing="1">CONDENSER</text>
+      <text x="655" y="302" textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#3b4148" letterSpacing="1">EVAPORATOR</text>
+      <circle cx="626" cy="235" r="11" fill="url(#bm-metal)" stroke="#222" /><rect x="636" y="226" width="46" height="18" rx="4" fill="url(#bm-motor)" stroke="#222" />
+      <g stroke="#59616a">{[644, 651, 658, 665, 672].map((k) => <line key={k} x1={k} y1="228" x2={k} y2="242" />)}</g>
+      <rect x="612" y="244" width="76" height="6" fill="#3d444b" />
+    </g>
+    <Lbl x={590} y={208} t="Chillers" on={v.chOn} />
+    {/* outdoor unit */}
+    {tower ? <Tower on={v.fanOn} wet={v.wet} coil={v.id === 'hyb'} /> : <Coil x={962} y={300} w={96} h={90} on={v.fanOn} pads={v.id === 'adia'} wet={v.wet} />}
+    <Lbl x={956} y={tower ? 226 : 232} t={v.outT} on={v.fanOn} />
+    {v.water && <>
+      {L(tower ? 'M1140 440 H1066 V470' : 'M1140 345 H1066', 'mk', v.water.make > 0, ['Make-up water', '', v.water.mkT], 3.5)}
+      <text className="bm-sm" x={tower ? 1060 : 1072} y={tower ? 430 : 337}>Make-up {v.water.mkT}</text>
+      {tower && <>{L('M1044 492 V540 H1140', 'mk', v.water.blow > 0, ['Blowdown to drain', '', v.water.blT], 3)}<text className="bm-sm" x="1052" y="558">Blowdown {v.water.blT}</text></>}
+      {v.water.evap > 0 && <g className="bm-vap" stroke="#cfe9f7" strokeWidth="2" fill="none" strokeLinecap="round">{[994, 1006, 1018].map((k) => <path key={k} d={`M${k} ${tower ? 268 : 280} q4 -6 0 -12 q-4 -6 0 -12`} />)}</g>}
+      <text className="bm-sm" x="1030" y={tower ? 252 : 262}>Evaporation</text><text className="bm-sm" x="1030" y={tower ? 265 : 275}>{v.water.evT}</text>
+    </>}
+    {/* flow arrows and temperatures */}
+    <Chev x={200} y={232} c="warm" /><Chev x={460} y={400} c={pre} />{v.chOn && <Chev x={610} y={360} r={-90} c={pre} />}{v.chOn && <Chev x={700} y={380} r={90} c="cold" />}<Chev x={560} y={470} r={180} c="cold" />
+    {v.hxOn && <Chev x={384} y={150} r={-90} c="cw" />}{v.cwOn && <><Chev x={600} y={80} c="cw" /><Chev x={870} y={190} r={90} c="cw" /><Chev x={600} y={520} r={180} c="cwc" /></>}{v.chOn && <><Chev x={760} y={258} c="cw" /><Chev x={790} y={380} r={-90} c="cwc" /></>}{v.hxOn && <Chev x={392} y={360} r={-90} c="cwc" />}
+    <Tmp x={130} y={224} v={T.ret} c="warm" /><Tmp x={414} y={392} v={T.mid} c={pre} /><Tmp x={708} y={370} v={v.chOn ? T.sup : null} c="cold" />
+    {v.hxOn && <Tmp x={392} y={140} v={T.cwHX} c="cw" />}{v.chOn && <Tmp x={730} y={250} v={T.cwCond} c="cw" />}
+    {v.cwOn && <text className="bm-tmp" x="876" y={inY - 10} fill={TXT.cw}>{fmtT(T.cwMix)}{T.cwMix != null && isFinite(T.cwMix) ? ' mixed' : ''}</text>}
+    {v.cwOn && <Tmp x={560} y={512} v={T.cwS} c="cwc" />}
+  </g>);
+}
+
+// air-cooled plants: packaged chillers outdoors; free-cooling dry coolers on the loop through the 3-way valve V-1
+function AcPlant({ v, L, pre, T, F }) {
+  const fc = v.fc;
+  return (<g>
+    <Zones split={520} />
+    {fc ? <>
+      {L('M110 232 H370', 'warm', true, ['Loop return to V-1', fmtT(T.ret), fmtF(F.loop)])}
+      {L('M390 232 H600 V270 H640', 'warm', v.hxOn, ['Loop to the dry coolers', fmtT(T.ret), v.hxOn ? fmtF(F.loop) : ''])}
+      {L('M380 222 V150 H800 V380', 'warm', v.byOn, ['V-1 bypass to the chillers', fmtT(T.ret), v.byOn ? fmtF(F.loop) : ''])}
+      {L('M640 312 H610 V380 H800', pre, v.hxOn, ['Loop leaving the dry coolers', fmtT(T.mid), v.hxOn ? fmtF(F.loop) : ''])}
+      <Valve3 x={380} y={232} /><Lbl x={338} y={276} t="V-1" on={v.hxOn} />
+      <Coil x={640} y={250} w={120} h={80} on={v.hxOn} />
+      <Lbl x={640} y={214} t="Dry coolers" on={v.hxOn} />
+      <circle cx="800" cy="380" r="4.5" fill={COL[pre]} stroke="#111" />
+    </> : L('M110 232 H800 V380', 'warm', true, ['Loop return to the chillers', fmtT(T.ret), fmtF(F.loop)])}
+    {L('M800 380 H830', pre, true, null)}
+    {L('M830 380 H860', pre, v.chOn, ['Loop to the chillers', fmtT(fc ? T.mid : T.ret), v.chOn ? fmtF(F.loop) : ''])}
+    {L('M830 380 V424', pre, v.cbOn, ['Chiller bypass (V-2)', v.cbOn ? 'open' : 'closed'], 4)}
+    {L('M860 424 H830', 'cold', v.chOn, ['Chilled water leaving the chillers', fmtT(T.sup), v.chOn ? fmtF(F.loop) : ''])}
+    {L('M830 424 H780 V470 H344', 'cold', true, ['Chilled water to P-1', fmtT(T.sup), fmtF(F.loop)])}
+    <circle cx="830" cy="380" r="4" fill={COL[pre]} stroke="#111" /><circle cx="830" cy="424" r="4" fill={COL.cold} stroke="#111" />
+    <Valve x={830} y={402} vert /><Lbl x={790} y={407} t="V-2" on={v.cbOn} />
+    <SupplyP1 v={v} L={L} T={T} F={F} />
+    <Hall v={v} />
+    <g className={v.chOn ? '' : 'bm-off'}><Coil x={860} y={360} w={150} h={80} on={v.chOn} pads={v.id === 'acad'} wet={v.wet} /></g>
+    <Lbl x={860} y={326} t={v.id === 'acad' ? 'Air-cooled chillers + pads' : 'Air-cooled chillers'} on={v.chOn} />
+    {v.tc != null && v.chOn && <text className="bm-tmp" x="870" y="470" fill="#7fe0a8">condensing {v.tc.toFixed(1)} °C</text>}
+    {v.water && <>
+      {L('M1140 400 H1018', 'mk', v.water.make > 0, ['Pad water', '', v.water.mkT], 3)}
+      <text className="bm-sm" x="1020" y="392">Pad water {v.water.mkT}</text>
+      {v.water.evap > 0 && <g className="bm-vap" stroke="#cfe9f7" strokeWidth="2" fill="none" strokeLinecap="round">{[1030, 1042].map((k) => <path key={k} d={`M${k} 372 q4 -6 0 -12 q-4 -6 0 -12`} />)}</g>}
+    </>}
+    <Chev x={200} y={232} c="warm" />{fc && v.hxOn && <><Chev x={500} y={232} c="warm" /><Chev x={610} y={350} r={90} c={pre} /></>}{fc && v.byOn && <Chev x={600} y={150} c="warm" />}<Chev x={600} y={470} r={180} c="cold" />
+    <Tmp x={130} y={224} v={T.ret} c="warm" />{fc && v.hxOn && <Tmp x={616} y={356} v={T.mid} c={pre} />}
+  </g>);
+}

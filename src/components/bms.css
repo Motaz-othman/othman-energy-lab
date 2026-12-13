@@ -1,0 +1,40 @@
+/* Simulation tab: BMS-style plant screen (dark operator look), classes prefixed bm- */
+.bm{display:grid;grid-template-columns:236px minmax(0,1fr);gap:10px;align-items:start;background:#2f343a;padding:10px;color:#fff;font-feature-settings:"tnum" 1}
+.bm-side{display:grid;gap:8px;min-width:0}
+.bm-box{background:#24282d;border:1px solid #5d656e;box-shadow:inset 0 0 0 1px #000}
+.bm-box h3{margin:0;padding:3px 8px;font-family:var(--cond,inherit);font-size:13px;font-weight:700;text-align:center;background:#e8ebef;color:#0f1b2d;letter-spacing:0;text-transform:none}
+.bm-box table{width:100%;border-collapse:collapse;font-size:12px}
+html .bm-box td{padding:3px 8px;border-top:1px solid #3a4047;border-bottom:0;color:#e6ebf1;text-align:left;white-space:nowrap}
+html .bm-box td:last-child{text-align:right;font-weight:600}
+.bm-dot{display:inline-block;width:10px;height:10px;border-radius:50%!important;border:2px solid #d0d5db;vertical-align:-1px;margin-left:6px}
+.bm-dot.on{background:#2ecc57}.bm-dot.off{background:#9aa3ad}
+.bm-legend{display:flex;gap:6px 14px;padding:6px 10px;font-size:11.5px;color:#e6ebf1}
+.bm-legend .bm-dot{margin:0 4px 0 0}
+.bm-graphic{position:relative;background:#2f343a;border:1px solid #1d2126;overflow-x:auto}
+.bm-graphic svg{display:block;width:100%;min-width:760px;height:auto}
+.bm-ctl{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:6px 10px;border-bottom:1px solid #1d2126;font-size:12px;color:#aab3bd}
+.bm-ctl button{font:inherit;font-weight:600;color:#fff;background:#0b5cad;border:1px solid #0b5cad;padding:5px 12px;cursor:pointer}
+.bm-ctl button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.bm-lbl{fill:#6fc3ff;font-size:12px;font-weight:600}
+.bm-sm{fill:#cfd6de;font-size:11px}
+.bm-tmp{font-size:12px;font-weight:700}
+.bm-zone{fill:#eef1f4;opacity:.75;font-size:11px;font-weight:700;letter-spacing:.12em}
+.bm-mv{fill:none;stroke:#fff;stroke-opacity:.92;stroke-width:2.8;stroke-dasharray:8 10;stroke-linecap:round;animation:bm-mv .7s linear infinite;pointer-events:none}
+@keyframes bm-mv{to{stroke-dashoffset:-18}}
+.bm-hit{fill:none;stroke:transparent;stroke-width:16;cursor:pointer}
+.bm-hit:focus{outline:none}
+.bm-blades{animation:bm-spin 1.1s linear infinite;transform-origin:0 0}
+.bm-imp{animation:bm-spin .6s linear infinite;transform-origin:0 0}
+@keyframes bm-spin{to{transform:rotate(360deg)}}
+.bm-spray{animation:bm-mv .6s linear infinite}
+.bm-vap path{animation:bm-vap 2.4s ease-in-out infinite}
+.bm-vap path:nth-child(2){animation-delay:.8s}.bm-vap path:nth-child(3){animation-delay:1.6s}
+@keyframes bm-vap{0%{opacity:0;transform:translateY(6px)}40%{opacity:1}100%{opacity:0;transform:translateY(-10px)}}
+.bm-still .bm-blades,.bm-still .bm-imp,.bm-still .bm-spray,.bm-still .bm-vap path{animation-play-state:paused}
+.bm-off{opacity:.45}
+.bm-dim .bm-p{opacity:.25}
+.bm-dim.bm-on-warm .bm-c-warm,.bm-dim.bm-on-warm .bm-c-cold,.bm-dim.bm-on-cw .bm-c-cw,.bm-dim.bm-on-cw .bm-c-cwc,.bm-dim.bm-on-mk .bm-c-mk{opacity:1}
+.bm-tip{position:absolute;z-index:5;pointer-events:none;background:#0f1b2d;border:1px solid #6fc3ff;color:#fff;padding:6px 9px;font-size:12px;line-height:1.4;max-width:260px}
+.bm-tip b{display:block;color:#6fc3ff}
+@media (prefers-reduced-motion:reduce){.bm-mv,.bm-blades,.bm-imp,.bm-spray,.bm-vap path{animation:none}}
+@media (max-width:900px){.bm{grid-template-columns:1fr}.bm-side{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}}

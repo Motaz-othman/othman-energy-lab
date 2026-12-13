@@ -166,7 +166,7 @@ function hourModel(o,L,db,wb,p,noW){
     else if(o.id==='hyb') Pf=f(wet,p.kCT)+f(dShare,p.kDC);
     else if(dcw) Pf=f(1,p.kDC);
     const Pcw=kind==='wc'?pumpK(dcw?p.dpCWd:p.dpCW,p.rangeCW,p.etaP)*QrRef*PA(Math.min(1,Qr/QrRef),p.minPump):0;
-    return {Pc,Pf,Pp:Pl+Pcw,Pt,Qr,qL,Qch,Qw:o.id==='acad'?(Qch>0?Qch+Pc:0):Qr,nOn,plr,cop:Qch>0?Qch/Pc:null,P:Pc+Pf+Pl+Pcw+Pt};
+    return {Pc,Pf,Pp:Pl+Pcw,Pl,Pcw,Pt,Qr,qL,Qch,Qw:o.id==='acad'?(Qch>0?Qch+Pc:0):Qr,nOn,plr,cop:Qch>0?Qch/Pc:null,P:Pc+Pf+Pl+Pcw+Pt};
   };
   // limits: air-cooled max ambient fails the design; condenser water above the standard range only warns
   const limit=kind==='ac'&&dbc>p.acMax?`ambient ${dbc.toFixed(1)} °C > air-cooled chiller limit ${p.acMax} °C`:null;
