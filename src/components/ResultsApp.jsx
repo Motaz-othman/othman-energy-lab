@@ -272,7 +272,7 @@ function HourView({ st, o, id, L, li, h, S = null, mi = 0, sofar = null }) {
   const cwOn = wc && (hxOn || chOn), fanOn = a.Pf > 0, mode = ff >= 1 ? 'Free cooling' : ff > 0 ? 'Partial free cooling' : 'Chillers only';
   const panels = [
     { t: 'System mode', rows: [['Mode', mode], fc && [ac ? 'Free cooling V-1' : 'Free cooling HX-1', hxOn ? 'ON' : 'OFF', hxOn], ['Chiller bypass V-2', chOn ? 'closed' : 'open', !chOn],
-      wc && fc && ['Valve V-3 (HX-1)', hxOn ? 'open' : 'closed', hxOn], wc && ['Valve V-4 (chillers)', chOn ? 'open' : 'closed', chOn],
+      wc && fc && ['Valve V-3 (HX-1)', hxOn ? 'open' : 'closed', hxOn], wc && ['Valve V-4 (chillers)', chOn ? 'open' : 'closed', chOn], wc && ['Valve V-6 (evaporator)', chOn ? 'open' : 'closed', chOn],
       id === 'hyb' && ['Bypass V-5 (towers)', hm.wet > 0 ? 'closed' : 'open', !(hm.wet > 0)], fa < 1 && ['Water (TSE)', `${fmt(fa * 100)} % of the hour`, fa > 0]] },
     { t: 'Plant points', rows: [['Plant power', `${fmt(a.P / 1000, 2)} MW`], ['kW / kW', fmt(a.P / L.Q, 3)], ['pPUE', fmt(1 + a.P / L.Q, 3)], [L.name === 'Air' ? 'Fan walls' : 'CDU pumps', `${fmt(a.Pt)} kW`]] },
     sofar && (() => { const { S, from, to, hs } = sofar; let e = 0, w = 0; for (let i = from; i <= to; i++) { e += S.P[i]; w += S.W[i]; }
@@ -298,17 +298,30 @@ function PeriodView({ st, o, id, L, S, hrs, hs, sofar, ambT }) {
   const fr = z.fr * hs, pa = z.pa * hs, me = z.me * hs, hm0 = G('hourModel')(o, L, WX.T[hrs[0]], WX.Twb[hrs[0]], P), fc = isFinite(hm0.Tout), ac = hm0.kind === 'ac', wc = !ac;
   const hxOn = fc && fr + pa > 0, chOn = pa + me > 0, cwOn = wc && (hxOn || chOn), tw = TOWERS.includes(id), coc = P.coc || 4;
   const mwh = (v) => (v >= 100 ? `${fmt(v)} MWh` : `${fmt(v, 1)} MWh`), hh = (v) => `${fmt(v)} h`;
-  const Fl = L.Q / (4.18 * (L.Tr - L.Ts)), Qh = (L.Q * H) / 1000;   // loop flow (constant at the usual load) and heat over the period, MWh
+  // same panels and rows as the hour view, with the period's figures: equipment status (worst case: ON if it ran at all) with its hours
+  const on = (x, h) => (x ? `ON · ${hh(h)}` : 'OFF'), op = (x, h) => (x ? `open · ${hh(h)}` : 'closed');
+  let fanH = 0, wetH = 0, nF = 0, Fcw = 0, Pcw = 0, Pl = 0, Pt = 0;
+  for (const h of hrs) { if (S.Pf[h] > 0) fanH++; if (S.W[h] > 0) wetH++; const m = S.md[h];
+    const c = G('hourModel')(o, L, WX.T[h], WX.Twb[h], P).calc(L.Q); Pl += c.Pl; Pt += c.Pt;   // pump figures from the model (not kept in the hourly series)
+    if (wc && m <= 2) { Fcw += c.Fcw; Pcw += c.Pcw; nF++; } }
+  fanH *= hs; wetH *= hs; const cwH = nF * hs;
+  const Fl = L.Q / (4.18 * (L.Tr - L.Ts)), Qh = (L.Q * H) / 1000, spd = 100 * Math.max(P.minPump || 0, Math.min(1, L.Q / (L.Qs || L.Qd)));
   const water = tw || PADS.includes(id) ? { make: Wm, evap: tw ? (Wm * (coc - 1)) / coc : Wm, blow: tw ? Wm / coc : 0 } : null;
   if (water) Object.assign(water, { mkT: `${fmt(water.make)} m³`, evT: `${fmt(water.evap)} m³`, blT: `${fmt(water.blow)} m³` });
+  const mode = fr >= H ? 'Free cooling' : me >= H ? 'Chillers only' : pa >= H ? 'Partial free cooling' : 'Mixed';
   const panels = [
-    { t: 'System mode', rows: [['Free cooling', hh(fr)], ['Partial', hh(pa)], ['Chillers only', hh(me)], ['Chiller bypass V-2 open', hh(fr), fr > 0]] },
-    { t: 'Plant points', rows: [['Electricity', mwh(E)], ['kW / kW (avg)', fmt(E / (Qh || 1), 3)], ['pPUE', fmt(1 + E / (Qh || 1), 3)]] },
-    { t: 'CH · Chillers', rows: [['In use', hh(pa + me), chOn], ['Running', chOn ? `avg ${fmt(z.nS / k, 1)}, max ${fmt(z.nMax)}` : '0'], ['Compressors', mwh(Ec)]] },
-    wc ? { t: OUT_P[id], rows: [['Fans', mwh(Ef)], water && ['Evaporation', water.evT], water && tw && ['Blowdown', water.blT], water && ['Make-up', water.mkT]] }
-      : fc && { t: 'DC · Dry coolers', rows: [['In use', hh(fr + pa), hxOn], ['Fans', mwh(Ef)]] },
-    ac && water && { t: 'Chiller pads', rows: [['Pad water', water.mkT]] },
-    { t: 'P-1 · Loop pump', rows: [['Flow', `${fmt(Fl)} L/s`], ['Pumps + CDU', mwh(Math.max(0, E - Ec - Ef))]] }].filter(Boolean);
+    { t: 'System mode', rows: [['Mode', mode], ['Free cooling', hh(fr)], ['Partial', hh(pa)], ['Chillers only', hh(me)],
+      fc && [ac ? 'Free cooling V-1' : 'Free cooling HX-1', on(hxOn, fr + pa), hxOn], ['Chiller bypass V-2', op(fr > 0, fr), fr > 0],
+      wc && fc && ['Valve V-3 (HX-1)', op(hxOn, fr + pa), hxOn], wc && ['Valve V-4 (chillers)', op(chOn, pa + me), chOn], wc && ['Valve V-6 (evaporator)', op(chOn, pa + me), chOn],
+      id === 'hyb' && ['Bypass V-5 (towers)', op(cwH - wetH > 0, Math.max(0, cwH - wetH)), cwH - wetH > 0]] },
+    { t: 'Plant points', rows: [['Electricity', mwh(E)], ['kW / kW (avg)', fmt(E / (Qh || 1), 3)], ['pPUE', fmt(1 + E / (Qh || 1), 3)], [L.name === 'Air' ? 'Fan walls' : 'CDU pumps', mwh((Pt * hs) / 1000)]] },
+    { t: 'CH · Chillers', rows: [['Status', on(chOn, pa + me), chOn], ['Running', chOn ? `avg ${fmt(z.nS / k, 1)}, max ${fmt(z.nMax)} / ${hm0.N}` : `0 / ${hm0.N}`], ['Compressors', mwh(Ec)]] },
+    wc ? { t: OUT_P[id], rows: [...(id === 'hyb' ? [['Dry coolers', on(cwOn, cwH), cwOn], ['Cooling towers', on(wetH > 0, wetH), wetH > 0]] : [['Status', on(fanH > 0, fanH), fanH > 0]]),
+        ['Fans', mwh(Ef)], water && ['Evaporation', water.evT], water && tw && ['Blowdown', water.blT], water && ['Make-up', water.mkT]] }
+      : fc && { t: 'DC · Dry coolers', rows: [['Status', on(hxOn, fr + pa), hxOn], ['Fans', mwh(Ef)]] },
+    ac && water && { t: 'Chiller pads', rows: [['Pads', wetH > 0 ? `wet · ${hh(wetH)}` : 'dry', wetH > 0], ['Pad water', water.mkT]] },
+    { t: 'P-1 · Loop pump', rows: [['Status', 'ON', true], ['Speed', `${fmt(spd)} %`], ['Flow', `${fmt(Fl)} L/s`], ['Energy', mwh((Pl * hs) / 1000)]] },
+    wc && { t: 'P-2 · Condenser pump', rows: [['Status', on(cwOn, cwH), cwOn], ['Flow (avg)', `${fmt(nF ? Fcw / nF : 0)} L/s`], ['Energy', mwh((Pcw * hs) / 1000)]] }].filter(Boolean);
   if (sofar) { let e = 0, w = 0; for (const h of sofar.hrs) { e += S.P[h]; w += S.W[h]; }
     panels.splice(2, 0, { t: sofar.t, rows: [['Electricity', mwh((e * hs) / 1000)], water && ['Water', `${fmt((w * hs) / 1000)} m³`]].filter(Boolean) }); }
   const T = { ret: L.Tr, sup: L.Ts, mid: fc && z.toN ? Math.min(L.Tr, z.to / z.toN) : null, cwS: wc && z.cwN ? z.cw / z.cwN : null };

@@ -209,6 +209,8 @@ function WcPlant({ v, L, pre, T, F }) {
     {L('M640 470 H344', 'cold', true, ['Chilled water to P-1', fmtT(T.sup), fmtF(F.loop)])}
     <circle cx="520" cy="400" r="4.5" fill={COL[pre]} stroke="#111" /><circle cx="640" cy="470" r="4.5" fill={COL.cold} stroke="#111" />
     <Valve x={580} y={440} /><Lbl x={598} y={428} t="V-2" on={v.cbOn} />
+    {/* evaporator isolation V-6: closed with the chillers off, so the loop goes through the bypass V-2 only */}
+    <Valve x={562} y={400} /><Lbl x={496} y={390} t="V-6" on={v.chOn} />
     <SupplyP1 v={v} L={L} T={T} F={F} />
     {/* condenser water: return header from HX-1 and the condenser, supply header through P-2 */}
     {L('M364 228 H384 V80 H820', 'cw', v.hxOn, ['Condenser water leaving HX-1', fmtT(T.cwHX), fmtF(F.cwHX)])}
