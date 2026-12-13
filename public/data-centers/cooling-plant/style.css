@@ -326,3 +326,11 @@ html .casebar .cbact .rptmenu button{display:flex;justify-content:flex-start;wid
 html .casebar .cbact .rptmenu button:last-child{border-bottom:0!important}
 html .casebar .cbact .rptmenu button:hover,html .casebar .cbact .rptmenu button:focus-visible{background:color-mix(in srgb,var(--brand,#0b5cad) 10%,var(--surface,#fff))!important;outline:none}
 @media (max-width:640px){.rptwrap{flex:1}.rptwrap .rptbtn{width:100%}.casebar .cbtitle{width:100%}}
+/* input panel attached to the Input data bar (no gap), and the input tabs as clear buttons */
+.casebar + .incol:not(.folded){margin-top:-12px}
+html #inputs{border-top:0!important}
+html .itabs{gap:6px;padding:8px 10px;background:color-mix(in srgb,var(--text,#0f1b2d) 5%,var(--surface,#fff));border-bottom:1.5px solid var(--text,#0f1b2d)}
+html .itabs button{padding:8px 16px;border:1.5px solid color-mix(in srgb,var(--text,#0f1b2d) 30%,var(--surface,#fff));background:var(--surface,#fff);color:var(--text,#0f1b2d);font-weight:700;font-size:14px}
+html .itabs button:not([aria-selected=true]):hover{border-color:var(--brand,#0b5cad);color:var(--brand,#0b5cad);background:var(--surface,#fff)}
+html .itabs button[aria-selected=true]{background:var(--brand,#0b5cad);border-color:var(--brand,#0b5cad);color:#fff}
+html .itabs button:focus-visible{outline:2px solid var(--brand,#0b5cad);outline-offset:2px}
