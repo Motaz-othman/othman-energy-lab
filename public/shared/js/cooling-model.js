@@ -166,7 +166,8 @@ function hourModel(o,L,db,wb,p,noW){
     else if(o.id==='hyb') Pf=f(wet,p.kCT)+f(dShare,p.kDC);
     else if(dcw) Pf=f(1,p.kDC);
     const Pcw=kind==='wc'?pumpK(dcw?p.dpCWd:p.dpCW,p.rangeCW,p.etaP)*QrRef*PA(Math.min(1,Qr/QrRef),p.minPump):0;
-    return {Pc,Pf,Pp:Pl+Pcw,Pl,Pcw,Pt,Qr,qL,Qch,Qw:o.id==='acad'?(Qch>0?Qch+Pc:0):Qr,nOn,plr,cop:Qch>0?Qch/Pc:null,P:Pc+Pf+Pl+Pcw+Pt};
+    const Fcw=kind==='wc'?QrRef/(4.18*p.rangeCW)*Math.max(p.minPump,Math.min(1,Qr/QrRef)):0;   // condenser-water flow, L/s: design range at the reference heat, VFD speed as in Pcw
+    return {Pc,Pf,Pp:Pl+Pcw,Pl,Pcw,Pt,Qr,Fcw,qL,Qch,Qw:o.id==='acad'?(Qch>0?Qch+Pc:0):Qr,nOn,plr,cop:Qch>0?Qch/Pc:null,P:Pc+Pf+Pl+Pcw+Pt};
   };
   // limits: air-cooled max ambient fails the design; condenser water above the standard range only warns
   const limit=kind==='ac'&&dbc>p.acMax?`ambient ${dbc.toFixed(1)} °C > air-cooled chiller limit ${p.acMax} °C`:null;
@@ -257,7 +258,7 @@ function simulate(wx,p,des){
       thr:[{fDb:null,fWb:null,mDb:null,mWb:null},{fDb:null,fWb:null,mDb:null,mWb:null}],chU:[0,0],chMax:[0,0]};   // thr: hottest free-cooling hour / coolest chiller-only hour; chU: chiller running unit-hours
     const day=new Array(Math.ceil(n*hs/24)).fill(0);   // water per day at 100% IT load (m³), for the peak day
     // hourly series per loop at the usual load, for the Simulation view (kW, kg/h of water, mode 0 free / 1 partial / 2 chillers / 255 off, running chillers, temperatures)
-    const F=()=>new Float32Array(n), r_ser=[0,1].map(()=>({P:F(),Pc:F(),Pf:F(),W:F(),md:new Uint8Array(n).fill(255),nOn:F(),to:F().fill(NaN),cw:F().fill(NaN)}));
+    const F=()=>new Float32Array(n), r_ser=[0,1].map(()=>({P:F(),Pc:F(),Pf:F(),W:F(),md:new Uint8Array(n).fill(255),nOn:F(),to:F().fill(NaN),cw:F().fill(NaN),fa:F().fill(1)}));
     const dP=des[o.id].P, capped=new Set((wx.station&&wx.station.capH)||[]);
     for(let h=0;h<n;h++){
       const db=wx.T[h], wb=wx.Twb[h], m=wx.mon[h]; let P100=0, sh=false; const q100=[0,0,0,0];
@@ -275,7 +276,7 @@ function simulate(wx,p,des){
         r.E+=a.P; r.Ec+=a.Pc; r.Ef+=a.Pf; r.Ep+=a.Pp; r.Et+=a.Pt;
         if(a.cop){r.copSum+=a.cop; r.copN++;}
         const wkg=fa*waterKgH(o,aw.Qw,db,wb,p,hw.wet); r.W+=wkg;
-        const S=r_ser[li]; S.P[h]=a.P; S.Pc[h]=a.Pc; S.Pf[h]=a.Pf; S.W[h]=wkg;
+        const S=r_ser[li]; S.P[h]=a.P; S.Pc[h]=a.Pc; S.Pf[h]=a.Pf; S.W[h]=wkg; S.fa[h]=fa;   // fa: share of the hour with water (TSE)
         if(!on) return;
         S.md[h]=ff>=1?0:ff>0?1:2; if(isFinite(hm.Tout)) S.to[h]=hm.Tout; if(hm.ecw!=null) S.cw[h]=hm.ecw;
         if(hm.kind==='wc'&&hm.ecw>p.wcMax&&ff<1&&li===0) r.hotCW++;

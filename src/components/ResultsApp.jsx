@@ -198,7 +198,7 @@ function Live({ st, id }) {
           {(lvl === 'h' || lvl === 'd') && <span className="lv-seg"><button type="button" onClick={() => { setPlay(false); setFh(lvl === 'd' ? peakH - (peakH % hpd) : peakH); setMi(0); }}>Peak<span className="rx-wide"> {lvl === 'd' ? 'day' : 'hour'}</span></button><button type="button" onClick={() => { setPlay(false); setFh(lvl === 'd' ? coldH - (coldH % hpd) : coldH); setMi(0); }}>Coldest<span className="rx-wide"> {lvl === 'd' ? 'day' : 'hour'}</span></button></span>}</span>
       </div>
       {lvl === 'h' || lvl === 'd' || !S
-        ? <HourView st={st} o={o} id={id} L={L} li={li} h={fh} mi={lvl === 'h' ? mi : 0} sofar={lvl === 'd' && S ? { S, from: ds, to: fh, hs } : null} />
+        ? <HourView st={st} o={o} id={id} L={L} li={li} h={fh} S={S} mi={lvl === 'h' ? mi : 0} sofar={lvl === 'd' && S ? { S, from: ds, to: fh, hs } : null} />
         : <PeriodView st={st} o={o} id={id} L={L} S={S} hrs={[...Array(n).keys()].filter((h) => inP(h))} hs={hs} play={play} />}
       <div className="lv-slider">
         <button type="button" className="lv-btn" onClick={() => { if (!play && lvl === 'y' && ym === 11) setYm(0); if (!play && lvl === 'd' && hod >= hpd - 1) setFh(ds); if (!play && lvl === 'h' && mi >= 59) setMi(0); setPlay(!play); }}>{play ? 'Pause' : lvl === 'y' ? 'Play the build-up' : lvl === 'm' ? 'Play the months' : lvl === 'd' ? 'Play the 24 hours' : 'Play the 60 minutes'}</button>
@@ -217,24 +217,30 @@ const OUT_P = { wcc: 'CT · Cooling tower', hyb: 'CT · Dry coolers + towers', a
 const TOWERS = ['wcc', 'hyb'], PADS = ['adia', 'acad'];
 const mhT = (v, u) => `${fmt(v, v < 10 ? 1 : 0)} ${u}`;
 
-function HourView({ st, o, id, L, li, h, mi = 0, sofar = null }) {
-  const { P, WX } = st, h2 = (h + 1) % WX.T.length, fr = mi / 60, db = WX.T[h] + (WX.T[h2] - WX.T[h]) * fr, wb = WX.Twb[h] + (WX.Twb[h2] - WX.Twb[h]) * fr, hm = G('hourModel')(o, L, db, wb, P), a = hm.calc(L.Q);
+function HourView({ st, o, id, L, li, h, S = null, mi = 0, sofar = null }) {
+  const { P, WX } = st, h2 = (h + 1) % WX.T.length, fr = mi / 60, db = WX.T[h] + (WX.T[h2] - WX.T[h]) * fr, wb = WX.Twb[h] + (WX.Twb[h2] - WX.Twb[h]) * fr;
+  // as the annual simulation: with a TSE allocation, the share of the hour without water runs dry; under half the hour wet, the dry state is shown
+  const fa = S && S.fa ? S.fa[h] : 1, hw = G('hourModel')(o, L, db, wb, P), hd = fa < 1 ? G('hourModel')(o, L, db, wb, P, true) : null, hm = hd && fa < 0.5 ? hd : hw;
+  const aw = hw.calc(L.Q), ad = hd ? hd.calc(L.Q) : null, a0 = hm === hd ? ad : aw;
+  const a = ad ? { ...a0, ...Object.fromEntries(['P', 'Pc', 'Pf', 'Pl', 'Pcw', 'Pt', 'Qr', 'Fcw'].map((k) => [k, fa * aw[k] + (1 - fa) * ad[k]])) } : aw;
   const ff = hm.ff, fc = isFinite(hm.Tout), ac = hm.kind === 'ac', hxOn = fc && ff > 0, chOn = ff < 1, wc = !ac;
   const tMid = ff >= 1 ? L.Ts : ff > 0 ? Math.min(L.Tr, hm.Tout) : L.Tr;
-  const dT = L.Tr - L.Ts, Fl = L.Q / (4.18 * dT), spd = Math.min(100, (100 * L.Q) / (L.Qs || L.Qd));
+  // loop: flow from the heat it carries (IT plus pump and CDU heat) at the design ΔT; speed as the model's VFD (minimum speed floor)
+  const dT = L.Tr - L.Ts, Fl = a0.qL / (4.18 * dT), spd = 100 * Math.max(P.minPump || 0, Math.min(1, L.Q / (L.Qs || L.Qd)));
   const T = { ret: L.Tr, mid: fc ? tMid : null, sup: L.Ts }, F = { loop: Fl };
-  if (wc) {   // condenser water: total flow from the heat rejected at the design range; HX-1 branch at least the loop flow, the rest to the condensers
-    const rng = P.rangeCW || 5.56, Fcw = a.Qr / (4.18 * rng), cwS = hm.ecw, Qhx = hxOn ? Fl * 4.18 * (L.Tr - tMid) : 0;
-    const Fhx = hxOn ? (chOn ? Math.min(Fcw * 0.95, Math.max(Fl, Qhx / (4.18 * Math.max(0.5, L.Tr - P.aHX - cwS)))) : Fcw) : 0, Fc = chOn ? Fcw - Fhx : 0;
+  if (wc) {   // condenser water: P-2 flow as the model (design range at the reference heat, VFD speed); HX-1 balanced with the loop flow,
+    // which is the model's approach rule (water leaves HX-1 at loop return − approach), the rest to the condensers; all of it through HX-1 in full free cooling
+    const Fcw = a.Fcw, cwS = hm.ecw, Qhx = hxOn ? a0.qL * Math.min(1, ff) : 0;
+    const Fhx = hxOn ? (chOn ? Math.min(Fl, Fcw * 0.95) : Fcw) : 0, Fc = chOn ? Fcw - Fhx : 0;
     Object.assign(F, { cw: Fcw, cwHX: Fhx, cwCond: Fc });
     Object.assign(T, { cwS, cwHX: Fhx > 0 ? cwS + Qhx / (4.18 * Fhx) : null, cwCond: Fc > 0 ? cwS + (a.Qr - Qhx) / (4.18 * Fc) : null, cwMix: cwS + a.Qr / (4.18 * Fcw) });
   }
-  const mk = (G('waterKgH')?.(o, a.Qw, db, wb, P, hm.wet) || 0) / 1000, coc = P.coc || 4, tw = TOWERS.includes(id);
+  const mk = (fa * (G('waterKgH')?.(o, aw.Qw, db, wb, P, hw.wet) || 0)) / 1000, coc = P.coc || 4, tw = TOWERS.includes(id);
   const water = tw || PADS.includes(id) ? { make: mk, evap: tw ? (mk * (coc - 1)) / coc : mk, blow: tw ? mk / coc : 0 } : null;
   if (water) Object.assign(water, { mkT: mhT(water.make, 'm³/h'), evT: mhT(water.evap, 'm³/h'), blT: mhT(water.blow, 'm³/h') });
   const cwOn = wc && (hxOn || chOn), fanOn = a.Pf > 0, mode = ff >= 1 ? 'Free cooling' : ff > 0 ? 'Partial free cooling' : 'Chillers only';
   const panels = [
-    { t: 'System mode', rows: [['Mode', mode], fc && [ac ? 'Free cooling V-1' : 'Free cooling HX-1', hxOn ? 'ON' : 'OFF', hxOn], ['Chiller bypass V-2', chOn ? 'closed' : 'open', !chOn]] },
+    { t: 'System mode', rows: [['Mode', mode], fc && [ac ? 'Free cooling V-1' : 'Free cooling HX-1', hxOn ? 'ON' : 'OFF', hxOn], ['Chiller bypass V-2', chOn ? 'closed' : 'open', !chOn], fa < 1 && ['Water (TSE)', `${fmt(fa * 100)} % of the hour`, fa > 0]] },
     { t: 'Plant points', rows: [['Plant power', `${fmt(a.P / 1000, 2)} MW`], ['kW / kW', fmt(a.P / L.Q, 3)], ['pPUE', fmt(1 + a.P / L.Q, 3)], [L.name === 'Air' ? 'Fan walls' : 'CDU pumps', `${fmt(a.Pt)} kW`]] },
     sofar && (() => { const { S, from, to, hs } = sofar; let e = 0, w = 0; for (let i = from; i <= to; i++) { e += S.P[i]; w += S.W[i]; }
       return { t: `Day so far · to ${String(Math.floor(to * hs) % 24 + 1).padStart(2, '0')}:00`, rows: [['Electricity', `${fmt((e * hs) / 1000, 1)} MWh`], water && ['Water', `${fmt((w * hs) / 1000, 1)} m³`]] }; })(),
