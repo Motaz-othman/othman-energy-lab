@@ -32,11 +32,11 @@
     fetch('shared/data/home-cities.json').then(function(r){return r.json();}).then(function(D){
       var name={}; D.plants.forEach(function(p){ name[p.id]=p.name; });
       var full={acc:'Air-cooled chillers',accfc:'Air-cooled chillers + free-cooling dry coolers',adia:'Water-cooled chillers + adiabatic coolers + free cooling',wcc:'Water-cooled chillers + cooling towers + free cooling',hyb:'Water-cooled chillers + hybrid dry coolers and towers + free cooling',wcdc:'Water-cooled chillers + dry coolers',acad:'Air-cooled chillers + adiabatic pre-cooling'};
-      var groups=[]; D.cities.forEach(function(c){ if(groups.indexOf(c.g)<0) groups.push(c.g); });
+      sel.innerHTML=''; var groups=[]; D.cities.forEach(function(c){ if(groups.indexOf(c.g)<0) groups.push(c.g); });
       groups.forEach(function(g){ var og=document.createElement('optgroup'); og.label=g;
         D.cities.filter(function(c){return c.g===g;}).forEach(function(c){ var o=document.createElement('option'); o.value=c.id; o.textContent=c.name; og.appendChild(o); }); sel.appendChild(og); });
       // one bar row per plant, kept and re-ordered so the bars glide between cities
-      var ol=$('cxBars'), rows={};
+      var ol=$('cxBars'), rows={}; ol.innerHTML='';   // the HTML carries Dubai for readers without scripts
       D.plants.forEach(function(p){ var li=document.createElement('li'); li.innerHTML='<span class="nm"></span><span class="tr"><span class="fl"></span></span><span class="v"></span>'; li.querySelector('.nm').textContent=p.name; ol.appendChild(li); rows[p.id]=li; });
       var maxE=0; D.cities.forEach(function(c){ D.plants.forEach(function(p){ maxE=Math.max(maxE,c.r[p.id].E); }); });
       var tween=function(el,to,d){ var from=parseFloat((el.textContent||'0').replace(/,/g,''))||0; if(RM||isNaN(from)){ el.textContent=nf(to,d); return; }

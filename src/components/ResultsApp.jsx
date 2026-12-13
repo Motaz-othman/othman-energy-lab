@@ -42,6 +42,7 @@ const COLS = [
   ['Water', 'k m³/yr', (r) => r.W, (r) => (r.W < 1 ? '0' : fmt(r.W / 1000))],
   ['Peak day water', 'm³/day', (r) => r.Wday, (r) => (r.Wday < 1 ? '0' : fmt(r.Wday))],
   ['CO₂', 'kt/yr', (r) => r.co2, (r) => fmt(r.co2 / 1000, 1)],
+  ['Running cost', 'M$/yr', (r) => r.run, (r) => fmt(r.run / 1e6, 2)],
   ['pPUE', 'cooling', (r) => r.ppue, (r) => r.ppue.toFixed(3)],
   ['WUE', 'L/kWh', (r) => r.wue, (r) => (r.W < 1 ? '0' : r.wue.toFixed(2))]];
 

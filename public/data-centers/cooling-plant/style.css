@@ -344,3 +344,10 @@ html .itabs button:focus-visible{outline:2px solid var(--brand,#0b5cad);outline-
 .qnote b{color:var(--text,#0f1b2d);font-weight:600}
 .qnote .qlink{font:inherit;font-weight:600;color:var(--brand-ink,#0a4f95);background:none;border:0;padding:0;margin-left:4px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .itabs button[hidden]{display:none!important}
+/* input states legend */
+.ilegend{margin:0;padding:6px 14px;font-size:12px;color:var(--muted,#687588);border-bottom:1px solid var(--border,#d6dce4);display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.ilegend .lg{display:inline-flex;align-items:center;font-weight:600;color:var(--text,#0f1b2d);padding:1px 6px;border:1px solid var(--border,#d6dce4);background:var(--surface,#fff)}
+html.eng .ilegend .lg-chg{border-color:var(--brand,#0b5cad);box-shadow:inset 3px 0 0 var(--brand,#0b5cad)!important;padding-left:8px}
+.ilegend .lg-auto{font-style:italic;font-weight:400;color:var(--muted,#687588)}
+.ilegend .lg-i{width:16px;height:16px;justify-content:center;padding:0;font-style:italic;font-family:Georgia,serif}
+.ilegend .lg+.lg,.ilegend span~.lg{margin-left:8px}

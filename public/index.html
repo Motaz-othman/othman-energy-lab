@@ -77,24 +77,24 @@
   <section class="cx wrap rv" id="cities">
     <div class="cx-head">
       <div><p class="kick">Results by city</p><h2>33 climates. One data hall.</h2></div>
-      <label class="cx-pick"><span>All cities</span><select id="cxCity" aria-label="City"></select></label>
+      <label class="cx-pick"><span>All cities</span><select id="cxCity" aria-label="City"><option value="dubai">Dubai, UAE</option></select></label>
     </div>
     <div class="cx-chips" id="cxChips" role="tablist" aria-label="Quick pick"></div>
     <div class="cx-body card">
       <div class="cx-sum">
-        <div class="cx-top"><p class="cx-l">Top-ranked plant</p><span class="cx-max" title="Hottest hour of the weather year, dry-bulb">Max <b id="cxMax">–</b> °C</span></div>
-        <h3 id="cxBest">–</h3>
+        <div class="cx-top"><p class="cx-l">Top-ranked plant</p><span class="cx-max" title="Hottest hour of the weather year, dry-bulb">Max <b id="cxMax">47.0</b> °C</span></div>
+        <h3 id="cxBest">Water-cooled chillers + cooling towers + free cooling</h3>
         <dl class="cx-kpi">
-          <div><dt>Electricity</dt><dd><b id="cxE">–</b> GWh/yr</dd></div>
-          <div><dt>pPUE</dt><dd><b id="cxP">–</b></dd></div>
-          <div><dt>Water</dt><dd><b id="cxW">–</b> k m³/yr</dd></div>
-          <div><dt>vs air-cooled</dt><dd><b id="cxS">–</b> %</dd></div>
+          <div><dt>Electricity</dt><dd><b id="cxE">8.4</b> GWh/yr</dd></div>
+          <div><dt>pPUE</dt><dd><b id="cxP">1.060</b></dd></div>
+          <div><dt>Water</dt><dd><b id="cxW">336</b> k m³/yr</dd></div>
+          <div><dt>vs air-cooled</dt><dd><b id="cxS">61</b> %</dd></div>
         </dl>
-        <a class="cx-go" id="cxGo" href="data-centers/cooling-plant/index.html">Run this city →</a>
+        <a class="cx-go" id="cxGo" href="data-centers/cooling-plant/index.html?city=dubai">Run this city →</a>
       </div>
       <div class="cx-chart">
         <p class="cx-l">Cooling electricity · GWh/yr</p>
-        <ol id="cxBars" class="cx-bars"></ol>
+        <ol id="cxBars" class="cx-bars"><li class="top"><span class="nm">Water-cooled + towers + free cooling</span><span class="tr"><span class="fl" style="width:38.9%"></span></span><span class="v">8.4</span></li><li class=""><span class="nm">Water-cooled + hybrid (dry coolers + towers) + free cooling</span><span class="tr"><span class="fl" style="width:39.8%"></span></span><span class="v">8.6</span></li><li class=""><span class="nm">Water-cooled + adiabatic + free cooling</span><span class="tr"><span class="fl" style="width:60.9%"></span></span><span class="v">13.1</span></li><li class=""><span class="nm">Air-cooled + adiabatic pre-cooling</span><span class="tr"><span class="fl" style="width:68.8%"></span></span><span class="v">14.8</span></li><li class=""><span class="nm">Water-cooled + dry coolers</span><span class="tr"><span class="fl" style="width:71.9%"></span></span><span class="v">15.5</span></li><li class=""><span class="nm">Air-cooled + dry coolers</span><span class="tr"><span class="fl" style="width:81.3%"></span></span><span class="v">17.5</span></li><li class="base"><span class="nm">Air-cooled</span><span class="tr"><span class="fl" style="width:100.0%"></span></span><span class="v">21.5</span></li></ol>
       </div>
       <div class="cx-prog" aria-hidden="true"><i id="cxProg"></i></div>
     </div>
