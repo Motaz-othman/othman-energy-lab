@@ -83,15 +83,15 @@ const Tower = ({ on, wet, coil }) => (
   </g>);
 
 // one line: outline, colour, moving flow when running, and a hit area for hover / tap details
-function Line({ d, c, on, info, setTip, still, w = 5 }) {
+function Line({ d, c, on, info, setTip, still, hl, w = 5 }) {
   const col = on ? COL[c] : COL.idle;
-  const enter = (e) => info && setTip({ x: e.clientX, y: e.clientY, t: info, c });
-  return (<g>
+  const enter = (e) => info && setTip({ x: e.clientX, y: e.clientY, t: info, c, d });
+  return (<g className={hl ? 'bm-hl' : undefined}>
     {w >= 5 && <path d={d} fill="none" stroke="#111" strokeWidth={w + 3} />}
     <path d={d} fill="none" stroke={col} strokeWidth={w} className={`bm-p bm-c-${c}`} />
     {on && !still && <path d={d} className="bm-mv" />}
     {info && <path d={d} className="bm-hit" tabIndex={0} aria-label={info.join(' ')} onMouseMove={enter} onClick={enter} onMouseLeave={() => setTip(null)}
-      onFocus={(e) => { const b = e.target.getBoundingClientRect(); setTip({ x: b.left + b.width / 2, y: b.top + b.height / 2, t: info, c }); }} onBlur={() => setTip(null)} />}
+      onFocus={(e) => { const b = e.target.getBoundingClientRect(); setTip({ x: b.left + b.width / 2, y: b.top + b.height / 2, t: info, c, d }); }} onBlur={() => setTip(null)} />}
   </g>);
 }
 const Chev = ({ x, y, r = 0, c }) => <use href="#bm-chev" transform={`translate(${x} ${y}) rotate(${r})`} stroke={COL[c]} />;
@@ -134,7 +134,7 @@ export default function BmsPlant({ v }) {
     setVb({ x: b.x - (dx / r.width) * b.w, y: b.y - (dy / r.height) * b.h, w: b.w }); };
   const pUp = (e) => { const P = ptr.current; P.pts.delete(e.pointerId); if (P.pts.size < 2) P.pinch = null; };
   const [tip, setTip] = useState(null), [paused, setPaused] = useState(() => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const still = paused || v.still, T = v.T, F = v.F, L = (d, c, on, info, w) => <Line d={d} c={c} on={on} info={info} setTip={setTip} still={still} w={w} />;
+  const still = paused || v.still, T = v.T, F = v.F, L = (d, c, on, info, w) => <Line d={d} c={c} on={on} info={info} setTip={setTip} still={still} w={w} hl={!!tip && tip.d === d} />;
   const pre = v.hxOn && !v.chOn ? 'cold' : 'warm';   // water after the free-cooling equipment is chilled water when the chillers are off
   const tipBox = tip && (() => { const r = document.getElementById('bm-graphic')?.getBoundingClientRect(); return r ? { left: Math.min(tip.x - r.left + 12, r.width - 270), top: tip.y - r.top + 14 } : null; })();
   return (
@@ -156,7 +156,7 @@ export default function BmsPlant({ v }) {
         {tip && tipBox && <div className="bm-tip" style={tipBox}><b>{tip.t[0]}</b>{tip.t.slice(1).filter(Boolean).join(' · ')}</div>}
         <svg ref={svgRef} viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} style={{ touchAction: zoomed ? 'none' : 'pan-y', cursor: zoomed ? 'grab' : undefined }}
           onPointerDown={pDown} onPointerMove={pMove} onPointerUp={pUp} onPointerCancel={pUp} onDoubleClick={() => setVb(FIT)}
-          onClickCapture={(e) => { if (ptr.current.moved) { e.stopPropagation(); ptr.current.moved = false; } }} role="img" aria-label="Cooling plant: equipment, lines, temperatures and status" className={tip ? `bm-dim bm-on-${tip.c === 'cold' ? 'warm' : tip.c === 'cwc' ? 'cw' : tip.c}` : ''}>
+          onClickCapture={(e) => { if (ptr.current.moved) { e.stopPropagation(); ptr.current.moved = false; } }} role="img" aria-label="Cooling plant: equipment, lines, temperatures and status" className={tip ? 'bm-dim' : ''}>
           <Defs />
           {v.kind === 'wc' ? <WcPlant v={v} L={L} pre={pre} T={T} F={F} /> : <AcPlant v={v} L={L} pre={pre} T={T} F={F} />}
           <g>
