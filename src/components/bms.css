@@ -47,4 +47,4 @@ html .bm-box td:first-child{white-space:normal}
 .bm-tip{position:absolute;z-index:5;pointer-events:none;background:#0f1b2d;border:1px solid #6fc3ff;color:#fff;padding:6px 9px;font-size:12px;line-height:1.4;max-width:260px}
 .bm-tip b{display:block;color:#6fc3ff}
 @media (prefers-reduced-motion:reduce){.bm-mv,.bm-blades,.bm-imp,.bm-spray,.bm-vap path{animation:none}}
-@media (max-width:900px){.bm{grid-template-columns:1fr}.bm-side{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}}
+@media (max-width:900px){.bm-graphic svg{min-width:0}.bm-graphic{order:-1}.bm{grid-template-columns:1fr}.bm-side{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}}

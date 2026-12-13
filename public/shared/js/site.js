@@ -67,7 +67,7 @@ const MARK=r=>`<img class="mark" src="${r}shared/img/logo.png?v=2" alt="" width=
 (function(){
   const layouts=[...document.querySelectorAll('main.layout')]; if(!layouts.length) return;
   const b=document.createElement('button'); b.className='fab'; b.type='button'; document.body.appendChild(b);
-  const cur=()=>layouts.find(l=>!l.hidden)||layouts[0], res=()=>cur().querySelector('.results'), inp=()=>cur().querySelector('.incol')||cur();
+  const cur=()=>layouts.find(l=>!l.hidden)||layouts[0], res=()=>cur().querySelector('.results,#results'), inp=()=>cur().querySelector('.incol')||cur();
   const inView=el=>{ const r=el.getBoundingClientRect(); return r.top<innerHeight*0.6&&r.bottom>innerHeight*0.2; };
   const label=()=>{ const r=res(); b.textContent=r&&(inView(r)||r.getBoundingClientRect().top<0)?'Inputs ↑':'Results ↓'; };
   b.onclick=()=>{ const r=res(); const toRes=b.textContent.startsWith('Results'); (toRes?r:inp()).scrollIntoView({behavior:'smooth',block:'start'}); };
