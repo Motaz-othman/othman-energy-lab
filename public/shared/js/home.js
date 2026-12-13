@@ -43,6 +43,7 @@
         var t0=performance.now(); (function f(t){ var k=Math.min(1,(t-t0)/600), e=1-Math.pow(1-k,3); el.textContent=nf(from+(to-from)*e,d); if(k<1) requestAnimationFrame(f); })(t0); };
       function show(id){
         var c=D.cities.filter(function(x){return x.id===id;})[0]; if(!c) return; sel.value=id;
+        document.querySelectorAll('#cxChips button').forEach(function(b){ b.setAttribute('aria-selected',b.dataset.id===id?'true':'false'); });
         var b=c.r[c.best];
         $('cxBest').textContent=full[c.best]||name[c.best];
         tween($('cxE'),b.E/1000,1); tween($('cxP'),b.ppue,3); tween($('cxW'),b.W/1000,0); tween($('cxS'),b.save,0); tween($('cxMax'),c.max,1);
@@ -59,7 +60,9 @@
           li.style.transition='none'; li.style.transform='translateY('+dy+'px)'; li.offsetHeight; li.style.transition=''; li.style.transform=''; });
       }
       // a short tour of contrasting climates until the visitor picks a city
-      var tour=['dubai','frankfurt','singapore','phoenix','stockholm','mumbai','london','riyadh'].filter(function(id){return D.cities.some(function(c){return c.id===id;});});
+      var tour=['dubai','riyadh','phoenix','singapore','mumbai','frankfurt','london','stockholm'].filter(function(id){return D.cities.some(function(c){return c.id===id;});});
+      var chips=document.getElementById('cxChips');
+      if(chips) tour.forEach(function(id){ var c=D.cities.filter(function(x){return x.id===id;})[0]; var b=document.createElement('button'); b.type='button'; b.setAttribute('role','tab'); b.dataset.id=id; b.textContent=c.name.split(',')[0]; b.onclick=function(){ stop(); show(id); }; chips.appendChild(b); });
       var ti=0, timer=null, prog=$('cxProg'), body=document.querySelector('.cx-body');
       var stop=function(){ clearInterval(timer); timer=null; if(prog){ prog.classList.remove('run'); prog.style.width='0'; } };
       var bar=function(){ if(!prog) return; prog.classList.remove('run'); prog.offsetWidth; prog.classList.add('run'); };

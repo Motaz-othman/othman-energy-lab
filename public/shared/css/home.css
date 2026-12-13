@@ -145,3 +145,47 @@ main:has(.lab)+.sitefoot{margin-top:0}
 html.rv-on .rv{opacity:0;transform:translateY(18px);transition:opacity .6s ease,transform .6s ease}
 html.rv-on .rv.in{opacity:1;transform:none}
 @media (prefers-reduced-motion:reduce){html.eng .hx-sim .dotlive{animation:none}.cx-bars .fl,.cx-bars li,.tx-img img{transition:none}.cx-prog{display:none}}
+
+/* ---- v2: less text, more cues ---- */
+.hx-top{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:end;margin-bottom:24px}
+.hx h1{margin:0}
+.hx-side{padding-bottom:6px}
+.hx-lead{font-size:18px;margin-bottom:18px}
+.hx-chips{display:flex;flex-wrap:wrap;gap:6px}
+.hx-sim figcaption .hx-chips span{color:#c9d4e2;border:1px solid #31425a;padding:2px 8px;font-size:12px;font-weight:500}
+@media (max-width:900px){.hx-sim figcaption .hx-chips{display:none}}
+/* city quick-pick chips */
+.cx-chips{display:flex;flex-wrap:wrap;gap:8px;margin:-4px 0 14px}
+.cx-chips button{font:600 13.5px var(--font);padding:7px 14px;background:var(--surface);color:var(--text2);border:1px solid var(--border);cursor:pointer}
+.cx-chips button:hover{border-color:var(--brand);color:var(--text)}
+.cx-chips button[aria-selected=true]{background:var(--navy);border-color:var(--navy);color:#fff}
+@media (prefers-color-scheme:dark){html.eng:not([data-theme=light]) .cx-chips button[aria-selected=true]{background:var(--brand);border-color:var(--brand)}}
+.cx-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.cx-max{font-size:12.5px;color:var(--text2);border:1px solid var(--border);padding:2px 8px;white-space:nowrap}
+.cx-max b{font-family:var(--cond);font-size:14px;color:var(--bad)}
+.cx-sum h3{min-height:0}
+.cx-go{align-self:flex-start;padding:9px 16px;background:var(--brand);color:#fff!important;text-decoration:none!important}
+.cx-go:hover{background:var(--brand-ink)}
+.cx-basis{font-size:12px}
+.cx-pick{min-width:200px}
+/* tool cards: image-led, arrow instead of "Open tool" */
+.tx-body{position:relative}
+.tx-body p{font-size:14px;color:var(--muted)}
+.tx-main .tx-body p{font-size:17px;color:var(--text2)}
+.tx-card .tx-body{padding:14px 18px 16px;gap:2px}
+.tx-card .tx-body h3{font-size:17px;padding-right:30px}
+.tx-go{position:absolute;right:16px;top:14px;width:28px;height:28px;display:grid;place-items:center;border:1px solid var(--border);color:var(--brand-ink);font-weight:700;transition:background-color .2s,color .2s,transform .2s}
+.tx-main .tx-go{top:auto;bottom:24px;right:28px;width:40px;height:40px;font-size:18px}
+.tx-main:hover .tx-go,.tx-card:hover .tx-go{background:var(--brand);border-color:var(--brand);color:#fff;transform:translateX(3px)}
+.tx-list{margin-top:10px}
+.tx-list span{border:1px solid var(--border);padding:4px 10px 4px 22px}
+.tx-list span::before{left:9px;top:50%;margin-top:-3px;width:6px;height:6px}
+/* articles: photo + title */
+.acard{padding-bottom:16px;gap:6px}
+.acard>.photo{height:150px}
+.acard h3{font-size:16px}
+/* contact band */
+.lab-in{padding-top:36px;padding-bottom:36px}
+.lab h2{margin-bottom:6px}
+.hx-lead{max-width:34ch}
+@media (max-width:900px){.hx-top{grid-template-columns:1fr;gap:16px}.hx-lead{max-width:none;font-size:16.5px}.cx-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-right:-16px;padding-right:16px}.cx-chips button{flex:none}}
