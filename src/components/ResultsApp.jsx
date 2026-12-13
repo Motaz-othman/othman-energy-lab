@@ -128,13 +128,13 @@ function Basis({ st }) {
 function Details({ st, id, back }) {
   const [tab, setTab] = useState('lv');
   useEffect(() => setTab('lv'), [id]);
-  const { RES, SCEN } = st, r = RES[id], WL = WLf(), rw = Object.keys(WL).filter((w) => SCEN[w] === id);
+  const { RES } = st, r = RES[id];
   const tabs = [['lv', 'Simulation'], ['op', 'Operation'], ['eq', 'Equipment'], ['ec', 'Energy & cost']];
   return (
     <div className="rx-panel rx-det" id="rx-det">
       <button type="button" className="rx-lnk" onClick={back}>Close details</button>
       <h2>{r.o.name}</h2>
-      <div className="rx-cap">{r.excluded ? `Not applicable: ${r.excluded}` : rw.length ? `Recommended ${rw.map((w) => WL[w].replace(/^If/, 'if').replace(/^Within/, 'within')).join(' and ')}` : ''}</div>
+      <div className="rx-cap">{r.excluded ? `Not applicable: ${r.excluded}` : ''}</div>
       <div className="rx-tabs" role="tablist">{tabs.map(([k, l]) => <button type="button" key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
       {tab === 'lv' && <Live st={st} id={id} />}
       {tab === 'op' && <Operation st={st} id={id} />}

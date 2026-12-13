@@ -53,7 +53,7 @@ function run(){
   // the results (cards and details) are drawn by the React island, which reads P, RES, DES, RANK, SCEN and WX
   window.dispatchEvent(new CustomEvent('oel:run'));
 }
-// the system opened in the results (the PDF report adds it to the recommended ones)
+// the system opened in the results (the PDF report adds its schematic and monthly operation)
 function setPick(id){ PICK=id; }
 const tseOn=()=>P&&(P.tseDay>0||P.tseYr>0);   // a TSE allocation was entered
 const order=()=>[...RANK,...OPTIONS.map(o=>o.id).filter(id=>!RANK.includes(id))];
@@ -313,8 +313,7 @@ function exportReport(){
     ...P.loops.map((L,i)=>[`${loopName(i)}: equipment sized MW, supply / return °C`,L.Qs/1000,`${L.Ts} / ${L.Tr}`]),
     ...P.loops.map((L,i)=>[`${loopName(i)}: heat MW at peak / annual split`,L.Qd/1000,+(L.Q/P.lf/1000).toFixed(3)]),
     [],
-    [B('Recommended')],...rank,
-    ...order().filter(id=>RES[id].excluded).map(id=>['–',RES[id].o.name,'Excluded: '+RES[id].excluded]),
+    ...(order().some(id=>RES[id].excluded)?[[B('Not applicable')],...order().filter(id=>RES[id].excluded).map(id=>[RES[id].o.name,RES[id].excluded])]:[]),
     [],
     [B('Inputs')],[B('Input'),B('Value')],...inputRows(document.querySelector('aside.inputs')||document,INPUT_NAMES)];
   // operating hours by month: free cooling / partial / chiller only, per option and loop

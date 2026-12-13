@@ -51,7 +51,8 @@ const Valve3 = ({ x, y }) => (
   <g><path d={`M${x - 10} ${y - 8} L${x - 10} ${y + 8} L${x} ${y} Z M${x + 10} ${y - 8} L${x + 10} ${y + 8} L${x} ${y} Z M${x - 8} ${y - 10} L${x + 8} ${y - 10} L${x} ${y} Z`} fill="url(#bm-brass)" stroke="#5a4510" strokeWidth="1.1" />
     <line x1={x} y1={y} x2={x} y2={y + 14} stroke="#cfd6de" strokeWidth="2" /><path d={`M${x - 10} ${y + 14} A10 8 0 0 0 ${x + 10} ${y + 14} Z`} fill="url(#bm-motor)" stroke="#222" /></g>);
 const Dot = ({ x, y, on }) => <circle cx={x} cy={y} r="4" fill={on ? '#2ecc57' : '#9aa3ad'} stroke="#d0d5db" strokeWidth="1.5" />;
-const Lbl = ({ x, y, t, on }) => (<g><text className="bm-lbl" x={x} y={y}>{t}</text>{on != null && <Dot x={x + t.length * 7.4 + 10} y={y - 4} on={on} />}</g>);
+// equipment label with its status light on the left of the text
+const Lbl = ({ x, y, t, on }) => (<g>{on != null && <Dot x={x + 4} y={y - 4.5} on={on} />}<text className="bm-lbl" x={on != null ? x + 13 : x} y={y}>{t}</text></g>);
 const Tmp = ({ x, y, v, c, a }) => (v == null || !isFinite(v) ? null : <text className="bm-tmp" x={x} y={y} fill={TXT[c]} textAnchor={a}>{v.toFixed(1)} °C{a === 'mixed' ? '' : ''}</text>);
 
 // finned V-coil unit with its fans in the fan deck at the top of the casing (dry cooler, adiabatic cooler, packaged air-cooled chiller); pads on the sides when wetted

@@ -85,7 +85,7 @@ function buildReport(){
   const loopTxt2=i=>`${i?'Air':'Liquid'} loop: ${fmt(P.loops[i].Qs/1000,1)} MW sized, supply ${P.loops[i].Ts} °C / return ${P.loops[i].Tr} °C`;
   const desSrc=isNaN(P.dbIn)||isNaN(P.wbIn)?(ashrae()?'ASHRAE 2025 extreme annual values':'hottest hours in the weather data'):'entered design values';
   const waterTxt='Compared for three cases: TSE available, TSE limited, no water';
-  // ---- page 1: basis and recommendation
+  // ---- page 1: basis and results
   let h=`<header class="top"><div class="logo">${RPT_LOGO}<span>Othman Energy <b>Lab</b></span></div><div class="meta">Cooling plant selection report<br>${date}</div></header>
   <h1>Cooling plant selection: ${esc(WX.name)}</h1>
   <p class="lead">Hour-by-hour comparison of ${OPTIONS.length} cooling plants for a ${fmt(P.Qd/1000,1)} MW data hall with liquid and air cooling loops, over a full weather year (8,760 h).</p>
@@ -100,8 +100,6 @@ function buildReport(){
       <dt>Air loop</dt><dd>${fmt(P.loops[1].Qs/1000,1)} MW sized (${fmt(P.acp*100)}% of IT) · ${P.loops[1].Ts}/${P.loops[1].Tr} °C</dd>
       <dt>Water</dt><dd>${esc(waterTxt)}</dd><dt>Tariffs</dt><dd>${P.tE} $/kWh · ${P.tW} $/m³ · ${P.tD} $/kW-month</dd></dl></div>
   </div>`;
-  const WLr={plenty:'If TSE is available',limited:'If TSE is limited',none:'If there is no water'};
-  h+=`<div class="rec"><div class="tl">Recommended</div><dl class="kv">${Object.keys(WLr).map(w=>`<dt>${WLr[w]}</dt><dd><b>${SCEN[w]?RES[SCEN[w]].o.name:'No system meets the constraints'}</b></dd>`).join('')}</dl></div>`;
   h+=`<h2>Results</h2><table><thead><tr><th class="l">System</th><th>Electricity GWh/yr</th><th>Peak MW</th><th>pPUE</th><th>WUE L/kWh</th><th>Water m³/yr</th><th>CO₂ t/yr</th><th>Running k$/yr</th><th>Initial M$</th></tr></thead><tbody>${ids.map(id=>{ const r=RES[id]; return `<tr><td class="l">${r.o.name}${r.excluded?`<span class="tag x">${r.excluded}</span>`:''}</td><td>${fmt(r.E/1000,1)}</td><td>${fmt(r.peak/1000,2)}</td><td>${r.ppue.toFixed(3)}</td><td>${r.W<1?'0':r.wue.toFixed(2)}</td><td>${fmt(r.W)}</td><td>${fmt(r.co2)}</td><td>${fmt(r.run/1e3)}</td><td>${fmt(r.capLo/1e6,1)}–${fmt(r.capHi/1e6,1)}</td></tr>`; }).join('')}</tbody></table>`;
   // ---- page 2: comparison charts
   const lab=id=>({label:RES[id].o.short});
@@ -111,8 +109,8 @@ function buildReport(){
    <div class="chart"><div class="ct">Annual running cost of cooling, k$/yr</div>${rptLegend([['Electricity',RPT_C.s1],['Water',RPT_C.s3],['Demand charge',RPT_C.s4]])}
     ${rptBars(ids.map(id=>({...lab(id),segs:[[RES[id].costE/1e3,RPT_C.s1],[RES[id].costW/1e3,RPT_C.s3],[RES[id].costD/1e3,RPT_C.s4]]})),'k$',0)}</div>
   </section>`;
-  // ---- recommended system (and the one picked in the Systems tab, if different)
-  const shown=[...new Set([SCEN.plenty,SCEN.limited,SCEN.none,PICK].filter(i=>RES[i]))];
+  // ---- the system opened in the results table (Run), if any: schematic and operation by month
+  const shown=[PICK].filter(i=>RES[i]);
   shown.forEach(id=>{ const r=RES[id];
     h+=`<section class="sec"><h2>${r.o.name}</h2>${r.warns.map(w=>`<p><b>${w}</b></p>`).join('')}${schematic(id)}
      <h3>Operation by month</h3>${rptLegend([['Free cooling',RPT_C.s3],['Partial',RPT_C.s1],['Chiller only',RPT_C.s2]])}
