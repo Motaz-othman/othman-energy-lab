@@ -13,7 +13,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Liquid Rack Cooling · Othman Energy Lab</title>
 <meta name="description" content="Choose a liquid-cooled GPU or CPU platform: maximum supply temperature, cooling and flow per rack, the safe minimum flow for variable-flow control, and how the CDU pump and control valve respond to a load jump or a pump trip. By Othman Energy Lab.">
-<meta name="theme-color" content="#a8326e">
+<meta name="theme-color" content="#0f1b2d">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Othman Energy Lab">
 <meta property="og:title" content="Liquid Rack Cooling · Othman Energy Lab">
@@ -504,11 +504,53 @@ tr.rec td{font-weight:700;background:color-mix(in srgb,var(--brand) 10%,transpar
 .dbasis{font-size:12.5px;line-height:1.5;color:var(--text2);margin:0 0 12px}
 .dbasis b{color:var(--text)}
 </style>
+<style>
+/* Tool shell: the Cooling Plant Selector layout for the other tools (body[data-shell], built by shared/js/tool-shell.js).
+   Input data bar with Run / Hide inputs, inputs framed with their sections as button tabs, results hidden until Run. */
+main.layout.stack{grid-template-columns:minmax(0,1fr);gap:12px}
+body[data-shell] .incol{display:grid;gap:0;min-width:0}
+body[data-shell] .incol>.colhead{display:none}
+.casebar{position:sticky;top:calc(var(--navh,60px) + env(safe-area-inset-top,0px));z-index:15;display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;padding:8px 12px;background:var(--navy,#0f1b2d);color:#fff}
+.casebar .cbtitle{font-family:var(--cond,inherit);font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.casebar .cbact{margin-left:auto;display:flex;flex-wrap:wrap;gap:6px}
+html .casebar .cbact button{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;font:inherit;font-size:13px;font-weight:600;background:transparent!important;color:#fff!important;border:1px solid #4a5b75!important;border-radius:0;cursor:pointer;transform:none;box-shadow:none}
+html .casebar .cbact button:hover{border-color:#fff!important}
+html .casebar .cbact .runb{background:#17734f!important;border-color:#17734f!important}
+html .casebar .cbact .intog{background:var(--brand,#0b5cad)!important;border-color:var(--brand,#0b5cad)!important}
+.casebar .cbact [hidden]{display:none!important}
+.incol.folded aside.shell-in{display:none}
+html body[data-shell] aside.shell-in{padding:0;border:1.5px solid var(--text,#0f1b2d)!important;border-top:0!important;border-radius:0;box-shadow:none;position:static;max-height:none;overflow:visible}
+.itabs{display:flex;flex-wrap:wrap;border-bottom:1px solid var(--border);background:color-mix(in srgb,var(--bg) 60%,var(--surface))}
+.itabs button{font:inherit;font-family:var(--cond,inherit);font-weight:700;font-size:14px;padding:9px 16px;margin:8px 0 8px 8px;border:1.5px solid var(--text,#0f1b2d);border-radius:0;background:var(--surface);color:var(--text);cursor:pointer}
+html .itabs button[aria-selected=true]{background:var(--brand,#0b5cad);border-color:var(--brand,#0b5cad);color:#fff}
+.itabs button:not([aria-selected=true]):hover{border-color:var(--brand,#0b5cad);color:var(--brand-ink,var(--brand))}
+.ipanel{padding:14px 18px 10px;max-width:900px}
+.ipanel[hidden]{display:none!important}
+.ipanel>h2.ih{display:none}
+section.results.pending>:not(.runbox){display:none!important}
+section.results:not(.pending)>.runbox{display:none}
+.runbox{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px;padding:22px 24px;border:1px dashed color-mix(in srgb,var(--brand) 50%,var(--border));background:var(--surface)}
+.runbox p{margin:0;font-size:13.5px;color:var(--text2);line-height:1.55}
+.runbox p b{color:var(--text)}
+html .runbox button{font:inherit;font-weight:700;font-size:15px;padding:11px 26px;border:0;border-radius:0;background:#17734f;color:#fff;cursor:pointer}
+html .runbox button:hover{filter:brightness(1.1)}
+@media (max-width:640px){
+  .casebar .cbact{margin-left:0;width:100%}html .casebar .cbact button{flex:1;justify-content:center;padding:6px 4px;font-size:12.5px}
+  .itabs{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;padding:8px}.itabs button{margin:0;padding:8px 4px;font-size:13px}
+  .ipanel{padding:12px 12px 6px}
+}
+/* plant simulation card (React island) */
+.simcard{padding:0!important;overflow:hidden}
+.simcard .simbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 12px;border-bottom:1px solid var(--border)}
+.simcard .simbar b{font-family:var(--cond,inherit);font-size:15px}
+.simcard .simbar select{width:auto;min-width:260px;margin:0}
+.simcard .lv{border:0}
+</style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <meta name="author" content="Mutaz Othman">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","name":"Liquid Rack Cooling","url":"https://www.oenergylab.com/data-centers/rack-cooling/","description":"Choose a liquid-cooled GPU or CPU platform: maximum supply temperature, cooling and flow per rack, the safe minimum flow for variable-flow control, and how the CDU pump and control valve respond to a load jump or a pump trip. By Othman Energy Lab.","applicationCategory":"BusinessApplication","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"creator":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"author":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Data Centers","item":"https://www.oenergylab.com/data-centers/"},{"@type":"ListItem","position":3,"name":"Liquid Rack Cooling","item":"https://www.oenergylab.com/data-centers/rack-cooling/"}]}]}</script>
 </head>
-<body class="wide" style="--navh:0px">
+<body class="wide" data-shell="Calculate">
 <div class="pagehead">
   <h1>Liquid Rack Cooling</h1>
 </div>
@@ -596,6 +638,55 @@ function hbar(id,labels,data,unit,d){
   o.plugins.tooltip={callbacks:{label:c=>`${fmt(c.raw,d)} ${unit}`}};
   mk(id,{type:'bar',data:{labels,datasets:[{data,backgroundColor:labels.map((l,i)=>i===0?css('--s1'):css('--grey')),borderRadius:4,barThickness:16}]},options:o});
 }
+// Tool shell: gives a tool page the Cooling Plant Selector layout (body[data-shell="<run button text>"]).
+// - "Input data" bar with Run and Hide inputs above the inputs
+// - the input sections (h2.ih) become button tabs in a framed panel
+// - the results stay hidden until Run, and hide again after any input change (the tool still calculates live underneath)
+(function(){
+  const body=document.body, runTxt=body.getAttribute('data-shell'); if(runTxt==null) return;
+  const main=document.querySelector('main.layout'), aside=main&&main.querySelector('aside.inputs'), res=main&&main.querySelector('section.results');
+  if(!aside||!res) return;
+  const RUN=runTxt||'Run simulation', incol=aside.closest('.incol')||aside;
+  main.classList.add('stack'); aside.classList.add('shell-in');
+
+  // input data bar
+  const bar=document.createElement('div'); bar.className='casebar';
+  bar.innerHTML=`<b class="cbtitle">Input data</b><span class="cbact"><button type="button" class="runb">${RUN}</button><button type="button" class="intog" aria-expanded="true">Hide inputs</button></span>`;
+  incol.parentNode.insertBefore(bar,incol);
+  const runB=bar.querySelector('.runb'), tog=bar.querySelector('.intog');
+  const fold=(f)=>{ incol.classList.toggle('folded',f); tog.textContent=f?'Edit inputs':'Hide inputs'; tog.setAttribute('aria-expanded',String(!f)); };
+  tog.onclick=()=>fold(!incol.classList.contains('folded'));
+
+  // sections -> tabs
+  const heads=[...aside.querySelectorAll(':scope > h2.ih')];
+  if(heads.length>1){
+    const tabs=document.createElement('div'); tabs.className='itabs'; tabs.setAttribute('role','tablist');
+    const panels=heads.map((h,i)=>{ const p=document.createElement('div'); p.className='ipanel'; p.id='ip-'+i; p.setAttribute('role','tabpanel');
+      let n=h.nextSibling; const move=[]; while(n&&!(n.nodeType===1&&n.matches('h2.ih'))){ move.push(n); n=n.nextSibling; }
+      aside.insertBefore(p,h); p.appendChild(h); move.forEach(x=>p.appendChild(x)); h.style.marginTop='';
+      const b=document.createElement('button'); b.type='button'; b.setAttribute('role','tab'); b.setAttribute('aria-controls',p.id);
+      b.textContent=[...h.childNodes].filter(x=>x.nodeType===3).map(x=>x.textContent).join('').trim()||h.textContent.trim();
+      b.onclick=()=>sel(i); tabs.appendChild(b); return [b,p]; });
+    const sel=(k)=>panels.forEach(([b,p],i)=>{ b.setAttribute('aria-selected',String(i===k)); p.hidden=i!==k; });
+    aside.insertBefore(tabs,aside.firstChild); sel(0);
+  }
+
+  // results gate
+  const box=document.createElement('div'); box.className='runbox';
+  const msg0='<b>Set the inputs, then run.</b><br>After any change to the inputs, run it again.';
+  box.innerHTML=`<p>${msg0}</p><button type="button">${RUN}</button>`;
+  res.insertBefore(box,res.firstChild); res.classList.add('pending'); runB.hidden=false;
+  const go=()=>{ box.querySelector('p').innerHTML=msg0; res.classList.remove('pending'); runB.hidden=true;
+    window.dispatchEvent(new Event('resize')); window.dispatchEvent(new Event('oel:shown'));
+    setTimeout(()=>res.scrollIntoView({behavior:'smooth',block:'start'}),30); };
+  runB.onclick=go; box.querySelector('button').onclick=go;
+  const stale=(e)=>{ if(res.classList.contains('pending')) return; if(e&&e.target&&e.target.closest&&e.target.closest('.itabs')) return;
+    res.classList.add('pending'); runB.hidden=false;
+    box.querySelector('p').innerHTML='<b>Inputs changed.</b><br>Run again to see the results for the new inputs.'; };
+  aside.addEventListener('input',stale); aside.addEventListener('change',stale);
+  // mode buttons inside the inputs (e.g. "Compare systems / My own numbers") also change the inputs
+  aside.addEventListener('click',(e)=>{ const b=e.target.closest('button'); if(b&&b.closest('.tabs')&&!b.closest('.itabs')) stale(e); });
+})();
 // ---------- Liquid Rack Cooling: platform data (per rack) ----------
 // P: rack design power kW · liq: share of heat to liquid · TsMax: max coolant supply °C · TrMax: max coolant return °C
 // idle: idle heat as a share of P · Vrack: thermal buffer at the chips, L of water-equivalent (cold-plate coolant + cold-plate metal; manifolds excluded) · minLpm: vendor minimum flow per rack

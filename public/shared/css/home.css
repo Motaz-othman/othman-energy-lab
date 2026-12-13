@@ -208,3 +208,4 @@ main>section.paths{padding-top:40px}
 main>section.paths+section.wrap{padding-top:48px}
 @media (max-width:820px){.paths-in{grid-template-columns:1fr}.path{border-left:0;border-top:1px solid var(--border)}.path:first-child{border-top:0}}
 .path p{flex-direction:column;align-items:flex-start;gap:4px}
+.cx-basis a{color:var(--brand-ink);font-weight:600;text-decoration:none}.cx-basis a:hover{text-decoration:underline}
