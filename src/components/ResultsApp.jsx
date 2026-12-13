@@ -169,40 +169,44 @@ function Live({ st, id }) {
   const { P, RES, WX } = st, o = G('OPTIONS').find((x) => x.id === id), r = RES[id], act = loopsOf(P);
   const n = WX.T.length, hs = 8760 / n, dayOf = (h) => Math.floor((h * hs) / 24), hpd = Math.round(24 / hs);
   const peakH = r.pk && r.pk.src === 'year' && r.pk.h != null ? r.pk.h : WX.T.indexOf(Math.max(...WX.T)), coldH = WX.T.indexOf(Math.min(...WX.T));
-  const [li, setLi] = useState(act[0] ?? 0), [lvl, setLvl] = useState('y'), [fh, setFh] = useState(peakH), [play, setPlay] = useState(!RM()), [ym, setYm] = useState(RM() ? 11 : 0);
-  useEffect(() => { setFh(peakH); setLvl('y'); setYm(RM() ? 11 : 0); setPlay(!RM()); if (!act.includes(li)) setLi(act[0] ?? 0); }, [id]);
+  const [li, setLi] = useState(act[0] ?? 0), [lvl, setLvl] = useState('y'), [fh, setFh] = useState(peakH), [play, setPlay] = useState(!RM()), [ym, setYm] = useState(RM() ? 11 : 0), [mi, setMi] = useState(0);
+  const ds = fh - (fh % hpd), hod = fh - ds;   // first hour of the focus day, hour of the day
+  useEffect(() => { setFh(peakH); setMi(0); setLvl('y'); setYm(RM() ? 11 : 0); setPlay(!RM()); if (!act.includes(li)) setLi(act[0] ?? 0); }, [id]);
   useEffect(() => { if (!act.includes(li)) setLi(act[0] ?? 0); }, [st.t]);
   useEffect(() => { if (!play) return;
-    const tick = lvl === 'y' ? () => setYm((m) => { if (m >= 11) { setPlay(false); return 11; } return m + 1; }) : lvl === 'm' ? () => setFh((x) => WX.mon.indexOf((WX.mon[x] + 1) % 12)) : lvl === 'd' ? () => setFh((x) => (x + hpd) % n) : () => setFh((x) => (x + 1) % n);
-    const t = setInterval(tick, lvl === 'y' || lvl === 'm' ? 900 : lvl === 'd' ? 350 : 140); return () => clearInterval(t); }, [play, n, lvl]);
+    const tick = lvl === 'y' ? () => setYm((m) => { if (m >= 11) { setPlay(false); return 11; } return m + 1; }) : lvl === 'm' ? () => setFh((x) => WX.mon.indexOf((WX.mon[x] + 1) % 12)) // day: the 24 hours of the chosen day, one hour a step; hour: the 60 minutes of the chosen hour, one minute a step; both stop at the end
+      : lvl === 'd' ? () => setFh((x) => { if ((x % hpd) >= hpd - 1) { setPlay(false); return x; } return x + 1; })
+      : () => setMi((m) => { if (m >= 59) { setPlay(false); return 59; } return m + 1; });
+    const t = setInterval(tick, lvl === 'y' || lvl === 'm' ? 900 : lvl === 'd' ? 700 : 250); return () => clearInterval(t); }, [play, n, lvl]);
   const L = P.loops[li]; if (!L) return null;
   const S = r.ser && r.ser[li];
   // the hours of the selected period, around the focus hour fh
   const inP = (h, k = lvl) => (k === 'y' ? WX.mon[h] <= ym : k === 'm' ? WX.mon[h] === WX.mon[fh] : k === 'd' ? dayOf(h) === dayOf(fh) : h === fh);
   const step = (dir) => { setPlay(false);
-    if (lvl === 'h') setFh((fh + dir + n) % n);
+    if (lvl === 'h') { setFh((fh + dir + n) % n); setMi(0); }
     else if (lvl === 'd') setFh((fh + dir * hpd + n) % n);
     else if (lvl === 'm') { const m = (WX.mon[fh] + dir + 12) % 12; setFh(WX.mon.indexOf(m)); } };
-  const period = lvl === 'y' ? (ym === 11 ? 'Typical year' : ym === 0 ? 'Jan (to date)' : `Jan–${MON[ym]} (to date)`) : lvl === 'm' ? MONL[WX.mon[fh]] : lvl === 'd' ? hourTxt(WX, fh).split(',')[0] : hourTxt(WX, fh);
-  const pick = (k) => { setPlay(false); setLvl(k); };
+  const period = lvl === 'y' ? (ym === 11 ? 'Typical year' : ym === 0 ? 'Jan (to date)' : `Jan–${MON[ym]} (to date)`) : lvl === 'm' ? MONL[WX.mon[fh]] : lvl === 'd' ? hourTxt(WX, fh).split(',')[0] : `${hourTxt(WX, fh)}–${String((Math.floor(fh * hs) + 1) % 24).padStart(2, '0')}:00`;
+  const clock = hourTxt(WX, fh).replace(/:00$/, `:${String(mi).padStart(2, '0')}`);
+  const pick = (k) => { setPlay(false); setLvl(k); if (k === 'd') setFh(ds); };
   return (
     <div className="lv">
       <div className="lv-head">
         <span className="lv-seg lv-res">{RES_L.map(([k, l]) => <button type="button" key={k} aria-pressed={lvl === k} onClick={() => pick(k)}>{l}</button>)}</span>
         <span className="lv-nav">{lvl !== 'y' && <button type="button" aria-label="Previous" onClick={() => step(-1)}>‹</button>}<b>{period}</b>{lvl !== 'y' && <button type="button" aria-label="Next" onClick={() => step(1)}>›</button>}</span>
         <span className="lv-sp"><LoopSeg act={act} li={li} setLi={setLi} />
-          {lvl === 'h' && <span className="lv-seg"><button type="button" onClick={() => setFh(peakH)}>Peak<span className="rx-wide"> hour</span></button><button type="button" onClick={() => setFh(coldH)}>Coldest<span className="rx-wide"> hour</span></button></span>}</span>
+          {(lvl === 'h' || lvl === 'd') && <span className="lv-seg"><button type="button" onClick={() => { setPlay(false); setFh(lvl === 'd' ? peakH - (peakH % hpd) : peakH); setMi(0); }}>Peak<span className="rx-wide"> {lvl === 'd' ? 'day' : 'hour'}</span></button><button type="button" onClick={() => { setPlay(false); setFh(lvl === 'd' ? coldH - (coldH % hpd) : coldH); setMi(0); }}>Coldest<span className="rx-wide"> {lvl === 'd' ? 'day' : 'hour'}</span></button></span>}</span>
       </div>
-      {lvl === 'h' || !S
-        ? <HourView st={st} o={o} id={id} L={L} li={li} h={fh} />
+      {lvl === 'h' || lvl === 'd' || !S
+        ? <HourView st={st} o={o} id={id} L={L} li={li} h={fh} mi={lvl === 'h' ? mi : 0} sofar={lvl === 'd' && S ? { S, from: ds, to: fh, hs } : null} />
         : <PeriodView st={st} o={o} id={id} L={L} S={S} hrs={[...Array(n).keys()].filter((h) => inP(h))} hs={hs} play={play} />}
       <div className="lv-slider">
-        <button type="button" className="lv-btn" onClick={() => { if (!play && lvl === 'y' && ym === 11) setYm(0); setPlay(!play); }}>{play ? 'Pause' : lvl === 'y' ? 'Play the build-up' : lvl === 'm' ? 'Play the months' : lvl === 'd' ? 'Play the days' : 'Play the hours'}</button>
+        <button type="button" className="lv-btn" onClick={() => { if (!play && lvl === 'y' && ym === 11) setYm(0); if (!play && lvl === 'd' && hod >= hpd - 1) setFh(ds); if (!play && lvl === 'h' && mi >= 59) setMi(0); setPlay(!play); }}>{play ? 'Pause' : lvl === 'y' ? 'Play the build-up' : lvl === 'm' ? 'Play the months' : lvl === 'd' ? 'Play the 24 hours' : 'Play the 60 minutes'}</button>
         {lvl === 'y' && <input type="range" min="0" max="11" value={ym} onChange={(e) => { setPlay(false); setYm(+e.target.value); }} aria-label="Year to date, up to month" />}
         {lvl === 'm' && <input type="range" min="0" max="11" value={WX.mon[fh]} onChange={(e) => { setPlay(false); setFh(WX.mon.indexOf(+e.target.value)); }} aria-label="Month" />}
-        {lvl === 'd' && <input type="range" min="0" max={dayOf(n - 1)} value={dayOf(fh)} onChange={(e) => { setPlay(false); setFh(Math.min(n - 1, +e.target.value * hpd)); }} aria-label="Day of the year" />}
-        {lvl === 'h' && <input type="range" min="0" max={n - 1} value={fh} onChange={(e) => { setPlay(false); setFh(+e.target.value); }} aria-label="Hour of the year" />}
-        <span className="lv-pos">{lvl === 'y' ? `to ${MON[ym]}` : lvl === 'm' ? MON[WX.mon[fh]] : lvl === 'd' ? hourTxt(WX, fh).split(',')[0] : hourTxt(WX, fh)}</span>
+        {lvl === 'd' && <input type="range" min="0" max={hpd - 1} value={hod} onChange={(e) => { setPlay(false); setFh(ds + +e.target.value); }} aria-label="Hour of the day" />}
+        {lvl === 'h' && <input type="range" min="0" max="59" value={mi} onChange={(e) => { setPlay(false); setMi(+e.target.value); }} aria-label="Minute of the hour" />}
+        <span className="lv-pos">{lvl === 'y' ? `to ${MON[ym]}` : lvl === 'm' ? MON[WX.mon[fh]] : lvl === 'd' ? hourTxt(WX, fh) : clock}</span>
       </div>
     </div>);
 }
@@ -213,8 +217,8 @@ const OUT_P = { wcc: 'CT · Cooling tower', hyb: 'CT · Dry coolers + towers', a
 const TOWERS = ['wcc', 'hyb'], PADS = ['adia', 'acad'];
 const mhT = (v, u) => `${fmt(v, v < 10 ? 1 : 0)} ${u}`;
 
-function HourView({ st, o, id, L, li, h }) {
-  const { P, WX } = st, db = WX.T[h], wb = WX.Twb[h], hm = G('hourModel')(o, L, db, wb, P), a = hm.calc(L.Q);
+function HourView({ st, o, id, L, li, h, mi = 0, sofar = null }) {
+  const { P, WX } = st, h2 = (h + 1) % WX.T.length, fr = mi / 60, db = WX.T[h] + (WX.T[h2] - WX.T[h]) * fr, wb = WX.Twb[h] + (WX.Twb[h2] - WX.Twb[h]) * fr, hm = G('hourModel')(o, L, db, wb, P), a = hm.calc(L.Q);
   const ff = hm.ff, fc = isFinite(hm.Tout), ac = hm.kind === 'ac', hxOn = fc && ff > 0, chOn = ff < 1, wc = !ac;
   const tMid = ff >= 1 ? L.Ts : ff > 0 ? Math.min(L.Tr, hm.Tout) : L.Tr;
   const dT = L.Tr - L.Ts, Fl = L.Q / (4.18 * dT), spd = Math.min(100, (100 * L.Q) / (L.Qs || L.Qd));
@@ -232,6 +236,8 @@ function HourView({ st, o, id, L, li, h }) {
   const panels = [
     { t: 'System mode', rows: [['Mode', mode], fc && [ac ? 'Free cooling V-1' : 'Free cooling HX-1', hxOn ? 'ON' : 'OFF', hxOn], ['Chiller bypass V-2', chOn ? 'closed' : 'open', !chOn]] },
     { t: 'Plant points', rows: [['Plant power', `${fmt(a.P / 1000, 2)} MW`], ['kW / kW', fmt(a.P / L.Q, 3)], ['pPUE', fmt(1 + a.P / L.Q, 3)], [L.name === 'Air' ? 'Fan walls' : 'CDU pumps', `${fmt(a.Pt)} kW`]] },
+    sofar && (() => { const { S, from, to, hs } = sofar; let e = 0, w = 0; for (let i = from; i <= to; i++) { e += S.P[i]; w += S.W[i]; }
+      return { t: `Day so far · to ${String(Math.floor(to * hs) % 24 + 1).padStart(2, '0')}:00`, rows: [['Electricity', `${fmt((e * hs) / 1000, 1)} MWh`], water && ['Water', `${fmt((w * hs) / 1000, 1)} m³`]] }; })(),
     { t: 'CH · Chillers', rows: [['Status', chOn ? 'ON' : 'OFF', chOn], ['Running', `${chOn ? a.nOn : 0} / ${hm.N}`], ['Compressors', `${fmt(a.Pc / 1000, 2)} MW`], ac && chOn && ['Condensing', `${fmt(hm.Tc, 1)} °C`]] },
     wc ? { t: OUT_P[id], rows: [['Status', fanOn ? 'ON' : 'OFF', fanOn], ['Fans', `${fmt(a.Pf / 1000, 2)} MW`], water && ['Evaporation', water.evT], water && tw && ['Blowdown', water.blT], water && ['Make-up', water.mkT]] }
       : fc && { t: 'DC · Dry coolers', rows: [['Status', hxOn ? 'ON' : 'OFF', hxOn], ['Fans', `${fmt(a.Pf / 1000, 2)} MW`]] },
