@@ -334,3 +334,13 @@ html .itabs button{padding:8px 16px;border:1.5px solid color-mix(in srgb,var(--t
 html .itabs button:not([aria-selected=true]):hover{border-color:var(--brand,#0b5cad);color:var(--brand,#0b5cad);background:var(--surface,#fff)}
 html .itabs button[aria-selected=true]{background:var(--brand,#0b5cad);border-color:var(--brand,#0b5cad);color:#fff}
 html .itabs button:focus-visible{outline:2px solid var(--brand,#0b5cad);outline-offset:2px}
+/* Quick / Advanced input switch */
+.casebar .imode{display:inline-flex;border:1px solid #4a5b75}
+.casebar .imode button{font:600 13px var(--font,inherit);padding:5px 12px;background:transparent;color:#c9d4e2;border:0;cursor:pointer}
+.casebar .imode button+button{border-left:1px solid #4a5b75}
+.casebar .imode button[aria-pressed=true]{background:#fff;color:var(--navy,#0f1b2d)}
+.casebar .imode button:not([aria-pressed=true]):hover{color:#fff}
+.qnote{margin:0;padding:8px 14px;font-size:13px;color:var(--text2,#3b4a5e);background:color-mix(in srgb,var(--brand,#0b5cad) 6%,var(--surface,#fff));border-bottom:1px solid var(--border,#d6dce4)}
+.qnote b{color:var(--text,#0f1b2d);font-weight:600}
+.qnote .qlink{font:inherit;font-weight:600;color:var(--brand-ink,#0a4f95);background:none;border:0;padding:0;margin-left:4px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.itabs button[hidden]{display:none!important}

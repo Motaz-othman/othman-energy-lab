@@ -141,6 +141,19 @@ document.querySelectorAll('#inputs label[for]').forEach(l=>{ const el=$(l.htmlFo
   const show=t=>{ tabs.forEach(b=>{ const on=b===t; b.setAttribute('aria-selected',String(on)); b.tabIndex=on?0:-1; $(b.getAttribute('aria-controls')).hidden=!on; }); };
   tabs.forEach((b,i)=>{ b.onclick=()=>show(b); b.onkeydown=e=>{ const k={ArrowRight:1,ArrowLeft:-1}[e.key]; if(!k) return; const n=tabs[(i+k+tabs.length)%tabs.length]; show(n); n.focus(); }; });
   show(tabs[0]);
+  // Quick / Advanced: Quick shows the inputs needed for a first result; equipment and environmental inputs keep their values (defaults unless changed)
+  const ADV=['itab-equip','itab-env'];
+  const setMode=(adv,save)=>{ $('modeQ').setAttribute('aria-pressed',String(!adv)); $('modeA').setAttribute('aria-pressed',String(adv));
+    tabs.forEach(b=>{ if(ADV.includes(b.id)) b.hidden=!adv; });
+    if(!adv&&ADV.includes((tabs.find(b=>b.getAttribute('aria-selected')==='true')||{}).id)) show(tabs[0]);
+    qnote(); if(save) try{ localStorage.setItem('oel-cp-mode',adv?'a':'q'); }catch(e){} };
+  const qnote=()=>{ const n=$('qnote'); if(!n) return; const adv=$('modeA').getAttribute('aria-pressed')==='true';
+    const ch=ADV.map(id=>$($(id).getAttribute('aria-controls'))).reduce((k,p)=>k+[...p.querySelectorAll('input[type=number],select')].filter(e=>e.tagName==='SELECT'?e.selectedIndex!==Math.max(0,[...e.options].findIndex(o=>o.defaultSelected)):e.value!==e.defaultValue).length,0);
+    n.hidden=adv; n.innerHTML=ch?`Quick mode · <b>${ch} changed equipment or environmental value${ch>1?'s':''}</b> still appl${ch>1?'y':'ies'}. <button type="button" class="qlink">Show advanced</button>`:'Quick mode · equipment efficiencies, heat rejection, pumps, refrigerant and grid factors use engineering defaults. <button type="button" class="qlink">Show advanced</button>';
+    const q=n.querySelector('.qlink'); if(q) q.onclick=()=>setMode(true,true); };
+  $('modeQ').onclick=()=>setMode(false,true); $('modeA').onclick=()=>setMode(true,true);
+  document.getElementById('inputs').addEventListener('change',qnote);
+  { let m='q'; try{ m=localStorage.getItem('oel-cp-mode')||'q'; }catch(e){} setMode(m==='a',false); }
   // values changed from the defaults: marked in the list and on the tab; Reset to defaults puts them back
   const fields=()=>[...document.querySelectorAll('.ipanel input[type=number], .ipanel select:not(#city):not(#lcls)')];
   const defIdx=e=>Math.max(0,[...e.options].findIndex(o=>o.defaultSelected)), isChg=e=>e.tagName==='SELECT'?e.selectedIndex!==defIdx(e):e.value!==e.defaultValue;
