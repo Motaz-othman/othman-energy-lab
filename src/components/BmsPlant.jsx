@@ -2,7 +2,7 @@
 // fixed point panels on the left, a 2D plant drawing with realistic equipment, temperatures on the lines,
 // one status light per item, moving flow on the running lines, and hover / tap details for each line.
 // Everything it shows comes in the `v` object built by the hour and period views in ResultsApp.
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import './bms.css';
 
 const COL = { warm: '#e53935', cold: '#2f7bd8', cw: '#f0a020', cwc: '#e046b0', mk: '#7cd3ff', idle: '#6b737c' };
@@ -97,7 +97,41 @@ const Chev = ({ x, y, r = 0, c }) => <use href="#bm-chev" transform={`translate(
 const fmtT = (v) => (v == null || !isFinite(v) ? '' : `${v.toFixed(1)} °C`);
 const fmtF = (v) => (v == null || !isFinite(v) || v <= 0 ? '' : `${Math.round(v).toLocaleString('en-US')} L/s`);
 
+// zoom and pan: the view box of the drawing; kept across hours and plants while the page is open
+const W0 = 1150, H0 = 590, ZMAX = 4, FIT = { x: 0, y: 0, w: W0, h: H0 };
+let keptVB = FIT;
+const clampVB = ({ x, y, w }) => {
+  const nw = Math.min(W0, Math.max(W0 / ZMAX, w)), nh = (nw * H0) / W0;
+  return { x: Math.min(W0 - nw, Math.max(0, x)), y: Math.min(H0 - nh, Math.max(0, y)), w: nw, h: nh };
+};
+
 export default function BmsPlant({ v }) {
+  const [vb, setVbRaw] = useState(keptVB), vbRef = useRef(vb), svgRef = useRef(null), ptr = useRef({ pts: new Map(), moved: false, pinch: null });
+  const setVb = (n) => { const c = clampVB(n); vbRef.current = c; keptVB = c; setVbRaw(c); };
+  const toSvg = (cx, cy) => { const r = svgRef.current.getBoundingClientRect(), b = vbRef.current; return [b.x + ((cx - r.left) / r.width) * b.w, b.y + ((cy - r.top) / r.height) * b.h]; };
+  const zoomAt = (k, px, py) => { const b = vbRef.current, nw = Math.min(W0, Math.max(W0 / ZMAX, b.w / k)), s = nw / b.w; setVb({ x: px - (px - b.x) * s, y: py - (py - b.y) * s, w: nw }); };
+  const zoomMid = (k) => { const b = vbRef.current; zoomAt(k, b.x + b.w / 2, b.y + b.h / 2); };
+  const zoomed = vb.w < W0 - 0.5;
+  useEffect(() => {   // Ctrl + wheel (and trackpad pinch, which arrives as Ctrl + wheel) zooms at the cursor; a plain wheel still scrolls the page
+    const el = svgRef.current; if (!el) return undefined;
+    const wheel = (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); const [px, py] = toSvg(e.clientX, e.clientY); zoomAt(Math.exp(-e.deltaY * 0.0025), px, py); };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+  }, []);
+  const pDown = (e) => { const P = ptr.current; P.pts.set(e.pointerId, [e.clientX, e.clientY]); P.moved = false;
+    if (P.pts.size === 2) { const [a, b] = [...P.pts.values()]; P.pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); } };
+  const pMove = (e) => { const P = ptr.current, last = P.pts.get(e.pointerId); if (!last) return;
+    const now = [e.clientX, e.clientY]; P.pts.set(e.pointerId, now);
+    if (P.pts.size === 2 && P.pinch) {   // two fingers: pinch zoom about their midpoint
+      const [a, b] = [...P.pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), [px, py] = toSvg((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+      zoomAt(d / P.pinch, px, py); P.pinch = d; P.moved = true; setTip(null); return; }
+    if (P.pts.size !== 1 || vbRef.current.w >= W0 - 0.5) return;   // drag pans only when zoomed in
+    const dx = now[0] - last[0], dy = now[1] - last[1];
+    if (!P.moved && Math.abs(dx) + Math.abs(dy) < 3) { P.pts.set(e.pointerId, last); return; }
+    if (!P.moved) { P.moved = true; setTip(null); try { svgRef.current.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ } }
+    const r = svgRef.current.getBoundingClientRect(), b = vbRef.current;
+    setVb({ x: b.x - (dx / r.width) * b.w, y: b.y - (dy / r.height) * b.h, w: b.w }); };
+  const pUp = (e) => { const P = ptr.current; P.pts.delete(e.pointerId); if (P.pts.size < 2) P.pinch = null; };
   const [tip, setTip] = useState(null), [paused, setPaused] = useState(() => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches);
   const still = paused || v.still, T = v.T, F = v.F, L = (d, c, on, info, w) => <Line d={d} c={c} on={on} info={info} setTip={setTip} still={still} w={w} />;
   const pre = v.hxOn && !v.chOn ? 'cold' : 'warm';   // water after the free-cooling equipment is chilled water when the chillers are off
@@ -111,9 +145,17 @@ export default function BmsPlant({ v }) {
         <div className="bm-box bm-legend"><span><span className="bm-dot on" />ON</span><span><span className="bm-dot off" />OFF</span></div>
       </div>
       <div className="bm-graphic" id="bm-graphic">
-        <div className="bm-ctl"><button type="button" onClick={() => setPaused(!paused)} aria-pressed={!paused}>{paused ? 'Play flow' : 'Pause flow'}</button><span>Hover or tap a line to see what flows in it.</span></div>
+        <div className="bm-ctl"><button type="button" onClick={() => setPaused(!paused)} aria-pressed={!paused}>{paused ? 'Play flow' : 'Pause flow'}</button><span className="bm-zoom" role="group" aria-label="Zoom">
+            <button type="button" onClick={() => zoomMid(1 / 1.4)} disabled={!zoomed} aria-label="Zoom out">−</button>
+            <output aria-live="polite">{Math.round((W0 / vb.w) * 100)} %</output>
+            <button type="button" onClick={() => zoomMid(1.4)} disabled={vb.w <= W0 / ZMAX + 0.5} aria-label="Zoom in">+</button>
+            <button type="button" onClick={() => setVb(FIT)} disabled={!zoomed}>Fit</button>
+          </span>
+          <span>Hover or tap a line for details · Ctrl + wheel or pinch to zoom{zoomed ? ', drag to move' : ''} · double-click to fit</span></div>
         {tip && tipBox && <div className="bm-tip" style={tipBox}><b>{tip.t[0]}</b>{tip.t.slice(1).filter(Boolean).join(' · ')}</div>}
-        <svg viewBox="0 0 1150 590" role="img" aria-label="Cooling plant: equipment, lines, temperatures and status" className={tip ? `bm-dim bm-on-${tip.c === 'cold' ? 'warm' : tip.c === 'cwc' ? 'cw' : tip.c}` : ''}>
+        <svg ref={svgRef} viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} style={{ touchAction: zoomed ? 'none' : 'pan-y', cursor: zoomed ? 'grab' : undefined }}
+          onPointerDown={pDown} onPointerMove={pMove} onPointerUp={pUp} onPointerCancel={pUp} onDoubleClick={() => setVb(FIT)}
+          onClickCapture={(e) => { if (ptr.current.moved) { e.stopPropagation(); ptr.current.moved = false; } }} role="img" aria-label="Cooling plant: equipment, lines, temperatures and status" className={tip ? `bm-dim bm-on-${tip.c === 'cold' ? 'warm' : tip.c === 'cwc' ? 'cw' : tip.c}` : ''}>
           <Defs />
           {v.kind === 'wc' ? <WcPlant v={v} L={L} pre={pre} T={T} F={F} /> : <AcPlant v={v} L={L} pre={pre} T={T} F={F} />}
           <g>
