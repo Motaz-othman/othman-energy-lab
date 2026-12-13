@@ -1,9 +1,14 @@
+---
+// Low-Carbon Cooling Selector: the checked plain-JavaScript tool (public/data-centers/low-carbon-cooling/js) with the
+// Cooling Plant Selector layout (shared tool shell) and its plant simulation (React island). Scripts are kept as they are (is:inline).
+import { PlantSim } from '../../../components/ResultsApp.jsx';
+---
 <!DOCTYPE html>
 <html lang="en" class="eng">
 <head>
 <!-- Google tag (gtag.js) -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=GTM-WMV8R23W"></script>
-<script>
+<script is:inline async src="https://www.googletagmanager.com/gtag/js?id=GTM-WMV8R23W"></script>
+<script is:inline>
   window.dataLayer = window.dataLayer || [];
   function gtag(){dataLayer.push(arguments);}
   gtag('js', new Date());
@@ -29,12 +34,13 @@
 <link rel="stylesheet" href="../../shared/css/base.css">
 <link rel="stylesheet" href="../../shared/css/theme-eng.css?v=8">
 <link rel="stylesheet" href="../../shared/css/results.css">
+<link rel="stylesheet" href="../../shared/css/tool-shell.css">
 <!-- Chart.js: local copy in shared/lib/ (works offline); CDN fallback -->
-<script src="../../shared/lib/chart.umd.min.js"></script>
-<script>window.Chart||document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"><\/script>')</script>
+<script is:inline src="../../shared/lib/chart.umd.min.js"></script>
+<script is:inline>window.Chart||document.write('<script is:inline src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"><\/script>')</script>
 <meta name="author" content="Mutaz Othman">
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","name":"Low-Carbon Cooling Selector","url":"https://www.oenergylab.com/data-centers/low-carbon-cooling/","description":"Find the data center cooling system with the lowest CO₂: seven cooling plants compared hour by hour for 33 cities, counting electricity, water supply and refrigerant leakage with official grid factors. Or enter your own numbers. By Othman Energy Lab.","applicationCategory":"BusinessApplication","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"creator":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"author":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Data Centers","item":"https://www.oenergylab.com/data-centers/"},{"@type":"ListItem","position":3,"name":"Low-Carbon Cooling Selector","item":"https://www.oenergylab.com/data-centers/low-carbon-cooling/"}]}]}</script>
-<style>
+<script is:inline type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","name":"Low-Carbon Cooling Selector","url":"https://www.oenergylab.com/data-centers/low-carbon-cooling/","description":"Find the data center cooling system with the lowest CO₂: seven cooling plants compared hour by hour for 33 cities, counting electricity, water supply and refrigerant leakage with official grid factors. Or enter your own numbers. By Othman Energy Lab.","applicationCategory":"BusinessApplication","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"creator":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"author":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Data Centers","item":"https://www.oenergylab.com/data-centers/"},{"@type":"ListItem","position":3,"name":"Low-Carbon Cooling Selector","item":"https://www.oenergylab.com/data-centers/low-carbon-cooling/"}]}]}</script>
+<style is:inline>
 .mode{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:4px}
 .eqs{display:grid;gap:8px}
 .eqs div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;padding:10px 14px;border-radius:10px;background:var(--bg);border:1px solid var(--border);font-size:14px}
@@ -62,7 +68,7 @@ tr.best td{font-weight:700;background:color-mix(in srgb,var(--brand) 10%,transpa
 .tag.ok{color:var(--brand-ink);border-color:color-mix(in srgb,var(--brand) 40%,var(--border))}
 </style>
 </head>
-<body class="wide">
+<body class="wide" data-shell="Run simulation">
 <header class="sitebar" data-root="../../" data-page="data-centers"></header>
 <div class="pagehead">
   <nav class="crumbs" aria-label="Breadcrumb"><a href="../../index.html">Home</a> / <a href="../index.html">Data Centers</a> / Low-Carbon Cooling Selector</nav>
@@ -131,6 +137,7 @@ tr.best td{font-weight:700;background:color-mix(in srgb,var(--brand) 10%,transpa
     <div class="legend"><span><i style="background:var(--s1)"></i>Electricity</span><span><i style="background:var(--s3)"></i>Water supply</span><span><i style="background:var(--s2)"></i>Refrigerant leakage</span></div>
     <div class="chartbox" id="cBox" style="height:260px"><canvas id="cChart"></canvas></div>
   </div>
+  <div class="card simcard" id="simCard"><PlantSim client:only="react" /></div>
   <div class="card" id="cAllCard"><div class="ctitle">Every system</div><div id="cAll"></div></div>
 </section>
 </main>
@@ -138,12 +145,13 @@ tr.best td{font-weight:700;background:color-mix(in srgb,var(--brand) 10%,transpa
 <p class="toolfoot">How it works and how to read the results: <a href="../../articles/how-to-use-low-carbon-cooling-selector/index.html">How to use the Low-Carbon Cooling Selector</a>. Screening-level results; confirm with vendor selections and a detailed design.</p>
 
 <footer class="sitefoot" data-root="../../"></footer>
-<script src="../../shared/js/site.js"></script>
-<script src="../../shared/js/ui.js"></script>
-<script src="../../shared/js/cities.js"></script>
-<script src="../../shared/js/psychro.js"></script>
-<script src="../../shared/js/weather.js"></script>
-<script src="../../shared/js/cooling-model.js"></script>
-<script src="js/app.js"></script>
+<script is:inline src="../../shared/js/site.js"></script>
+<script is:inline src="../../shared/js/ui.js"></script>
+<script is:inline src="../../shared/js/cities.js"></script>
+<script is:inline src="../../shared/js/psychro.js"></script>
+<script is:inline src="../../shared/js/weather.js"></script>
+<script is:inline src="../../shared/js/cooling-model.js"></script>
+<script is:inline src="../../shared/js/tool-shell.js"></script>
+<script is:inline src="js/app.js"></script>
 </body>
 </html>

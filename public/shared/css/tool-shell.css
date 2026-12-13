@@ -1,0 +1,40 @@
+/* Tool shell: the Cooling Plant Selector layout for the other tools (body[data-shell], built by shared/js/tool-shell.js).
+   Input data bar with Run / Hide inputs, inputs framed with their sections as button tabs, results hidden until Run. */
+main.layout.stack{grid-template-columns:minmax(0,1fr);gap:12px}
+body[data-shell] .incol{display:grid;gap:0;min-width:0}
+body[data-shell] .incol>.colhead{display:none}
+.casebar{position:sticky;top:calc(var(--navh,60px) + env(safe-area-inset-top,0px));z-index:15;display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;padding:8px 12px;background:var(--navy,#0f1b2d);color:#fff}
+.casebar .cbtitle{font-family:var(--cond,inherit);font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.casebar .cbact{margin-left:auto;display:flex;flex-wrap:wrap;gap:6px}
+html .casebar .cbact button{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;font:inherit;font-size:13px;font-weight:600;background:transparent!important;color:#fff!important;border:1px solid #4a5b75!important;border-radius:0;cursor:pointer;transform:none;box-shadow:none}
+html .casebar .cbact button:hover{border-color:#fff!important}
+html .casebar .cbact .runb{background:#17734f!important;border-color:#17734f!important}
+html .casebar .cbact .intog{background:var(--brand,#0b5cad)!important;border-color:var(--brand,#0b5cad)!important}
+.casebar .cbact [hidden]{display:none!important}
+.incol.folded aside.shell-in{display:none}
+html body[data-shell] aside.shell-in{padding:0;border:1.5px solid var(--text,#0f1b2d)!important;border-top:0!important;border-radius:0;box-shadow:none;position:static;max-height:none;overflow:visible}
+.itabs{display:flex;flex-wrap:wrap;border-bottom:1px solid var(--border);background:color-mix(in srgb,var(--bg) 60%,var(--surface))}
+.itabs button{font:inherit;font-family:var(--cond,inherit);font-weight:700;font-size:14px;padding:9px 16px;margin:8px 0 8px 8px;border:1.5px solid var(--text,#0f1b2d);border-radius:0;background:var(--surface);color:var(--text);cursor:pointer}
+html .itabs button[aria-selected=true]{background:var(--brand,#0b5cad);border-color:var(--brand,#0b5cad);color:#fff}
+.itabs button:not([aria-selected=true]):hover{border-color:var(--brand,#0b5cad);color:var(--brand-ink,var(--brand))}
+.ipanel{padding:14px 18px 10px;max-width:900px}
+.ipanel[hidden]{display:none!important}
+.ipanel>h2.ih{display:none}
+section.results.pending>:not(.runbox){display:none!important}
+section.results:not(.pending)>.runbox{display:none}
+.runbox{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px;padding:22px 24px;border:1px dashed color-mix(in srgb,var(--brand) 50%,var(--border));background:var(--surface)}
+.runbox p{margin:0;font-size:13.5px;color:var(--text2);line-height:1.55}
+.runbox p b{color:var(--text)}
+html .runbox button{font:inherit;font-weight:700;font-size:15px;padding:11px 26px;border:0;border-radius:0;background:#17734f;color:#fff;cursor:pointer}
+html .runbox button:hover{filter:brightness(1.1)}
+@media (max-width:640px){
+  .casebar .cbact{margin-left:0;width:100%}html .casebar .cbact button{flex:1;justify-content:center;padding:6px 4px;font-size:12.5px}
+  .itabs{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;padding:8px}.itabs button{margin:0;padding:8px 4px;font-size:13px}
+  .ipanel{padding:12px 12px 6px}
+}
+/* plant simulation card (React island) */
+.simcard{padding:0!important;overflow:hidden}
+.simcard .simbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 12px;border-bottom:1px solid var(--border)}
+.simcard .simbar b{font-family:var(--cond,inherit);font-size:15px}
+.simcard .simbar select{width:auto;min-width:260px;margin:0}
+.simcard .lv{border:0}
