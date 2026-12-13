@@ -47,14 +47,37 @@ function parseCSV(text){
   const iRH=find(/rh|humid/), iDP=find(/dew/), iWB=find(/wet|wb/), iM=find(/^month|^mon/), iP=find(/press/);
   if(iT<0) throw new Error('No dry-bulb column found (header containing "dry", "db" or "temp").');
   if(iRH<0&&iDP<0&&iWB<0) throw new Error('Need a relative humidity, dew point or wet-bulb column.');
-  // optional station pressure, in Pa, hPa/mbar or kPa; sea level when absent
-  const pres=r=>{ const v=iP>=0?+r[iP]:NaN; return !(v>0)?101325:v>20000?v:v>200?v*100:v*1000; };
-  const T=[],Twb=[],mon=[];
-  rows.slice(1).forEach((r,k)=>{ const t=+r[iT]; if(isNaN(t)) return; const P=pres(r);
-    let wb; if(iWB>=0&&!isNaN(+r[iWB])) wb=+r[iWB]; else if(iDP>=0) wb=wetBulb(t,+r[iDP],P); else wb=wetBulb(t,dewFromRH(t,+r[iRH]),P);
-    T.push(t); Twb.push(wb); mon.push(iM>=0?(+r[iM]-1):Math.min(11,Math.floor(k/730))); });
+  const data=rows.slice(1).filter(r=>r.some(c=>c.trim()!==''));
+  // blank or non-numeric cells are filled from the nearest earlier hour (the next one at the start), so later hours keep their time
+  const col=i=>{ if(i<0) return null; const v=data.map(r=>{ const x=parseFloat(r[i]); return isFinite(x)?x:NaN; });
+    let last=v.find(isFinite), n=0; for(let k=0;k<v.length;k++){ if(isFinite(v[k])) last=v[k]; else { v[k]=last; n++; } } return {v,n}; };
+  const cT=col(iT), cRH=col(iRH), cDP=col(iDP), cWB=col(iWB), cP=col(iP);
+  if(!cT.v.length||!isFinite(cT.v[0])) throw new Error('The dry-bulb column has no numbers.');
+  const filled=Math.max(cT.n,...[cRH,cDP,cWB].filter(Boolean).map(c=>c.n));
+  if(filled>0.05*data.length) throw new Error(`${filled} rows have blank or non-numeric values (more than 5 %). Fill the gaps and upload again.`);
+  const notes=[];
+  // °F: unit in the dry-bulb header, or dry-bulb above 60 °C (never measured on Earth)
+  const fUnit=/\(\s*°?\s*f\s*\)|°f|deg\s*f|fahrenheit|_f\b/.test(head[iT]), mxT=Math.max(...cT.v);
+  const isF=fUnit||mxT>60, f2c=x=>(x-32)/1.8;
+  if(isF){ notes.push(fUnit?'temperatures in °F, converted to °C':`temperatures read as °F (dry-bulb up to ${mxT.toFixed(0)}), converted to °C`); }
+  // relative humidity given as a fraction (0–1)
+  const rhFrac=cRH&&Math.max(...cRH.v)<=1.5; if(rhFrac) notes.push('relative humidity given as 0–1, read as 0–100 %');
+  const pres=v=>!(v>0)?101325:v>20000?v:v>200?v*100:v*1000;   // station pressure in Pa, hPa/mbar or kPa; sea level when absent
+  const n=data.length, T=[],Twb=[],mon=[];
+  for(let k=0;k<n;k++){
+    const t=isF?f2c(cT.v[k]):cT.v[k], P=pres(cP?cP.v[k]:NaN); let wb;
+    if(cWB&&isFinite(cWB.v[k])) wb=isF?f2c(cWB.v[k]):cWB.v[k];
+    else if(cDP) wb=wetBulb(t,isF?f2c(cDP.v[k]):cDP.v[k],P);
+    else wb=wetBulb(t,dewFromRH(t,rhFrac?cRH.v[k]*100:cRH.v[k]),P);
+    T.push(t); Twb.push(Math.min(wb,t));
+    // month: the month column if given, else from the hour's place in the year
+    let m=iM>=0?parseInt(data[k][iM],10)-1:NaN;
+    if(!(m>=0&&m<12)){ let d=Math.floor(k*365/n); m=0; while(m<11&&d>=MDAYS[m]){ d-=MDAYS[m]; m++; } }
+    mon.push(m);
+  }
+  if(filled) notes.push(`${filled} blank value${filled>1?'s':''} filled from the hour before`);
   if(T.length<8000) throw new Error(`Only ${T.length} rows found; expected 8,760.`);
-  return {name:'Uploaded CSV',T,Twb,mon,synthetic:false};
+  return {name:'Uploaded CSV',T,Twb,mon,synthetic:false,note:notes.join('; ')};
 }
 
 // ---------- sample CSV in the upload format: one row per hour, Jan 1 00:00 to Dec 31 23:00 ----------

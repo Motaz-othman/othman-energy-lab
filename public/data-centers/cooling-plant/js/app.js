@@ -11,17 +11,21 @@ const cityEF=()=>GRID_EF[cityId()]??0.45;
 function params(){
   // blank field falls back to its default; design dry-bulb / wet-bulb default is blank = auto
   const g=id=>{ const v=parseFloat($(id).value); return isNaN(v)?parseFloat($(id).defaultValue):v; };
-  const Qd=g('it')*1000, lf=Math.min(1,Math.max(0.1,g('lf')/100)), lcp=Math.min(100,Math.max(0,g('lcp')))/100;
+  const itIn=g('it'), Qd=Math.max(0.1,itIn)*1000, lf=Math.min(1,Math.max(0.1,g('lf')/100)), lcp=Math.min(100,Math.max(0,g('lcp')))/100;
   // design shares of the two loops: may add up to more than 100% (each loop sized for the most it may carry); an air share
   // below the rest of the load is raised to it. Equipment: each loop at its share. Heat is always 100% of IT:
   // peak = the worst split (air at its share, liquid the rest); annual = liquid at its share, air the rest
   const acp=Math.max(1-lcp,Math.min(100,Math.max(0,g('acp')))/100);
   $('airShare').textContent=`(${fmt(acp*100)}% of IT)`;
+  // inputs that cannot be used as entered are corrected, and the correction is listed above the results
+  const warnIn=[];
+  if(!(itIn>=0.1)) warnIn.push(`IT load ${isNaN(itIn)?'blank':itIn+' MW'} is below 0.1 MW: run at 0.1 MW.`);
+  [['Liquid loop','lcs','lcr'],['Air loop','acs','acr']].forEach(([n,a,b])=>{ if(g(b)<g(a)+1) warnIn.push(`${n}: return ${g(b)} °C is not above supply ${g(a)} °C: run at ${g(a)} / ${g(a)+1} °C. Enter a return at least 1 K above the supply.`); });
   const loops=[
     {name:'LC',Ts:g('lcs'),Tr:Math.max(g('lcr'),g('lcs')+1),Qs:Qd*lcp,Qd:Qd*(1-acp),Q:Qd*lcp*lf},
     {name:'Air',Ts:g('acs'),Tr:Math.max(g('acr'),g('acs')+1),Qs:Qd*acp,Qd:Qd*acp,Q:Qd*(1-lcp)*lf}];
   const rates={}; RATES.forEach(r=>rates[r.id]={lo:g('rl_'+r.id),hi:g('rh_'+r.id)});
-  return {...BASIS,Qd,lf,lcp,acp,acpIn:Math.min(100,Math.max(0,g('acp')))/100,loops,water:$('water').value,wp1:$('wp1').checked,tseDay:g('tseD'),tseYr:g('tseY')*1000,dbIn:g('dbD'),wbIn:g('wbD'),
+  return {...BASIS,warnIn,Qd,lf,lcp,acp,acpIn:Math.min(100,Math.max(0,g('acp')))/100,loops,water:$('water').value,wp1:$('wp1').checked,tseDay:g('tseD'),tseYr:g('tseY')*1000,dbIn:g('dbD'),wbIn:g('wbD'),
     copA:g('copA'),copW:g('copW'),copMax:g('copMax'),unitWL:Math.max(100,g('unitWL')),unitWA:Math.max(100,g('unitWA')),unitA:Math.max(50,g('unitA')),derA:Math.max(0,g('derA'))/100,
     acMax:g('acMax'),wcMax:g('wcMax'),aCT:g('aCT'),aDC:g('aDC'),aAD:g('aAD'),aHX:g('aHX'),swAD:g('swAD'),cwSet:g('cwSet'),eAD:g('eAD'),padOn:g('padOn'),padEff:g('padEff'),coc:Math.max(1.5,g('coc')),
     kCT:g('kCT')/100,kDC:g('kDC')/100,kAD:g('kAD')/100,dpCDU:g('dpCDU'),dpPri:g('dpPri'),dpSec:g('dpSec'),dpCW:g('dpCW'),dpCWd:g('dpCWd'),etaP:Math.min(1,Math.max(0.2,g('etaP')/100)),
@@ -40,7 +44,10 @@ const ashrae=()=>WX&&WX.station&&WX.station.ashrae;
 // ASHRAE 90.4 maximum annualized MLC: U.S. cities use the county climate zone (code compliance), others the station zone; none for an uploaded file
 const mlcZone=()=>WX&&WX.station?((cityId()&&countyZone(cityId()))?countyZone(cityId())[0]:WX.station.zone):null;
 const mlcLim=()=>mlcZone()?mlcMax(mlcZone(),P.Qd):null;
-const mlcTxt=r=>{ const m=mlcLim(); return m==null?'':(r.mlc<=m?`Meets ASHRAE 90.4 MLC (${r.mlc.toFixed(3)} ≤ ${m.toFixed(2)})`:`Exceeds ASHRAE 90.4 MLC (${r.mlc.toFixed(3)} > ${m.toFixed(2)})`); };
+const mlcLimTxt=()=>{ const m=mlcLim(); return m!=null?`${m.toFixed(2)} (climate zone ${mlcZone()})`:"not checked: no climate zone for this weather file"; };
+// values applied for inputs left blank (auto), so the reports show the number used, not "auto"
+const AUTO_IN={dbD:()=>`${P.cases.A.db.toFixed(1)} (auto)`,wbD:()=>`${P.cases.B.wb.toFixed(1)} (auto)`,envEF:()=>`${(+P.ef).toFixed(3)} (auto: ${cityId()&&GRID_EF[cityId()]!=null?"city grid":"world average"})`,envW:()=>`${(+P.wkwh).toFixed(2)} (auto)`,tseD:()=>"no limit",tseY:()=>"no limit"};
+const mlcTxt=r=>{ const m=mlcLim(); return m==null?(WX&&!WX.station?`MLC ${r.mlc.toFixed(3)}: no climate zone for this weather file, 90.4 limit not checked`:''):(r.mlc<=m?`Meets ASHRAE 90.4 MLC (${r.mlc.toFixed(3)} ≤ ${m.toFixed(2)})`:`Exceeds ASHRAE 90.4 MLC (${r.mlc.toFixed(3)} > ${m.toFixed(2)})`); };
 
 function run(){
   if(!WX) return;
@@ -98,7 +105,7 @@ $('file').onchange=e=>{ if(e.target.files[0]) readFile(e.target.files[0]); };
 function readFile(f){ const rd=new FileReader();
   rd.onload=()=>{ try{ const t=rd.result, epw=/\.epw$/i.test(f.name)||/^LOCATION,/.test(t);
     WX=epw?parseEPW(t):parseCSV(t); if(!epw) WX.name=f.name.replace(/\.[^.]+$/,'');
-    $('fileInfo').innerHTML=`Loaded <b>${esc(WX.name)}</b>: ${fmt(WX.T.length)} hours.`; run(); } catch(err){ $('fileInfo').innerHTML=`<div class="err">${esc(err.message)}</div>`; } };
+    $('fileInfo').innerHTML=`Loaded <b>${esc(WX.name)}</b>: ${fmt(WX.T.length)} hours.${WX.note?`<br><span class="hint">Read as: ${esc(WX.note)}.</span>`:''}`; run(); } catch(err){ $('fileInfo').innerHTML=`<div class="err">${esc(err.message)}</div>`; } };
   rd.readAsText(f); }
 // sample weather CSV in the upload format, generated from the city selected in the City tab
 const sampleCity=()=>CITIES.find(c=>c.id===$('city').value);
@@ -309,6 +316,7 @@ function exportReport(){
     ['Location',WX.name],
     ...(st?[['Station',`${st.station} (WMO ${st.wmo})`],['Weather year',`TMYx ${st.period}, climate.onebuilding.org`],['ASHRAE climate zone',(cityId()&&countyZone(cityId())?`county zone ${countyZone(cityId())[0]} (${countyZone(cityId())[1]}, IECC 2021 / ASHRAE 169) for the 90.4 check; station zone ${st.zone}`:`ASHRAE climate zone ${st.zone}`)]]:[['Weather',WX.synthetic?'generated from monthly normals':'uploaded file']]),
     ['Case A: dry-bulb / coincident wet-bulb (°C)',+P.cases.A.db.toFixed(1),+P.cases.A.wb.toFixed(1)],['Case B: wet-bulb / coincident dry-bulb (°C)',+P.cases.B.wb.toFixed(1),+P.cases.B.db.toFixed(1)],
+    ['ASHRAE 90.4 maximum annualized MLC',mlcLimTxt()],
     [],
     [B('Load')],
     ['Cooling load (MW)',P.Qd/1000],
@@ -317,7 +325,7 @@ function exportReport(){
     [],
     ...(order().some(id=>RES[id].excluded)?[[B('Not applicable')],...order().filter(id=>RES[id].excluded).map(id=>[RES[id].o.name,RES[id].excluded])]:[]),
     [],
-    [B('Inputs')],[B('Input'),B('Value')],...inputRows(document.querySelector('aside.inputs')||document,INPUT_NAMES)];
+    [B('Inputs')],[B('Input'),B('Value')],...inputRows(document.querySelector('aside.inputs')||document,INPUT_NAMES,AUTO_IN)];
   // operating hours by month: free cooling / partial / chiller only, per option and loop
   const hrs=[['Option','Loop','Mode',...M,'Total h/yr']];
   order().forEach(id=>{ const r=RES[id]; P.loops.forEach((L,i)=>{ if(L.Q<=0) return;

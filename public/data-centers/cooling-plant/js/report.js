@@ -98,7 +98,7 @@ function buildReport(){
       <dt>Cooling load</dt><dd>${fmt(P.Qd/1000,1)} MW at full IT load</dd><dt>Frequent load</dt><dd>${fmt(P.lf*100)}%</dd>
       <dt>Liquid loop</dt><dd>${fmt(P.loops[0].Qs/1000,1)} MW sized (${fmt(P.lcp*100)}% of IT) · ${P.loops[0].Ts}/${P.loops[0].Tr} °C</dd>
       <dt>Air loop</dt><dd>${fmt(P.loops[1].Qs/1000,1)} MW sized (${fmt(P.acp*100)}% of IT) · ${P.loops[1].Ts}/${P.loops[1].Tr} °C</dd>
-      <dt>Water</dt><dd>${esc(waterTxt)}</dd><dt>Tariffs</dt><dd>${P.tE} $/kWh · ${P.tW} $/m³ · ${P.tD} $/kW-month</dd></dl></div>
+      <dt>Water</dt><dd>${esc(waterTxt)}</dd><dt>Tariffs</dt><dd>${P.tE} $/kWh · ${P.tW} $/m³ · ${P.tD} $/kW-month</dd><dt>ASHRAE 90.4 max MLC</dt><dd>${esc(mlcLimTxt())}</dd></dl></div>
   </div>`;
   h+=`<h2>Results</h2><table><thead><tr><th class="l">System</th><th>Electricity GWh/yr</th><th>Peak MW</th><th>pPUE</th><th>WUE L/kWh</th><th>Water m³/yr</th><th>CO₂ t/yr</th><th>Running k$/yr</th><th>Initial M$</th></tr></thead><tbody>${ids.map(id=>{ const r=RES[id]; return `<tr><td class="l">${r.o.name}${r.excluded?`<span class="tag x">${r.excluded}</span>`:''}</td><td>${fmt(r.E/1000,1)}</td><td>${fmt(r.peak/1000,2)}</td><td>${r.ppue.toFixed(3)}</td><td>${r.W<1?'0':r.wue.toFixed(2)}</td><td>${fmt(r.W)}</td><td>${fmt(r.co2)}</td><td>${fmt(r.run/1e3)}</td><td>${fmt(r.capLo/1e6,1)}–${fmt(r.capHi/1e6,1)}</td></tr>`; }).join('')}</tbody></table>`;
   // ---- page 2: comparison charts
@@ -117,7 +117,7 @@ function buildReport(){
      ${P.loops.map((L,i)=>L.Q>0?`<div class="chart"><div class="ct">${i?'Air':'Liquid'} loop</div>${rptMonthly(r,i)}</div>`:'').join('')}
     </section>`; });
   // ---- inputs and method
-  const inp=inputRows(document.querySelector('aside.inputs')||document,INPUT_NAMES), half=Math.ceil(inp.length/2);
+  const inp=inputRows(document.querySelector('aside.inputs')||document,INPUT_NAMES,typeof AUTO_IN!=="undefined"?AUTO_IN:{}), half=Math.ceil(inp.length/2);
   const it=a=>`<table><thead><tr><th class="l">Input</th><th>Value</th></tr></thead><tbody>${a.map(([l,v])=>`<tr><td class="l">${esc(l)}</td><td>${esc(v)}</td></tr>`).join('')}</tbody></table>`;
   h+=`<section class="sec"><h2>Inputs</h2><div class="cols2"><div>${it(inp.slice(0,half))}</div><div>${it(inp.slice(half))}</div></div>
    <div class="disc">Screening-level study made with the Othman Energy Lab Cooling Plant Selector (oenergylab.com). Results depend on the inputs listed and on typical equipment performance; confirm with vendor selections and a detailed design before procurement.</div></section>`;
