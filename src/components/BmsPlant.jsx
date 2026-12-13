@@ -6,7 +6,7 @@ import { useState } from 'react';
 import './bms.css';
 
 const COL = { warm: '#e53935', cold: '#2f7bd8', cw: '#f0a020', cwc: '#e046b0', mk: '#7cd3ff', idle: '#6b737c' };
-const TXT = { warm: '#ff7b6e', cold: '#7fb3f0', cw: '#ffc25a', cwc: '#f28ad3' };
+const TXT = { warm: '#ffb3aa', cold: '#b9d6ff', cw: '#ffd88a', cwc: '#ffc0ea' };
 
 function Defs() {
   return (
@@ -51,7 +51,7 @@ const Valve3 = ({ x, y }) => (
   <g><path d={`M${x - 10} ${y - 8} L${x - 10} ${y + 8} L${x} ${y} Z M${x + 10} ${y - 8} L${x + 10} ${y + 8} L${x} ${y} Z M${x - 8} ${y - 10} L${x + 8} ${y - 10} L${x} ${y} Z`} fill="url(#bm-brass)" stroke="#5a4510" strokeWidth="1.1" />
     <line x1={x} y1={y} x2={x} y2={y + 14} stroke="#cfd6de" strokeWidth="2" /><path d={`M${x - 10} ${y + 14} A10 8 0 0 0 ${x + 10} ${y + 14} Z`} fill="url(#bm-motor)" stroke="#222" /></g>);
 const Dot = ({ x, y, on }) => <circle cx={x} cy={y} r="4" fill={on ? '#2ecc57' : '#9aa3ad'} stroke="#d0d5db" strokeWidth="1.5" />;
-const Lbl = ({ x, y, t, on }) => (<g><text className="bm-lbl" x={x} y={y}>{t}</text>{on != null && <Dot x={x + t.length * 6.5 + 10} y={y - 4} on={on} />}</g>);
+const Lbl = ({ x, y, t, on }) => (<g><text className="bm-lbl" x={x} y={y}>{t}</text>{on != null && <Dot x={x + t.length * 7.4 + 10} y={y - 4} on={on} />}</g>);
 const Tmp = ({ x, y, v, c, a }) => (v == null || !isFinite(v) ? null : <text className="bm-tmp" x={x} y={y} fill={TXT[c]} textAnchor={a}>{v.toFixed(1)} °C{a === 'mixed' ? '' : ''}</text>);
 
 // finned V-coil unit with fans on top (dry cooler, adiabatic cooler, packaged air-cooled chiller); pads on the sides when wetted
@@ -202,8 +202,8 @@ function WcPlant({ v, L, pre, T, F }) {
     <Lbl x={956} y={tower ? 226 : 232} t={v.outT} on={v.fanOn} />
     {v.water && <>
       {L(tower ? 'M1140 440 H1066 V470' : 'M1140 345 H1066', 'mk', v.water.make > 0, ['Make-up water', '', v.water.mkT], 3.5)}
-      <text className="bm-sm" x={tower ? 1060 : 1072} y={tower ? 430 : 337}>Make-up {v.water.mkT}</text>
-      {tower && <>{L('M1044 492 V540 H1140', 'mk', v.water.blow > 0, ['Blowdown to drain', '', v.water.blT], 3)}<text className="bm-sm" x="1052" y="558">Blowdown {v.water.blT}</text></>}
+      <text className="bm-sm" x="1146" textAnchor="end" y={tower ? 430 : 337}>Make-up {v.water.mkT}</text>
+      {tower && <>{L('M1044 492 V540 H1140', 'mk', v.water.blow > 0, ['Blowdown to drain', '', v.water.blT], 3)}<text className="bm-sm" x="1146" textAnchor="end" y="558">Blowdown {v.water.blT}</text></>}
       {v.water.evap > 0 && <g className="bm-vap" stroke="#cfe9f7" strokeWidth="2" fill="none" strokeLinecap="round">{[994, 1006, 1018].map((k) => <path key={k} d={`M${k} ${tower ? 268 : 280} q4 -6 0 -12 q-4 -6 0 -12`} />)}</g>}
       <text className="bm-sm" x="1030" y={tower ? 252 : 262}>Evaporation</text><text className="bm-sm" x="1030" y={tower ? 265 : 275}>{v.water.evT}</text>
     </>}

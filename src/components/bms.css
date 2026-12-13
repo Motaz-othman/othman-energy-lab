@@ -4,7 +4,7 @@
 .bm-box{background:#24282d;border:1px solid #5d656e;box-shadow:inset 0 0 0 1px #000}
 .bm-box h3{margin:0;padding:3px 8px;font-family:var(--cond,inherit);font-size:13px;font-weight:700;text-align:center;background:#e8ebef;color:#0f1b2d;letter-spacing:0;text-transform:none}
 .bm-box table{width:100%;border-collapse:collapse;font-size:12px}
-html .bm-box td{padding:3px 8px;border-top:1px solid #3a4047;border-bottom:0;color:#e6ebf1;text-align:left;white-space:nowrap}
+html .bm-box tr td{background:#24282d!important;padding:3px 8px;border-top:1px solid #3a4047;border-bottom:0;color:#f1f4f7!important;text-align:left;white-space:nowrap}
 html .bm-box td:last-child{text-align:right;font-weight:600}
 .bm-dot{display:inline-block;width:10px;height:10px;border-radius:50%!important;border:2px solid #d0d5db;vertical-align:-1px;margin-left:6px}
 .bm-dot.on{background:#2ecc57}.bm-dot.off{background:#9aa3ad}
@@ -15,10 +15,12 @@ html .bm-box td:last-child{text-align:right;font-weight:600}
 .bm-ctl{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:6px 10px;border-bottom:1px solid #1d2126;font-size:12px;color:#aab3bd}
 .bm-ctl button{font:inherit;font-weight:600;color:#fff;background:#0b5cad;border:1px solid #0b5cad;padding:5px 12px;cursor:pointer}
 .bm-ctl button:focus-visible{outline:2px solid #fff;outline-offset:2px}
-.bm-lbl{fill:#6fc3ff;font-size:12px;font-weight:600}
-.bm-sm{fill:#cfd6de;font-size:11px}
-.bm-tmp{font-size:12px;font-weight:700}
-.bm-zone{fill:#eef1f4;opacity:.75;font-size:11px;font-weight:700;letter-spacing:.12em}
+.bm-lbl{fill:#bfe4ff;font-size:13px;font-weight:700}
+.bm-sm{fill:#f1f4f7;font-size:12px;font-weight:600}
+.bm-tmp{font-size:13px;font-weight:700}
+/* dark halo so text reads on the grey canvas and over lines */
+.bm-graphic svg :is(.bm-lbl,.bm-sm,.bm-tmp,.bm-zone){paint-order:stroke;stroke:#14181c;stroke-width:3.2px;stroke-linejoin:round}
+.bm-zone{fill:#fff;font-size:11px;font-weight:700;letter-spacing:.12em}
 .bm-mv{fill:none;stroke:#fff;stroke-opacity:.92;stroke-width:2.8;stroke-dasharray:8 10;stroke-linecap:round;animation:bm-mv .7s linear infinite;pointer-events:none}
 @keyframes bm-mv{to{stroke-dashoffset:-18}}
 .bm-hit{fill:none;stroke:transparent;stroke-width:16;cursor:pointer}
