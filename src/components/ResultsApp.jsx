@@ -206,7 +206,7 @@ function Live({ st, id }) {
         {lvl === 'm' && <input type="range" min="0" max="11" value={WX.mon[fh]} onChange={(e) => { setPlay(false); setFh(WX.mon.indexOf(+e.target.value)); }} aria-label="Month" />}
         {lvl === 'd' && <input type="range" min="0" max={hpd - 1} value={hod} onChange={(e) => { setPlay(false); setFh(ds + +e.target.value); }} aria-label="Hour of the day" />}
         {lvl === 'h' && <input type="range" min="0" max="59" value={mi} onChange={(e) => { setPlay(false); setMi(+e.target.value); }} aria-label="Minute of the hour" />}
-        <span className="lv-pos">{lvl === 'y' ? `to ${MON[ym]}` : lvl === 'm' ? MON[WX.mon[fh]] : lvl === 'd' ? hourTxt(WX, fh) : clock}</span>
+        <span className="lv-pos">{lvl === 'y' ? (ym ? `Jan – ${MON[ym]}` : 'Jan') : lvl === 'm' ? MON[WX.mon[fh]] : lvl === 'd' ? hourTxt(WX, fh) : clock}</span>
       </div>
     </div>);
 }
@@ -280,7 +280,7 @@ function PeriodView({ st, o, id, L, S, hrs, hs, play }) {
     { t: 'P-1 · Loop pump', rows: [['Flow', `${fmt(Fl)} L/s`], ['Pumps + CDU', mwh(Math.max(0, E - Ec - Ef))]] }].filter(Boolean);
   const T = { ret: L.Tr, sup: L.Ts, mid: fc && z.toN ? Math.min(L.Tr, z.to / z.toN) : null, cwS: wc && z.cwN ? z.cw / z.cwN : null };
   const v = { kind: ac ? 'ac' : 'wc', id, fc, air: L.name === 'Air', hallT: `${L.name === 'Air' ? 'Fan walls' : 'CDUs'} · ${fmt(L.Q / 1000, 1)} MW`, outT: OUT_T[id] || '',
-    ambT: 'Ambient (worst)', amb: { db: z.db, wb: z.wb }, hxOn, chOn, cbOn: fr > 0, byOn: fc && me > 0, cwOn, fanOn: Ef > 0, wet: Wm > 0.5,
+    ambT: (() => { const a = MON[WX.mon[hrs[0]]], b = MON[WX.mon[hrs[hrs.length - 1]]]; return `Worst · ${a === b ? a : a + '–' + b}`; })(), amb: { db: z.db, wb: z.wb }, hxOn, chOn, cbOn: fr > 0, byOn: fc && me > 0, cwOn, fanOn: Ef > 0, wet: Wm > 0.5,
     T, F: { loop: Fl }, tc: null, water, panels };
   return <BmsPlant v={v} />;
 }
