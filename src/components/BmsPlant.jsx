@@ -194,7 +194,9 @@ const SupplyP1 = ({ v, L, T, F }) => (<g>
 
 // water-cooled plants: plate HX-1 for free cooling, chillers with condenser and evaporator shells, condenser water to the outdoor unit
 function WcPlant({ v, L, pre, T, F }) {
-  const tower = v.id === 'wcc' || v.id === 'hyb', inY = tower ? 330 : 320, outD = tower ? 'M956 486 H930 V520 H900' : 'M962 374 H930 V520 H900';
+  const tower = v.id === 'wcc' || v.id === 'hyb', hyb = v.id === 'hyb', inY = tower ? 330 : 320, outD = tower ? 'M956 486 H930 V520 H900' : 'M962 374 H930 V520 H900';
+  // hybrid: dry coolers in series ahead of the towers; tower bypass V-5 when the dry section alone does the duty
+  const dcOn = hyb && v.cwOn && (v.dcOn ?? v.fanOn), twOn = v.cwOn && (hyb ? (v.twOn ?? v.wet) : v.fanOn);
   return (<g>
     <Zones split={896} />
     {L('M110 232 H320', 'warm', true, ['Loop return to HX-1', fmtT(T.ret), fmtF(F.loop)])}
@@ -209,13 +211,28 @@ function WcPlant({ v, L, pre, T, F }) {
     {/* condenser water: return header from HX-1 and the condenser, supply header through P-2 */}
     {L('M364 228 H384 V80 H820', 'cw', v.hxOn, ['Condenser water leaving HX-1', fmtT(T.cwHX), fmtF(F.cwHX)])}
     {L('M720 258 H820 V80', 'cw', v.chOn, ['Condenser water leaving the condenser', fmtT(T.cwCond), fmtF(F.cwCond)])}
-    {L(`M820 80 H870 V${inY} H${tower ? 970 : 962}`, 'cw', v.cwOn, ['Condenser water to the ' + v.outT.toLowerCase() + ' (mixed)', fmtT(T.cwMix), fmtF(F.cw)])}
-    {L(outD, 'cwc', v.cwOn, ['Condenser water from the ' + v.outT.toLowerCase(), fmtT(T.cwS), fmtF(F.cw)])}
+    {hyb ? <>
+      {L('M820 80 H870 V165 H905', 'cw', v.cwOn, ['Condenser water to the dry coolers (mixed)', fmtT(T.cwMix), fmtF(F.cw)])}
+      {L('M905 195 H885 V250', 'cw', v.cwOn, ['Condenser water leaving the dry coolers', '', fmtF(F.cw)])}
+      {L('M885 250 V330 H970', 'cw', twOn, ['Condenser water to the cooling towers', '', twOn ? fmtF(F.cw) : ''])}
+      {L('M885 250 H918 V486', 'cwc', v.cwOn && !twOn, ['Tower bypass (V-5)', v.cwOn && !twOn ? 'open' : 'closed'], 4)}
+      {L('M956 486 H918', 'cwc', twOn, ['Condenser water from the cooling towers', fmtT(T.cwS), twOn ? fmtF(F.cw) : ''])}
+      {L('M918 486 V520 H900', 'cwc', v.cwOn, ['Condenser water to P-2', fmtT(T.cwS), fmtF(F.cw)])}
+      <circle cx="885" cy="250" r="4.5" fill={COL.cw} stroke="#111" /><circle cx="918" cy="486" r="4.5" fill={COL.cwc} stroke="#111" />
+      <Valve x={918} y={380} vert /><Lbl x={926} y={410} t="V-5" on={v.cwOn && !twOn} />
+      <Coil x={905} y={150} w={90} h={60} on={dcOn} /><Lbl x={905} y={120} t="Dry coolers" on={dcOn} />
+    </> : <>
+      {L(`M820 80 H870 V${inY} H${tower ? 970 : 962}`, 'cw', v.cwOn, ['Condenser water to the ' + v.outT.toLowerCase() + ' (mixed)', fmtT(T.cwMix), fmtF(F.cw)])}
+      {L(outD, 'cwc', v.cwOn, ['Condenser water from the ' + v.outT.toLowerCase(), fmtT(T.cwS), fmtF(F.cw)])}
+    </>}
     {L('M886 501 V500 H812 V520 H790', 'cwc', v.cwOn, ['Condenser-water supply (P-2)', fmtT(T.cwS), fmtF(F.cw)])}
     {L('M790 520 V276 H720', 'cwc', v.chOn, ['Condenser water to the condenser', fmtT(T.cwS), fmtF(F.cwCond)])}
     <rect x="383" y="391" width="18" height="18" fill="#2f343a" /><rect x="383" y="461" width="18" height="18" fill="#2f343a" />
     {L('M790 520 H392 V316 H364', 'cwc', v.hxOn, ['Condenser water to HX-1', fmtT(T.cwS), fmtF(F.cwHX)])}
     <circle cx="820" cy="80" r="5" fill={COL.cw} stroke="#111" /><circle cx="790" cy="520" r="5" fill={COL.cwc} stroke="#111" />
+    {/* condenser-water control valves: V-3 to HX-1 (free cooling, sets its share of the flow), V-4 to the chiller condensers */}
+    <Valve x={480} y={520} /><Lbl x={466} y={548} t="V-3" on={v.hxOn} />
+    <Valve x={790} y={440} vert /><Lbl x={800} y={468} t="V-4" on={v.chOn} />
     <Pump x={886} y={520} /><Lbl x={834} y={552} t="P-2" on={v.cwOn} />
     <Hall v={v} />
     {/* plate heat exchanger HX-1 */}
@@ -240,8 +257,8 @@ function WcPlant({ v, L, pre, T, F }) {
     </g>
     <Lbl x={590} y={208} t="Chillers" on={v.chOn} />
     {/* outdoor unit */}
-    {tower ? <Tower on={v.fanOn} wet={v.wet} coil={v.id === 'hyb'} /> : <Coil x={962} y={300} w={96} h={90} on={v.fanOn} pads={v.id === 'adia'} wet={v.wet} />}
-    <Lbl x={956} y={tower ? 226 : 232} t={v.outT} on={v.fanOn} />
+    {tower ? <Tower on={twOn} wet={v.wet} /> : <Coil x={962} y={300} w={96} h={90} on={v.fanOn} pads={v.id === 'adia'} wet={v.wet} />}
+    <Lbl x={956} y={tower ? 226 : 232} t={v.outT} on={hyb ? twOn : v.fanOn} />
     {v.water && <>
       {L(tower ? 'M1140 440 H1066 V470' : 'M1140 345 H1066', 'mk', v.water.make > 0, ['Make-up water', '', v.water.mkT], 3.5)}
       <text className="bm-sm" x="1146" textAnchor="end" y={tower ? 430 : 337}>Make-up {v.water.mkT}</text>
@@ -254,7 +271,7 @@ function WcPlant({ v, L, pre, T, F }) {
     {v.hxOn && <Chev x={384} y={150} r={-90} c="cw" />}{v.cwOn && <><Chev x={600} y={80} c="cw" /><Chev x={870} y={190} r={90} c="cw" /><Chev x={600} y={520} r={180} c="cwc" /></>}{v.chOn && <><Chev x={760} y={258} c="cw" /><Chev x={790} y={380} r={-90} c="cwc" /></>}{v.hxOn && <Chev x={392} y={360} r={-90} c="cwc" />}
     <Tmp x={130} y={224} v={T.ret} c="warm" /><Tmp x={414} y={392} v={T.mid} c={pre} /><Tmp x={708} y={370} v={v.chOn ? T.sup : null} c="cold" />
     {v.hxOn && <Tmp x={392} y={140} v={T.cwHX} c="cw" />}{v.chOn && <Tmp x={730} y={250} v={T.cwCond} c="cw" />}
-    {v.cwOn && <text className="bm-tmp" x="876" y={inY - 10} fill={TXT.cw}>{fmtT(T.cwMix)}{T.cwMix != null && isFinite(T.cwMix) ? ' mixed' : ''}</text>}
+    {v.cwOn && <text className="bm-tmp" x={hyb ? 724 : 876} y={hyb ? 72 : inY - 10} fill={TXT.cw}>{fmtT(T.cwMix)}{T.cwMix != null && isFinite(T.cwMix) ? ' mixed' : ''}</text>}
     {v.cwOn && <Tmp x={560} y={512} v={T.cwS} c="cwc" />}
   </g>);
 }

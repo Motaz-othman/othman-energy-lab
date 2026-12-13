@@ -6,6 +6,7 @@
 .bm-box table{width:100%;border-collapse:collapse;font-size:12px}
 html .bm-box tr td{background:#24282d!important;padding:3px 8px;border-top:1px solid #3a4047;border-bottom:0;color:#f1f4f7!important;text-align:left;white-space:nowrap}
 html .bm-box td:last-child{text-align:right;font-weight:600}
+html .bm-box td:first-child{white-space:normal}
 .bm-dot{display:inline-block;width:10px;height:10px;border-radius:50%!important;border:2px solid #d0d5db;vertical-align:-1px;margin-left:6px}
 .bm-dot.on{background:#2ecc57}.bm-dot.off{background:#9aa3ad}
 .bm-legend{display:flex;gap:6px 14px;padding:6px 10px;font-size:11.5px;color:#e6ebf1}

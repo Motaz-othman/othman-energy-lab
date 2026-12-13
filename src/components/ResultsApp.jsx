@@ -212,7 +212,7 @@ function Live({ st, id }) {
 }
 
 // ---------- simulation views: build what the BMS plant screen shows, for one hour or for a period ----------
-const OUT_T = { wcc: 'Cooling tower', hyb: 'Dry coolers + towers', adia: 'Adiabatic coolers', wcdc: 'Dry coolers' };
+const OUT_T = { wcc: 'Cooling tower', hyb: 'Cooling towers', adia: 'Adiabatic coolers', wcdc: 'Dry coolers' };
 const OUT_P = { wcc: 'CT · Cooling tower', hyb: 'CT · Dry coolers + towers', adia: 'AC · Adiabatic coolers', wcdc: 'DC · Dry coolers' };
 const TOWERS = ['wcc', 'hyb'], PADS = ['adia', 'acad'];
 const mhT = (v, u) => `${fmt(v, v < 10 ? 1 : 0)} ${u}`;
@@ -240,18 +240,20 @@ function HourView({ st, o, id, L, li, h, S = null, mi = 0, sofar = null }) {
   if (water) Object.assign(water, { mkT: mhT(water.make, 'm³/h'), evT: mhT(water.evap, 'm³/h'), blT: mhT(water.blow, 'm³/h') });
   const cwOn = wc && (hxOn || chOn), fanOn = a.Pf > 0, mode = ff >= 1 ? 'Free cooling' : ff > 0 ? 'Partial free cooling' : 'Chillers only';
   const panels = [
-    { t: 'System mode', rows: [['Mode', mode], fc && [ac ? 'Free cooling V-1' : 'Free cooling HX-1', hxOn ? 'ON' : 'OFF', hxOn], ['Chiller bypass V-2', chOn ? 'closed' : 'open', !chOn], fa < 1 && ['Water (TSE)', `${fmt(fa * 100)} % of the hour`, fa > 0]] },
+    { t: 'System mode', rows: [['Mode', mode], fc && [ac ? 'Free cooling V-1' : 'Free cooling HX-1', hxOn ? 'ON' : 'OFF', hxOn], ['Chiller bypass V-2', chOn ? 'closed' : 'open', !chOn],
+      wc && fc && ['Valve V-3 (HX-1)', hxOn ? 'open' : 'closed', hxOn], wc && ['Valve V-4 (chillers)', chOn ? 'open' : 'closed', chOn],
+      id === 'hyb' && ['Bypass V-5 (towers)', hm.wet > 0 ? 'closed' : 'open', !(hm.wet > 0)], fa < 1 && ['Water (TSE)', `${fmt(fa * 100)} % of the hour`, fa > 0]] },
     { t: 'Plant points', rows: [['Plant power', `${fmt(a.P / 1000, 2)} MW`], ['kW / kW', fmt(a.P / L.Q, 3)], ['pPUE', fmt(1 + a.P / L.Q, 3)], [L.name === 'Air' ? 'Fan walls' : 'CDU pumps', `${fmt(a.Pt)} kW`]] },
     sofar && (() => { const { S, from, to, hs } = sofar; let e = 0, w = 0; for (let i = from; i <= to; i++) { e += S.P[i]; w += S.W[i]; }
       return { t: `Day so far · to ${String(Math.floor(to * hs) % 24 + 1).padStart(2, '0')}:00`, rows: [['Electricity', `${fmt((e * hs) / 1000, 1)} MWh`], water && ['Water', `${fmt((w * hs) / 1000, 1)} m³`]] }; })(),
     { t: 'CH · Chillers', rows: [['Status', chOn ? 'ON' : 'OFF', chOn], ['Running', `${chOn ? a.nOn : 0} / ${hm.N}`], ['Compressors', `${fmt(a.Pc / 1000, 2)} MW`], ac && chOn && ['Condensing', `${fmt(hm.Tc, 1)} °C`]] },
-    wc ? { t: OUT_P[id], rows: [['Status', fanOn ? 'ON' : 'OFF', fanOn], ['Fans', `${fmt(a.Pf / 1000, 2)} MW`], water && ['Evaporation', water.evT], water && tw && ['Blowdown', water.blT], water && ['Make-up', water.mkT]] }
+    wc ? { t: OUT_P[id], rows: [...(id === 'hyb' ? [['Dry coolers', hm.dShare > 0 ? 'ON' : 'OFF', hm.dShare > 0], ['Cooling towers', hm.wet > 0 ? 'ON' : 'OFF', hm.wet > 0]] : [['Status', fanOn ? 'ON' : 'OFF', fanOn]]), ['Fans', `${fmt(a.Pf / 1000, 2)} MW`], water && ['Evaporation', water.evT], water && tw && ['Blowdown', water.blT], water && ['Make-up', water.mkT]] }
       : fc && { t: 'DC · Dry coolers', rows: [['Status', hxOn ? 'ON' : 'OFF', hxOn], ['Fans', `${fmt(a.Pf / 1000, 2)} MW`]] },
     ac && water && { t: 'Chiller pads', rows: [['Pads', hm.wet ? 'wet' : 'dry', hm.wet > 0], ['Pad water', water.mkT]] },
     { t: 'P-1 · Loop pump', rows: [['Status', 'ON', true], ['Speed', `${fmt(spd)} %`], ['Flow', `${fmt(Fl)} L/s`], ['Power', `${fmt(a.Pl)} kW`]] },
     wc && { t: 'P-2 · Condenser pump', rows: [['Status', cwOn ? 'ON' : 'OFF', cwOn], ['Flow', `${fmt(F.cw)} L/s`], ['Power', `${fmt(a.Pcw)} kW`]] }].filter(Boolean);
   const v = { kind: ac ? 'ac' : 'wc', id, fc, air: L.name === 'Air', hallT: `${L.name === 'Air' ? 'Fan walls' : 'CDUs'} · ${fmt(L.Q / 1000, 1)} MW`, outT: OUT_T[id] || '',
-    ambT: 'Ambient', amb: { db, wb }, hxOn, chOn, cbOn: !chOn, byOn: fc && !hxOn, cwOn, fanOn, wet: hm.wet > 0, T, F, tc: ac ? hm.Tc : null, water, panels };
+    ambT: 'Ambient', amb: { db, wb }, hxOn, chOn, cbOn: !chOn, byOn: fc && !hxOn, cwOn, fanOn, wet: hm.wet > 0, dcOn: hm.dShare > 0, twOn: hm.wet > 0, T, F, tc: ac ? hm.Tc : null, water, panels };
   return <BmsPlant v={v} />;
 }
 
