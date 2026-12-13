@@ -400,20 +400,3 @@ function Energy({ st, id }) {
     </div>);
 }
 
-// ---------- plant simulation for the other tools (Low-Carbon Cooling): reads P, RES, WX from the page on every "oel:run";
-// a system picker, default SIM_PICK set by the tool (e.g. the lowest-CO₂ system) ----------
-export function PlantSim() {
-  const [st, setSt] = useState(null), [id, setId] = useState(null);
-  useEffect(() => {
-    const on = () => { const s = { P: G('P'), RES: G('RES'), DES: G('DES'), WX: G('WX'), t: Date.now() }; if (!s.RES || !s.WX || !s.P) return;
-      const ok = (k) => s.RES[k] && s.RES[k].ser && !s.RES[k].excluded, pick = G('SIM_PICK');
-      setSt(s); setId((cur) => (cur && ok(cur) ? cur : pick && ok(pick) ? pick : Object.keys(s.RES).find(ok))); };
-    window.addEventListener('oel:run', on); on(); return () => window.removeEventListener('oel:run', on); }, []);
-  if (!st || !id || !st.RES[id]) return <div className="rx-empty" style={{ padding: 16 }}>Loading the weather year…</div>;
-  const opts = (G('OPTIONS') || []).filter((o) => st.RES[o.id] && st.RES[o.id].ser && !st.RES[o.id].excluded);
-  return (<>
-    <div className="simbar"><b>Plant simulation</b>
-      <select aria-label="Cooling system" value={id} onChange={(e) => setId(e.target.value)}>{opts.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></div>
-    <Live st={st} id={id} />
-  </>);
-}

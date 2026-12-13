@@ -1,7 +1,6 @@
 ---
 // Low-Carbon Cooling Selector: the checked plain-JavaScript tool (public/data-centers/low-carbon-cooling/js) with the
-// Cooling Plant Selector layout (shared tool shell) and its plant simulation (React island). Scripts are kept as they are (is:inline).
-import { PlantSim } from '../../../components/ResultsApp.jsx';
+// Cooling Plant Selector layout (shared tool shell). Scripts are kept as they are (is:inline).
 ---
 <!DOCTYPE html>
 <html lang="en" class="eng">
@@ -137,7 +136,6 @@ tr.best td{font-weight:700;background:color-mix(in srgb,var(--brand) 10%,transpa
     <div class="legend"><span><i style="background:var(--s1)"></i>Electricity</span><span><i style="background:var(--s3)"></i>Water supply</span><span><i style="background:var(--s2)"></i>Refrigerant leakage</span></div>
     <div class="chartbox" id="cBox" style="height:260px"><canvas id="cChart"></canvas></div>
   </div>
-  <div class="card simcard" id="simCard"><PlantSim client:only="react" /></div>
   <div class="card" id="cAllCard"><div class="ctitle">Every system</div><div id="cAll"></div></div>
 </section>
 </main>

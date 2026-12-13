@@ -6,7 +6,6 @@ const lim=(v,a,b)=>Math.min(b,Math.max(a,v));
 const CAR=4.6;   // t CO2 per typical passenger car per year (US EPA, Greenhouse Gas Emissions from a Typical Passenger Vehicle)
 
 let WX=null, RES=null, DES=null, P=null, MODE='est', timer=null, req=0;
-var SIM_PICK=null;   // the plant simulation (React island) opens this system: the lowest-CO₂ one
 [...new Set(CITIES.map(c=>c.g))].forEach(g=>{ const og=document.createElement('optgroup'); og.label=g;
   CITIES.filter(c=>c.g===g).forEach(c=>{ const o=document.createElement('option'); o.value=c.id; o.textContent=c.name; og.appendChild(o); }); $('cCity').appendChild(og); });
 Object.entries(REFRIGERANTS).forEach(([k,r])=>{ const o=document.createElement('option'); o.value=k; o.textContent=`${r.name} (GWP ${fmt(r.gwp,r.gwp<10?2:0)})`; $('cRef').appendChild(o); });
@@ -53,7 +52,6 @@ function run(){
   P=params(); P.cases=designCases(WX,WX.station&&WX.station.ashrae,P.dbIn,P.wbIn); P.dbA=P.cases.A.db; P.dbD=P.cases.A.db; P.wbD=P.cases.B.wb;
   DES=designCheck(P); RES=simulate(WX,P,DES);
   renderEst(f);
-  window.dispatchEvent(new Event('oel:run'));
 }
 
 // ---------- results: Compare systems ----------
@@ -63,7 +61,7 @@ function renderEst(f){
   const R=refr(), Y=yrs();
   const all=OPTIONS.map(o=>RES[o.id]), ok=all.filter(r=>DES[r.o.id].ok);
   const ids=[...ok.sort((a,b)=>a.co2-b.co2),...all.filter(r=>!DES[r.o.id].ok)].map(r=>r.o.id);
-  const best=RES[ids[0]], base=RES.acc, save=base.co2-best.co2; SIM_PICK=ids[0];
+  const best=RES[ids[0]], base=RES.acc, save=base.co2-best.co2;
   $('cStatus').textContent='';
   $('cRes').hidden=true; $('cRes').innerHTML=`
     <div class="big4">
@@ -122,7 +120,7 @@ function chart(labels,rs){
 
 // ---------- mode tabs and inputs ----------
 function setMode(m){ MODE=m; $('mEst').classList.toggle('on',m==='est'); $('mOwn').classList.toggle('on',m==='own');
-  $('estPane').hidden=m!=='est'; $('ownPane').hidden=m!=='own'; $('chRow').hidden=m!=='est'; if($('simCard')) $('simCard').hidden=m!=='est'; schedule(0); }
+  $('estPane').hidden=m!=='est'; $('ownPane').hidden=m!=='own'; $('chRow').hidden=m!=='est'; schedule(0); }
 $('mEst').onclick=()=>setMode('est'); $('mOwn').onclick=()=>setMode('own');
 document.querySelectorAll('#inGrid input, #inGrid select:not(#cCity)').forEach(el=>el.addEventListener('input',()=>schedule()));
 loadCity();
