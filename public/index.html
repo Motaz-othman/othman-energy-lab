@@ -12,311 +12,127 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Othman Energy Lab · Choose the right system. Save energy. Save money.</title>
-<meta name="description" content="Othman Energy Lab guides engineers and clients to the right system for critical and high-demand buildings. Less energy. Lower cost. A cleaner planet.">
+<meta name="description" content="Free engineering tools for data center cooling: hourly simulation over 8,760 hours of measured weather, seven cooling plants ranked by energy, peak power, water and CO₂, and tank sizing for peak shaving and ride-through.">
 <link rel="icon" href="shared/img/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="shared/img/apple-touch-icon.png">
-<meta name="theme-color" content="#a8326e">
+<meta name="theme-color" content="#0f1b2d">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Othman Energy Lab">
 <meta property="og:title" content="Othman Energy Lab · Choose the right system. Save energy. Save money.">
-<meta property="og:description" content="Othman Energy Lab guides engineers and clients to the right system for critical and high-demand buildings. Less energy. Lower cost. A cleaner planet.">
+<meta property="og:description" content="Free engineering tools for data center cooling: hourly simulation over 8,760 hours of measured weather, seven cooling plants ranked by energy, peak power, water and CO₂.">
 <meta property="og:url" content="https://www.oenergylab.com/">
 <meta property="og:image" content="https://www.oenergylab.com/shared/img/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <link rel="canonical" href="https://www.oenergylab.com/">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="preload" as="image" href="shared/img/home/plant-sim.jpg">
 <link rel="stylesheet" href="shared/css/base.css">
 <link rel="stylesheet" href="shared/css/theme-eng.css?v=8">
-<style>
-/* hero */
-.hero{display:grid;grid-template-columns:1.1fr 1fr;gap:48px;align-items:center;padding:64px 0 24px}
-@media (max-width:960px){.hero{grid-template-columns:1fr;gap:32px;padding-top:40px}}
-.hero h1{font-size:clamp(30px,4.4vw,48px);line-height:1.07;letter-spacing:-.025em;margin:0 0 16px}
-.hero h1 em{font-style:normal;color:var(--brand-ink)}
-.saves{list-style:none;padding:0;margin:0 0 20px;display:flex;flex-direction:column;gap:8px}
-.saves li{display:flex;align-items:center;gap:12px;font-size:clamp(20px,2.4vw,26px);font-weight:700;letter-spacing:-.015em;color:var(--brand-ink)}
-.saves li::before{content:"";flex:none;width:26px;height:26px;border-radius:50%;background:var(--brand-ink) url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27white%27 stroke-width=%273%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Cpath d=%27M6 12.5l4 4 8-9%27/%3E%3C/svg%3E") center/16px no-repeat}
-.lead{font-size:17px;line-height:1.55;color:var(--text2);margin:0 0 24px;max-width:56ch}
-/* focus */
-#focus{padding-top:32px}
-.focus{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
-@media (max-width:900px){.focus{grid-template-columns:1fr}}
-.fc{display:flex;flex-direction:column;gap:8px;padding:24px;border-top:3px solid var(--brand);color:inherit;text-decoration:none}
-.fc h3{margin:0;font-size:19px;letter-spacing:-.01em;color:var(--text);text-transform:none}
-.fc p{margin:0;color:var(--text2)}
-.fc .open{margin-top:auto;padding-top:6px;color:var(--brand-ink);font-weight:600;font-size:13.5px}
-a.fc:hover{transform:translateY(-2px);box-shadow:0 8px 22px color-mix(in srgb,var(--text) 9%,transparent)}
-/* hero schematic: pipes flow, fans turn, heat rises (all off with reduced motion) */
-.heroart{margin:0}
-.heroart svg{display:block;width:100%;height:auto;filter:drop-shadow(0 14px 30px color-mix(in srgb,var(--text) 10%,transparent))}
-.heroart .frame{stroke:var(--border)}
-.heroart .ground{fill:color-mix(in srgb,var(--text) 4%,var(--surface))}
-.heroart .groundline{stroke:var(--border);stroke-width:1.5}
-.heroart .sun circle{fill:color-mix(in srgb,var(--s4) 75%,var(--surface))}
-.heroart .sun path{stroke:color-mix(in srgb,var(--s4) 75%,var(--surface));stroke-width:3;stroke-linecap:round}
-.heroart .badge rect{fill:var(--surface);stroke:color-mix(in srgb,var(--brand) 40%,var(--border))}
-.heroart .badge circle{fill:var(--brand)}
-.heroart .badge text{fill:var(--brand-ink);font-size:14px;font-weight:700}
-.heroart .lbl{fill:var(--text2);font-size:14px;font-weight:600}
-.heroart .bld{stroke:var(--text2);stroke-width:1.5}
-.heroart .roof{stroke:var(--text2);stroke-width:4;stroke-linecap:round}
-.heroart .rack rect{fill:var(--bg);stroke:var(--text2);stroke-width:1.2}
-.heroart .slots path{stroke:var(--grey);stroke-width:5;stroke-linecap:round}
-.heroart .led circle{fill:var(--brand);animation:blink 1.6s ease-in-out infinite}
-.heroart .unit{fill:var(--surface);stroke:var(--text2);stroke-width:1.5}
-.heroart .comp{fill:var(--bg);stroke:var(--text2);stroke-width:1.5}
-.heroart .compi{fill:var(--text2)}
-.heroart .vent{stroke:var(--grey);stroke-width:3;stroke-linecap:round}
-.heroart .legs{stroke:var(--text2);stroke-width:3;stroke-linecap:round}
-.heroart .fanring{fill:var(--bg);stroke:var(--text2);stroke-width:1.5}
-.heroart .fan{fill:var(--text2);transform-box:fill-box;transform-origin:center;animation:spin 2.2s linear infinite}
-.heroart .heat path{fill:none;stroke:var(--s2);stroke-width:2.5;stroke-linecap:round;opacity:0;animation:rise 2.4s ease-in-out infinite}
-.heroart .pipe,.heroart .key path{fill:none;stroke-width:7;stroke-linecap:round}
-.heroart .sup{stroke:var(--s1)}
-.heroart .ret{stroke:var(--s2)}
-.heroart .pipe.flow{stroke:var(--surface);stroke-width:2.5;stroke-dasharray:6 10;opacity:.9;animation:flow 1s linear infinite}
-.heroart .key path{stroke-width:6}
-.heroart .key text{fill:var(--text2);font-size:13px}
-@media (prefers-reduced-motion:reduce){.heroart .heat path{opacity:.7}}
-@keyframes spin{to{transform:rotate(360deg)}}
-@keyframes flow{to{stroke-dashoffset:-32}}
-@keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
-@keyframes rise{0%{opacity:0;transform:translateY(8px)}40%{opacity:.85}100%{opacity:0;transform:translateY(-14px)}}
-/* recent tools: cards with a preview image */
-#tools{padding-top:40px}
-.agrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
-.acard{display:flex;flex-direction:column;gap:8px;padding:0 0 20px;overflow:hidden;text-decoration:none;color:inherit}
-.acard>.photo{height:130px;overflow:hidden;margin-bottom:8px}.acard>.photo img{display:block;width:100%;height:100%;object-fit:cover;filter:saturate(.85) brightness(1.04);transition:transform .4s ease}a.acard:hover>.photo img{transform:scale(1.04)}.acard>:not(.photo){margin-left:22px;margin-right:22px}
-a.acard:hover{transform:translateY(-3px);border-color:var(--brand)}
-.acard .atag{font-size:12px;color:var(--muted)}
-.acard h3{font-size:17px;line-height:1.3;margin:0;color:var(--text);text-transform:none;letter-spacing:-.01em}
-.acard p{margin:0;font-size:14px;line-height:1.55;color:var(--text2);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.acard .open{margin-top:auto;padding-top:4px;font-weight:600;color:var(--brand-ink);font-size:14px}
-.allart{display:inline-block;margin-top:16px;font-weight:600;color:var(--brand-ink);text-decoration:none}
-.rail{position:relative}
-.rail>.tgrid,.rail>.agrid{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:calc((100% - 32px)/3);overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;scrollbar-width:none;padding:4px 2px 6px;margin:-4px -2px 0}
-.rail>.tgrid::-webkit-scrollbar,.rail>.agrid::-webkit-scrollbar{display:none}
-.rail>div>a{scroll-snap-align:start}
-.rail .rbtn{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;border:1px solid var(--border);background:var(--surface);color:var(--brand-ink);font-size:20px;line-height:1;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.12);display:flex;align-items:center;justify-content:center;z-index:2}
-.rail .rbtn:hover{background:var(--brand-ink);color:#fff}
-.rail .rbtn.next{right:-22px}.rail .rbtn.prev{left:-22px}
-.rail .rbtn[hidden]{display:none}
-@media (max-width:1000px){.rail>.tgrid,.rail>.agrid{grid-auto-columns:calc((100% - 16px)/2)}}
-@media (max-width:640px){.rail>.tgrid,.rail>.agrid{grid-auto-columns:85%}.rail .rbtn.next{right:-6px}.rail .rbtn.prev{left:-6px}}
-/* data-hall feel: raised-floor grid behind the hero, an animated rack row, icons on the focus cards */
-body{overflow-x:clip}
-.hero{position:relative}
-.hero::before{content:"";position:absolute;inset:-60px -50vw -20px;z-index:-1;pointer-events:none;opacity:.10;
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='308' height='288' font-family='ui-monospace%2CConsolas%2Cmonospace' font-size='13' fill='%23a8326e'%3E%3Ctext x='4' y='18' opacity='0.71'%3E0%3C/text%3E%3Ctext x='70' y='18' opacity='0.40'%3E1%3C/text%3E%3Ctext x='92' y='18' opacity='0.62'%3E0%3C/text%3E%3Ctext x='114' y='18' opacity='0.78'%3E0%3C/text%3E%3Ctext x='136' y='18' opacity='0.50'%3E1%3C/text%3E%3Ctext x='180' y='18' opacity='0.67'%3E0%3C/text%3E%3Ctext x='224' y='18' opacity='0.98'%3E0%3C/text%3E%3Ctext x='268' y='18' opacity='0.47'%3E0%3C/text%3E%3Ctext x='290' y='18' opacity='0.79'%3E0%3C/text%3E%3Ctext x='26' y='42' opacity='0.64'%3E0%3C/text%3E%3Ctext x='48' y='42' opacity='0.56'%3E0%3C/text%3E%3Ctext x='70' y='42' opacity='0.58'%3E0%3C/text%3E%3Ctext x='114' y='42' opacity='0.51'%3E1%3C/text%3E%3Ctext x='136' y='42' opacity='0.50'%3E1%3C/text%3E%3Ctext x='180' y='42' opacity='0.77'%3E0%3C/text%3E%3Ctext x='224' y='42' opacity='0.41'%3E0%3C/text%3E%3Ctext x='268' y='42' opacity='0.77'%3E1%3C/text%3E%3Ctext x='26' y='66' opacity='0.64'%3E1%3C/text%3E%3Ctext x='48' y='66' opacity='0.64'%3E0%3C/text%3E%3Ctext x='92' y='66' opacity='0.44'%3E0%3C/text%3E%3Ctext x='114' y='66' opacity='0.91'%3E1%3C/text%3E%3Ctext x='136' y='66' opacity='0.91'%3E1%3C/text%3E%3Ctext x='158' y='66' opacity='0.71'%3E0%3C/text%3E%3Ctext x='268' y='66' opacity='0.83'%3E0%3C/text%3E%3Ctext x='290' y='66' opacity='0.35'%3E0%3C/text%3E%3Ctext x='4' y='90' opacity='0.64'%3E0%3C/text%3E%3Ctext x='26' y='90' opacity='0.65'%3E1%3C/text%3E%3Ctext x='48' y='90' opacity='0.65'%3E0%3C/text%3E%3Ctext x='70' y='90' opacity='0.93'%3E0%3C/text%3E%3Ctext x='136' y='90' opacity='0.80'%3E1%3C/text%3E%3Ctext x='158' y='90' opacity='0.50'%3E1%3C/text%3E%3Ctext x='268' y='90' opacity='0.89'%3E1%3C/text%3E%3Ctext x='4' y='114' opacity='0.38'%3E0%3C/text%3E%3Ctext x='26' y='114' opacity='0.39'%3E0%3C/text%3E%3Ctext x='92' y='114' opacity='0.44'%3E0%3C/text%3E%3Ctext x='136' y='114' opacity='0.41'%3E0%3C/text%3E%3Ctext x='180' y='114' opacity='0.62'%3E0%3C/text%3E%3Ctext x='202' y='114' opacity='0.64'%3E1%3C/text%3E%3Ctext x='246' y='114' opacity='0.82'%3E1%3C/text%3E%3Ctext x='26' y='138' opacity='0.40'%3E0%3C/text%3E%3Ctext x='114' y='138' opacity='0.64'%3E0%3C/text%3E%3Ctext x='136' y='138' opacity='0.94'%3E1%3C/text%3E%3Ctext x='202' y='138' opacity='0.78'%3E0%3C/text%3E%3Ctext x='224' y='138' opacity='0.79'%3E0%3C/text%3E%3Ctext x='246' y='138' opacity='0.93'%3E0%3C/text%3E%3Ctext x='268' y='138' opacity='0.81'%3E1%3C/text%3E%3Ctext x='290' y='138' opacity='0.70'%3E1%3C/text%3E%3Ctext x='4' y='162' opacity='0.89'%3E0%3C/text%3E%3Ctext x='48' y='162' opacity='0.71'%3E1%3C/text%3E%3Ctext x='92' y='162' opacity='0.86'%3E1%3C/text%3E%3Ctext x='136' y='162' opacity='0.82'%3E0%3C/text%3E%3Ctext x='180' y='162' opacity='0.99'%3E1%3C/text%3E%3Ctext x='224' y='162' opacity='0.46'%3E0%3C/text%3E%3Ctext x='246' y='162' opacity='0.55'%3E0%3C/text%3E%3Ctext x='268' y='162' opacity='0.68'%3E0%3C/text%3E%3Ctext x='26' y='186' opacity='0.50'%3E1%3C/text%3E%3Ctext x='70' y='186' opacity='0.74'%3E0%3C/text%3E%3Ctext x='92' y='186' opacity='0.47'%3E0%3C/text%3E%3Ctext x='136' y='186' opacity='0.72'%3E0%3C/text%3E%3Ctext x='180' y='186' opacity='0.51'%3E0%3C/text%3E%3Ctext x='202' y='186' opacity='0.56'%3E0%3C/text%3E%3Ctext x='246' y='186' opacity='0.65'%3E1%3C/text%3E%3Ctext x='268' y='186' opacity='0.42'%3E0%3C/text%3E%3Ctext x='70' y='210' opacity='0.90'%3E0%3C/text%3E%3Ctext x='92' y='210' opacity='0.53'%3E0%3C/text%3E%3Ctext x='136' y='210' opacity='0.67'%3E0%3C/text%3E%3Ctext x='158' y='210' opacity='0.93'%3E1%3C/text%3E%3Ctext x='202' y='210' opacity='0.87'%3E0%3C/text%3E%3Ctext x='290' y='210' opacity='0.73'%3E1%3C/text%3E%3Ctext x='92' y='234' opacity='0.75'%3E1%3C/text%3E%3Ctext x='114' y='234' opacity='0.53'%3E1%3C/text%3E%3Ctext x='158' y='234' opacity='0.98'%3E1%3C/text%3E%3Ctext x='224' y='234' opacity='0.72'%3E0%3C/text%3E%3Ctext x='268' y='234' opacity='0.83'%3E1%3C/text%3E%3Ctext x='290' y='234' opacity='0.75'%3E0%3C/text%3E%3Ctext x='70' y='258' opacity='0.84'%3E1%3C/text%3E%3Ctext x='114' y='258' opacity='0.64'%3E0%3C/text%3E%3Ctext x='136' y='258' opacity='0.57'%3E0%3C/text%3E%3Ctext x='246' y='258' opacity='0.88'%3E1%3C/text%3E%3Ctext x='268' y='258' opacity='0.38'%3E0%3C/text%3E%3Ctext x='4' y='282' opacity='0.55'%3E0%3C/text%3E%3Ctext x='26' y='282' opacity='0.72'%3E0%3C/text%3E%3Ctext x='48' y='282' opacity='0.78'%3E0%3C/text%3E%3Ctext x='114' y='282' opacity='0.65'%3E0%3C/text%3E%3Ctext x='136' y='282' opacity='0.41'%3E0%3C/text%3E%3Ctext x='202' y='282' opacity='0.97'%3E1%3C/text%3E%3Ctext x='268' y='282' opacity='1.00'%3E1%3C/text%3E%3Ctext x='290' y='282' opacity='0.72'%3E1%3C/text%3E%3C/svg%3E");background-size:308px 288px;animation:digits 60s linear infinite;
-  -webkit-mask-image:radial-gradient(ellipse 70% 80% at 50% 40%,#000 20%,transparent 75%);mask-image:radial-gradient(ellipse 70% 80% at 50% 40%,#000 20%,transparent 75%)}
-@keyframes digits{to{background-position:0 288px}}
-@media (prefers-reduced-motion:reduce){.hero::before{animation:none}}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .hero::before{opacity:.14}}
-.fc .fic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--brand) 10%,var(--surface));color:var(--brand-ink);margin-bottom:4px}
-.fc .fic svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-#why{padding-top:32px}
-.whyc{padding:28px;display:grid;gap:24px}
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
-.stats div{display:flex;flex-direction:column;gap:4px;padding-left:14px;border-left:3px solid color-mix(in srgb,var(--brand) 45%,var(--border))}
-.stats b{font-size:32px;letter-spacing:-.03em;line-height:1.1;color:var(--text)}
-.stats span{font-size:13.5px;color:var(--text2)}
-.whycta{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px}
-.whycta p{margin:0;font-size:15.5px;color:var(--text);max-width:60ch}
-.whycta .btns{display:flex;gap:10px;flex-wrap:wrap}
-@media (max-width:820px){.stats{grid-template-columns:1fr 1fr}}
-</style>
+<link rel="stylesheet" href="shared/css/home.css?v=1">
 <meta name="author" content="Mutaz Othman">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://www.oenergylab.com/#org","name":"Othman Energy Lab","url":"https://www.oenergylab.com/","logo":"https://www.oenergylab.com/shared/img/apple-touch-icon.png","email":"Mutaz.othman@outlook.com","slogan":"Code-based. Beyond the minimum.","founder":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"description":"Engineering tools and analysis that guide engineers and clients to the right cooling and energy system for critical and high-demand buildings: less energy, lower cost and a cleaner planet."},{"@type":"WebSite","@id":"https://www.oenergylab.com/#website","name":"Othman Energy Lab","url":"https://www.oenergylab.com/","publisher":{"@id":"https://www.oenergylab.com/#org"},"inLanguage":"en"},{"@type":"Person","@id":"https://www.oenergylab.com/about/#mutaz-othman","name":"Mutaz Othman","honorificPrefix":"Eng.","jobTitle":"Mechanical Design Engineer, Mission-Critical and High-Demand Buildings","description":"Mechanical design engineer with 11 years of experience in the GCC, designing HVAC and cooling systems for mission-critical facilities (data centers, healthcare) and high-demand buildings such as malls and high-rise towers. Founder of Othman Energy Lab.","url":"https://www.oenergylab.com/about/","sameAs":["https://www.linkedin.com/in/mutaz-othman-48aa1556/"],"worksFor":{"@id":"https://www.oenergylab.com/#org"},"knowsAbout":["Data center cooling","HVAC design","Chilled water plants","Liquid cooling","Thermal energy storage","ASHRAE 90.1","ASHRAE 90.4","Energy efficiency","Healthcare HVAC","High-rise building HVAC"]}]}</script>
 </head>
 <body>
 <header class="sitebar" data-root="" data-page="home"></header>
 
-<main class="wrap">
-  <div class="hero">
-    <div>
-      <h1>Choose the right system.</h1>
-      <ul class="saves"><li>Save energy</li><li>Save the environment</li><li>Save money</li></ul>
-      <p class="lead">We guide engineers and clients to the right system for every project: the most efficient design, built on the latest technology and a practical approach, that goes beyond conventional systems. Better for the environment, and for the client’s budget.</p>
+<main>
+  <section class="hx">
+    <div class="wrap">
+      <div class="hx-top">
+        <div class="hx-txt">
+          <p class="hx-eye">Data center cooling · hourly plant simulation</p>
+          <h1>Choose the right system.</h1>
+          <p class="hx-lead">Free engineering tools that run the cooling plant through every hour of a measured weather year and rank the options by energy, peak power, water and CO₂. Based on ASHRAE 90.1 and 90.4.</p>
+          <div class="hx-cta"><a class="btn primary" href="data-centers/cooling-plant/index.html">Open the Cooling Plant Selector</a><a class="btn" href="#tools">All tools</a></div>
+        </div>
+        <dl class="hx-spec" aria-label="What the simulation shows">
+          <div><dt>Plant</dt><dd>Water-cooled chillers, cooling towers, free cooling</dd></div>
+          <div><dt>Site</dt><dd>Dubai, UAE · TMYx 2011–2025</dd></div>
+          <div><dt>Load</dt><dd>20 MW IT · liquid 30/40 °C</dd></div>
+        </dl>
+      </div>
+      <figure class="hx-sim">
+        <figcaption><span class="dotlive" aria-hidden="true"></span><b>Cooling Plant Selector</b><span>Year view · each month at its worst ambient</span><button type="button" class="hx-pp" aria-label="Pause video">Pause</button></figcaption>
+        <video class="hx-vid" src="shared/img/home/plant-sim.mp4" poster="shared/img/home/plant-sim.jpg" muted loop playsinline preload="metadata" width="1280" height="664" aria-label="Recording of the plant simulation: valves, pumps, chillers and the cooling tower change state month by month over a year in Dubai"></video>
+      </figure>
     </div>
-    <figure class="heroart" aria-label="Illustration: a critical building cooled by a chiller plant and a heat-rejection unit, with water flowing between them">
-      <svg viewBox="0 0 560 400" role="img">
-        <defs>
-          <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:color-mix(in srgb,var(--brand) 14%,var(--surface))"/><stop offset="1" style="stop-color:var(--surface)"/></linearGradient>
-          <linearGradient id="bld" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--surface)"/><stop offset="1" style="stop-color:color-mix(in srgb,var(--text) 5%,var(--surface))"/></linearGradient>
-        </defs>
-        <clipPath id="framec"><rect x="1" y="1" width="558" height="398" rx="18"/></clipPath>
-        <rect x="1" y="1" width="558" height="398" rx="18" fill="url(#sky)"/>
-        <g clip-path="url(#framec)"><rect class="ground" x="1" y="300" width="558" height="99"/><path class="groundline" d="M1 300H559"/></g>
-        <rect class="frame" x="1" y="1" width="558" height="398" rx="18" fill="none"/>
-        <g class="sun"><circle cx="500" cy="58" r="20"/><path d="M500 26v-8M500 98v-8M468 58h-8M540 58h-8M477 35l-6-6M529 87l-6-6M523 35l6-6M471 87l6-6"/></g>
-        <text class="lbl" x="125" y="100" text-anchor="middle">Critical building</text>
-        <rect class="bld" x="40" y="112" width="170" height="188" rx="6" fill="url(#bld)"/>
-        <path class="roof" d="M34 112H216"/>
-        <g class="rack"><rect x="58" y="150" width="38" height="132" rx="3"/><rect x="106" y="150" width="38" height="132" rx="3"/><rect x="154" y="150" width="38" height="132" rx="3"/></g>
-        <g class="slots"><path d="M64 166h26M64 184h26M64 202h26M64 220h26M64 238h26M64 256h26M112 166h26M112 184h26M112 202h26M112 220h26M112 238h26M112 256h26M160 166h26M160 184h26M160 202h26M160 220h26M160 238h26M160 256h26"/></g>
-        <g class="led"><circle cx="88" cy="166" r="2"/><circle cx="88" cy="202" r="2" style="animation-delay:.6s"/><circle cx="136" cy="184" r="2" style="animation-delay:.3s"/><circle cx="136" cy="238" r="2" style="animation-delay:.9s"/><circle cx="184" cy="166" r="2" style="animation-delay:.45s"/><circle cx="184" cy="220" r="2" style="animation-delay:1.1s"/></g>
-        <path class="pipe sup" d="M250 244H212"/><path class="pipe sup flow" d="M250 244H212"/>
-        <path class="pipe ret" d="M212 276H250"/><path class="pipe ret flow" d="M212 276H250"/>
-        <rect class="unit" x="250" y="226" width="120" height="66" rx="8"/>
-        <circle class="comp" cx="284" cy="259" r="17"/><circle class="compi" cx="284" cy="259" r="7"/>
-        <path class="vent" d="M318 242h36M318 252h36M318 262h36M318 272h36"/>
-        <text class="lbl" x="310" y="324" text-anchor="middle">Chiller plant</text>
-        <path class="pipe ret" d="M370 240H384V204H404"/><path class="pipe ret flow" d="M370 240H384V204H404"/>
-        <path class="pipe sup" d="M404 222H394V276H370"/><path class="pipe sup flow" d="M404 222H394V276H370"/>
-        <path class="legs" d="M414 236V300M520 236V300"/>
-        <rect class="unit" x="404" y="160" width="126" height="76" rx="8"/>
-        <circle class="fanring" cx="439" cy="198" r="24"/><circle class="fanring" cx="495" cy="198" r="24"/>
-        <g class="fan"><ellipse cx="439" cy="198" rx="5" ry="19"/><ellipse cx="439" cy="198" rx="5" ry="19" transform="rotate(60 439 198)"/><ellipse cx="439" cy="198" rx="5" ry="19" transform="rotate(120 439 198)"/></g>
-        <g class="fan" style="animation-duration:2.9s"><ellipse cx="495" cy="198" rx="5" ry="19"/><ellipse cx="495" cy="198" rx="5" ry="19" transform="rotate(60 495 198)"/><ellipse cx="495" cy="198" rx="5" ry="19" transform="rotate(120 495 198)"/></g>
-        <g class="heat"><path d="M428 150c-6-8 6-14 0-22s6-14 0-22"/><path d="M467 150c-6-8 6-14 0-22s6-14 0-22" style="animation-delay:.8s"/><path d="M506 150c-6-8 6-14 0-22s6-14 0-22" style="animation-delay:1.6s"/></g>
-        <text class="lbl" x="467" y="324" text-anchor="middle">Heat rejection</text>
-        <g class="key"><path class="sup" d="M40 366h22"/><text x="70" y="370">Chilled supply</text><path class="ret" d="M190 366h22"/><text x="220" y="370">Warm return</text></g>
-      </svg>
-    </figure>
-  </div>
-
-
-  <section id="tools">
-    <div class="shead">
-      <h2>Tools</h2>
-    </div>
-    <div class="rail"><button class="rbtn prev" type="button" aria-label="Previous" hidden>←</button><button class="rbtn next" type="button" aria-label="Next">→</button>
-    <div class="tgrid">
-      <a class="card tcard" href="data-centers/cooling-plant/index.html">
-        <div class="thumb" aria-hidden="true">
-          <svg viewBox="0 0 400 210">
-            <rect class="tbg" width="400" height="210"/>
-            <rect class="win" x="18" y="16" width="364" height="178" rx="10"/>
-            <circle class="dot" cx="34" cy="31" r="3.5"/><circle class="dot" cx="46" cy="31" r="3.5"/><circle class="dot" cx="58" cy="31" r="3.5"/>
-            <path class="sep" d="M18 44H382M206 44V194"/>
-            <text class="tt" x="34" y="64">Monthly operation</text>
-            <text class="tt" x="222" y="64">Ranking</text>
-            <g class="m">
-              <rect class="fc" x="34" y="78" width="9" height="96"/><rect class="pt" x="34" y="174" width="9" height="0"/>
-              <rect class="fc" x="47" y="96" width="9" height="78"/><rect class="pt" x="47" y="78" width="9" height="18"/>
-              <rect class="fc" x="60" y="110" width="9" height="64"/><rect class="pt" x="60" y="78" width="9" height="32"/>
-              <rect class="fc" x="73" y="134" width="9" height="40"/><rect class="pt" x="73" y="96" width="9" height="38"/><rect class="ch" x="73" y="78" width="9" height="18"/>
-              <rect class="fc" x="86" y="162" width="9" height="12"/><rect class="pt" x="86" y="112" width="9" height="50"/><rect class="ch" x="86" y="78" width="9" height="34"/>
-              <rect class="pt" x="99" y="128" width="9" height="46"/><rect class="ch" x="99" y="78" width="9" height="50"/>
-              <rect class="pt" x="112" y="132" width="9" height="42"/><rect class="ch" x="112" y="78" width="9" height="54"/>
-              <rect class="pt" x="125" y="132" width="9" height="42"/><rect class="ch" x="125" y="78" width="9" height="54"/>
-              <rect class="pt" x="138" y="124" width="9" height="50"/><rect class="ch" x="138" y="78" width="9" height="46"/>
-              <rect class="fc" x="151" y="150" width="9" height="24"/><rect class="pt" x="151" y="104" width="9" height="46"/><rect class="ch" x="151" y="78" width="9" height="26"/>
-              <rect class="fc" x="164" y="118" width="9" height="56"/><rect class="pt" x="164" y="82" width="9" height="36"/>
-              <rect class="fc" x="177" y="88" width="9" height="86"/><rect class="pt" x="177" y="78" width="9" height="10"/>
-            </g>
-            <g class="rk">
-              <rect class="lab" x="222" y="80" width="40" height="9" rx="4.5"/><rect class="best" x="270" y="78" width="94" height="13" rx="4"/><circle class="ok" cx="356" cy="84.5" r="4"/>
-              <rect class="lab" x="222" y="106" width="40" height="9" rx="4.5"/><rect class="bar" x="270" y="104" width="74" height="13" rx="4"/>
-              <rect class="lab" x="222" y="132" width="40" height="9" rx="4.5"/><rect class="bar" x="270" y="130" width="54" height="13" rx="4"/>
-              <rect class="lab" x="222" y="158" width="40" height="9" rx="4.5"/><rect class="bar" x="270" y="156" width="42" height="13" rx="4"/>
-            </g>
-          </svg>
-        </div>
-        <div class="tbody">
-          <div class="tmeta"><span class="tag top">Most used</span><span>Data Centers</span></div>
-          <h3>Cooling Plant Selector</h3>
-          <p>Find the best cooling plant for your site: energy, peak power, water and CO₂.</p>
-          <span class="open">Open tool →</span>
-        </div>
-      </a>
-      <a class="card tcard" href="data-centers/low-carbon-cooling/index.html">
-        <div class="thumb" aria-hidden="true">
-          <svg viewBox="0 0 400 210">
-            <rect class="tbg" width="400" height="210"/>
-            <rect class="win" x="18" y="16" width="364" height="178" rx="10"/>
-            <circle class="dot" cx="34" cy="31" r="3.5"/><circle class="dot" cx="46" cy="31" r="3.5"/><circle class="dot" cx="58" cy="31" r="3.5"/>
-            <path class="sep" d="M18 44H382"/>
-            <text class="tt" x="34" y="64">Annual CO₂ by source</text>
-            <g class="rk">
-              <rect class="lab" x="34" y="80" width="44" height="10" rx="5"/><rect class="pt" x="90" y="78" width="250" height="14" rx="3"/><rect class="fc" x="340" y="78" width="10" height="14"/><rect class="ch" x="350" y="78" width="8" height="14" rx="2"/>
-              <rect class="lab" x="34" y="106" width="44" height="10" rx="5"/><rect class="pt" x="90" y="104" width="196" height="14" rx="3"/><rect class="ch" x="286" y="104" width="8" height="14" rx="2"/>
-              <rect class="lab" x="34" y="132" width="44" height="10" rx="5"/><rect class="pt" x="90" y="130" width="122" height="14" rx="3"/><rect class="fc" x="212" y="130" width="8" height="14"/><rect class="ch" x="220" y="130" width="7" height="14" rx="2"/>
-              <rect class="lab" x="34" y="158" width="44" height="10" rx="5"/><rect class="pt" x="90" y="156" width="88" height="14" rx="3"/><rect class="fc" x="178" y="156" width="12" height="14"/><rect class="ch" x="190" y="156" width="7" height="14" rx="2"/>
-            </g>
-            <text class="tt" x="262" y="168" style="fill:var(--brand-ink);font-size:15px;font-weight:800">−56% CO₂</text>
-          </svg>
-        </div>
-        <div class="tbody">
-          <div class="tmeta"><span class="tag ok">New</span><span>Data Centers</span></div>
-          <h3>Low-Carbon Cooling Selector</h3>
-          <p>Find the cooling system with the lowest CO₂ for your city.</p>
-          <span class="open">Open tool →</span>
-        </div>
-      </a>
-      <a class="card tcard" href="data-centers/rack-cooling/index.html">
-        <div class="thumb" aria-hidden="true">
-          <svg viewBox="0 0 400 210">
-            <rect class="tbg" width="400" height="210"/>
-            <rect class="win" x="18" y="16" width="364" height="178" rx="10"/>
-            <circle class="dot" cx="34" cy="31" r="3.5"/><circle class="dot" cx="46" cy="31" r="3.5"/><circle class="dot" cx="58" cy="31" r="3.5"/>
-            <path class="sep" d="M18 44H382"/>
-            <text class="tt" x="34" y="64">Load jump: coolant return</text>
-            <g class="tk"><rect x="34" y="78" width="46" height="96" rx="4"/><rect class="lvl" x="40" y="86" width="34" height="10" rx="2"/><rect class="lvl" x="40" y="102" width="34" height="10" rx="2"/><rect class="lvl" x="40" y="118" width="34" height="10" rx="2"/><rect class="lvl" x="40" y="134" width="34" height="10" rx="2"/><rect class="lvl" x="40" y="150" width="34" height="10" rx="2"/></g>
-            <path class="cap" d="M100 96H366" style="stroke:var(--bad)"/>
-            <path class="orig" d="M100 150C130 150 140 80 170 84S210 130 260 138 340 140 366 140"/>
-            <path class="cut" d="M100 156C130 156 145 98 175 100S215 134 260 140 340 142 366 142"/>
-          </svg>
-        </div>
-        <div class="tbody">
-          <div class="tmeta"><span>Data Centers</span></div>
-          <h3>Liquid Rack Cooling</h3>
-          <p>Coolant flow, supply temperature and safe minimum flow for each GPU rack.</p>
-          <span class="open">Open tool →</span>
-        </div>
-      </a>
-      <a class="card tcard" href="data-centers/peak-shaving-tank/index.html">
-        <div class="thumb" aria-hidden="true">
-          <svg viewBox="0 0 400 210">
-            <rect class="tbg" width="400" height="210"/>
-            <rect class="win" x="18" y="16" width="364" height="178" rx="10"/>
-            <circle class="dot" cx="34" cy="31" r="3.5"/><circle class="dot" cx="46" cy="31" r="3.5"/><circle class="dot" cx="58" cy="31" r="3.5"/>
-            <path class="sep" d="M18 44H382"/>
-            <text class="tt" x="34" y="64">Hottest day: plant power</text>
-            <path class="shave" d="M120 106C150 62 210 58 240 106Z"/>
-            <path class="rech" d="M240 106C252 106 262 150 278 158C268 158 258 150 246 148Z"/>
-            <path class="orig" d="M34 172C70 150 100 120 120 106C150 62 210 58 240 106C246 120 252 148 262 152C300 160 340 166 366 170"/>
-            <path class="cut" d="M34 172C70 150 100 120 120 106H240C252 106 262 150 278 158C310 162 340 166 366 170"/>
-            <path class="cap" d="M34 106H366"/>
-            <g class="tk"><rect x="318" y="58" width="34" height="40" rx="5"/><rect class="lvl" x="318" y="76" width="34" height="22" rx="5"/></g>
-          </svg>
-        </div>
-        <div class="tbody">
-          <div class="tmeta"><span>Data Centers</span></div>
-          <h3>Peak Shaving Tank</h3>
-          <p>Size a chilled-water tank that cuts the cooling plant’s peak power.</p>
-          <span class="open">Open tool →</span>
-        </div>
-      </a>
-      <a class="card tcard" href="data-centers/ride-through-tank/index.html">
-        <div class="thumb" aria-hidden="true">
-          <svg viewBox="0 0 400 210">
-            <rect class="tbg" width="400" height="210"/>
-            <rect class="win" x="18" y="16" width="364" height="178" rx="10"/>
-            <circle class="dot" cx="34" cy="31" r="3.5"/><circle class="dot" cx="46" cy="31" r="3.5"/><circle class="dot" cx="58" cy="31" r="3.5"/>
-            <path class="sep" d="M18 44H382"/>
-            <text class="tt" x="34" y="64">Power cut: cooling keeps running</text>
-            <path class="cap" d="M40 120H360"/>
-            <path class="orig" d="M40 100H150V170H230V100H360"/>
-            <path class="cut" d="M40 100H360"/>
-            <g class="tk"><rect x="180" y="76" width="40" height="80" rx="6"/><rect class="lvl" x="180" y="116" width="40" height="40" rx="6"/></g>
-          </svg>
-        </div>
-        <div class="tbody">
-          <div class="tmeta"><span>Data Centers</span></div>
-          <h3>Ride-Through Tank</h3>
-          <p>Size the chilled-water tank that keeps cooling running through a power cut.</p>
-          <span class="open">Open tool →</span>
-        </div>
-      </a>
-    </div></div>
   </section>
 
-  <section id="articles">
-    <div class="shead">
-      <h2>Articles</h2>
+  <section class="facts" aria-label="Key figures">
+    <div class="wrap facts-in">
+      <div><b data-n="8760">8,760</b><span>hours simulated per weather year</span></div>
+      <div><b data-n="7">7</b><span>cooling plants compared</span></div>
+      <div><b data-n="33">33</b><span>cities with measured weather</span></div>
+      <div><b data-n="5">5</b><span>free tools, no sign-up</span></div>
     </div>
+  </section>
+
+  <section class="cx wrap rv" id="cities">
+    <div class="cx-head">
+      <div>
+        <p class="kick">Results by city</p>
+        <h2>Same data hall, 33 climates.</h2>
+        <p class="sub">A 20 MW data hall run through each city’s weather year. Pick a city to see how the seven plants compare.</p>
+      </div>
+      <label class="cx-pick"><span>City</span><select id="cxCity" aria-label="City"></select></label>
+    </div>
+    <div class="cx-body card">
+      <div class="cx-sum">
+        <p class="cx-l">Top-ranked plant</p>
+        <h3 id="cxBest">–</h3>
+        <dl class="cx-kpi">
+          <div><dt>Cooling electricity</dt><dd><b id="cxE">–</b> GWh/yr</dd></div>
+          <div><dt>pPUE (cooling)</dt><dd><b id="cxP">–</b></dd></div>
+          <div><dt>Water</dt><dd><b id="cxW">–</b> k m³/yr</dd></div>
+          <div><dt>Less than air-cooled</dt><dd><b id="cxS">–</b> %</dd></div>
+        </dl>
+        <p class="cx-max">Hottest hour in the weather year: <b id="cxMax">–</b> °C dry-bulb</p>
+        <a class="cx-go" id="cxGo" href="data-centers/cooling-plant/index.html">Open this city in the Cooling Plant Selector →</a>
+      </div>
+      <div class="cx-chart">
+        <p class="cx-l">Cooling plant electricity, GWh per year</p>
+        <ol id="cxBars" class="cx-bars"></ol>
+      </div>
+      <div class="cx-prog" aria-hidden="true"><i id="cxProg"></i></div>
+    </div>
+    <p class="cx-basis">20 MW IT at 80 % operating load · 80 % liquid at 30/40 °C, 20 % air at 20/30 °C · water available · ranked on energy, peak power, water, CO₂ and cost with the Cooling Plant Selector’s default inputs. Screening-level results.</p>
+  </section>
+
+  <section class="tx wrap rv" id="tools">
+    <div class="cx-head"><div><p class="kick">Tools</p><h2>Run it on your project.</h2></div><a class="more" href="data-centers/index.html">Data center tools →</a></div>
+    <a class="tx-main card" href="data-centers/cooling-plant/index.html">
+      <span class="tx-img"><img src="shared/img/home/cooling-plant.jpg" alt="Cooling Plant Selector results table: seven plants ranked by electricity, peak power, water, CO₂, pPUE and WUE" width="960" height="541" loading="lazy" decoding="async"></span>
+      <span class="tx-body">
+        <span class="tx-tag">Most used</span>
+        <h3>Cooling Plant Selector</h3>
+        <p>Seven cooling plants simulated hour by hour for your city and IT load. Compare energy, peak power, water, CO₂ and cost, then follow the chosen plant through the year in the plant view.</p>
+        <span class="tx-list"><span>8,760 h simulation</span><span>ASHRAE 90.4 MLC check</span><span>PDF and Excel report</span></span>
+        <span class="open">Open tool →</span>
+      </span>
+    </a>
+    <div class="tx-grid">
+      <a class="tx-card card" href="data-centers/low-carbon-cooling/index.html">
+        <span class="tx-img"><img src="shared/img/home/low-carbon-cooling.jpg" alt="Low-Carbon Cooling Selector: annual CO₂ of each plant by source" width="960" height="540" loading="lazy" decoding="async"></span>
+        <span class="tx-body"><h3>Low-Carbon Cooling Selector</h3><p>Yearly CO₂ of each plant from electricity, water supply and refrigerant leakage.</p><span class="open">Open tool →</span></span>
+      </a>
+      <a class="tx-card card" href="data-centers/peak-shaving-tank/index.html">
+        <span class="tx-img"><img src="shared/img/home/peak-shaving-tank.jpg" alt="Peak Shaving Tank simulation: the tank discharging on the hottest design day" width="960" height="540" loading="lazy" decoding="async"></span>
+        <span class="tx-body"><h3>Peak Shaving Tank</h3><p>A chilled-water tank that carries the hottest hours, so the plant is rated lower.</p><span class="open">Open tool →</span></span>
+      </a>
+      <a class="tx-card card" href="data-centers/ride-through-tank/index.html">
+        <span class="tx-img"><img src="shared/img/home/ride-through-tank.jpg" alt="Ride-Through Tank simulation: cooling held through a power changeover until the chillers restart" width="960" height="540" loading="lazy" decoding="async"></span>
+        <span class="tx-body"><h3>Ride-Through Tank</h3><p>Cooling held through a power cut, minute by minute, until the chillers restart.</p><span class="open">Open tool →</span></span>
+      </a>
+      <a class="tx-card card" href="data-centers/rack-cooling/index.html">
+        <span class="tx-img"><img src="shared/img/home/rack-cooling.jpg" alt="Liquid Rack Cooling: coolant flow per rack and the coolant return after a load jump" width="960" height="540" loading="lazy" decoding="async"></span>
+        <span class="tx-body"><h3>Liquid Rack Cooling</h3><p>Coolant flow, supply temperature and safe minimum flow for each GPU rack.</p><span class="open">Open tool →</span></span>
+      </a>
+    </div>
+  </section>
+
+  <section id="articles" class="wrap rv">
+    <div class="cx-head"><div><p class="kick">Articles</p><h2>Method and worked examples.</h2></div><a class="more" href="articles/index.html">All articles →</a></div>
     <div class="rail"><button class="rbtn prev" type="button" aria-label="Previous" hidden>←</button><button class="rbtn next" type="button" aria-label="Next">→</button>
     <div class="agrid">
       <a class="card acard" href="articles/how-to-use-cooling-plant-selector/index.html"><div class="photo" aria-hidden="true"><img src="shared/img/articles/how-to-use-cooling-plant-selector.jpg" alt="" loading="lazy" decoding="async"></div><span class="atag">Cooling Plant Selector</span><h3>How to use the Cooling Plant Selector</h3><p>Step-by-step guide to the free Cooling Plant Selector: choose the city, enter the IT load and loop temperatures, read the ranked cooling plants, the design cases, energy, water, carbon and cost, and export a PDF or Excel report.</p><span class="open">Read article →</span></a>
@@ -327,52 +143,23 @@ body{overflow-x:clip}
       <a class="card acard" href="articles/cooling-towers-vs-adiabatic-vs-dry-coolers/index.html"><div class="photo" aria-hidden="true"><img src="shared/img/articles/cooling-towers-vs-adiabatic-vs-dry-coolers.jpg" alt="" loading="lazy" decoding="async"></div><span class="atag">Cooling Plant Selector</span><h3>Cooling towers vs adiabatic coolers vs dry coolers for data centers in hot climates</h3><p>How cooling towers, adiabatic coolers, dry coolers and hybrid plants compare for data centers in hot climates: approaches, free cooling, electrical peak, energy, water and carbon, with a 100 MW Dubai example.</p><span class="open">Read article →</span></a>
       <a class="card acard" href="articles/gb300-nvl72-liquid-cooling/index.html"><div class="photo" aria-hidden="true"><img src="shared/img/articles/gb300-nvl72-liquid-cooling.jpg" alt="" loading="lazy" decoding="async"></div><span class="atag">Liquid Rack Cooling</span><h3>NVIDIA GB300 NVL72 liquid cooling: coolant flow, supply temperature and minimum flow</h3><p>What an NVIDIA GB300 NVL72 rack needs from the liquid cooling system: about 135 kW, 90% to liquid, 25–45 °C supply, 59–177 L/min of coolant, the safe minimum flow and why the CDU response matters.</p><span class="open">Read article →</span></a>
     </div></div>
-    <a class="allart" href="articles/index.html">All articles →</a>
   </section>
 
-  <section id="focus">
-    <div class="shead">
-      <h2>Our focus</h2>
-    </div>
-    <div class="focus">
-      <a class="card fc" href="data-centers/index.html">
-        <span class="fic"><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M8 6h5M8 10h5M8 14h5M8 18h5"/><circle cx="16" cy="6" r=".6"/><circle cx="16" cy="14" r=".6"/></svg></span>
-        <h3>Critical buildings</h3>
-        <p>Data centers and other mission-critical facilities, where cooling must never stop and runs every hour of the year.</p>
-        <span class="open">Data centers →</span>
-      </a>
-      <div class="card fc">
-        <span class="fic"><svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V7l7-4 7 4v14"/><path d="M9 10h2M13 10h2M9 14h2M13 14h2M10 21v-3h4v3"/></svg></span>
-        <h3>High-demand buildings</h3>
-        <p>Buildings with large cooling and energy loads, where the system choice drives the running cost for decades.</p>
+  <section class="lab rv">
+    <div class="wrap lab-in">
+      <div>
+        <p class="kick">Othman Energy Lab</p>
+        <h2>Have a project? Send the data.</h2>
+        <p>Mechanical design for data centers, healthcare and high-demand buildings. Send the city, IT load and loop temperatures, and get a plant comparison from the same model the tools use.</p>
+        <p class="lab-by">Eng. Mutaz Othman · mechanical design engineer, 11 years on mission-critical projects in the GCC</p>
       </div>
-      <div class="card fc">
-        <span class="fic"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span>
-        <h3>Energy and cost saving</h3>
-        <p>Cutting energy use and running cost with the right system, beyond conventional design.</p>
-      </div>
+      <div class="lab-btns"><a class="btn primary" href="contact/index.html">Send your project data</a><a class="btn ghost" href="about/index.html">About the lab</a></div>
     </div>
   </section>
-
-  <section id="why">
-    <div class="shead"><h2>Why Othman Energy Lab</h2></div>
-    <div class="card whyc">
-      <div class="whycta"><p>Data centers, healthcare, malls and high-rise towers: the right system, proven in numbers.</p>
-        <div class="btns"><a class="btn primary" href="contact/index.html">Contact us</a><a class="btn" href="about/index.html">About us</a></div></div>
-    </div>
-  </section>
-
-
 </main>
 
 <footer class="sitefoot" data-root=""></footer>
 <script src="shared/js/site.js"></script>
-
-<script>
-document.querySelectorAll('.rail').forEach(function(rl){var g=rl.querySelector('.tgrid,.agrid'),p=rl.querySelector('.prev'),n=rl.querySelector('.next');
-function upd(){p.hidden=g.scrollLeft<8;n.hidden=g.scrollLeft+g.clientWidth>=g.scrollWidth-8;}
-function step(d){var c=g.querySelector('a');g.scrollBy({left:d*(c?c.offsetWidth+16:300),behavior:'smooth'});}
-p.onclick=function(){step(-1)};n.onclick=function(){step(1)};g.addEventListener('scroll',upd,{passive:true});addEventListener('resize',upd);upd();});
-</script>
+<script src="shared/js/home.js?v=1"></script>
 </body>
 </html>

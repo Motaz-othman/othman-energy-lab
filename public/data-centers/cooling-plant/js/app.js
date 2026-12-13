@@ -151,6 +151,8 @@ document.querySelectorAll('#inputs label[for]').forEach(l=>{ const el=$(l.htmlFo
   addEventListener('oel:run',()=>{ line(); status(); mark(); }); line(); mark();
 })();
 if(window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',run);
+// ?city=<id> (links from the home page) opens that built-in city
+{ const q=new URLSearchParams(location.search).get('city'); if(q&&CITIES.some(c=>c.id===q)) $('city').value=q; }
 loadCity();
 
 // input labels that repeat between the two loops
