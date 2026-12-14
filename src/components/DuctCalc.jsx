@@ -97,7 +97,9 @@ export default function DuctCalc() {
 
   // result list: for the rectangle when a duct size is entered, else for the round duct
   // a rectangle is reported as its equivalent round duct (diameter De, same airflow): the basis of its friction loss
-  const res = rc ? { De: rc.De, area: Math.PI * rc.De ** 2 / 4, V: r.Q / (Math.PI * rc.De ** 2 / 4), Re: rc.Re, f: rc.f, Pv: rc.PvDe, S: rc.S } : r ? { De: r.D, area: r.area, V: r.V, Re: r.Re, f: r.f, Pv: r.Pv, S: r.S } : null;
+  // with the velocity ticked, the flow values stay at that velocity (the round duct), as in classic duct sizers
+  const vFix = !!rc && locks.includes('V');
+  const res = vFix ? { De: rc.De, area: r.area, V: r.V, Re: r.Re, f: r.f, Pv: r.Pv, S: r.S } : rc ? { De: rc.De, area: Math.PI * rc.De ** 2 / 4, V: r.Q / (Math.PI * rc.De ** 2 / 4), Re: rc.Re, f: rc.f, Pv: rc.PvDe, S: rc.S } : r ? { De: r.D, area: r.area, V: r.V, Re: r.Re, f: r.f, Pv: r.Pv, S: r.S } : null;
   const msgs = [out.err, out.rectErr, ...(r ? r.warnings : []), ...(rc ? rc.warnings.filter((w) => !(r && r.warnings.includes(w))) : [])].filter(Boolean);
 
   const row = ({ k, q, name }) => {
@@ -172,7 +174,7 @@ export default function DuctCalc() {
           {resRow('Velocity pressure', res ? fmt('P', res.Pv) : '', U('P'))}
           {resRow('Head loss', res ? fmt('S', res.S) : '', U('S'))}
           {rc && resRow('Aspect ratio', `${nf(rc.aspect, 1)} : 1`, rc.aspect > CONFIG.maxAspect ? 'above 4:1' : '')}
-          <p className="dz-for">{res ? (rc ? `For the ${fmt('D', rc.a)} × ${fmt('D', rc.b)} ${U('D')} duct, as its equivalent round duct.` : 'For the round duct.') : 'Tick two values and enter them.'}</p>
+          <p className="dz-for">{res ? (vFix ? `${fmt('D', rc.a)} × ${fmt('D', rc.b)} ${U('D')} duct; flow values at the fixed velocity (${fmt('D', r.D)} ${U('D')} round).` : rc ? `For the ${fmt('D', rc.a)} × ${fmt('D', rc.b)} ${U('D')} duct, as its equivalent round duct.` : 'For the round duct.') : 'Tick two values and enter them.'}</p>
         </div>
         </div>
         {msgs.length > 0 && <ul className={`dz-msg${out.err ? ' err' : ''}`} role="alert">{msgs.map((m) => <li key={m}>{m}</li>)}</ul>}
