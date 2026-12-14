@@ -44,6 +44,8 @@ const ld = {"@context":"https://schema.org","@graph":[
 <script is:inline type="application/ld+json" set:html={JSON.stringify(ld)}></script>
 <style>
   .dmain{padding:0 28px 28px}
+  /* the calculator window carries the title on desktop; the h1 stays for screen readers and search */
+  @media (min-width:901px){.pagehead{padding:10px 28px 8px}.pagehead h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;margin:0}}
   @media (max-width:900px){.dmain{padding:0 16px}}
 </style>
 </head>

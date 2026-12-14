@@ -76,11 +76,24 @@ html.eng .dz-units button[aria-pressed=true]{background:#fff;color:var(--navy,#0
   .dc-print pre{white-space:pre-wrap;font:13px/1.6 var(--font,sans-serif)}
 }
 
-/* laptop and wider: air, sizing and results side by side, so the whole window fits a 14-inch screen */
-@media (min-width:1200px){
-  .dz-wrap{max-width:1240px}
-  .dz-body{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
-  .dz-body>.dz-sec{border-bottom:0;border-right:1px solid var(--border)}
-  .dz-body>.dz-sec:last-child{border-right:0}
-  .dz-body+.dz-msg,.dz-body+.dz-foot{border-top:1px solid var(--border)}
+/* desktop: compact rows (like a desktop calculator window), so the whole window fits a 14-inch laptop at 100% */
+@media (min-width:561px){
+  .dz-title{padding:4px 12px}
+  .dz-units button{min-height:24px;padding:1px 10px}
+  .dz-sec{padding:5px 16px}
+  .dz input[type=text],.dz select{height:25px;font-size:14px;padding:2px 7px}
+  .dz-us{height:25px}
+  .dz-r{min-height:27px}
+  .dz-air{min-height:27px}
+  .dz-airrow{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+  .dz-airrow .dz-r{grid-template-columns:minmax(0,1fr) 64px 24px}
+  .dz-fix,.dz-fixsp{font-size:14px}
+  .dz-fix input{width:17px;height:17px}
+  .dz-props{margin-top:4px}
+  .dz-p,.dz-out .dz-p{min-height:19px;font-size:14px;line-height:19px}
+  .dz-matrow{margin-top:6px}
+  .dz-size{margin-top:2px}
+  .dz-for{margin:2px 0 0;line-height:16px}
+  .dz-msg{padding:5px 16px 5px 30px}
+  .dz-foot{padding:3px 16px}
 }

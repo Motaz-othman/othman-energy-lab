@@ -134,8 +134,10 @@ export default function DuctCalc() {
 
         <div className="dz-body">
         <div className="dz-sec">
+          <div className="dz-airrow">
           <div className="dz-r dz-air"><span className="dz-fixsp">Air temperature</span>{numIn('T', 'T', tempC, { className: 'dz-v', 'aria-label': `Air temperature (${U('T')})` })}<span className="dz-u">{U('T')}</span></div>
           <div className="dz-r dz-air"><span className="dz-fixsp">Elevation</span>{numIn('Z', 'Z', altM, { className: 'dz-v', 'aria-label': `Elevation above sea level (${U('Z')})` })}<span className="dz-u">{U('Z')}</span></div>
+          </div>
           {out.ctx && <div className="dz-props">
             {prop('Air density', fmt('rho', out.ctx.rho), U('rho'))}
             {prop('Air viscosity', sys === 'SI' ? nf(out.ctx.mu * 1e6, 2) : nf(out.ctx.mu * 2419.088, 4), sys === 'SI' ? 'µPa·s' : 'lb/ft·h')}
