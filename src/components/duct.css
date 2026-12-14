@@ -75,3 +75,12 @@ html.eng .dz-units button[aria-pressed=true]{background:#fff;color:var(--navy,#0
   .dc-print{display:block;position:absolute;left:0;top:0;width:100%;color:#000}
   .dc-print pre{white-space:pre-wrap;font:13px/1.6 var(--font,sans-serif)}
 }
+
+/* laptop and wider: air, sizing and results side by side, so the whole window fits a 14-inch screen */
+@media (min-width:1200px){
+  .dz-wrap{max-width:1240px}
+  .dz-body{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .dz-body>.dz-sec{border-bottom:0;border-right:1px solid var(--border)}
+  .dz-body>.dz-sec:last-child{border-right:0}
+  .dz-body+.dz-msg,.dz-body+.dz-foot{border-top:1px solid var(--border)}
+}

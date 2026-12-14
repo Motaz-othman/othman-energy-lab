@@ -132,6 +132,7 @@ export default function DuctCalc() {
             <button type="button" aria-pressed={sys === 'IP'} onClick={() => changeSys('IP')}>I-P</button>
           </span></div>
 
+        <div className="dz-body">
         <div className="dz-sec">
           <div className="dz-r dz-air"><span className="dz-fixsp">Air temperature</span>{numIn('T', 'T', tempC, { className: 'dz-v', 'aria-label': `Air temperature (${U('T')})` })}<span className="dz-u">{U('T')}</span></div>
           <div className="dz-r dz-air"><span className="dz-fixsp">Elevation</span>{numIn('Z', 'Z', altM, { className: 'dz-v', 'aria-label': `Elevation above sea level (${U('Z')})` })}<span className="dz-u">{U('Z')}</span></div>
@@ -174,6 +175,7 @@ export default function DuctCalc() {
           {resRow('Head loss', res ? fmt('S', res.S) : '', U('S'))}
           {rc && resRow('Aspect ratio', `${nf(rc.aspect, 1)} : 1`, rc.aspect > CONFIG.maxAspect ? 'above 4:1' : '')}
           <p className="dz-for">{res ? (rc ? `For the ${fmt('D', rc.a)} × ${fmt('D', rc.b)} ${U('D')} duct.` : out.std ? `For the ${fmt('D', r.D)} ${U('D')} standard round duct.` : 'For the round duct.') : 'Tick two values and enter them.'}</p>
+        </div>
         </div>
         {msgs.length > 0 && <ul className={`dz-msg${out.err ? ' err' : ''}`} role="alert">{msgs.map((m) => <li key={m}>{m}</li>)}</ul>}
         <div className="dz-foot"><a href="../../articles/how-to-use-duct-sizing-calculator/index.html">How to use it, design values and equations</a><span>oenergylab.com</span></div>
