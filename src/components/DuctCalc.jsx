@@ -2,7 +2,7 @@
 // display and input. Lock any two of airflow, velocity, friction rate and diameter; the other two are calculated.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  MATERIALS, CUSTOM_ID, CONFIG, context, solve, rectFromDe, rectState,
+  MATERIALS, CUSTOM_ID, CONFIG, context, solve, rectFromDe, rectState, roundState, SIZES_SI, SIZES_IP,
   lock, unit, toSI, fromSI,
 } from '../lib/ductcalc';
 import './duct.css';
@@ -35,7 +35,7 @@ export default function DuctCalc() {
   const [vals, setVals] = useState({ ...DEFAULTS.SI });
   const [edit, setEdit] = useState({});           // text being typed, by field
   const [rmode, setRmode] = useState('A');        // 'A': fix side A, solve B; 'AB': both sides entered
-  const [ra, setRa] = useState(NaN), [rb, setRb] = useState(NaN), [rround, setRround] = useState(false);
+  const [ra, setRa] = useState(NaN), [rb, setRb] = useState(NaN);
   const timers = useRef({});
 
   // first load: the unit choice shared with the other tools
@@ -53,14 +53,21 @@ export default function DuctCalc() {
     let ctx;
     try { ctx = context(mat, tempC, altM, mat === CUSTOM_ID ? epsMm : undefined); } catch (e) { o.err = e.message; return o; }
     o.ctx = ctx;
-    try { o.r = solve(locks, vals, ctx); } catch (e) { o.err = e.message; return o; }
+    let exact;
+    try { exact = solve(locks, vals, ctx); } catch (e) { o.err = e.message; return o; }
+    // a calculated diameter at a fixed flow rate is rounded up to the next standard round size
+    o.r = exact;
+    if (locks.includes('Q') && !locks.includes('D')) {
+      const std = (sys === 'SI' ? SIZES_SI : SIZES_IP).find((d) => d >= exact.D * (1 - 1e-9));
+      if (std) { o.r = roundState(exact.Q, std, ctx); o.std = true; }
+    }
     try {
       if (!(ra > 0)) { /* no duct size: results for the round duct */ }
-      else if (rmode === 'A') o.rect = rectFromDe(o.r.D, ra, o.r.Q, ctx, rround ? (sys === 'SI' ? CONFIG.roundStepSI : CONFIG.roundStepIP) : undefined);
+      else if (rmode === 'A') o.rect = rectFromDe(exact.D, ra, exact.Q, ctx, sys === 'SI' ? CONFIG.roundStepSI : CONFIG.roundStepIP);   // side B rounded up to 50 mm / 2 in
       else if (rb > 0) o.rect = rectState(ra, rb, o.r.Q, ctx);
     } catch (e) { o.rectErr = e.message; }
     return o;
-  }, [mat, epsMm, tempC, altM, locks, vals, ra, rb, rmode, rround, sys]);
+  }, [mat, epsMm, tempC, altM, locks, vals, ra, rb, rmode, sys]);
 
   // ---- field editing ----
   const commit = (k, q, text) => {
@@ -155,7 +162,6 @@ export default function DuctCalc() {
               <span className="dz-u">{U('D')}</span>
             </span>
           </div>
-          {rmode === 'A' && ra > 0 && <div className="dz-sizehelp"><label><input type="checkbox" checked={rround} onChange={(e) => setRround(e.target.checked)} /> round B up to {sys === 'SI' ? '50 mm' : '2 in'}</label></div>}
         </div>
 
         <div className="dz-sec dz-out" aria-label="Results">
@@ -167,7 +173,7 @@ export default function DuctCalc() {
           {resRow('Velocity pressure', res ? fmt('P', res.Pv) : '', U('P'))}
           {resRow('Head loss', res ? fmt('S', res.S) : '', U('S'))}
           {rc && resRow('Aspect ratio', `${nf(rc.aspect, 1)} : 1`, rc.aspect > CONFIG.maxAspect ? 'above 4:1' : '')}
-          <p className="dz-for">{res ? (rc ? `For the ${fmt('D', rc.a)} × ${fmt('D', rc.b)} ${U('D')} duct.` : 'For the round duct.') : 'Tick two values and enter them.'}</p>
+          <p className="dz-for">{res ? (rc ? `For the ${fmt('D', rc.a)} × ${fmt('D', rc.b)} ${U('D')} duct.` : out.std ? `For the ${fmt('D', r.D)} ${U('D')} standard round duct.` : 'For the round duct.') : 'Tick two values and enter them.'}</p>
         </div>
         {msgs.length > 0 && <ul className={`dz-msg${out.err ? ' err' : ''}`} role="alert">{msgs.map((m) => <li key={m}>{m}</li>)}</ul>}
         <div className="dz-foot"><a href="../../articles/how-to-use-duct-sizing-calculator/index.html">How to use it, design values and equations</a><span>oenergylab.com</span></div>
