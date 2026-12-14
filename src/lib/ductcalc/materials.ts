@@ -5,8 +5,8 @@ export interface Material { id: string; name: string; epsMm: number }
 
 export const MATERIALS: Material[] = [
   { id: 'smooth', name: 'Smooth (PVC, aluminium, stainless steel)', epsMm: 0.03 },
-  { id: 'galv', name: 'Galvanized steel', epsMm: 0.09 },
-  { id: 'avg', name: 'Average roughness', epsMm: 0.15 },
+  { id: 'galv', name: 'Galvanized steel (GI)', epsMm: 0.09 },
+  { id: 'avg', name: 'Galvanized steel (GI), 0.76 m (2.5 ft) joints', epsMm: 0.15 },
   { id: 'liner', name: 'Fibrous glass duct liner / duct board', epsMm: 0.9 },
   { id: 'concrete', name: 'Rough concrete', epsMm: 3.0 },
   { id: 'flex', name: 'Flexible duct, fully extended', epsMm: 3.0 },

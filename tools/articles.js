@@ -117,7 +117,7 @@ ${table(['Duct','Friction rate','Velocity'],[
 <li>Velocity pressure: <span class="eqi">Pv = ρV²/2</span></li>
 <li>Air: barometric pressure <span class="eqi">p = 101.325 (1 − 2.25577×10⁻⁵ Z)^5.2559</span> kPa, density from the ideal gas law, viscosity from Sutherland's law.</li></ul>
 <h2>Duct materials (absolute roughness ε)</h2>
-<p>Smooth (PVC, aluminium, stainless) 0.03 mm · galvanized steel 0.09 mm · average 0.15 mm · fibrous glass liner or duct board 0.9 mm · rough concrete 3.0 mm · flexible duct, fully extended 3.0 mm · or your own value.</p>
+<p>Smooth (PVC, aluminium, stainless) 0.03 mm · galvanized steel (GI) 0.09 mm · galvanized steel (GI) with 0.76 m (2.5 ft) joints 0.15 mm · fibrous glass liner or duct board 0.9 mm · rough concrete 3.0 mm · flexible duct, fully extended 3.0 mm · or your own value.</p>
 <p><i>Screening-level sizing; confirm with the project specification, the duct construction standard and the fitting data you use.</i></p>`},
 
 {slug:'ride-through-tank-sizing', date:'2026-11-22', tool:['Ride-Through Tank','data-centers/ride-through-tank/'],
