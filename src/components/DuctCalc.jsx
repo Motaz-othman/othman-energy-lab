@@ -96,7 +96,8 @@ export default function DuctCalc() {
   const CP = 1006;   // J/(kg·K), dry air
 
   // result list: for the rectangle when a duct size is entered, else for the round duct
-  const res = rc ? { De: rc.De, area: rc.area, V: rc.V, Re: rc.Re, f: rc.f, Pv: rc.PvDe, S: rc.S } : r ? { De: r.D, area: r.area, V: r.V, Re: r.Re, f: r.f, Pv: r.Pv, S: r.S } : null;
+  // a rectangle is reported as its equivalent round duct (diameter De, same airflow): the basis of its friction loss
+  const res = rc ? { De: rc.De, area: Math.PI * rc.De ** 2 / 4, V: r.Q / (Math.PI * rc.De ** 2 / 4), Re: rc.Re, f: rc.f, Pv: rc.PvDe, S: rc.S } : r ? { De: r.D, area: r.area, V: r.V, Re: r.Re, f: r.f, Pv: r.Pv, S: r.S } : null;
   const msgs = [out.err, out.rectErr, ...(r ? r.warnings : []), ...(rc ? rc.warnings.filter((w) => !(r && r.warnings.includes(w))) : [])].filter(Boolean);
 
   const row = ({ k, q, name }) => {
@@ -165,13 +166,13 @@ export default function DuctCalc() {
         <div className="dz-sec dz-out" aria-label="Results">
           {resRow('Equivalent diameter', res ? fmt('D', res.De) : '', U('D'))}
           {resRow('Flow area', res ? nf(sys === 'SI' ? res.area : res.area / 0.09290304, sys === 'SI' ? 4 : 3) : '', sys === 'SI' ? 'm²' : 'ft²')}
-          {resRow('Air velocity', res ? fmt('V', res.V) : '', U('V'))}
+          {resRow('Fluid velocity', res ? fmt('V', res.V) : '', U('V'))}
           {resRow('Reynolds number', res ? nf(res.Re, 0) : '', '')}
           {resRow('Friction factor', res ? nf(res.f, 5) : '', '')}
-          {resRow(rc ? 'Velocity pressure (round De)' : 'Velocity pressure', res ? fmt('P', res.Pv) : '', U('P'))}
+          {resRow('Velocity pressure', res ? fmt('P', res.Pv) : '', U('P'))}
           {resRow('Head loss', res ? fmt('S', res.S) : '', U('S'))}
           {rc && resRow('Aspect ratio', `${nf(rc.aspect, 1)} : 1`, rc.aspect > CONFIG.maxAspect ? 'above 4:1' : '')}
-          <p className="dz-for">{res ? (rc ? `For the ${fmt('D', rc.a)} × ${fmt('D', rc.b)} ${U('D')} duct.` : 'For the round duct.') : 'Tick two values and enter them.'}</p>
+          <p className="dz-for">{res ? (rc ? `For the ${fmt('D', rc.a)} × ${fmt('D', rc.b)} ${U('D')} duct, as its equivalent round duct.` : 'For the round duct.') : 'Tick two values and enter them.'}</p>
         </div>
         </div>
         {msgs.length > 0 && <ul className={`dz-msg${out.err ? ' err' : ''}`} role="alert">{msgs.map((m) => <li key={m}>{m}</li>)}</ul>}
