@@ -103,9 +103,10 @@ const ARTICLES=[
 <p>Common starting points for low-pressure comfort and data hall air systems. Project requirements, noise limits and fan power targets come first.</p>
 ${table(['Duct','Friction rate','Velocity'],[
  ['Supply mains (equal friction)','0.8–1.2 Pa/m (0.10–0.15 in. wg/100 ft)','5–8 m/s (1,000–1,600 fpm)'],
- ['Branches and run-outs','0.6–1.0 Pa/m (0.08–0.12 in. wg/100 ft)','3–5 m/s (600–1,000 fpm)'],
- ['Return ducts','0.6–0.8 Pa/m (0.08–0.10 in. wg/100 ft)','4–6 m/s (800–1,200 fpm)'],
- ['Noise-sensitive rooms','at or below 0.8 Pa/m','below 4 m/s near the room']])}
+ ['Branches and run-outs','0.65–1.0 Pa/m (0.08–0.12 in. wg/100 ft)','3–5 m/s (600–1,000 fpm)'],
+ ['Return ducts','0.65–0.8 Pa/m (0.08–0.10 in. wg/100 ft)','4–6 m/s (800–1,200 fpm)'],
+ ['Noise-sensitive rooms','at or below 0.65 Pa/m (0.08 in. wg/100 ft)','below 3.8 m/s (750 fpm) in branches near the room']])}
+<p>Sources: ASHRAE Handbook, Fundamentals (Duct Design) and HVAC Applications (Noise and Vibration Control); CIBSE Guide B.</p>
 <h2>Equations</h2>
 <p>From the ASHRAE Handbook of Fundamentals, Duct Design chapter.</p>
 <ul><li>Continuity: <span class="eqi">Q = V × A</span></li>
