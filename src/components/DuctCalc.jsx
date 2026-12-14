@@ -96,7 +96,7 @@ export default function DuctCalc() {
   const CP = 1006;   // J/(kg·K), dry air
 
   // result list: for the rectangle when a duct size is entered, else for the round duct
-  const res = rc ? { De: rc.De, area: rc.area, V: rc.V, Re: rc.Re, f: rc.f, Pv: rc.Pv, S: rc.S } : r ? { De: r.D, area: r.area, V: r.V, Re: r.Re, f: r.f, Pv: r.Pv, S: r.S } : null;
+  const res = rc ? { De: rc.De, area: rc.area, V: rc.V, Re: rc.Re, f: rc.f, Pv: rc.PvDe, S: rc.S } : r ? { De: r.D, area: r.area, V: r.V, Re: r.Re, f: r.f, Pv: r.Pv, S: r.S } : null;
   const msgs = [out.err, out.rectErr, ...(r ? r.warnings : []), ...(rc ? rc.warnings.filter((w) => !(r && r.warnings.includes(w))) : [])].filter(Boolean);
 
   const row = ({ k, q, name }) => {
@@ -168,7 +168,7 @@ export default function DuctCalc() {
           {resRow('Air velocity', res ? fmt('V', res.V) : '', U('V'))}
           {resRow('Reynolds number', res ? nf(res.Re, 0) : '', '')}
           {resRow('Friction factor', res ? nf(res.f, 5) : '', '')}
-          {resRow('Velocity pressure', res ? fmt('P', res.Pv) : '', U('P'))}
+          {resRow(rc ? 'Velocity pressure (round De)' : 'Velocity pressure', res ? fmt('P', res.Pv) : '', U('P'))}
           {resRow('Head loss', res ? fmt('S', res.S) : '', U('S'))}
           {rc && resRow('Aspect ratio', `${nf(rc.aspect, 1)} : 1`, rc.aspect > CONFIG.maxAspect ? 'above 4:1' : '')}
           <p className="dz-for">{res ? (rc ? `For the ${fmt('D', rc.a)} × ${fmt('D', rc.b)} ${U('D')} duct.` : 'For the round duct.') : 'Tick two values and enter them.'}</p>

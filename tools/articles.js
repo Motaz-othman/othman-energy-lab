@@ -114,7 +114,7 @@ ${table(['Duct','Friction rate','Velocity'],[
 <li>Reynolds number: <span class="eqi">Re = ρVD/μ</span>; laminar below 2,300: <span class="eqi">f = 64/Re</span></li>
 <li>Colebrook, solved iteratively: <span class="eqi">1/√f = −2 log₁₀( ε/(3.7D) + 2.51/(Re√f) )</span></li>
 <li>Rectangular equivalent diameter (Huebscher): <span class="eqi">De = 1.30 (ab)^0.625 / (a+b)^0.25</span>. The velocity in the rectangle uses its actual area a × b; the friction rate is that of a round duct of diameter De carrying the same airflow.</li>
-<li>Velocity pressure: <span class="eqi">Pv = ρV²/2</span></li>
+<li>Velocity pressure: <span class="eqi">Pv = ρV²/2</span>. For a rectangle, the results list gives Pv of the equivalent round duct (diameter De, same airflow).</li>
 <li>Air: barometric pressure <span class="eqi">p = 101.325 (1 − 2.25577×10⁻⁵ Z)^5.2559</span> kPa, density from the ideal gas law, viscosity from Sutherland's law.</li></ul>
 <h2>Duct materials (absolute roughness ε)</h2>
 <p>Smooth (PVC, aluminium, stainless) 0.03 mm · galvanized steel (GI) 0.09 mm · galvanized steel (GI) with 0.76 m (2.5 ft) joints 0.15 mm · rough galvanized steel (GI) 0.21 mm · fibrous glass liner or duct board 0.9 mm · rough concrete 3.0 mm · flexible duct, fully extended 3.0 mm · or your own value.</p>

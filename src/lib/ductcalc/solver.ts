@@ -65,6 +65,8 @@ export function solve(locks: [Var, Var], vals: Partial<Record<Var, number>>, ctx
 
 export interface Rect {
   a: number; b: number; bExact: number; De: number; area: number; V: number; S: number; Pv: number;
+  /** velocity pressure in the equivalent round duct (diameter De, same airflow) */
+  PvDe: number;
   aspect: number; Re: number; f: number; warnings: string[];
 }
 
@@ -75,7 +77,7 @@ export function rectState(a: number, b: number, Q: number, ctx: Ctx, bExact = b)
   const w = eq.warnings.filter((x) => !x.startsWith('Velocity'));
   if (V > 25) w.push('Velocity above 25 m/s (about 5,000 fpm): expect high noise and pressure loss.');
   if (ar > CONFIG.maxAspect) w.push(`Aspect ratio ${ar.toFixed(1)}:1 is above ${CONFIG.maxAspect}:1: more friction, more sheet metal and more noise.`);
-  return { a, b, bExact, De, area, V, S: eq.S, Pv: velocityPressure(ctx.rho, V), aspect: ar, Re: eq.Re, f: eq.f, warnings: w };
+  return { a, b, bExact, De, area, V, S: eq.S, Pv: velocityPressure(ctx.rho, V), PvDe: eq.Pv, aspect: ar, Re: eq.Re, f: eq.f, warnings: w };
 }
 
 /** The rectangle with side a and the same equivalent diameter as a round duct of diameter De (equal friction),

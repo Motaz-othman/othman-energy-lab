@@ -171,6 +171,8 @@ describe('rectangular ducts', () => {
   });
   it('flags aspect ratios above 4:1', () => {
     expect(rectState(1.2, 0.2, 1, ctx).warnings.join()).toMatch(/Aspect ratio/);
+    const q = rectState(0.5, 0.35, 1, ctx);   // velocity pressure of the equivalent round duct at the same airflow
+    expect(q.PvDe).toBeCloseTo(ctx.rho * (1 / (Math.PI * q.De ** 2 / 4)) ** 2 / 2, 9);
     expect(rectState(0.6, 0.3, 1, ctx).warnings.join()).not.toMatch(/Aspect ratio/);
   });
 });
