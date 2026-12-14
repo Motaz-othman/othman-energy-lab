@@ -2,7 +2,7 @@
 // display and input. Lock any two of airflow, velocity, friction rate and diameter; the other two are calculated.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  MATERIALS, CUSTOM_ID, CONFIG, context, solve, rectFromDe, rectState, roundState, SIZES_SI, SIZES_IP,
+  MATERIALS, CUSTOM_ID, CONFIG, context, solve, rectFromDe, rectState,
   lock, unit, toSI, fromSI,
 } from '../lib/ductcalc';
 import './duct.css';
@@ -55,12 +55,7 @@ export default function DuctCalc() {
     o.ctx = ctx;
     let exact;
     try { exact = solve(locks, vals, ctx); } catch (e) { o.err = e.message; return o; }
-    // a calculated diameter at a fixed flow rate is rounded up to the next standard round size
     o.r = exact;
-    if (locks.includes('Q') && !locks.includes('D')) {
-      const std = (sys === 'SI' ? SIZES_SI : SIZES_IP).find((d) => d >= exact.D * (1 - 1e-9));
-      if (std) { o.r = roundState(exact.Q, std, ctx); o.std = true; }
-    }
     try {
       if (!(ra > 0)) { /* no duct size: results for the round duct */ }
       else if (rmode === 'A') o.rect = rectFromDe(exact.D, ra, exact.Q, ctx, sys === 'SI' ? CONFIG.roundStepSI : CONFIG.roundStepIP);   // side B rounded up to 50 mm / 2 in
@@ -176,7 +171,7 @@ export default function DuctCalc() {
           {resRow('Velocity pressure', res ? fmt('P', res.Pv) : '', U('P'))}
           {resRow('Head loss', res ? fmt('S', res.S) : '', U('S'))}
           {rc && resRow('Aspect ratio', `${nf(rc.aspect, 1)} : 1`, rc.aspect > CONFIG.maxAspect ? 'above 4:1' : '')}
-          <p className="dz-for">{res ? (rc ? `For the ${fmt('D', rc.a)} × ${fmt('D', rc.b)} ${U('D')} duct.` : out.std ? `For the ${fmt('D', r.D)} ${U('D')} standard round duct.` : 'For the round duct.') : 'Tick two values and enter them.'}</p>
+          <p className="dz-for">{res ? (rc ? `For the ${fmt('D', rc.a)} × ${fmt('D', rc.b)} ${U('D')} duct.` : 'For the round duct.') : 'Tick two values and enter them.'}</p>
         </div>
         </div>
         {msgs.length > 0 && <ul className={`dz-msg${out.err ? ' err' : ''}`} role="alert">{msgs.map((m) => <li key={m}>{m}</li>)}</ul>}
