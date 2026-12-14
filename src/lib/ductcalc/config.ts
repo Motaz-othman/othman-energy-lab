@@ -22,8 +22,8 @@ export const CONFIG = {
   // aspect ratio above which a rectangular duct is flagged
   maxAspect: 4,
   // rounding step for the second rectangular side
-  roundStepSI: 0.05,     // 50 mm
-  roundStepIP: 0.0508,   // 2 in
+  roundStepSI: 0.025,    // 25 mm
+  roundStepIP: 0.0254,   // 1 in
   // solver: relative tolerance and search ranges
   tol: 1e-6,
   Dmin: 0.005, Dmax: 20,   // m

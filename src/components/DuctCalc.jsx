@@ -58,7 +58,7 @@ export default function DuctCalc() {
     o.r = exact;
     try {
       if (!(ra > 0)) { /* no duct size: results for the round duct */ }
-      else if (rmode === 'A') o.rect = rectFromDe(exact.D, ra, exact.Q, ctx, sys === 'SI' ? CONFIG.roundStepSI : CONFIG.roundStepIP);   // side B rounded up to 50 mm / 2 in
+      else if (rmode === 'A') o.rect = rectFromDe(exact.D, ra, exact.Q, ctx, sys === 'SI' ? CONFIG.roundStepSI : CONFIG.roundStepIP);   // side B rounded up to 25 mm / 1 in
       else if (rb > 0) o.rect = rectState(ra, rb, o.r.Q, ctx);
     } catch (e) { o.rectErr = e.message; }
     return o;

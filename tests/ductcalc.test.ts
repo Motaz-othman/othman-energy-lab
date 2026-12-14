@@ -166,7 +166,7 @@ describe('rectangular ducts', () => {
     expect(r.S).toBeCloseTo(round.S, 6);
     const ru = rectFromDe(round.D, 0.5, 1, ctx, CONFIG.roundStepSI);
     expect(ru.b).toBeGreaterThanOrEqual(r.b);
-    expect(Math.round(ru.b / 0.05 * 1e6) % 1e6).toBe(0);
+    expect(Math.round(ru.b / CONFIG.roundStepSI * 1e6) % 1e6).toBe(0);
     expect(ru.S).toBeLessThan(round.S);
   });
   it('flags aspect ratios above 4:1', () => {
