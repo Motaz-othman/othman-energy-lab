@@ -43,10 +43,8 @@ const ld = {"@context":"https://schema.org","@graph":[
 <meta name="author" content="Mutaz Othman">
 <script is:inline type="application/ld+json" set:html={JSON.stringify(ld)}></script>
 <style>
-  .dmain{padding:0 28px}
-  .dlink{max-width:520px;margin:14px 0 28px;padding:0 28px;font-size:14.5px;line-height:1.6;color:var(--text2)}
-  .dlink a{color:var(--brand-ink);font-weight:600}
-  @media (max-width:900px){.dmain{padding:0 16px}.dlink{padding:0 16px}}
+  .dmain{padding:0 28px 28px}
+  @media (max-width:900px){.dmain{padding:0 16px}}
 </style>
 </head>
 <body class="wide">
@@ -60,7 +58,6 @@ const ld = {"@context":"https://schema.org","@graph":[
   <DuctCalc client:load />
 </main>
 
-<p class="dlink">Tick any two of flow rate, head loss, velocity and equivalent diameter; the other two are calculated. <a href="../../articles/how-to-use-duct-sizing-calculator/index.html">How to use it, typical design values and the ASHRAE equations →</a></p>
 
 <footer class="sitefoot" data-root="../../"></footer>
 <script is:inline src="../../shared/js/site.js"></script>

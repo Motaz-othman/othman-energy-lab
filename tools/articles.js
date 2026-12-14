@@ -94,11 +94,11 @@ const ARTICLES=[
  caption:'Flow rate and head loss ticked; velocity and diameter calculated (I-P units)',
  body:`<p>A duct has four linked values: <b>flow rate</b>, <b>head loss</b> (friction loss per length), <b>velocity</b> and <b>equivalent diameter</b>. In the <a href="../../data-centers/duct-sizing/index.html">Duct Sizing Calculator</a> you tick any two boxes, enter their values, and the calculator works out the other two as you type.</p>
 <h2>How to use it</h2>
-<ol><li>Pick the air condition (standard air is 20 °C / 68 °F at sea level) and the duct material.</li>
+<ol><li>Enter the air temperature and the elevation (the defaults, 20 °C / 68 °F at sea level, are standard air) and pick the duct material.</li>
 <li>Tick and enter the flow rate.</li>
 <li>Tick and enter a design head loss (equal-friction method) or a design velocity (velocity method). The equivalent round diameter follows.</li>
 <li>For a rectangular duct, enter side A in <b>Duct size</b>: side B gives the same friction. Type side B as well to check a given rectangle. The results list then shows that duct.</li></ol>
-<p>Ticking a third box frees the oldest one. <b>Units</b> switches between SI and I-P; <b>Share</b> copies a link that reopens the same calculation; <b>Copy</b> gives plain text for a report or an email.</p>
+<p>Ticking a third box frees the oldest one. The <b>SI / I-P</b> switch in the title bar changes the units.</p>
 <h2>Typical design values</h2>
 <p>Common starting points for low-pressure comfort and data hall air systems. Project requirements, noise limits and fan power targets come first.</p>
 ${table(['Duct','Friction rate','Velocity'],[
@@ -116,7 +116,7 @@ ${table(['Duct','Friction rate','Velocity'],[
 <li>Velocity pressure: <span class="eqi">Pv = ρV²/2</span></li>
 <li>Air: barometric pressure <span class="eqi">p = 101.325 (1 − 2.25577×10⁻⁵ Z)^5.2559</span> kPa, density from the ideal gas law, viscosity from Sutherland's law.</li></ul>
 <h2>Duct materials (absolute roughness ε)</h2>
-<p>Smooth (PVC, aluminium, stainless) 0.03 mm · galvanized steel 0.09 mm · average 0.15 mm · fibrous glass liner or duct board 0.9 mm · flexible duct, fully extended 3.0 mm · or your own value.</p>
+<p>Smooth (PVC, aluminium, stainless) 0.03 mm · galvanized steel 0.09 mm · average 0.15 mm · fibrous glass liner or duct board 0.9 mm · concrete 3.0 mm · flexible duct, fully extended 3.0 mm · or your own value.</p>
 <p><i>Screening-level sizing; confirm with the project specification, the duct construction standard and the fitting data you use.</i></p>`},
 
 {slug:'ride-through-tank-sizing', date:'2026-11-22', tool:['Ride-Through Tank','data-centers/ride-through-tank/'],

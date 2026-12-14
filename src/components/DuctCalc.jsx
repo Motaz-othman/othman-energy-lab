@@ -39,7 +39,6 @@ export default function DuctCalc() {
   const [tab, setTab] = useState('round');
   const [rmode, setRmode] = useState('A');        // 'A': fix side A, solve B; 'AB': both sides entered
   const [ra, setRa] = useState(NaN), [rb, setRb] = useState(NaN), [rround, setRround] = useState(false);
-  const [note, setNote] = useState('');
   const timers = useRef({});
 
   // first load: the shared unit choice, then a shared link (if any)
@@ -107,36 +106,7 @@ export default function DuctCalc() {
   // ---- outputs ----
   const r = out.r, rc = out.rect;
 
-  const lines = () => {
-    if (!r) return '';
-    const L = [`Duct sizing (${sys === 'SI' ? 'SI' : 'I-P'}) · Othman Energy Lab`,
-      `Air: ${fmt('T', tempC)} ${U('T')}, altitude ${fmt('Z', altM)} ${U('Z')}, density ${fmt('rho', out.ctx.rho)} ${U('rho')}`,
-      `Material: ${mat === CUSTOM_ID ? `custom, roughness ${nf(show('eps', epsMm / 1000), D('eps'))} ${U('eps')}` : MATERIALS.find((x) => x.id === mat).name}`,
-      `Fixed: ${locks.map((k) => FIELDS.find((f) => f.k === k).name.toLowerCase()).join(' and ')}`,
-      `Round duct: ${fmt('D', r.D)} ${U('D')} · airflow ${fmt('Q', r.Q)} ${U('Q')} · velocity ${fmt('V', r.V)} ${U('V')} · friction ${fmt('S', r.S)} ${U('S')} · velocity pressure ${fmt('P', r.Pv)} ${U('P')}`];
-    if (rc) L.push(`Rectangular: ${fmt('D', rc.a)} × ${fmt('D', rc.b)} ${U('D')} (De ${fmt('D', rc.De)} ${U('D')}, aspect ${nf(rc.aspect, 1)}:1) · velocity ${fmt('V', rc.V)} ${U('V')} · friction ${fmt('S', rc.S)} ${U('S')}`);
-    return L.join('\n');
-  };
-  const link = () => {
-    const p = new URLSearchParams({ u: sys === 'IP' ? 'ip' : 'si', m: mat, t: sig(tempC), z: sig(altM), l: locks.join(''), tab, rm: rmode, ra: sig(ra), rb: sig(rb), rr: rround ? '1' : '0', d: dec });
-    if (m3h) p.set('qh', '1'); if (mat === CUSTOM_ID) p.set('e', sig(epsMm));
-    locks.forEach((k) => p.set(k, sig(vals[k])));
-    return `${location.origin}${location.pathname}?${p}`;
-  };
-  const copy = async (text, msg) => {
-    try { await navigator.clipboard.writeText(text); setNote(msg); }
-    catch (e) { window.prompt('Copy:', text); }
-    setTimeout(() => setNote(''), 2500);
-  };
-
-
-  // ---- air presets (dropdown), as in a classic duct calculator; "Custom" opens temperature and altitude ----
-  const AIR_T = [0, 10, 20, 30, 40, 50, 60];
-  const airSel = altM === 0 && AIR_T.includes(Math.round(tempC * 1e6) / 1e6) ? `t${tempC}` : 'custom';
-  const [custom, setCustom] = useState(false);
-  const airName = (t) => (sys === 'SI' ? `${t} °C air, sea level${t === 20 ? ' (standard)' : ''}` : `${Math.round(t * 1.8 + 32)} °F air, sea level${t === 20 ? ' (standard)' : ''}`);
   const CP = 1006;   // J/(kg·K), dry air
-  const clearAll = () => { setVals({}); setRa(NaN); setRb(NaN); setRmode('A'); setEdit({}); };
 
   // result list: for the rectangle when a duct size is entered, else for the round duct
   const res = rc ? { De: rc.De, area: rc.area, V: rc.V, Re: rc.Re, f: rc.f, Pv: rc.Pv, S: rc.S } : r ? { De: r.D, area: r.area, V: r.V, Re: r.Re, f: r.f, Pv: r.Pv, S: r.S } : null;
@@ -164,25 +134,15 @@ export default function DuctCalc() {
   return (
     <div className="dz-wrap">
       <div className="dz">
-        <div className="dz-title"><b>Duct Sizing Calculator</b><span className="dc-note" role="status" aria-live="polite">{note}</span></div>
-        <nav className="dz-menu" aria-label="Calculator menu">
-          <button type="button" onClick={() => window.print()} disabled={!r}>Print</button>
-          <button type="button" onClick={clearAll}>Clear</button>
-          <button type="button" onClick={() => changeSys(sys === 'SI' ? 'IP' : 'SI')} aria-label={`Units: ${sys === 'SI' ? 'SI' : 'I-P'}. Switch to ${sys === 'SI' ? 'I-P' : 'SI'}`}>Units: <u>{sys === 'SI' ? 'SI' : 'I-P'}</u></button>
-          <button type="button" onClick={() => copy(lines(), 'Results copied')} disabled={!r}>Copy</button>
-          <button type="button" onClick={() => copy(link(), 'Link copied')}>Share</button>
-        </nav>
+        <div className="dz-title"><b>Duct Sizing Calculator</b>
+          <span className="dz-units" role="group" aria-label="Units">
+            <button type="button" aria-pressed={sys === 'SI'} onClick={() => changeSys('SI')}>SI</button>
+            <button type="button" aria-pressed={sys === 'IP'} onClick={() => changeSys('IP')}>I-P</button>
+          </span></div>
 
         <div className="dz-sec">
-          <select className="dz-air" aria-label="Air condition" value={custom ? 'custom' : airSel}
-            onChange={(e) => { const v = e.target.value; if (v === 'custom') setCustom(true); else { setCustom(false); setTempC(+v.slice(1)); setAltM(0); setEdit((p) => { const n = { ...p }; delete n.T; delete n.Z; return n; }); } }}>
-            {AIR_T.map((t) => <option key={t} value={`t${t}`}>{airName(t)}</option>)}
-            <option value="custom">Custom: temperature and altitude</option>
-          </select>
-          {(custom || airSel === 'custom') && <div className="dz-cus">
-            <label>Temperature<span className="dz-iu">{numIn('T', 'T', tempC, { 'aria-label': 'Air temperature' })}<span>{U('T')}</span></span></label>
-            <label>Altitude<span className="dz-iu">{numIn('Z', 'Z', altM, { 'aria-label': 'Altitude' })}<span>{U('Z')}</span></span></label>
-          </div>}
+          <div className="dz-r dz-air"><span className="dz-fixsp">Air temperature</span>{numIn('T', 'T', tempC, { className: 'dz-v', 'aria-label': `Air temperature (${U('T')})` })}<span className="dz-u">{U('T')}</span></div>
+          <div className="dz-r dz-air"><span className="dz-fixsp">Elevation</span>{numIn('Z', 'Z', altM, { className: 'dz-v', 'aria-label': `Elevation above sea level (${U('Z')})` })}<span className="dz-u">{U('Z')}</span></div>
           {out.ctx && <div className="dz-props">
             {prop('Air density', fmt('rho', out.ctx.rho), U('rho'))}
             {prop('Air viscosity', sys === 'SI' ? nf(out.ctx.mu * 1e6, 2) : nf(out.ctx.mu * 2419.088, 4), sys === 'SI' ? 'µPa·s' : 'lb/ft·h')}
@@ -210,10 +170,7 @@ export default function DuctCalc() {
               <span className="dz-u">{U('D')}</span>
             </span>
           </div>
-          <div className="dz-sizehelp">
-            Enter side A: side B gives the same friction as the round duct. Type side B too to check a rectangle.
-            {rmode === 'A' && ra > 0 && <label><input type="checkbox" checked={rround} onChange={(e) => setRround(e.target.checked)} /> round B up to {sys === 'SI' ? '50 mm' : '2 in'}</label>}
-          </div>
+          {rmode === 'A' && ra > 0 && <div className="dz-sizehelp"><label><input type="checkbox" checked={rround} onChange={(e) => setRround(e.target.checked)} /> round B up to {sys === 'SI' ? '50 mm' : '2 in'}</label></div>}
         </div>
 
         <div className="dz-sec dz-out" aria-label="Results">
@@ -231,10 +188,5 @@ export default function DuctCalc() {
         <div className="dz-foot"><a href="../../articles/how-to-use-duct-sizing-calculator/index.html">How to use it, design values and equations</a><span>oenergylab.com</span></div>
       </div>
 
-      {r && <section className="dc-print" aria-hidden="true">
-        <h2>Duct sizing results</h2>
-        <pre>{lines()}</pre>
-        <p>Screening-level calculation, ASHRAE Fundamentals duct design method. oenergylab.com</p>
-      </section>}
     </div>);
 }

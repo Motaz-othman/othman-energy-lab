@@ -8,6 +8,7 @@ export const MATERIALS: Material[] = [
   { id: 'galv', name: 'Galvanized steel', epsMm: 0.09 },
   { id: 'avg', name: 'Average roughness', epsMm: 0.15 },
   { id: 'liner', name: 'Fibrous glass duct liner / duct board', epsMm: 0.9 },
+  { id: 'concrete', name: 'Concrete', epsMm: 3.0 },
   { id: 'flex', name: 'Flexible duct, fully extended', epsMm: 3.0 },
 ];
 
