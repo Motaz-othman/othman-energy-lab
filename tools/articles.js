@@ -15,7 +15,7 @@ const esc=s=>s.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')
 const table=(head,rows)=>`<div class="tw"><table><thead><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 
 const ARTICLES=[
-{slug:'how-to-use-cooling-plant-selector', date:'2026-11-22', tool:['Cooling Plant Selector','data-centers/cooling-plant/'],
+{slug:'how-to-use-cooling-plant-selector', keep:true, date:'2026-11-22', tool:['Cooling Plant Selector','data-centers/cooling-plant/'],
  title:'How to use the Cooling Plant Selector',
  desc:'Step-by-step guide to the free Cooling Plant Selector: choose the city, enter the IT load and loop temperatures, read the ranked cooling plants, the design cases, energy, water, carbon and cost, and export a PDF or Excel report.',
  body:`<p>The <a href="../../data-centers/cooling-plant/index.html">Cooling Plant Selector</a> compares seven cooling plants for a data hall with a liquid cooling loop and an air cooling loop, hour by hour over a full weather year (8,760 hours): air-cooled chillers, alone, with free-cooling dry coolers, or with dry coolers and adiabatic pre-cooling; and water-cooled chillers with cooling towers, adiabatic coolers, hybrid dry coolers and towers, or dry coolers only (no water), each with plate heat exchanger free cooling. It reports cooling electricity, annual PUE and ASHRAE 90.4 MLC, the electrical peak, water use, carbon emissions, and running and initial cost, and recommends one system for each water case: TSE available, TSE limited and no water. This guide walks through the inputs and how to read the results.</p>
@@ -259,6 +259,7 @@ const credit=a=>{ const p=PHOTO[a.slug]; if(a.caption) return a.caption; return 
 const crumbs=list=>({'@type':'BreadcrumbList',itemListElement:list.map(([name,url],i)=>({'@type':'ListItem',position:i+1,name,item:B+url}))});
 
 for(const a of ARTICLES){
+  if(a.keep) continue;   // page edited by hand after generation: listed, never rewritten
   const url=`${B}articles/${a.slug}/`, root='../../';
   const ld=[{'@type':'TechArticle',headline:a.title,description:a.desc,url,mainEntityOfPage:url,datePublished:a.date,dateModified:a.date,inLanguage:'en',
     author:PERSON,publisher:ORG,image:B+'shared/img/og-image.png',about:{'@type':'WebApplication',name:a.tool[0],url:B+a.tool[1]}},

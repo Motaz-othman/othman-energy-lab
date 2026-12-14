@@ -7,7 +7,7 @@ import { brentLog } from './roots';
 
 export type Var = 'Q' | 'V' | 'S' | 'D';
 export const VARS: Var[] = ['Q', 'V', 'S', 'D'];
-const LABEL: Record<Var, string> = { Q: 'airflow', V: 'velocity', S: 'friction rate', D: 'diameter' };
+const LABEL: Record<Var, string> = { Q: 'flow rate', V: 'velocity', S: 'head loss', D: 'equivalent diameter' };
 
 /** Air and duct wall: density ρ (kg/m³), viscosity μ (Pa·s), absolute roughness ε (m). */
 export interface Ctx { rho: number; mu: number; eps: number }
@@ -28,8 +28,8 @@ function warnings(V: number, S: number, D: number, regime: string): string[] {
   const w: string[] = [];
   if (regime !== 'turbulent') w.push(regime === 'laminar' ? 'Laminar flow (Re below 2,300): unusual for a duct; check the inputs.' : 'Transitional flow (Re 2,300 to 4,000): friction is uncertain in this range.');
   if (V > 25) w.push('Velocity above 25 m/s (about 5,000 fpm): expect high noise and pressure loss.');
-  if (S > 10) w.push('Friction rate above 10 Pa/m (about 1.2 in. wg/100 ft): far above usual design values.');
-  if (D > 3) w.push('Diameter above 3 m: check the airflow and units.');
+  if (S > 10) w.push('Head loss above 10 Pa/m (about 1.2 in. wg/100 ft): far above usual design values.');
+  if (D > 3) w.push('Diameter above 3 m (about 118 in): check the flow rate and units.');
   return w;
 }
 
@@ -41,26 +41,26 @@ const need = (v: number | undefined, k: Var): number => {
 /** Solve a round duct from any two locked variables. */
 export function solve(locks: [Var, Var], vals: Partial<Record<Var, number>>, ctx: Ctx): Round {
   const set = new Set(locks);
-  if (set.size !== 2 || !locks.every((k) => VARS.includes(k))) throw new Error('Lock exactly two of airflow, velocity, friction rate and diameter.');
+  if (set.size !== 2 || !locks.every((k) => VARS.includes(k))) throw new Error('Tick exactly two of flow rate, head loss, velocity and equivalent diameter.');
   const has = (k: Var) => set.has(k), g = (k: Var) => need(vals[k], k), { Dmin, Dmax, Vmin, Vmax } = CONFIG;
-  const noRoot = (what: string) => new Error(`No solution: ${what}. Check the locked values.`);
+  const noRoot = (what: string) => new Error(`No solution: ${what}. Check the ticked values.`);
   if (has('Q') && has('D')) return roundState(g('Q'), g('D'), ctx);
   if (has('Q') && has('V')) return roundState(g('Q'), diameterForArea(g('Q') / g('V')), ctx);
   if (has('D') && has('V')) return roundState(g('V') * areaRound(g('D')), g('D'), ctx);
   if (has('Q') && has('S')) {   // friction falls as the diameter grows
     const Q = g('Q'), S = g('S');
     try { return roundState(Q, brentLog((D) => Math.log(roundState(Q, D, ctx).S / S), Dmin, Dmax), ctx); }
-    catch { throw noRoot('no round duct between 5 mm and 20 m gives this friction rate at this airflow'); }
+    catch { throw noRoot('no round duct between 5 mm and 20 m (0.2 in and 66 ft) gives this head loss at this flow rate'); }
   }
   if (has('D') && has('S')) {   // friction rises with the velocity
     const D = g('D'), S = g('S'), A = areaRound(D);
     try { const V = brentLog((v) => Math.log(roundState(v * A, D, ctx).S / S), Vmin, Vmax); return roundState(V * A, D, ctx); }
-    catch { throw noRoot('this friction rate needs a velocity outside 0.0001 to 500 m/s in this duct'); }
+    catch { throw noRoot('this head loss needs a velocity outside 0.0001 to 500 m/s (0.02 to 98,000 fpm) in this duct'); }
   }
   // V + S: at a fixed velocity, friction falls as the diameter grows
   const V = g('V'), S = g('S');
   try { const D = brentLog((d) => Math.log(roundState(V * areaRound(d), d, ctx).S / S), Dmin, Dmax); return roundState(V * areaRound(D), D, ctx); }
-  catch { throw noRoot('no round duct between 5 mm and 20 m has this friction rate at this velocity'); }
+  catch { throw noRoot('no round duct between 5 mm and 20 m (0.2 in and 66 ft) has this head loss at this velocity'); }
 }
 
 export interface Rect {

@@ -134,7 +134,7 @@ describe('solver', () => {
   });
   it('clear errors for missing, negative or impossible inputs', () => {
     expect(() => solve(['Q', 'D'], { Q: 1 }, ctx)).toThrow(/diameter/);
-    expect(() => solve(['Q', 'V'], { Q: -1, V: 5 }, ctx)).toThrow(/airflow/);
+    expect(() => solve(['Q', 'V'], { Q: -1, V: 5 }, ctx)).toThrow(/flow rate/);
     expect(() => solve(['Q', 'Q'] as [Var, Var], { Q: 1 }, ctx)).toThrow(/exactly two/);
     expect(() => solve(['Q', 'S'], { Q: 1000, S: 1e-6 }, ctx)).toThrow(/No solution/);
   });

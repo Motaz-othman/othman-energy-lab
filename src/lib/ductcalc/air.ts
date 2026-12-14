@@ -6,7 +6,7 @@ export interface Air { tempC: number; altitudeM: number; pPa: number; rho: numbe
 /** Barometric pressure at altitude Z (m), Pa: 101.325 (1 − 2.25577e−5 Z)^5.2559 kPa. */
 export function pressurePa(altitudeM: number): number {
   const k = 1 - CONFIG.altK * altitudeM;
-  if (!(k > 0)) throw new Error('Altitude is outside the range of the standard atmosphere.');
+  if (!(k > 0)) throw new Error('Elevation is outside the range of the standard atmosphere.');
   return CONFIG.p0kPa * 1000 * Math.pow(k, CONFIG.altExp);
 }
 
@@ -26,9 +26,9 @@ export function viscosity(tempC: number): number {
 
 /** Air at a temperature (°C) and altitude (m). */
 export function air(tempC: number = CONFIG.tempC, altitudeM: number = CONFIG.altitudeM): Air {
-  if (!isFinite(tempC) || !isFinite(altitudeM)) throw new Error('Enter the air temperature and altitude.');
-  if (tempC < -60 || tempC > 200) throw new Error('Air temperature must be between −60 and 200 °C.');
-  if (altitudeM < -500 || altitudeM > 6000) throw new Error('Altitude must be between −500 and 6,000 m.');
+  if (!isFinite(tempC) || !isFinite(altitudeM)) throw new Error('Enter the air temperature and elevation.');
+  if (tempC < -60 || tempC > 200) throw new Error('Air temperature must be between −60 and 200 °C (−76 and 392 °F).');
+  if (altitudeM < -500 || altitudeM > 6000) throw new Error('Elevation must be between −500 and 6,000 m (−1,640 and 19,685 ft).');
   const pPa = pressurePa(altitudeM);
   return { tempC, altitudeM, pPa, rho: density(tempC, pPa), mu: viscosity(tempC) };
 }

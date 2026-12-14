@@ -16,14 +16,13 @@ const FIELDS = [
   { k: 'V', q: 'V', name: 'Velocity' },
   { k: 'D', q: 'D', name: 'Equivalent diameter' },
 ];
-// default decimals by quantity and system (the "Auto" setting)
+// decimals by quantity and system
 const DEC = { SI: { Q: 0, V: 2, S: 2, D: 0, L: 1, T: 1, Z: 0, P: 1, Pt: 0, eps: 3, rho: 3 }, IP: { Q: 0, V: 0, S: 3, D: 1, L: 0, T: 1, Z: 0, P: 3, Pt: 2, eps: 5, rho: 4 } };
 const DEFAULTS = { SI: { Q: 1, S: 1 }, IP: { Q: 2000 * 0.00047194745, S: 0.1 * 249.0889 / 30.48 } };
 
 const parse = (s) => { const t = String(s).trim().replace(/\s/g, ''); const v = parseFloat(/^-?\d*,\d+$/.test(t) ? t.replace(',', '.') : t.replace(/,/g, '')); return isFinite(v) ? v : NaN; };
 const nf = (x, d) => (x == null || !isFinite(x) ? '–' : Number(x).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }));
 const plain = (x, d) => (x == null || !isFinite(x) ? '' : String(+Number(x).toFixed(d)));
-const sig = (x) => (x == null || !isFinite(x) ? '' : String(+Number(x).toPrecision(7)));
 
 export default function DuctCalc() {
   const [sys, setSys] = useState('SI');
@@ -32,32 +31,18 @@ export default function DuctCalc() {
   const [epsMm, setEpsMm] = useState(0.09);
   const [tempC, setTempC] = useState(CONFIG.tempC);
   const [altM, setAltM] = useState(CONFIG.altitudeM);
-  const [dec, setDec] = useState('auto');
   const [locks, setLocks] = useState(['Q', 'S']);
   const [vals, setVals] = useState({ ...DEFAULTS.SI });
   const [edit, setEdit] = useState({});           // text being typed, by field
-  const [tab, setTab] = useState('round');
   const [rmode, setRmode] = useState('A');        // 'A': fix side A, solve B; 'AB': both sides entered
   const [ra, setRa] = useState(NaN), [rb, setRb] = useState(NaN), [rround, setRround] = useState(false);
   const timers = useRef({});
 
-  // first load: the shared unit choice, then a shared link (if any)
-  useEffect(() => {
-    const u = store.get(KEY_UNITS) === 'us' ? 'IP' : 'SI';
-    const p = new URLSearchParams(location.search);
-    if (p.has('l')) {
-      const S = p.get('u') === 'ip' ? 'IP' : 'SI', n = (k, d) => (p.has(k) && p.get(k) !== '' && isFinite(+p.get(k)) ? +p.get(k) : d);
-      setSys(S); setM3h(p.get('qh') === '1'); setMat(p.get('m') || CONFIG.material); setEpsMm(n('e', 0.09)); setTempC(n('t', CONFIG.tempC)); setAltM(n('z', 0));
-      const l = (p.get('l') || 'QS').split('').filter((x) => 'QVSD'.includes(x)).slice(0, 2); if (l.length === 2 && l[0] !== l[1]) setLocks(l);
-      const v = {}; ['Q', 'V', 'S', 'D'].forEach((k) => { if (p.has(k)) v[k] = +p.get(k); }); setVals(v);
-      setTab(['round', 'rect', 'fit'].includes(p.get('tab')) ? p.get('tab') : 'round');
-      setRmode(p.get('rm') === 'AB' ? 'AB' : 'A'); setRa(n('ra', NaN)); setRb(n('rb', NaN)); setRround(p.get('rr') === '1');
-      if (p.has('d')) setDec(p.get('d'));
-    } else if (u === 'IP') { setSys('IP'); setVals({ ...DEFAULTS.IP }); }
-  }, []);
+  // first load: the unit choice shared with the other tools
+  useEffect(() => { if (store.get(KEY_UNITS) === 'us') { setSys('IP'); setVals({ ...DEFAULTS.IP }); } }, []);
 
   const changeSys = (s) => { setSys(s); setEdit({}); store.set(KEY_UNITS, s === 'IP' ? 'us' : 'si'); };
-  const D = (q) => (dec === 'auto' ? DEC[sys][q] : +dec);
+  const D = (q) => DEC[sys][q];
   const U = (q) => unit(sys, q, m3h).label;
   const show = (q, x) => fromSI(sys, q, x, m3h);
   const fmt = (q, x, d = D(q)) => nf(show(q, x), d);
@@ -110,7 +95,7 @@ export default function DuctCalc() {
 
   // result list: for the rectangle when a duct size is entered, else for the round duct
   const res = rc ? { De: rc.De, area: rc.area, V: rc.V, Re: rc.Re, f: rc.f, Pv: rc.Pv, S: rc.S } : r ? { De: r.D, area: r.area, V: r.V, Re: r.Re, f: r.f, Pv: r.Pv, S: r.S } : null;
-  const msgs = [out.err, ...(r ? r.warnings : []), ...(rc ? rc.warnings.filter((w) => !(r && r.warnings.includes(w))) : [])].filter(Boolean);
+  const msgs = [out.err, out.rectErr, ...(r ? r.warnings : []), ...(rc ? rc.warnings.filter((w) => !(r && r.warnings.includes(w))) : [])].filter(Boolean);
 
   const row = ({ k, q, name }) => {
     const on = locks.includes(k);
