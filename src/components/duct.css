@@ -1,6 +1,6 @@
 /* Duct Sizing Calculator: a compact calculator window (classic layout) in the platform look.
    Colours, type and graphics are the platform's own. */
-.dz-wrap{max-width:520px;margin-bottom:8px}
+.dz-wrap{max-width:460px;margin-bottom:8px}
 .dz{--on:var(--brand,#0b5cad);--val:var(--brand-ink,#0a4f95);border:1px solid var(--border);background:var(--surface);box-shadow:0 1px 0 var(--border)}
 .dz input[type=text],.dz select{font:inherit;font-size:15px;height:32px;padding:3px 8px;border:1px solid var(--border);background:var(--surface);color:var(--text);min-width:0}
 .dz input:focus-visible,.dz select:focus-visible,.dz button:focus-visible{outline:2px solid var(--on);outline-offset:1px}
@@ -85,8 +85,9 @@ html.eng .dz-units button[aria-pressed=true]{background:#fff;color:var(--navy,#0
   .dz-us{height:25px}
   .dz-r{min-height:27px}
   .dz-air{min-height:27px}
-  .dz-airrow{display:grid;grid-template-columns:1fr 1fr;gap:28px}
-  .dz-airrow .dz-r{grid-template-columns:minmax(0,1fr) 64px 24px}
+  .dz-airrow{display:flex;justify-content:space-between;gap:16px}
+  .dz-airrow .dz-r{grid-template-columns:auto 60px 22px}
+  .dz-airrow .dz-fixsp{white-space:nowrap}
   .dz-fix,.dz-fixsp{font-size:14px}
   .dz-fix input{width:17px;height:17px}
   .dz-props{margin-top:4px}
