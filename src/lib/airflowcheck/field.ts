@@ -71,6 +71,26 @@ export function sampleT(f: Field, x: number, y: number, z: number): number {
   return w > 1e-9 ? s / w : NaN;
 }
 
+/** Trilinear air velocity [u, v, w] (m/s) at a point from the cell-centre averages of the face velocities;
+ *  solid cells ignored, null inside solids. */
+export function sampleVel(f: Field, x: number, y: number, z: number): [number, number, number] | null {
+  const [i0, i1, wx] = locate(f.cx, f.nx, x), [j0, j1, wy] = locate(f.cy, f.ny, y), [k0, k1, wz] = locate(f.cz, f.nz, z);
+  const IM = f.nx + 2, IJ = IM * (f.ny + 2);
+  let u = 0, v = 0, w = 0, s = 0;
+  for (let c = 0; c < 8; c++) {
+    const i = c & 1 ? i1 : i0, j = c & 2 ? j1 : j0, k = c & 4 ? k1 : k0;
+    const ww = (c & 1 ? wx : 1 - wx) * (c & 2 ? wy : 1 - wy) * (c & 4 ? wz : 1 - wz);
+    if (ww <= 0) continue;
+    const idx = i + IM * j + IJ * k;
+    if (f.flags[idx] === SOLID) continue;
+    u += ww * 0.5 * (f.U[idx - 1] + f.U[idx]);
+    v += ww * 0.5 * (f.V[idx - IM] + f.V[idx]);
+    w += ww * 0.5 * (f.W[idx - IJ] + f.W[idx]);
+    s += ww;
+  }
+  return s > 1e-9 ? [u / s, v / s, w / s] : null;
+}
+
 /** Flow-weighted return air temperature over the return faces, °C. */
 export function returnTemp(m: Pick<FfdModel, 'ports'>, r: Pick<RunResult, 'T' | 'U' | 'V' | 'W'>): number {
   let q = 0, qt = 0;

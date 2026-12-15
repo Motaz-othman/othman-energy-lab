@@ -14,7 +14,8 @@
     "@bjorn3/browser_wasi_shim": "^0.4.2",
     "astro": "5.18.2",
     "react": "18.3.1",
-    "react-dom": "18.3.1"
+    "react-dom": "18.3.1",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "vitest": "^3.2.7"

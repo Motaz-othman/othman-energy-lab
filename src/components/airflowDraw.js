@@ -1,7 +1,7 @@
 // Canvas 2D drawing for the Data Hall Airflow Check: plan view at a height and a section across the rows.
 // Pure functions of (context, size, model, run record, options) so the report can redraw them off screen.
 // Model frame: x normal to the fan wall (fan wall on the left of the plan), y along it, z up.
-import { colour, sampleT } from '../lib/airflowcheck/field';
+import { colour, sampleT, sampleVel } from '../lib/airflowcheck/field';
 
 const INK = '#0f1b2d', GREY = '#687588', RACK = '#3b4a5e', EMPTY = '#e9edf3';
 const PAD = { l: 34, r: 10, t: 12, b: 24 };
@@ -10,6 +10,8 @@ const PAD = { l: 34, r: 10, t: 12, b: 24 };
 export function viewGeom(model, view, cut) {
   if (view === 'plan') return { ha: 'x', va: 'y', H: model.Lx, V: model.Ly, cutAxis: 'z', cut };
   const alongX = model.input.orientation === 'perpendicular';
+  // elevation along a row: perpendicular rows -> plane y = cut (x horizontal); parallel -> plane x = cut (y horizontal)
+  if (view === 'elevation') return alongX ? { ha: 'x', va: 'z', H: model.Lx, V: model.Lz, cutAxis: 'y', cut } : { ha: 'y', va: 'z', H: model.Ly, V: model.Lz, cutAxis: 'x', cut };
   // section across the rows: perpendicular rows run along x -> plane x = cut (y horizontal); parallel -> plane y = cut
   return alongX ? { ha: 'y', va: 'z', H: model.Ly, V: model.Lz, cutAxis: 'x', cut } : { ha: 'x', va: 'z', H: model.Lx, V: model.Lz, cutAxis: 'y', cut };
 }
@@ -38,7 +40,7 @@ export function drawView(ctx, w, h, model, rec, o) {
   // temperature field (one sample per CSS pixel, bilinear within the plane)
   const pw = Math.max(1, Math.round(g.H * s)), ph = Math.max(1, Math.round(g.V * s));
   if (rec && rec.field) {
-    const img = new ImageData(pw, ph), d = img.data;
+    const img = new ImageData(pw, ph), d = img.data, tv = new Float32Array(pw * ph);
     for (let py = 0; py < ph; py++) {
       const vv = g.V * (1 - (py + 0.5) / ph);
       for (let px = 0; px < pw; px++) {
@@ -46,6 +48,7 @@ export function drawView(ctx, w, h, model, rec, o) {
         const p = { x: 0, y: 0, z: 0 };
         p[g.ha] = hh; p[g.va] = vv; p[g.cutAxis] = g.cut;
         const t = sampleT(rec.field, p.x, p.y, p.z), q = (py * pw + px) * 4;
+        tv[py * pw + px] = t;
         if (Number.isNaN(t)) { d[q] = 59; d[q + 1] = 74; d[q + 2] = 94; d[q + 3] = 255; continue; }
         const c = colour(t);
         d[q] = c[0]; d[q + 1] = c[1]; d[q + 2] = c[2]; d[q + 3] = 255;
@@ -54,6 +57,7 @@ export function drawView(ctx, w, h, model, rec, o) {
     const off = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(pw, ph) : Object.assign(document.createElement('canvas'), { width: pw, height: ph });
     off.getContext('2d').putImageData(img, 0, 0);
     ctx.drawImage(off, X(0), Y(g.V), pw, ph);
+    if (o.contours !== false) contours(ctx, tv, pw, ph, X(0), Y(g.V));
   } else {
     ctx.fillStyle = EMPTY; ctx.fillRect(X(0), Y(g.V), g.H * s, g.V * s);
   }
@@ -94,6 +98,8 @@ export function drawView(ctx, w, h, model, rec, o) {
   ctx.save(); ctx.setLineDash([5, 3]); ctx.strokeStyle = INK; ctx.lineWidth = 1.6;
   for (const b of model.containment) if (o.view === 'plan' ? b.z0 <= Math.max(g.cut, model.input.rackH) : hits(b, g)) ctx.strokeRect(...rect(b));
   ctx.restore();
+
+  if (rec && rec.field && o.vectors > 0) vectors(ctx, rec.field, g, T, o.vectors);
 
   // fan wall units on the left wall (plan, and the parallel-row section which shows the fan wall)
   if (g.ha === 'x') {
@@ -147,4 +153,58 @@ export function pick(T, px, py) {
   const p = { x: 0, y: 0, z: 0 };
   p[T.g.ha] = hh; p[T.g.va] = vv; p[T.g.cutAxis] = T.g.cut;
   return p;
+}
+
+/** Contour lines at every whole °C (marching squares on a 3 px lattice of the sampled field). */
+function contours(ctx, tv, pw, ph, x0, y0) {
+  const S = 3, nx = Math.floor((pw - 1) / S) + 1, ny = Math.floor((ph - 1) / S) + 1;
+  const at = (i, j) => tv[Math.min(ph - 1, j * S) * pw + Math.min(pw - 1, i * S)];
+  let lo = Infinity, hi = -Infinity;
+  for (let n = 0; n < tv.length; n++) { const t = tv[n]; if (t === t) { if (t < lo) lo = t; if (t > hi) hi = t; } }
+  if (!(hi > lo)) return;
+  ctx.save(); ctx.lineWidth = 0.8; ctx.strokeStyle = 'rgba(15,27,45,.38)'; ctx.beginPath();
+  for (let L = Math.ceil(lo); L <= Math.floor(hi); L++) {
+    for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+      const a = at(i, j), b = at(i + 1, j), c = at(i + 1, j + 1), d = at(i, j + 1);
+      if (a !== a || b !== b || c !== c || d !== d) continue;
+      const k = (a > L ? 1 : 0) | (b > L ? 2 : 0) | (c > L ? 4 : 0) | (d > L ? 8 : 0);
+      if (k === 0 || k === 15) continue;
+      const px = x0 + i * S, py = y0 + j * S;
+      const e = [                                   // crossing points on the four edges
+        [px + S * (L - a) / (b - a), py], [px + S, py + S * (L - b) / (c - b)],
+        [px + S * (L - d) / (c - d), py + S], [px, py + S * (L - a) / (d - a)],
+      ];
+      const seg = (m, n) => { ctx.moveTo(e[m][0], e[m][1]); ctx.lineTo(e[n][0], e[n][1]); };
+      switch (k) {
+        case 1: case 14: seg(3, 0); break; case 2: case 13: seg(0, 1); break; case 3: case 12: seg(3, 1); break;
+        case 4: case 11: seg(1, 2); break; case 6: case 9: seg(0, 2); break; case 7: case 8: seg(3, 2); break;
+        case 5: seg(3, 0); seg(1, 2); break; case 10: seg(0, 1); seg(2, 3); break;
+      }
+    }
+  }
+  ctx.stroke(); ctx.restore();
+}
+
+/** In-plane velocity arrows on a regular lattice (spacing in m); length by speed, 1 m/s = one spacing. */
+function vectors(ctx, field, g, T, spacing) {
+  const sp = spacing * T.s, vref = 1;
+  ctx.save(); ctx.lineCap = 'round';
+  for (let pass = 0; pass < 2; pass++) {
+    ctx.strokeStyle = pass ? '#0f1b2d' : 'rgba(255,255,255,.75)'; ctx.lineWidth = pass ? 1.1 : 2.6;
+    ctx.beginPath();
+    for (let h = spacing / 2; h < g.H; h += spacing) for (let v = spacing / 2; v < g.V; v += spacing) {
+      const p = { x: 0, y: 0, z: 0 }; p[g.ha] = h; p[g.va] = v; p[g.cutAxis] = g.cut;
+      const u = sampleVel(field, p.x, p.y, p.z); if (!u) continue;
+      const comp = { x: u[0], y: u[1], z: u[2] }, a = comp[g.ha], b = comp[g.va], m = Math.hypot(a, b);
+      if (m < 0.02) continue;
+      const len = Math.min(0.95 * sp, (m / vref) * sp), dx = (a / m) * len, dy = -(b / m) * len;
+      const x0 = T.X(h) - dx / 2, y0 = T.Y(v) - dy / 2, x1 = x0 + dx, y1 = y0 + dy, hd = Math.min(5, len * 0.4);
+      const an = Math.atan2(dy, dx);
+      ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
+      ctx.moveTo(x1, y1); ctx.lineTo(x1 - hd * Math.cos(an - 0.45), y1 - hd * Math.sin(an - 0.45));
+      ctx.moveTo(x1, y1); ctx.lineTo(x1 - hd * Math.cos(an + 0.45), y1 - hd * Math.sin(an + 0.45));
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
 }

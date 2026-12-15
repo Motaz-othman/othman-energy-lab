@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { colour, locate, makeField, sampleT, returnTemp, farEndHot } from '../src/lib/airflowcheck/field';
+import { colour, locate, makeField, sampleT, sampleVel, returnTemp, farEndHot } from '../src/lib/airflowcheck/field';
 
 // 2 × 1 × 1 cells, faces 0–1–2 (x), 0–1 (y), 0–1 (z); arrays include the ghost layer: 4 × 3 × 3
 const nx = 2, ny = 1, nz = 1, IM = nx + 2, IJ = IM * (ny + 2), N = IJ * (nz + 2);
@@ -30,6 +30,16 @@ describe('field', () => {
     expect(sampleT(f, 1.0, 0.5, 0.5)).toBeCloseTo(20, 9);
     flags[IX(1, 1, 1)] = 1;
     expect(sampleT(f, 1.0, 0.5, 0.5)).toBeNaN();
+  });
+  it('velocity: centre average of the face values, interpolated', () => {
+    const U = arr(), flags = arr().fill(-1);
+    // east faces: cell 1 has faces 0 (idx-1) and 1; cell 2 faces 1 and 2
+    U[IX(0, 1, 1)] = 0; U[IX(1, 1, 1)] = 2; U[IX(2, 1, 1)] = 4;
+    const f = makeField(grid, { T: arr(), U, V: arr(), W: arr(), flags });
+    expect(sampleVel(f, 0.5, 0.5, 0.5)![0]).toBeCloseTo(1, 9);   // cell 1 centre: (0 + 2) / 2
+    expect(sampleVel(f, 1.0, 0.5, 0.5)![0]).toBeCloseTo(2, 9);   // halfway between 1 and 3
+    flags[IX(1, 1, 1)] = 1; flags[IX(2, 1, 1)] = 1;
+    expect(sampleVel(f, 1.0, 0.5, 0.5)).toBeNull();
   });
   it('return temperature is flow-weighted over outflowing faces', () => {
     const T = arr(), W = arr();

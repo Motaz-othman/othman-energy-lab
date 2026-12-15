@@ -129,3 +129,23 @@ td.v-pass{color:var(--good);font-weight:700} td.v-warning{color:var(--warn);font
 .pagehead .intro{margin:4px 0 0;color:var(--text2);max-width:820px;font-size:15px}
 @media (max-width:900px){.afdoc{padding:8px 16px 0}.af-slide input{width:130px}}
 .af-sub{margin:10px 0 -4px;font-size:12.5px;font-weight:700;color:var(--text)}
+
+/* Task 5: vectors control, probe direction, solver panel, 3D */
+.af-slide select{min-height:40px;font:inherit;font-size:13.5px;padding:2px 6px;border:1px solid var(--border);background:var(--surface);color:var(--text)}
+.af-dir{display:inline-block;font-style:normal;margin-left:6px;font-weight:700}
+.af-solver{margin-top:12px}
+.af-solhead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.af-solhead h3{margin:0}
+.af-flag{font-size:12.5px;font-weight:700;padding:3px 10px;border:1.5px solid currentColor}
+.f-converged{color:var(--good)} .f-not-converged{color:var(--bad)} .f-running{color:var(--brand-ink)}
+.af-solgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px);gap:12px;margin-top:8px;align-items:start}
+@media (max-width:700px){.af-solgrid{grid-template-columns:minmax(0,1fr)}}
+.af-solver dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0;font-size:13px}
+.af-solver dt{color:var(--text2);font-weight:600} .af-solver dd{margin:0;color:var(--text);font-variant-numeric:tabular-nums}
+.af-conv{width:100%;height:auto;display:block}
+.af-conv text{font:500 10px var(--font);fill:var(--text2)}
+.af-conv .grid{stroke:var(--border)} .af-conv .tol{stroke:var(--good);stroke-dasharray:3 3}
+.af-conv path,.af-conv .leg line{fill:none;stroke-width:1.6}
+.af-conv .c-dt{stroke:var(--brand)} .af-conv .c-imb{stroke:var(--warn)}
+.af-3d{padding:0 6px}
+.af-3d canvas{display:block;width:100%;touch-action:none;cursor:grab}
