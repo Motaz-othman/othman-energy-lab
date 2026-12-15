@@ -20,7 +20,7 @@ const src = readdirSync(join(here, 'src'))
 const files = [join(here, 'wasm', 'ffd_wasm.c'), ...src];
 
 const EXPORTS = ['ffd_init', 'ffd_step', 'ffd_get_T', 'ffd_get_U', 'ffd_get_V', 'ffd_get_W',
-  'ffd_get_coord', 'ffd_dim', 'ffd_time', 'ffd_steps', 'ffd_set_inlet_T', 'ffd_write_result', 'ffd_free'];
+  'ffd_get_coord', 'ffd_dim', 'ffd_time', 'ffd_steps', 'ffd_set_inlet_T', 'ffd_set_heat', 'ffd_set_scheme', 'ffd_get_var', 'ffd_cg_iters', 'ffd_cg_residual', 'ffd_write_result', 'ffd_free'];
 
 let out, args;
 if (native) {
@@ -30,7 +30,7 @@ if (native) {
 } else {
   mkdirSync(join(root, 'public', 'airflow'), { recursive: true });
   out = join(root, 'public', 'airflow', 'ffd.wasm');
-  args = ['cc', '-target', 'wasm32-wasi', '-O2', '-std=gnu99', '-s',
+  args = ['cc', '-target', 'wasm32-wasi', '-O3', '-msimd128', '-std=gnu99', '-s',
     '-mexec-model=reactor', '-DFFD_REACTOR', '-D_WASI_EMULATED_PROCESS_CLOCKS',
     ...EXPORTS.map(e => `-Wl,--export=${e}`),
     '-o', out, ...files, '-lm', '-lwasi-emulated-process-clocks'];

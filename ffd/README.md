@@ -34,12 +34,40 @@ step API, so the worker can run, check convergence and stop between steps:
 | `ffd_get_coord(axis)` | cell-centre x, y, z |
 | `ffd_dim(axis)` | imax, jmax, kmax |
 | `ffd_set_inlet_T(id, T)` | inlet temperature by SCI inlet order (0-based); returns cells set |
+| `ffd_set_heat(idx, W)` | heat released in one cell (temperature source term), W |
+| `ffd_set_scheme(c)` | 0: upstream FFD steps (default); 1: corrected steps (below) |
+| `ffd_cg_iters()`, `ffd_cg_residual()` | pressure solver iterations and residual of the last step |
+| `ffd_get_var(n)` | any solver array by its index in `data_structure.h` (checks) |
 | `ffd_time()`, `ffd_steps()` | simulated time [s], steps done |
 | `ffd_write_result()` | write `result.plt` (Tecplot) for checks |
 | `ffd_free()` | release memory |
 
 The step loop is the upstream `FFD_solver()` stand-alone loop without its per-step log
-line and time averaging. The worker (`src/lib/airflowcheck/ffd.worker.ts`) runs it with
+line and time averaging.
+
+## Corrected steps for the data hall (`ffd_set_scheme(1)`)
+
+Checks on the data hall model showed that the upstream steps do not conserve mass or heat on a
+room-scale grid: with 400 kW of racks only about 10 % of the heat reached the return. Three causes,
+each fixed in `wasm/ffd_wasm.c` (the vendored sources are unchanged):
+
+1. **Pressure projection.** `project()` runs 5 Gauss-Seidel sweeps per step (`GS_P`), which
+   leaves most of the divergence on 10^4 - 10^5 cells (sum of |net cell outflow| 57 m3/s against a
+   34.5 m3/s supply). The wrapper builds the same pressure equation and solves it with
+   Jacobi-preconditioned conjugate gradients to a relative residual of 1e-4 (about 60-100
+   iterations), with the outflow balanced before and after. Remaining divergence: 0.03 m3/s.
+2. **Temperature advection.** The semi-Lagrangian trace takes the boundary value outright when it
+   reaches an inlet or outlet cell, so heat from a fixed-temperature face is under-counted. The
+   wrapper moves temperature with first-order upwind fluxes on the projected face velocities,
+   sub-cycled for stability (velocities keep the semi-Lagrangian scheme).
+3. **Turbulent diffusion.** With the Chen model each cell has its own eddy diffusivity, so the two
+   sides of a face use different coefficients and heat is created or destroyed at every face; and
+   heat diffuses into fixed-temperature inlet cells. The wrapper uses one mean coefficient per face
+   and no diffusion into inlet cells (their flux is the advective one).
+
+Result on the default hall (Quick grid, steady): heat leaving through the returns = 98-100 % of
+the IT load, against about 10 % with the upstream steps. The ForcedConvection reference (below)
+uses the upstream steps and still matches the native build exactly. The worker (`src/lib/airflowcheck/ffd.worker.ts`) runs it with
 `@bjorn3/browser_wasi_shim` (in-memory files); `ffdclient.ts` gives progress, stop and
 cancel.
 
@@ -48,7 +76,7 @@ cancel.
 Needs [Zig](https://ziglang.org/download/) 0.13 or later (it bundles clang and wasi-libc;
 checked with 0.17.1). Set `ZIG` to the zig executable if it is not on PATH.
 
-    npm run build:ffd            # public/airflow/ffd.wasm (stripped WASI reactor, ~155 KB)
+    npm run build:ffd            # public/airflow/ffd.wasm (stripped WASI reactor, -O3 -msimd128, ~170 KB)
     npm run build:ffd -- native  # ffd/run/ffd(.exe), stand-alone, for comparisons
 
 The `.wasm` is committed, so the site build does not need Zig.

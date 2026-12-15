@@ -1,0 +1,469 @@
+// Data hall model generator: turns the tool inputs into FFD input files (input.ffd + SCI hall.cfd + hall.dat)
+// and the bookkeeping the worker and the results need (rack faces, ports, geometry for drawing).
+// SI inside. Model frame: x is normal to the fan wall (fan wall at x = 0), y runs along the fan wall, z is up.
+//
+// Rack model (after Han, Tian, VanGilder, Zuo, Faulkner 2021, Energy and Buildings 230, 110599): each rack is a
+// solid block whose front face draws air from the room at the rack airflow and whose back face blows the same
+// airflow back at T_front + ΔT. In FFD both faces are one layer of fixed-velocity cells ("inlet" cells inside the
+// domain); the flow runs from front to back, so the front layer removes air from the cold side and the back layer
+// returns it on the hot side with no net mass source. The worker sets the front layer to the area-averaged inlet
+// temperature and the back layer to that plus ΔT as it steps. Temperature is advected with the wrapper's
+// conservative upwind scheme (ffd_set_scheme(1), see ffd/wasm/ffd_wasm.c), so the room receives the full rack heat.
+import { flowCheck, type AshraeClass, type Containment, type FlowCheck } from './metrics';
+
+export type GridMode = 'quick' | 'standard' | 'fine';
+export type Orientation = 'perpendicular' | 'parallel';
+export type FanWallSide = 'x0' | 'y0';
+export type Leakage = 'low' | 'medium' | 'high';
+
+export interface HallInput {
+  L: number; W: number; H: number;          // hall length (x), width (y), ceiling height, m
+  plenum: boolean;                           // ceiling return plenum
+  rows: number; racksPerRow: number;
+  rackW: number; rackD: number; rackH: number;
+  pRackKW: number; dT: number;               // kW per rack, server air temperature rise K
+  orientation: Orientation;
+  coldAisle: number; hotAisle: number;       // m
+  fanWall: FanWallSide;                      // x0: wall at x = 0 (across the width); y0: wall at y = 0 (along the length)
+  unitsRun: number; unitsStandby: number; qUnit: number; tSup: number;
+  fwBottom: number; fwTop: number;           // fan wall supply band, m above floor
+  fwWidth: number | null;                    // null = full wall width
+  containment: Containment;
+  leakage: Leakage;
+  endDoors: boolean;
+  cls: AshraeClass;
+  altitude: number;
+}
+
+export const DEFAULT_INPUT: HallInput = {
+  L: 24, W: 14, H: 4, plenum: true,
+  rows: 4, racksPerRow: 10, rackW: 0.6, rackD: 1.2, rackH: 2.2,
+  pRackKW: 10, dT: 12, orientation: 'perpendicular', coldAisle: 1.2, hotAisle: 1.2,
+  fanWall: 'x0', unitsRun: 3, unitsStandby: 1, qUnit: 11.5, tSup: 20, fwBottom: 0.3, fwTop: 3.0, fwWidth: null,
+  containment: 'hot', leakage: 'medium', endDoors: true, cls: 'A1', altitude: 0,
+};
+
+/** Target cell size (horizontal, vertical) in m, time step in s and step cap for each grid mode. */
+export const GRID: Record<GridMode, { h: number; hz: number; dt: number; maxSteps: number }> = {
+  quick: { h: 0.5, hz: 0.4, dt: 1.0, maxSteps: 800 },
+  standard: { h: 0.3, hz: 0.25, dt: 0.5, maxSteps: 1600 },
+  fine: { h: 0.2, hz: 0.2, dt: 0.3, maxSteps: 2600 },
+};
+
+/** Open fraction of the containment surfaces (panels, roofs, doors) for each leakage level. */
+export const LEAK_FRACTION: Record<Leakage, number> = { low: 0.02, medium: 0.05, high: 0.1 };
+
+export interface Box { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number }
+
+export interface ModelRack {
+  id: string; row: number; pos: number;
+  /** Inlet ids (SCI order) of the front and back cell layers. */
+  frontId: number; backId: number;
+  /** Field indices of the room cells just in front of the rack face, and their face areas (for the area average). */
+  cells: number[]; areas: number[];
+  q: number; v: number; faceArea: number;
+  facing: '-x' | '+x' | '-y' | '+y';
+  box: Box;
+}
+
+export interface PortFace { idx: number; comp: 'U' | 'V' | 'W'; sign: 1 | -1; area: number; cell: number }
+
+export interface ModelPort { name: string; kind: 'supply' | 'return'; faces: PortFace[]; area: number; box: Box }
+
+export interface ModelUnit { name: string; running: boolean; q: number; v: number; area: number; box: Box; inletId: number }
+
+export interface FfdModel {
+  input: HallInput;
+  mode: GridMode;
+  flow: FlowCheck;
+  /** Model frame size: X normal to the fan wall, Y along it. */
+  Lx: number; Ly: number; Lz: number;
+  nx: number; ny: number; nz: number; cells: number;
+  /** Cell face coordinates per axis (n + 1 values). */
+  fx: number[]; fy: number[]; fz: number[];
+  dt: number; maxSteps: number;
+  units: ModelUnit[];
+  racks: ModelRack[];
+  ports: ModelPort[];
+  containment: Box[];
+  /** Containment cells left open for leakage, as boxes (for drawing). */
+  leaks: Box[];
+  returnMode: 'hot-aisle ceiling' | 'ceiling grilles' | 'fan wall return';
+  files: Record<string, string>;
+  assumptions: string[];
+}
+
+/* ---------------------------------------------------------------- grid */
+
+/** Face coordinates along one axis: breakpoints merged when closer than 0.4·h, intervals split near h. */
+export function axisFaces(points: number[], length: number, h: number): number[] {
+  const tol = 0.4 * h;
+  const pts = [...new Set(points.map(p => Math.min(length, Math.max(0, +p.toFixed(6)))).concat([0, length]))].sort((a, b) => a - b);
+  const kept: number[] = [0];
+  for (const p of pts) {
+    if (p <= 0) continue;
+    const last = kept[kept.length - 1];
+    if (p - last >= tol) kept.push(p);
+    else if (p === length && last !== 0) kept[kept.length - 1] = length;
+  }
+  if (kept[kept.length - 1] !== length) kept.push(length);
+  const faces: number[] = [0];
+  for (let m = 1; m < kept.length; m++) {
+    const a = kept[m - 1], b = kept[m], n = Math.max(1, Math.round((b - a) / h));
+    for (let s = 1; s <= n; s++) faces.push(s === n ? b : a + ((b - a) * s) / n);
+  }
+  return faces;
+}
+
+/** Nearest face index to coordinate c. */
+const snap = (f: number[], c: number): number => {
+  let best = 0;
+  for (let m = 1; m < f.length; m++) if (Math.abs(f[m] - c) < Math.abs(f[best] - c)) best = m;
+  return best;
+};
+
+/** Cell index range [first, last] (1-based) covering [c0, c1] after snapping; empty if last < first. */
+const cellRange = (f: number[], c0: number, c1: number): [number, number] => [snap(f, c0) + 1, snap(f, c1)];
+
+/* ------------------------------------------------------------- layout */
+
+interface RowLayout { r: number; b0: number; b1: number; facing: -1 | 1 }
+interface AisleLayout { kind: 'cold' | 'hot'; b0: number; b1: number; rows: number[]; outer: boolean }
+
+/** Row and aisle positions across the rows (b axis) and along them (a axis). */
+export function layout(inp: HallInput) {
+  const Lx = inp.fanWall === 'x0' ? inp.L : inp.W;
+  const Ly = inp.fanWall === 'x0' ? inp.W : inp.L;
+  const alongX = inp.orientation === 'perpendicular';   // rows run along x (away from the fan wall)
+  const aSpan = alongX ? Lx : Ly, bSpan = alongX ? Ly : Lx;
+  const rowLen = inp.racksPerRow * inp.rackW;
+  const segs: Array<{ kind: 'cold' | 'hot' | 'row'; w: number; r?: number }> = [{ kind: 'cold', w: inp.coldAisle }];
+  for (let r = 0; r < inp.rows; r++) {
+    segs.push({ kind: 'row', w: inp.rackD, r });
+    segs.push(r % 2 === 0 ? { kind: 'hot', w: inp.hotAisle } : { kind: 'cold', w: inp.coldAisle });
+  }
+  const total = segs.reduce((s, g) => s + g.w, 0);
+  const b0 = (bSpan - total) / 2, a0 = (aSpan - rowLen) / 2;
+  const rows: RowLayout[] = [], aisles: AisleLayout[] = [];
+  let b = b0;
+  segs.forEach((g, n) => {
+    if (g.kind === 'row') rows.push({ r: g.r!, b0: b, b1: b + g.w, facing: g.r! % 2 === 0 ? -1 : 1 });
+    else aisles.push({ kind: g.kind, b0: b, b1: b + g.w, rows: [], outer: n === 0 || n === segs.length - 1 });
+    b += g.w;
+  });
+  // rows on each side of every aisle
+  for (const a of aisles) for (const r of rows) if (Math.abs(r.b1 - a.b0) < 1e-9 || Math.abs(r.b0 - a.b1) < 1e-9) a.rows.push(r.r);
+  return { Lx, Ly, alongX, aSpan, bSpan, rowLen, a0, a1: a0 + rowLen, b0, total, rows, aisles };
+}
+
+/** Problems that stop the model being built (empty when fine). */
+export function checkInput(inp: HallInput): string[] {
+  const e: string[] = [];
+  const pos = (v: number, name: string) => { if (!(v > 0)) e.push(`${name} must be more than zero.`); };
+  pos(inp.L, 'Hall length'); pos(inp.W, 'Hall width'); pos(inp.H, 'Ceiling height');
+  pos(inp.rackW, 'Rack width'); pos(inp.rackD, 'Rack depth'); pos(inp.rackH, 'Rack height');
+  pos(inp.dT, 'Server ΔT'); pos(inp.qUnit, 'Airflow per unit'); pos(inp.coldAisle, 'Cold aisle width'); pos(inp.hotAisle, 'Hot aisle width');
+  if (!(inp.rows >= 1 && inp.rows <= 20 && Number.isInteger(inp.rows))) e.push('Rows: a whole number from 1 to 20.');
+  if (!(inp.racksPerRow >= 1 && inp.racksPerRow <= 40 && Number.isInteger(inp.racksPerRow))) e.push('Racks per row: a whole number from 1 to 40.');
+  if (!(inp.unitsRun >= 1 && Number.isInteger(inp.unitsRun))) e.push('At least one running fan wall unit.');
+  if (!(inp.unitsStandby >= 0 && Number.isInteger(inp.unitsStandby))) e.push('Standby units: a whole number, zero or more.');
+  if (!(inp.pRackKW >= 0)) e.push('Load per rack must be zero or more.');
+  if (inp.rackH >= inp.H - 0.2) e.push('Racks must be at least 0.2 m lower than the ceiling.');
+  if (!(inp.fwTop > inp.fwBottom && inp.fwBottom >= 0 && inp.fwTop <= inp.H)) e.push('Fan wall supply band must lie between the floor and the ceiling.');
+  if (e.length) return e;
+  const g = layout(inp);
+  if (g.b0 < 0) e.push(`The rows and aisles need ${g.total.toFixed(1)} m across the rows; the hall has ${g.bSpan.toFixed(1)} m.`);
+  if (g.a0 < 0.6) e.push(`The rows (${g.rowLen.toFixed(1)} m long) need at least 0.6 m clear at each end; the hall has ${g.aSpan.toFixed(1)} m.`);
+  return e;
+}
+
+/* -------------------------------------------------------------- model */
+
+const f6 = (v: number) => v.toFixed(6);
+
+export function buildModel(inp: HallInput, mode: GridMode = 'quick'): FfdModel {
+  const errs = checkInput(inp);
+  if (errs.length) throw new Error(errs.join(' '));
+  const G = GRID[mode];
+  const lay = layout(inp);
+  const { Lx, Ly, alongX } = lay;
+  const Lz = inp.H;
+  const flow = flowCheck({ racks: inp.rows * inp.racksPerRow, pRackW: inp.pRackKW * 1000, dTserverK: inp.dT, unitsRunning: inp.unitsRun, qUnit: inp.qUnit, tSupC: inp.tSup, altM: inp.altitude });
+  const nUnits = inp.unitsRun + inp.unitsStandby;
+  const fwW = Math.min(Ly, inp.fwWidth ?? Ly), fwY0 = (Ly - fwW) / 2;
+
+  // return arrangement
+  const returnMode: FfdModel['returnMode'] = inp.containment === 'hot' ? 'hot-aisle ceiling'
+    : inp.plenum || inp.fwTop > inp.H - 0.3 ? 'ceiling grilles' : 'fan wall return';
+  const grilleX = 1.5;   // ceiling return grille strip next to the fan wall, m
+
+  // breakpoints: map row-frame (a, b) to x, y
+  const ax: number[] = [lay.a0, lay.a1], bx: number[] = [];
+  for (let p = 0; p <= inp.racksPerRow; p++) ax.push(lay.a0 + p * inp.rackW);
+  for (const r of lay.rows) bx.push(r.b0, r.b1);
+  for (const a of lay.aisles) bx.push(a.b0, a.b1);
+  const px = alongX ? ax : bx, py = alongX ? bx : ax;
+  py.push(fwY0, fwY0 + fwW);
+  for (let u = 0; u <= nUnits; u++) py.push(fwY0 + (u * fwW) / nUnits);
+  if (returnMode === 'ceiling grilles') px.push(grilleX);
+  const fx = axisFaces(px, Lx, G.h), fy = axisFaces(py, Ly, G.h);
+  const fz = axisFaces([inp.fwBottom, inp.fwTop, inp.rackH, Math.min(inp.H, inp.rackH + G.hz)], Lz, G.hz);
+  const nx = fx.length - 1, ny = fy.length - 1, nz = fz.length - 1;
+  const IMAX = nx + 2, IJMAX = (nx + 2) * (ny + 2);
+  const IX = (i: number, j: number, k: number) => i + IMAX * j + IJMAX * k;
+  const dx = (i: number) => fx[i] - fx[i - 1], dy = (j: number) => fy[j] - fy[j - 1], dz = (k: number) => fz[k] - fz[k - 1];
+  const boxOf = (i0: number, i1: number, j0: number, j1: number, k0: number, k1: number): Box =>
+    ({ x0: fx[i0 - 1], x1: fx[i1], y0: fy[j0 - 1], y1: fy[j1], z0: fz[k0 - 1], z1: fz[k1] });
+
+  // row-frame index ranges -> model (i, j)
+  const aR = (c0: number, c1: number) => cellRange(alongX ? fx : fy, c0, c1);
+  const bR = (c0: number, c1: number) => cellRange(alongX ? fy : fx, c0, c1);
+  const ij = (aRange: [number, number], bRange: [number, number]) =>
+    alongX ? { i: aRange, j: bRange } : { i: bRange, j: aRange };
+  const kRack = cellRange(fz, 0, inp.rackH)[1];
+
+  const inletLines: string[] = [], outletLines: string[] = [];
+  let inletCount = 0;
+  const addInlet = (name: string, line: string) => { inletLines.push(name, line); return inletCount++; };
+
+  /* fan wall units: inlets on the x = 0 boundary; standby units stay wall */
+  const kFw = cellRange(fz, inp.fwBottom, inp.fwTop);
+  const units: ModelUnit[] = [];
+  const supplyFaces: PortFace[] = [];
+  for (let u = 0; u < nUnits; u++) {
+    const running = u < inp.unitsRun;
+    const jr = cellRange(fy, fwY0 + (u * fwW) / nUnits, fwY0 + ((u + 1) * fwW) / nUnits);
+    let area = 0;
+    for (let j = jr[0]; j <= jr[1]; j++) for (let k = kFw[0]; k <= kFw[1]; k++) area += dy(j) * dz(k);
+    const v = running ? inp.qUnit / area : 0;
+    const name = `FWU-${u + 1}`;
+    let inletId = -1;
+    if (running) {
+      inletId = addInlet(name, `1 ${jr[0]} ${kFw[0]} 0 ${jr[1] - jr[0] + 1} ${kFw[1] - kFw[0] + 1} ${f6(inp.tSup)} 0.000000 ${f6(v)} 0.000000 0.000000`);
+      for (let j = jr[0]; j <= jr[1]; j++) for (let k = kFw[0]; k <= kFw[1]; k++)
+        supplyFaces.push({ idx: IX(0, j, k), comp: 'U', sign: 1, area: dy(j) * dz(k), cell: IX(1, j, k) });
+    }
+    units.push({ name, running, q: running ? inp.qUnit : 0, v, area, inletId, box: { x0: 0, x1: 0, y0: fy[jr[0] - 1], y1: fy[jr[1]], z0: fz[kFw[0] - 1], z1: fz[kFw[1]] } });
+  }
+
+  /* racks */
+  const racks: ModelRack[] = [];
+  const solid = new Uint8Array((nx + 2) * (ny + 2) * (nz + 2));     // 1 = rack core, 2 = containment
+  for (const row of lay.rows) {
+    const br = bR(row.b0, row.b1);
+    if (br[1] - br[0] < 1) throw new Error('Rack depth is less than two grid cells; choose a finer grid.');
+    const frontB = row.facing < 0 ? br[0] : br[1], backB = row.facing < 0 ? br[1] : br[0];
+    const upB = frontB + row.facing;                                  // room cells in front of the rack
+    const dirSign = -row.facing;                                      // flow runs front -> back
+    for (let p = 0; p < inp.racksPerRow; p++) {
+      const ar = aR(lay.a0 + p * inp.rackW, lay.a0 + (p + 1) * inp.rackW);
+      let faceArea = 0;
+      const cells: number[] = [], areas: number[] = [];
+      for (let a = ar[0]; a <= ar[1]; a++) for (let k = 1; k <= kRack; k++) {
+        const A = (alongX ? dx(a) : dy(a)) * dz(k);
+        faceArea += A;
+        cells.push(alongX ? IX(a, upB, k) : IX(upB, a, k));
+        areas.push(A);
+      }
+      const q = flow.qRack, v = (q / faceArea) * dirSign;
+      const vel = alongX ? `0.000000 ${f6(v)} 0.000000` : `${f6(v)} 0.000000 0.000000`;
+      const plane = (bIdx: number) => alongX
+        ? `${ar[0]} ${bIdx} 1 ${ar[1] - ar[0] + 1} 0 ${kRack}`
+        : `${bIdx} ${ar[0]} 1 0 ${ar[1] - ar[0] + 1} ${kRack}`;
+      const id = `R${row.r + 1}-${String(p + 1).padStart(2, '0')}`;
+      const T0 = inp.tSup;
+      const frontId = addInlet(`${id} front`, `${plane(frontB)} ${f6(T0)} 0.000000 ${vel}`);
+      const backId = addInlet(`${id} back`, `${plane(backB)} ${f6(T0 + inp.dT)} 0.000000 ${vel}`);
+      for (let bb = Math.min(frontB, backB) + 1; bb < Math.max(frontB, backB); bb++)
+        for (let a = ar[0]; a <= ar[1]; a++) for (let k = 1; k <= kRack; k++) solid[alongX ? IX(a, bb, k) : IX(bb, a, k)] = 1;
+      const ijr = ij(ar, br);
+      racks.push({
+        id, row: row.r, pos: p, frontId, backId, cells, areas, q, v: Math.abs(v), faceArea,
+        facing: (alongX ? (row.facing < 0 ? '-y' : '+y') : (row.facing < 0 ? '-x' : '+x')),
+        box: boxOf(ijr.i[0], ijr.i[1], ijr.j[0], ijr.j[1], 1, kRack),
+      });
+    }
+  }
+
+  /* containment (thin solid layers) */
+  const containment: Box[] = [];
+  const cont = new Uint8Array(solid.length);
+  const mark = (ar: [number, number], bRange: [number, number], k0: number, k1: number) => {
+    if (ar[1] < ar[0] || bRange[1] < bRange[0] || k1 < k0) return;
+    const r = ij(ar, bRange);
+    for (let i = r.i[0]; i <= r.i[1]; i++) for (let j = r.j[0]; j <= r.j[1]; j++) for (let k = k0; k <= k1; k++) cont[IX(i, j, k)] = 1;
+    containment.push(boxOf(r.i[0], r.i[1], r.j[0], r.j[1], k0, k1));
+  };
+  const rowA = aR(lay.a0, lay.a1);
+  const aOut: [number, number][] = [[rowA[0] - 1, rowA[0] - 1], [rowA[1] + 1, rowA[1] + 1]];
+  const rowById = new Map(lay.rows.map(r => [r.r, r]));
+  if (inp.containment === 'hot') {
+    for (const a of lay.aisles.filter(x => x.kind === 'hot')) {
+      const ab = bR(a.b0, a.b1);
+      let lo = ab[0], hi = ab[1];
+      for (const rid of a.rows) {
+        const row = rowById.get(rid)!, br = bR(row.b0, row.b1);
+        const back = row.facing < 0 ? br[1] : br[0];
+        mark(rowA, [back, back], kRack + 1, nz);                     // panel above the rack backs
+        lo = Math.min(lo, back); hi = Math.max(hi, back);
+      }
+      if (a.rows.length === 1) {                                     // lone row: close the far side
+        const row = rowById.get(a.rows[0])!;
+        const far = row.facing < 0 ? ab[1] : ab[0];
+        mark(rowA, [far, far], 1, nz);
+        lo = Math.min(lo, far); hi = Math.max(hi, far);
+      }
+      if (inp.endDoors) for (const o of aOut) mark(o, [lo, hi], 1, nz);
+    }
+  } else if (inp.containment === 'cold') {
+    const kRoof = kRack + 1;
+    for (const a of lay.aisles.filter(x => x.kind === 'cold')) {
+      const ab = bR(a.b0, a.b1);
+      let lo = ab[0], hi = ab[1];
+      if (a.rows.length === 1) {                                     // outer aisle: side panel on the open side
+        const row = rowById.get(a.rows[0])!;
+        const side = row.facing < 0 ? ab[0] : ab[1];
+        mark(rowA, [side, side], 1, kRoof);
+      }
+      for (const rid of a.rows) {
+        const row = rowById.get(rid)!, br = bR(row.b0, row.b1);
+        const front = row.facing < 0 ? br[0] : br[1];
+        lo = Math.min(lo, front); hi = Math.max(hi, front);
+      }
+      mark(rowA, [ab[0], ab[1]], kRoof, kRoof);                      // roof at rack top
+      // doors: perpendicular rows keep the end facing the fan wall open (it is the supply inlet)
+      if (inp.endDoors && alongX) mark(aOut[1], [lo, hi], 1, kRoof);
+    }
+  }
+  // leakage: open a regular share of the containment cells
+  const leaks: Box[] = [];
+  const contCells: number[] = [];
+  for (let k = 1; k <= nz; k++) for (let j = 1; j <= ny; j++) for (let i = 1; i <= nx; i++)
+    if (cont[IX(i, j, k)] && !solid[IX(i, j, k)]) contCells.push(IX(i, j, k));
+  const fLeak = inp.containment === 'none' ? 0 : LEAK_FRACTION[inp.leakage];
+  if (fLeak > 0 && contCells.length) {
+    const nOpen = Math.max(1, Math.round(contCells.length * fLeak)), step = contCells.length / nOpen;
+    for (let m = 0; m < nOpen; m++) {
+      const c = contCells[Math.floor(m * step + step / 2)];
+      cont[c] = 0;
+      const k = Math.floor(c / IJMAX), j = Math.floor((c % IJMAX) / IMAX), i = c % IMAX;
+      leaks.push(boxOf(i, i, j, j, k, k));
+    }
+  }
+  for (const c of contCells) if (cont[c] && !solid[c]) solid[c] = 2;
+
+  /* returns */
+  const ports: ModelPort[] = [{ name: 'Fan wall supply', kind: 'supply', faces: supplyFaces, area: supplyFaces.reduce((s, f) => s + f.area, 0), box: { x0: 0, x1: 0, y0: fwY0, y1: fwY0 + fwW, z0: inp.fwBottom, z1: inp.fwTop } }];
+  const addOutlet = (name: string, i0: number, i1: number, j0: number, j1: number, k0: number, k1: number, plane: 'x0' | 'top') => {
+    const faces: PortFace[] = [];
+    if (plane === 'top') {
+      outletLines.push(name, `${i0} ${j0} ${nz + 1} ${i1 - i0 + 1} ${j1 - j0 + 1} 0 ${f6(inp.tSup)} 0.000000 0.000000 0.000000 0.000000`);
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) faces.push({ idx: IX(i, j, nz), comp: 'W', sign: 1, area: dx(i) * dy(j), cell: IX(i, j, nz) });
+    } else {
+      outletLines.push(name, `1 ${j0} ${k0} 0 ${j1 - j0 + 1} ${k1 - k0 + 1} ${f6(inp.tSup)} 0.000000 0.000000 0.000000 0.000000`);
+      for (let j = j0; j <= j1; j++) for (let k = k0; k <= k1; k++) faces.push({ idx: IX(0, j, k), comp: 'U', sign: -1, area: dy(j) * dz(k), cell: IX(1, j, k) });
+    }
+    ports.push({ name, kind: 'return', faces, area: faces.reduce((s, f) => s + f.area, 0), box: plane === 'top' ? boxOf(i0, i1, j0, j1, nz, nz) : boxOf(1, 1, j0, j1, k0, k1) });
+  };
+  if (returnMode === 'hot-aisle ceiling') {
+    lay.aisles.filter(a => a.kind === 'hot').forEach((a, n) => {
+      const ab = bR(a.b0, a.b1), r = ij(rowA, ab);
+      addOutlet(`Return HA-${n + 1}`, r.i[0], r.i[1], r.j[0], r.j[1], nz, nz, 'top');
+    });
+  } else if (returnMode === 'ceiling grilles') {
+    const ir = cellRange(fx, 0, grilleX), jr = cellRange(fy, fwY0, fwY0 + fwW);
+    addOutlet('Return grilles', ir[0], ir[1], jr[0], jr[1], nz, nz, 'top');
+  } else {
+    const jr = cellRange(fy, fwY0, fwY0 + fwW), kr = cellRange(fz, inp.fwTop, inp.H);
+    addOutlet('Fan wall return', 0, 0, jr[0], jr[1], kr[0], kr[1], 'x0');
+  }
+
+  /* solid blocks: runs along i of equal marks */
+  const blockLines: string[] = [];
+  for (let k = 1; k <= nz; k++) for (let j = 1; j <= ny; j++) {
+    let i = 1;
+    while (i <= nx) {
+      const s = solid[IX(i, j, k)];
+      if (!s) { i++; continue; }
+      let e = i;
+      while (e + 1 <= nx && solid[IX(e + 1, j, k)] === s) e++;
+      // a block that starts at i = 1 or j = 1 or k = 1 is extended into the wall by the reader; harmless (wall is solid)
+      blockLines.push(s === 1 ? 'Rack' : 'Containment', `${i} ${j} ${k} ${e - i + 1} 1 1 0 0.000000`);
+      i = e + 1;
+    }
+  }
+
+  const walls = [
+    'West Wall', `1 1 1 0 ${ny} ${nz} 0 0.000000`,
+    'East Wall', `${nx + 1} 1 1 0 ${ny} ${nz} 0 0.000000`,
+    'South Wall', `1 1 1 ${nx} 0 ${nz} 0 0.000000`,
+    'North Wall', `1 ${ny + 1} 1 ${nx} 0 ${nz} 0 0.000000`,
+    'Floor', `1 1 1 ${nx} ${ny} 0 0 0.000000`,
+    'Ceiling', `1 1 ${nz + 1} ${nx} ${ny} 0 0 0.000000`,
+  ];
+
+  const sizes = (f: number[]) => f.slice(1).map((v, m) => f6(v - f[m])).join(' ');
+  const nIn = inletLines.length / 2, nOut = outletLines.length / 2, nBlk = blockLines.length / 2, nWall = walls.length / 2;
+  const big = (v: number) => Array(12).fill(f6(v)).join(' ');
+  const cfd = [
+    `${f6(Lx)} ${f6(Ly)} ${f6(Lz)}`, `${nx} ${ny} ${nz}`, sizes(fx), sizes(fy), sizes(fz),
+    '0 0 0 0 0 0', String(nIn + nOut + nBlk + nWall),
+    String(nIn), ...inletLines, String(nOut), ...outletLines, String(nBlk), ...blockLines, String(nWall), ...walls,
+    '0', '100', '0.010000', '1',
+    `0.000000 0.000000 0.000000 0.000000 ${f6(inp.tSup)} 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000`,
+    big(-1e10), big(1e10), Array(11).fill(f6(1e10)).join(' '),
+    '1.000000 0.700000 0.700000 0.700000 0.700000 0.700000 0.700000 0.700000 0.700000 0.700000 0.700000 0.700000',
+    '1 1 1', '1 1 1', '0', '1', '1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0', '0 1',
+    `${f6(flow.rho)} 0.000015 0.025900 0.000000 0.000000 -9.810000 0.003400 ${f6(inp.tSup)} 1006.000000`,
+    `0.000000 ${f6(G.dt)} ${G.maxSteps}`,
+    '1.000000 1.000000 1.000000 1.000000 1.000000 1.000000 1.000000 1.000000 0.710000 0.900000 1.000000 1.000000 1.000000 1.000000 1.000000 1.000000 1.000000 1.000000 1.000000 1.000000 1.000000 1.000000 1.000000 1.300000',
+  ].join('\n') + '\n';
+
+  const tRef = inp.tSup + inp.dT / 2;
+  const ffd = [
+    'inpu.parameter_file_format SCI', 'inpu.parameter_file_name hall.cfd', 'inpu.block_file_name hall.dat',
+    `geom.Lx ${f6(Lx)}`, `geom.Ly ${f6(Ly)}`, `geom.Lz ${f6(Lz)}`, `geom.imax ${nx}`, `geom.jmax ${ny}`, `geom.kmax ${nz}`,
+    'geom.index 0', 'inpu.read_old_ffd_file 0', `geom.dx ${G.h}`, `geom.dy ${G.h}`, `geom.dz ${G.hz}`, 'geom.uniform 0',
+    'outp.version RUN',
+    'prob.nu 0.000015', `prob.rho ${f6(flow.rho)}`, 'prob.gravx 0', 'prob.gravy 0', 'prob.gravz -9.81',
+    'prob.cond 0.0259', 'prob.Cp 1006.0', `prob.beta ${f6(1 / (273.15 + tRef))}`, 'prob.diff 0.00001',
+    'prob.coeff_h 0.0004', 'prob.force 1.0', 'prob.source 1.0', 'prob.movie 0',
+    'prob.tur_model CHEN', 'prob.chen_a 0.03874', 'prob.Prt 0.9', `prob.Temp_Buoyancy ${f6(tRef)}`,
+    `mytime.t_steady ${f6(G.dt * G.maxSteps)}`,
+    'bc.nb_Xi 0', 'bc.C 0',
+    'solv.solver GS', 'solv.check_residual 0', 'solv.advection_solver SEMI', 'solv.interpolation BILINEAR', 'solv.cosimulation 0',
+    'sensor.nb_sensor 0',
+    `init.T ${f6(inp.tSup)}`, 'init.u 0.0', 'init.v 0.0', 'init.w 0.0',
+  ].join('\n') + '\n';
+
+  // block file: all zeros (solids are given as blocks in hall.cfd)
+  const zeroLine = Array(nx).fill('0').join(' ');
+  const dat = Array(ny * nz).fill(zeroLine).join('\n') + '\n';
+
+  const assumptions = [
+    'Steady airflow found by running the transient Fast Fluid Dynamics solver until the rack inlet temperatures settle.',
+    'Turbulence: Chen zero-equation model (prob.tur_model CHEN). Buoyancy on (Boussinesq), reference temperature T_supply + ΔT/2.',
+    `Grid: ${mode} (${G.h} m horizontal, ${G.hz} m vertical target), non-uniform, aligned with racks, aisles and the fan wall.`,
+    'Rack model after Han et al. (2021): the front face draws the rack airflow, the back face returns it at T_in + ΔT; racks are solid inside.',
+    'Temperature advection: conservative first-order upwind scheme on the solver face velocities (replaces the semi-Lagrangian step for temperature only, so the rack heat is conserved); velocities use the solver\'s semi-Lagrangian scheme.',
+    `Fan wall: ${inp.unitsRun} running unit(s) at ${inp.qUnit} m³/s each, uniform velocity over each unit face; standby unit(s) off and treated as wall.`,
+    returnMode === 'hot-aisle ceiling' ? 'Return: through the ceiling above each contained hot aisle (to the return plenum or duct).'
+      : returnMode === 'ceiling grilles' ? `Return: ceiling grilles in a ${grilleX} m strip along the fan wall (fan wall gallery side).`
+        : 'Return: open band on the fan wall above the supply section.',
+    inp.containment === 'none' ? 'No containment.' : `Containment: thin solid panels; ${Math.round(fLeak * 100)} % of the panel area left open for leakage (${inp.leakage}).`,
+    inp.containment === 'cold' ? (alongX ? 'Cold-aisle containment: the aisle end facing the fan wall stays open as the supply inlet.' : 'Cold-aisle containment in the parallel layout: the aisle ends stay open as the supply inlets.') : '',
+    'Walls, floor and ceiling adiabatic; no heat gains other than the racks.',
+  ].filter(Boolean);
+
+  return {
+    input: inp, mode, flow, Lx, Ly, Lz, nx, ny, nz, cells: nx * ny * nz, fx, fy, fz,
+    dt: G.dt, maxSteps: G.maxSteps, units, racks, ports, containment, leaks, returnMode,
+    files: { 'input.ffd': ffd, 'hall.cfd': cfd, 'hall.dat': dat },
+    assumptions,
+  };
+}
+
+/** Cell count for a grid mode without building the files (for the run button). */
+export function cellCount(inp: HallInput, mode: GridMode): number {
+  try { return buildModel(inp, mode).cells; } catch { return 0; }
+}
