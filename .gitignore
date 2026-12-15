@@ -5,3 +5,4 @@ Thumbs.db
 *.log
 out/
 .astro/
+ffd/run/

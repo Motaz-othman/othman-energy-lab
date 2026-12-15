@@ -8,4 +8,6 @@ export default defineConfig({
   integrations: [react()],
   outDir: './out',
   build: { format: 'directory', assets: '_assets' },
+  // module workers (the Airflow Check solver worker imports the WASI shim)
+  vite: { worker: { format: 'es' } },
 });
