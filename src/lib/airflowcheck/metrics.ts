@@ -1,0 +1,113 @@
+// Data Hall Airflow Check: boundary-condition flows and the results metrics derived from the CFD field.
+// SI inside: m, m³/s, W, °C, K. Air properties reuse the duct calculator (ideal gas, standard atmosphere).
+import { air } from '../ductcalc/air';
+
+export const CP_AIR = 1006;   // J/(kg·K), dry air
+
+/** ASHRAE thermal guideline classes: recommended and allowable rack inlet ranges (°C). */
+export const CLASSES = {
+  A1: { recMin: 18, recMax: 27, allMin: 15, allMax: 32 },
+  A2: { recMin: 18, recMax: 27, allMin: 10, allMax: 35 },
+} as const;
+export type AshraeClass = keyof typeof CLASSES;
+
+/** Air density (kg/m³) at the supply temperature (°C) and site altitude (m). */
+export const supplyDensity = (tSupC: number, altM = 0): number => air(tSupC, altM).rho;
+
+/** Airflow drawn by one rack (m³/s): q = P / (ρ · cp · ΔT). */
+export function rackFlow(pRackW: number, dTserverK: number, rho: number, cp = CP_AIR): number {
+  if (!(pRackW >= 0)) throw new Error('Rack load must be zero or more.');
+  if (!(dTserverK > 0)) throw new Error('Server air temperature rise must be positive.');
+  return pRackW / (rho * cp * dTserverK);
+}
+
+export interface FlowCheck {
+  qRack: number;      // m³/s per rack
+  qReq: number;       // m³/s, all racks
+  qSup: number;       // m³/s, running fan wall units
+  ar: number;         // airflow ratio Q_sup / Q_req
+  rho: number;        // kg/m³
+}
+/** Airflow needed by the racks and supplied by the running fan wall units. */
+export function flowCheck(o: { racks: number; pRackW: number; dTserverK: number; unitsRunning: number; qUnit: number; tSupC: number; altM?: number }): FlowCheck {
+  const rho = supplyDensity(o.tSupC, o.altM ?? 0);
+  const qRack = rackFlow(o.pRackW, o.dTserverK, rho), qReq = qRack * o.racks, qSup = o.unitsRunning * o.qUnit;
+  return { qRack, qReq, qSup, ar: qReq > 0 ? qSup / qReq : Infinity, rho };
+}
+
+/** Return Temperature Index (%): 100 % = balanced; below = bypass; above = recirculation. */
+export const rti = (tRet: number, tSup: number, dTserver: number): number => ((tRet - tSup) / dTserver) * 100;
+
+/** Rack Cooling Index, high side (%), Herrlin: 1 − Σ(over-temperature above the recommended max) / (allowable band × n). */
+export function rciHi(inlets: number[], recMax: number, allMax: number): number {
+  if (!inlets.length) return 100;
+  const over = inlets.reduce((s, t) => s + Math.max(0, t - recMax), 0);
+  return Math.min(100, (1 - over / ((allMax - recMax) * inlets.length)) * 100);
+}
+/** Rack Cooling Index, low side (%). */
+export function rciLo(inlets: number[], recMin: number, allMin: number): number {
+  if (!inlets.length) return 100;
+  const under = inlets.reduce((s, t) => s + Math.max(0, recMin - t), 0);
+  return Math.min(100, (1 - under / ((recMin - allMin) * inlets.length)) * 100);
+}
+/** RCI label: 100 % ideal, ≥ 96 % good, ≥ 91 % acceptable, below poor (Herrlin). */
+export const rciRating = (r: number): 'ideal' | 'good' | 'acceptable' | 'poor' => (r >= 100 ? 'ideal' : r >= 96 ? 'good' : r >= 91 ? 'acceptable' : 'poor');
+
+/** Recirculation fraction at one rack inlet: r = (T_in − T_sup) / (T_out − T_sup), T_out = T_in + ΔT. */
+export function recirculation(tIn: number, tSup: number, dTserver: number): number {
+  const r = (tIn - tSup) / (tIn + dTserver - tSup);
+  return Math.min(1, Math.max(0, r));
+}
+/** Bypass fraction from the return temperature: b = 1 − (T_ret − T_sup)·Q_sup / (ΔT·Q_req), clipped to 0–1. */
+export function bypass(tRet: number, tSup: number, dTserver: number, qSup: number, qReq: number): number {
+  if (!(qReq > 0)) return 0;
+  return Math.min(1, Math.max(0, 1 - ((tRet - tSup) * qSup) / (dTserver * qReq)));
+}
+
+export type Verdict = 'pass' | 'warning' | 'fail';
+/** Pass: all inlets in the recommended range. Warning: some outside it but within allowable. Fail: any outside
+ *  allowable, or less airflow than the racks need with no standby unit to make it up. */
+export function verdict(inlets: number[], cls: AshraeClass, ar: number, standby: number): Verdict {
+  const c = CLASSES[cls];
+  if (inlets.some((t) => t > c.allMax || t < c.allMin) || (ar < 1 && standby === 0)) return 'fail';
+  if (inlets.some((t) => t > c.recMax || t < c.recMin) || ar < 1) return 'warning';
+  return 'pass';
+}
+
+/** Fan power saving (fraction) from slowing the fans until the airflow ratio is `target` (fan law: P ∝ Q³). */
+export const fanSaving = (ar: number, target = 1.1): number => (ar > target ? 1 - (target / ar) ** 3 : 0);
+
+export interface RackResult { id: string; row: number; pos: number; tIn: number }
+export interface HallResults {
+  maxInlet: number; worst: RackResult | null; rciHi: number; rciLo: number; rti: number;
+  bypass: number; recircAvg: number; recircWorst: number; verdict: Verdict;
+}
+/** All results metrics from the simulated rack inlet temperatures and return temperature. */
+export function hallResults(o: { racks: RackResult[]; tRet: number; tSup: number; dTserver: number; flow: FlowCheck; cls: AshraeClass; standby: number }): HallResults {
+  const c = CLASSES[o.cls], t = o.racks.map((r) => r.tIn);
+  const worst = o.racks.reduce<RackResult | null>((w, r) => (!w || r.tIn > w.tIn ? r : w), null);
+  const rec = t.map((x) => recirculation(x, o.tSup, o.dTserver));
+  return {
+    maxInlet: worst ? worst.tIn : NaN, worst,
+    rciHi: rciHi(t, c.recMax, c.allMax), rciLo: rciLo(t, c.recMin, c.allMin),
+    rti: rti(o.tRet, o.tSup, o.dTserver),
+    bypass: bypass(o.tRet, o.tSup, o.dTserver, o.flow.qSup, o.flow.qReq),
+    recircAvg: rec.length ? rec.reduce((s, x) => s + x, 0) / rec.length : 0,
+    recircWorst: rec.length ? Math.max(...rec) : 0,
+    verdict: verdict(t, o.cls, o.flow.ar, o.standby),
+  };
+}
+
+export type Containment = 'none' | 'cold' | 'hot';
+export interface Hint { id: string; text: string }
+/** Short, rule-based hints from the results. */
+export function hints(o: { res: HallResults; flow: FlowCheck; containment: Containment; endDoors: boolean; farEndHot: boolean; cls: AshraeClass }): Hint[] {
+  const h: Hint[] = [], c = CLASSES[o.cls];
+  if (o.farEndHot && o.res.maxInlet > c.recMax) h.push({ id: 'far', text: o.containment === 'none' ? 'Racks far from the fan wall run hot: add aisle containment or end-of-row doors.' : o.endDoors ? 'Racks far from the fan wall run hot: check containment gaps and the airflow reaching the far end.' : 'Racks far from the fan wall run hot: add end-of-row doors to stop hot air wrapping around the row ends.' });
+  if (o.res.rti < 85) h.push({ id: 'bypass', text: `RTI ${o.res.rti.toFixed(0)} %: cold air is bypassing the racks. Seal cable cut-outs, fit blanking panels and close containment gaps.` });
+  if (o.res.rti > 105) h.push({ id: 'recirc', text: `RTI ${o.res.rti.toFixed(0)} %: hot air is recirculating or the airflow is too low. Check the fan wall airflow and containment.` });
+  if (o.flow.ar > 1.15) h.push({ id: 'fans', text: `Airflow ratio ${o.flow.ar.toFixed(2)}: the fans can slow down. Running at a ratio of 1.10 cuts fan power by about ${Math.round(fanSaving(o.flow.ar) * 100)} % (fan law).` });
+  if (o.flow.ar < 1) h.push({ id: 'short', text: `Airflow ratio ${o.flow.ar.toFixed(2)}: the running fan wall units supply less air than the racks draw.` });
+  if (o.containment === 'hot') h.push({ id: 'hotplenum', text: 'Hot-aisle containment with a fan wall: the whole room is the cold air plenum, so keep it sealed from the hot side.' });
+  return h;
+}
