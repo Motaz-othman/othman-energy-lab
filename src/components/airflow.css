@@ -149,3 +149,24 @@ td.v-pass{color:var(--good);font-weight:700} td.v-warning{color:var(--warn);font
 .af-conv .c-dt{stroke:var(--brand)} .af-conv .c-imb{stroke:var(--warn)}
 .af-3d{padding:0 6px}
 .af-3d canvas{display:block;width:100%;touch-action:none;cursor:grab}
+
+/* Task 6: advanced inputs, grid check */
+.af-adv{margin-top:12px;border-top:1px solid var(--border);padding-top:4px}
+.af-adv summary{min-height:44px;display:flex;align-items:center;font-size:13.5px;font-weight:700;color:var(--text);cursor:pointer}
+.k-obs{background:#8a97aa;border:1px solid #3b4a5e}
+.af-grid{margin-top:12px;border-left:5px solid var(--good)}
+.af-grid.bad{border-left-color:var(--bad)}
+.af-grid dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0;font-size:13px}
+.af-grid dt{color:var(--text2);font-weight:600} .af-grid dd{margin:0;font-variant-numeric:tabular-nums}
+.af-grid p{margin:8px 0 0;font-size:13px}
+.af-chart .err{stroke:var(--text);stroke-width:1.2}
+
+/* Task 7: exports */
+.af-cad{margin-top:12px}
+.af-cad .af-note{margin:0 0 8px}
+.af-cadb{display:flex;flex-wrap:wrap;gap:8px}
+.af-cadb button,.af-open{min-height:44px;padding:8px 14px;border:1.5px solid var(--text);background:var(--surface);color:var(--text);font-weight:600;font-size:14px;display:inline-flex;align-items:center;cursor:pointer;margin:0}
+.af-cadb button:hover:not(:disabled),.af-open:hover{background:var(--navy);color:#fff}
+.af-open{position:relative}
+.af-open input{position:absolute;width:1px;height:1px;opacity:0}
+.af-open:focus-within{outline:2px solid var(--brand);outline-offset:1px}

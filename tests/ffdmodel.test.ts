@@ -81,6 +81,24 @@ describe('boundary conditions', () => {
     expect(checkInput({ ...DEFAULT_INPUT, racksPerRow: 40 })[0]).toMatch(/clear at each end/);
     expect(() => buildModel({ ...DEFAULT_INPUT, rackH: 3.9 })).toThrow();
   });
+  it('turbulence model, cable trays and columns', () => {
+    expect(buildModel({ ...DEFAULT_INPUT, turbulence: 'CONSTANT' }).files['input.ffd']).toContain('prob.tur_model CONSTANT');
+    const base = buildModel(DEFAULT_INPUT);
+    expect(base.obstructions).toHaveLength(0);
+    const t = buildModel({ ...DEFAULT_INPUT, trays: true });
+    expect(t.obstructions).toHaveLength(DEFAULT_INPUT.rows);
+    for (const b of t.obstructions) expect(b.z0).toBeGreaterThanOrEqual(DEFAULT_INPUT.rackH - 1e-9);
+    const c = buildModel({ ...DEFAULT_INPUT, columns: 6 });
+    expect(c.obstructions.length).toBeGreaterThan(0);
+    // columns stay clear of the racks and of the fan wall zone
+    for (const b of c.obstructions) {
+      expect(b.x0).toBeGreaterThanOrEqual(1.5);
+      for (const r of c.racks) expect(b.x1 <= r.box.x0 || b.x0 >= r.box.x1 || b.y1 <= r.box.y0 || b.y0 >= r.box.y1).toBe(true);
+    }
+    // obstructions do not change the rack or fan wall flows
+    expect(c.racks.map(r => r.q)).toEqual(base.racks.map(r => r.q));
+    expect(c.files['hall.cfd']).toContain('Obstruction');
+  });
 });
 
 describe('solver (WASM, small hall)', () => {

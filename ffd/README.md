@@ -86,3 +86,25 @@ The `.wasm` is committed, so the site build does not need Zig.
 The LBNL example `ThermalZones/Detailed/Examples/FFD/ForcedConvection` (10 x 10 x 10 cells,
 1,000 steps), run through the step API in Node WASI and in Chrome, gives a `result.plt`
 identical to the native stand-alone build (max T 7.623 °C).
+
+## Speed: SIMD, and why there are no threads
+
+The module is built with `-O3 -msimd128` (WebAssembly SIMD, about 4 % faster on the data hall
+grids; clang auto-vectorises the inner loops). The FFD source is a serial C program; running one
+solve on several threads would need the advection, diffusion and pressure loops rewritten for
+wasi-threads or WebGPU, a rewrite that would have to be validated again. Instead the tool runs
+independent solves (the three containment scenarios, the Quick and Fine grids of the grid check)
+in separate Web Workers at the same time on machines with four or more cores. Workers do not
+share memory, so no `SharedArrayBuffer` and no `Cross-Origin-Opener-Policy` /
+`Cross-Origin-Embedder-Policy` headers are needed, and the GA4 tag keeps working.
+
+Measured on the default hall (24 x 14 x 4 m, 400 kW, hot-aisle containment), one solve:
+
+| Grid | Cells | Time per step (Node 20) | Steps to converge |
+|---|---|---|---|
+| Quick, 0.5 m | 12,144 | about 50 ms | 200 |
+| Standard, 0.3 m | 58,880 | about 320 ms | 200 |
+| Fine, 0.2 m | about 170,000 | about 1.3 s | 250 |
+
+Grid check on this hall: maximum rack inlet 20.03 °C (Quick) and 20.15 °C (Fine), a change of
+0.12 K, well inside the 1 K warning limit.

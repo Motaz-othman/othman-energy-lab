@@ -94,6 +94,14 @@ export function drawView(ctx, w, h, model, rec, o) {
     }
   });
 
+  // obstructions: columns and cable trays (trays drawn as outlines in plan, they are above the racks)
+  for (const b of model.obstructions || []) {
+    if (o.view !== 'plan' && !hits(b, g)) continue;
+    const r = rect(b), tray = b.z0 > 0.01;
+    if (o.view === 'plan' && tray) { ctx.save(); ctx.strokeStyle = '#e3e9f0'; ctx.lineWidth = 1.6; ctx.setLineDash([2, 2]); ctx.strokeRect(...r); ctx.restore(); continue; }
+    ctx.fillStyle = '#8a97aa'; ctx.fillRect(...r); ctx.strokeStyle = '#3b4a5e'; ctx.lineWidth = 1; ctx.strokeRect(...r);
+  }
+
   // containment (dashed)
   ctx.save(); ctx.setLineDash([5, 3]); ctx.strokeStyle = INK; ctx.lineWidth = 1.6;
   for (const b of model.containment) if (o.view === 'plan' ? b.z0 <= Math.max(g.cut, model.input.rackH) : hits(b, g)) ctx.strokeRect(...rect(b));

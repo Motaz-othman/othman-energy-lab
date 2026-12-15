@@ -33,6 +33,12 @@ export interface HallInput {
   endDoors: boolean;
   cls: AshraeClass;
   altitude: number;
+  /** Turbulence model (default CHEN, the zero-equation model; CONSTANT = constant eddy viscosity). */
+  turbulence?: 'CHEN' | 'CONSTANT';
+  /** Overhead cable tray above each row (0.6 m wide, 0.3 m above the racks). */
+  trays?: boolean;
+  /** Building columns (0.6 × 0.6 m) on a square grid of this spacing, m; 0 or absent = none. Kept clear of the rows and aisles. */
+  columns?: number;
 }
 
 export const DEFAULT_INPUT: HallInput = {
@@ -88,6 +94,8 @@ export interface FfdModel {
   containment: Box[];
   /** Containment cells left open for leakage, as boxes (for drawing). */
   leaks: Box[];
+  /** Columns and cable trays, as boxes (for drawing). */
+  obstructions: Box[];
   returnMode: 'hot-aisle ceiling' | 'ceiling grilles' | 'fan wall return';
   files: Record<string, string>;
   assumptions: string[];
@@ -206,6 +214,19 @@ export function buildModel(inp: HallInput, mode: GridMode = 'quick'): FfdModel {
   py.push(fwY0, fwY0 + fwW);
   for (let u = 0; u <= nUnits; u++) py.push(fwY0 + (u * fwW) / nUnits);
   if (returnMode === 'ceiling grilles') px.push(grilleX);
+  // building columns on a grid, clear of the racks and aisles (with 0.9 m clearance at the row ends) and the fan wall zone
+  const colBoxes: Array<{ x0: number; x1: number; y0: number; y1: number }> = [];
+  const sp = inp.columns ?? 0;
+  if (sp >= 3) {
+    const fa0 = lay.a0 - 0.9, fa1 = lay.a1 + 0.9, fb0 = lay.b0, fb1 = lay.b0 + lay.total;
+    const fx0 = alongX ? fa0 : fb0, fx1 = alongX ? fa1 : fb1, fy0 = alongX ? fb0 : fa0, fy1 = alongX ? fb1 : fa1;
+    for (let cx = sp; cx < Lx - 0.5; cx += sp) for (let cy = sp; cy < Ly - 0.5; cy += sp) {
+      const b = { x0: cx - 0.3, x1: cx + 0.3, y0: cy - 0.3, y1: cy + 0.3 };
+      if (b.x0 < 2) continue;
+      if (b.x1 > fx0 && b.x0 < fx1 && b.y1 > fy0 && b.y0 < fy1) continue;
+      colBoxes.push(b); px.push(b.x0, b.x1); py.push(b.y0, b.y1);
+    }
+  }
   const fx = axisFaces(px, Lx, G.h), fy = axisFaces(py, Ly, G.h);
   const fz = axisFaces([inp.fwBottom, inp.fwTop, inp.rackH, Math.min(inp.H, inp.rackH + G.hz)], Lz, G.hz);
   const nx = fx.length - 1, ny = fy.length - 1, nz = fz.length - 1;
@@ -248,7 +269,8 @@ export function buildModel(inp: HallInput, mode: GridMode = 'quick'): FfdModel {
 
   /* racks */
   const racks: ModelRack[] = [];
-  const solid = new Uint8Array((nx + 2) * (ny + 2) * (nz + 2));     // 1 = rack core, 2 = containment
+  const solid = new Uint8Array((nx + 2) * (ny + 2) * (nz + 2));     // 1 = rack core, 2 = containment, 3 = obstruction
+  const keep = new Set<number>();                                   // rack face cells and the cells in front: never blocked
   for (const row of lay.rows) {
     const br = bR(row.b0, row.b1);
     if (br[1] - br[0] < 1) throw new Error('Rack depth is less than two grid cells; choose a finer grid.');
@@ -263,6 +285,7 @@ export function buildModel(inp: HallInput, mode: GridMode = 'quick'): FfdModel {
         const A = (alongX ? dx(a) : dy(a)) * dz(k);
         faceArea += A;
         cells.push(alongX ? IX(a, upB, k) : IX(upB, a, k));
+        for (const bb of [upB, frontB, backB, backB - row.facing]) keep.add(alongX ? IX(a, bb, k) : IX(bb, a, k));
         areas.push(A);
       }
       const q = flow.qRack, v = (q / faceArea) * dirSign;
@@ -378,6 +401,29 @@ export function buildModel(inp: HallInput, mode: GridMode = 'quick'): FfdModel {
     addOutlet('Fan wall return', 0, 0, jr[0], jr[1], kr[0], kr[1], 'x0');
   }
 
+  /* obstructions: columns (floor to ceiling) and cable trays (one cell layer 0.3 m above the racks), only in free room cells */
+  const obstructions: Box[] = [];
+  const free = (c: number) => !solid[c] && !keep.has(c);
+  for (const b of colBoxes) {
+    const ir = cellRange(fx, b.x0, b.x1), jr = cellRange(fy, b.y0, b.y1);
+    if (ir[1] < ir[0] || jr[1] < jr[0]) continue;
+    for (let i = ir[0]; i <= ir[1]; i++) for (let j = jr[0]; j <= jr[1]; j++) for (let k = 1; k <= nz; k++) if (free(IX(i, j, k))) solid[IX(i, j, k)] = 3;
+    obstructions.push(boxOf(ir[0], ir[1], jr[0], jr[1], 1, nz));
+  }
+  if (inp.trays && inp.H - inp.rackH > 0.6) {
+    const zc = inp.rackH + 0.35;
+    let kt = 1; while (kt < nz && fz[kt] <= zc) kt++;
+    for (const row of lay.rows) {
+      const mid = (row.b0 + row.b1) / 2, bf = alongX ? fy : fx;
+      let br2 = bR(mid - 0.3, mid + 0.3);
+      if (br2[1] < br2[0]) { let c = 1; while (c < bf.length - 1 && bf[c] <= mid) c++; br2 = [c, c]; }   // thinner than a cell: the cell under the row centre
+      const r = ij(rowA, br2);
+      if (r.i[1] < r.i[0] || r.j[1] < r.j[0]) continue;
+      for (let i = r.i[0]; i <= r.i[1]; i++) for (let j = r.j[0]; j <= r.j[1]; j++) if (free(IX(i, j, kt))) solid[IX(i, j, kt)] = 3;
+      obstructions.push(boxOf(r.i[0], r.i[1], r.j[0], r.j[1], kt, kt));
+    }
+  }
+
   /* solid blocks: runs along i of equal marks */
   const blockLines: string[] = [];
   for (let k = 1; k <= nz; k++) for (let j = 1; j <= ny; j++) {
@@ -388,7 +434,7 @@ export function buildModel(inp: HallInput, mode: GridMode = 'quick'): FfdModel {
       let e = i;
       while (e + 1 <= nx && solid[IX(e + 1, j, k)] === s) e++;
       // a block that starts at i = 1 or j = 1 or k = 1 is extended into the wall by the reader; harmless (wall is solid)
-      blockLines.push(s === 1 ? 'Rack' : 'Containment', `${i} ${j} ${k} ${e - i + 1} 1 1 0 0.000000`);
+      blockLines.push(s === 1 ? 'Rack' : s === 2 ? 'Containment' : 'Obstruction', `${i} ${j} ${k} ${e - i + 1} 1 1 0 0.000000`);
       i = e + 1;
     }
   }
@@ -428,7 +474,7 @@ export function buildModel(inp: HallInput, mode: GridMode = 'quick'): FfdModel {
     'prob.nu 0.000015', `prob.rho ${f6(flow.rho)}`, 'prob.gravx 0', 'prob.gravy 0', 'prob.gravz -9.81',
     'prob.cond 0.0259', 'prob.Cp 1006.0', `prob.beta ${f6(1 / (273.15 + tRef))}`, 'prob.diff 0.00001',
     'prob.coeff_h 0.0004', 'prob.force 1.0', 'prob.source 1.0', 'prob.movie 0',
-    'prob.tur_model CHEN', 'prob.chen_a 0.03874', 'prob.Prt 0.9', `prob.Temp_Buoyancy ${f6(tRef)}`,
+    `prob.tur_model ${inp.turbulence ?? 'CHEN'}`, 'prob.chen_a 0.03874', 'prob.Prt 0.9', `prob.Temp_Buoyancy ${f6(tRef)}`,
     `mytime.t_steady ${f6(G.dt * G.maxSteps)}`,
     'bc.nb_Xi 0', 'bc.C 0',
     'solv.solver GS', 'solv.check_residual 0', 'solv.advection_solver SEMI', 'solv.interpolation BILINEAR', 'solv.cosimulation 0',
@@ -442,7 +488,8 @@ export function buildModel(inp: HallInput, mode: GridMode = 'quick'): FfdModel {
 
   const assumptions = [
     'Steady airflow found by running the transient Fast Fluid Dynamics solver until the rack inlet temperatures settle.',
-    'Turbulence: Chen zero-equation model (prob.tur_model CHEN). Buoyancy on (Boussinesq), reference temperature T_supply + ΔT/2.',
+    (inp.turbulence ?? 'CHEN') === 'CHEN' ? 'Turbulence: Chen zero-equation model (prob.tur_model CHEN).' : 'Turbulence: constant eddy viscosity (prob.tur_model CONSTANT), for comparison with the Chen model.',
+    `Buoyancy on (Boussinesq), reference temperature T_supply + ΔT/2 = ${(inp.tSup + inp.dT / 2).toFixed(1)} °C, β = 1/T_ref.`,
     `Grid: ${mode} (${G.h} m horizontal, ${G.hz} m vertical target), non-uniform, aligned with racks, aisles and the fan wall.`,
     'Rack model after Han et al. (2021): the front face draws the rack airflow, the back face returns it at T_in + ΔT; racks are solid inside.',
     'Temperature advection: conservative first-order upwind scheme on the solver face velocities (replaces the semi-Lagrangian step for temperature only, so the rack heat is conserved); velocities use the solver\'s semi-Lagrangian scheme.',
@@ -453,11 +500,13 @@ export function buildModel(inp: HallInput, mode: GridMode = 'quick'): FfdModel {
     inp.containment === 'none' ? 'No containment.' : `Containment: thin solid panels; ${Math.round(fLeak * 100)} % of the panel area left open for leakage (${inp.leakage}).`,
     inp.containment === 'cold' ? (alongX ? 'Cold-aisle containment: the aisle end facing the fan wall stays open as the supply inlet.' : 'Cold-aisle containment in the parallel layout: the aisle ends stay open as the supply inlets.') : '',
     'Walls, floor and ceiling adiabatic; no heat gains other than the racks.',
+    obstructions.length ? `Obstructions: ${colBoxes.length ? `${colBoxes.length} column(s) 0.6 × 0.6 m` : ''}${colBoxes.length && inp.trays ? ' and ' : ''}${inp.trays ? 'a cable tray 0.6 m wide over each row, one grid cell thick' : ''} as solid blocks.` : '',
+    'Return plenum or duct above the ceiling is outside the model: returns are fixed-pressure openings in the ceiling, so plenum depth does not enter the result.',
   ].filter(Boolean);
 
   return {
     input: inp, mode, flow, Lx, Ly, Lz, nx, ny, nz, cells: nx * ny * nz, fx, fy, fz,
-    dt: G.dt, maxSteps: G.maxSteps, units, racks, ports, containment, leaks, returnMode,
+    dt: G.dt, maxSteps: G.maxSteps, units, racks, ports, containment, leaks, obstructions, returnMode,
     files: { 'input.ffd': ffd, 'hall.cfd': cfd, 'hall.dat': dat },
     assumptions,
   };

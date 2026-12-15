@@ -7,6 +7,9 @@ import { runFfd, FfdCancelled } from '../lib/airflowcheck/ffdclient';
 import { makeField, summarise, CSS_GRADIENT, T_LO, T_HI, sampleT, sampleVel } from '../lib/airflowcheck/field';
 import { CLASSES, flowCheck, rciRating } from '../lib/airflowcheck/metrics';
 import { UNITS } from '../lib/airflowcheck/units';
+import { VALIDATION } from '../lib/airflowcheck/validation';
+import { stl, csv, projectJson, readProject } from '../lib/airflowcheck/exports';
+import { openFoamCase } from '../lib/airflowcheck/openfoam';
 import { drawView, viewHeight, viewGeom, pick } from './airflowDraw.js';
 import './airflow.css';
 
@@ -35,6 +38,8 @@ export default function AirflowCheck() {
   const [sCut, setSCut] = useState(null);
   const [eCut, setECut] = useState(null);
   const [vec, setVec] = useState(0);
+  const [gridChk, setGridChk] = useState(null);
+  const [flowBasis, setFlowBasis] = useState('dT');   // rack airflow from the server ΔT, or entered per kW
   const [err, setErr] = useState('');
   const handle = useRef(null), stopAll = useRef(false);
 
@@ -58,16 +63,31 @@ export default function AirflowCheck() {
   const model = rec && !stale ? rec.model : preview || rec?.model;
   const lim = CLASSES[(rec?.inp || inp).cls];
 
-  async function simulate(inpX, modeX, label) {
-    const m = buildModel(inpX, modeX);
+  // Runs: one or more jobs, each in its own Web Worker. Independent runs (scenario compare, grid check) go in
+  // parallel on machines with 4+ cores; the solver itself is single-threaded (no SharedArrayBuffer, no COOP/COEP).
+  async function simulateMany(specs, label) {
     const started = performance.now();
-    setBusy({ label, prog: null, hist: [], maxSteps: m.maxSteps, started, model: m });
-    const h = runFfd({ wasmUrl: wasmUrl(), files: m.files, options: modelRunOptions(m) }, (p) => setBusy((b) => (b ? { ...b, prog: p, hist: [...b.hist, p] } : b)));
-    handle.current = h;
-    const result = await h.result;
-    const r = { key: keyOf(inpX, modeX), inp: inpX, mode: modeX, model: m, result, field: makeField(m, result), sum: summarise(m, result), wall: performance.now() - started };
-    setRuns((list) => [r, ...list.filter((x) => x.key !== r.key)].slice(0, 6));
-    return r;
+    const models = specs.map((sp) => buildModel(sp.inp, sp.mode));
+    setBusy({ label, started, jobs: specs.map((sp, n) => ({ name: sp.name, prog: null, hist: [], maxSteps: models[n].maxSteps, model: models[n], done: false })) });
+    const upd = (n, f) => setBusy((b) => (b ? { ...b, jobs: b.jobs.map((j, k) => (k === n ? f(j) : j)) } : b));
+    handle.current = [];
+    const one = async (n) => {
+      const sp = specs[n], m = models[n], t0 = performance.now();
+      if (stopAll.current) throw new FfdCancelled();
+      const h = runFfd({ wasmUrl: wasmUrl(), files: m.files, options: modelRunOptions(m) }, (pr) => upd(n, (j) => ({ ...j, prog: pr, hist: [...j.hist, pr] })));
+      handle.current.push(h);
+      const result = await h.result;
+      upd(n, (j) => ({ ...j, done: true }));
+      const r = { key: keyOf(sp.inp, sp.mode), inp: sp.inp, mode: sp.mode, model: m, result, field: makeField(m, result), sum: summarise(m, result), wall: performance.now() - t0 };
+      setRuns((list) => [r, ...list.filter((x) => x.key !== r.key)].slice(0, 8));
+      return r;
+    };
+    const cores = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 2;
+    const width = cores >= 4 ? Math.min(specs.length, cores - 1) : 1;
+    const out = new Array(specs.length);
+    let next = 0;
+    await Promise.all(Array.from({ length: width }, async () => { while (next < specs.length) { const n = next++; out[n] = await one(n); } }));
+    return out;
   }
   async function guarded(fn) {
     setErr(''); stopAll.current = false;
@@ -75,19 +95,18 @@ export default function AirflowCheck() {
     catch (e) { if (!(e instanceof FfdCancelled)) setErr(e.message || String(e)); }
     finally { setBusy(null); handle.current = null; }
   }
-  const onRun = () => guarded(() => simulate(inp, mode, 'Simulating'));
+  const onRun = () => guarded(() => simulateMany([{ inp, mode, name: 'Run' }], 'Simulating'));
   const onCompare = () => guarded(async () => {
-    const rows = [];
-    for (let n = 0; n < CONT.length; n++) {
-      if (stopAll.current) break;
-      const [c, name] = CONT[n];
-      const r = await simulate({ ...inp, containment: c }, mode, `Scenario ${n + 1} of 3: ${name.toLowerCase()}`);
-      rows.push({ cont: c, rec: r });
-    }
-    setCompare({ mode, base: JSON.stringify({ ...inp, containment: null }), rows });
+    const rs = await simulateMany(CONT.map(([c]) => ({ inp: { ...inp, containment: c }, mode, name: CONT_SHORT[c] })), 'Comparing containment');
+    setCompare({ mode, rows: CONT.map(([c], n) => ({ cont: c, rec: rs[n] })) });
   });
-  const onStop = () => handle.current?.stop();
-  const onCancel = () => { stopAll.current = true; handle.current?.cancel(); };
+  const onGrid = () => guarded(async () => {
+    const [q, f] = await simulateMany([{ inp, mode: 'quick', name: 'Quick' }, { inp, mode: 'fine', name: 'Fine' }], 'Grid check');
+    const d = q.sum.racks.map((r, n) => Math.abs(r.tIn - f.sum.racks[n].tIn));
+    setGridChk({ inp: JSON.stringify(inp), q, f, dMax: f.sum.res.maxInlet - q.sum.res.maxInlet, dRack: Math.max(...d) });
+  });
+  const onStop = () => handle.current?.forEach((h) => h.stop());
+  const onCancel = () => { stopAll.current = true; handle.current?.forEach((h) => h.cancel()); };
 
   // section position: default through the worst rack, along the rows
   const geomSec = model ? viewGeom(model, 'section', 0) : null;
@@ -110,11 +129,27 @@ export default function AirflowCheck() {
   }, [model, rec, stale, elRange]);
   const cut = view === 'plan' || view === '3d' ? zCut : view === 'section' ? Math.min(secRange, sCut ?? secDefault) : Math.min(elRange, eCut ?? elDefault);
 
+  const stamp = () => new Date().toISOString().slice(0, 10);
+  const save = (text, name, type) => window.downloadBlob && window.downloadBlob(new Blob([text], { type }), name);
+  const cadModel = () => (rec && !stale ? rec.model : preview);
+  const exportFoam = async () => {
+    const m = cadModel(); if (!m) return;
+    const JSZip = (await import('jszip')).default, zip = new JSZip(), dir = zip.folder('datahall-openfoam');
+    for (const [n, t] of Object.entries(openFoamCase(m))) dir.file(n, t, n.startsWith('Allr') || n === 'Allclean' ? { unixPermissions: '755' } : undefined);
+    dir.file('constant/triSurface/hall.stl', stl(m));
+    const blob = await zip.generateAsync({ type: 'blob', platform: 'UNIX' });
+    window.downloadBlob && window.downloadBlob(blob, `datahall-openfoam-${stamp()}.zip`);
+  };
+  const exportStl = () => { const m = cadModel(); m && save(stl(m), `datahall-${stamp()}.stl`, 'model/stl'); };
+  const exportCsv = () => { const m = cadModel(); m && save(csv(m, rec && !stale ? rec.result.rackTin : undefined), `datahall-${stamp()}.csv`, 'text/csv'); };
+  const saveProject = () => save(projectJson(inp, mode), `datahall-project-${stamp()}.json`, 'application/json');
+  const openProject = (file) => file && file.text().then((t) => { try { const p = readProject(t); setInp(p.input); setMode(p.mode); setErr(''); } catch (e) { setErr(e.message); } });
   const exportXlsx = () => rec && !stale && window.xlsxBlob && window.downloadBlob(window.xlsxBlob(sheets(rec, sys)), `airflow-check-${new Date().toISOString().slice(0, 10)}.xlsx`);
   const exportPdf = () => rec && !stale && openReport(rec, sys);
 
-  const elapsed = busy ? (busy.prog?.ms ?? 0) / 1000 : 0;
-  const frac = busy?.prog ? Math.min(1, busy.prog.steps / busy.maxSteps) : 0;
+  const elapsed = busy ? Math.max(0, ...busy.jobs.map((j) => (j.prog?.ms ?? 0) / 1000)) : 0;
+  const frac = busy ? busy.jobs.reduce((a, j) => a + (j.done ? 1 : j.prog ? Math.min(1, j.prog.steps / j.maxSteps) : 0), 0) / busy.jobs.length : 0;
+  const job = busy ? busy.jobs.find((j) => !j.done) || busy.jobs[busy.jobs.length - 1] : null;
 
   return (
     <div className="af">
@@ -181,6 +216,17 @@ export default function AirflowCheck() {
             <Sel id="aCl" label="ASHRAE class" v={inp.cls} on={set('cls')} opts={[['A1', 'A1'], ['A2', 'A2']]} />
           </div>
           <p className="af-note">{inp.cls}: recommended {fT(CLASSES[inp.cls].recMin, 0)}–{fT(CLASSES[inp.cls].recMax, 0)}, allowable {fT(CLASSES[inp.cls].allMin, 0)}–{fT(CLASSES[inp.cls].allMax, 0)} rack inlet.</p>
+          <details className="af-adv">
+            <summary>Advanced: airflow basis, obstructions, turbulence</summary>
+            <Sel id="aFb2" label="Rack airflow from" v={flowBasis} on={setFlowBasis} opts={[['dT', 'Server air ΔT'], ['kw', 'Airflow per kW']]} />
+            {flowBasis === 'kw' && flow && <PerKW sys={sys} rho={flow.rho} dT={inp.dT} on={set('dT')} />}
+            <div className="af-row">
+              <Sel id="aTr" label="Cable trays over rows" v={inp.trays ? 'y' : 'n'} on={(v) => set('trays')(v === 'y')} opts={[['n', 'No'], ['y', 'Yes']]} />
+              <Num sys={sys} id="aCol" label="Column grid" q="L" v={inp.columns || null} on={(v) => set('columns')(v || 0)} empty="none" />
+            </div>
+            <Sel id="aTu" label="Turbulence model" v={inp.turbulence ?? 'CHEN'} on={set('turbulence')} opts={[['CHEN', 'Chen zero-equation (default)'], ['CONSTANT', 'Constant eddy viscosity']]} />
+            <p className="af-note">Columns 0.6 × 0.6 m on the grid you enter, kept clear of the rows and aisles. The return plenum above the ceiling is outside the model.</p>
+          </details>
           <button type="button" className="af-link" onClick={() => { setInp(DEFAULT_INPUT); }}>Reset to the worked example</button>
         </div>
       </div>
@@ -199,6 +245,7 @@ export default function AirflowCheck() {
             {!busy ? <>
               <button type="button" className="af-run" onClick={onRun} disabled={problems.length > 0}>Run simulation</button>
               <button type="button" className="af-btn" onClick={onCompare} disabled={problems.length > 0}>Compare containment</button>
+              <button type="button" className="af-btn" onClick={onGrid} disabled={problems.length > 0} title="Runs the Quick and Fine grids and reports the change in rack inlet temperatures">Grid check</button>
             </> : <>
               <button type="button" className="af-btn" onClick={onStop}>Stop and show</button>
               <button type="button" className="af-btn" onClick={onCancel}>Cancel</button>
@@ -211,8 +258,10 @@ export default function AirflowCheck() {
           {err && <p className="af-err" role="alert">Simulation failed: {err}</p>}
           {busy && <div className="af-prog" role="status" aria-live="polite">
             <div className="af-bar"><i style={{ width: `${(frac * 100).toFixed(1)}%` }} /></div>
-            <span>{busy.label} · step {busy.prog?.steps ?? 0} of up to {busy.maxSteps} · {elapsed.toFixed(0)} s
-              {busy.prog && Number.isFinite(busy.prog.maxInlet) && <> · max inlet {fT(busy.prog.maxInlet)} · change {fdT(busy.prog.dT, 2)} / 200 steps</>}</span>
+            {busy.jobs.length === 1
+              ? <span>{busy.label} · step {job.prog?.steps ?? 0} of up to {job.maxSteps} · {elapsed.toFixed(0)} s
+                {job.prog && Number.isFinite(job.prog.maxInlet) && <> · max inlet {fT(job.prog.maxInlet)} · change {fdT(job.prog.dT, 2)} / 200 steps</>}</span>
+              : <span>{busy.label} · {elapsed.toFixed(0)} s · {busy.jobs.map((j) => `${j.name}: ${j.done ? 'done' : j.prog ? `step ${j.prog.steps}` : 'waiting'}`).join(' · ')}</span>}
           </div>}
         </div>
 
@@ -238,13 +287,27 @@ export default function AirflowCheck() {
             <span className="af-key"><i className="k-cont" />Containment</span>
             <span className="af-key"><i className="k-ret" />Return</span>
             <span className="af-key"><i className="k-fwu" />Fan wall unit</span>
+            {model?.obstructions?.length > 0 && <span className="af-key"><i className="k-obs" />Column / tray</span>}
           </div>
           <p className="af-note af-pad">{view === 'plan' ? `Plan at ${fL(zCut, 1)} above the floor; fan wall on the left. Contour lines every 1 K.` : view === 'section' ? `Section across the rows at ${fL(cut, 1)} from the ${model?.input.orientation === 'perpendicular' ? 'fan wall' : 'hall end'}.` : view === 'elevation' ? `Elevation along the rows at ${fL(cut, 1)}, in the aisle in front of the ${rec && !stale ? 'hottest' : 'middle'} rack by default.` : `3D: drag to orbit, scroll or pinch to zoom; racks coloured by inlet temperature, slice at ${fL(zCut, 1)}.`}
             {stale && ' The map shows the hall for the current inputs; run the simulation to see its temperatures.'}
             {!rec && ' Run the simulation to see the temperatures.'}</p>
         </div>
 
-        <SolverPanel busy={busy} rec={rec && !stale ? rec : null} fdT={fdT} />
+        <div className="af-card af-cad">
+          <h3>Take it to full CFD</h3>
+          <p className="af-note">Same model, ready for OpenFOAM or any CFD package; {rec && !stale ? `grid ${rec.mode}` : 'Quick grid'}. Nothing is uploaded.</p>
+          <div className="af-cadb">
+            <button type="button" data-export="openfoam" onClick={exportFoam} disabled={!cadModel()}>OpenFOAM case (.zip)</button>
+            <button type="button" data-export="stl" onClick={exportStl} disabled={!cadModel()}>Geometry (.stl)</button>
+            <button type="button" data-export="csv" onClick={exportCsv} disabled={!cadModel()}>Inputs and boundaries (.csv)</button>
+            <button type="button" data-export="json" onClick={saveProject}>Save project (.json)</button>
+            <label className="af-open">Open project<input type="file" accept=".json,application/json" onChange={(e) => { openProject(e.target.files[0]); e.target.value = ''; }} /></label>
+          </div>
+        </div>
+
+        <SolverPanel busy={busy} job={job} rec={rec && !stale ? rec : null} fdT={fdT} />
+        {gridChk && <GridCheck g={gridChk} fT={fT} fdT={fdT} stale={gridChk.inp !== JSON.stringify(inp)} />}
 
         {compare && <CompareTable compare={compare} fT={fT} lim={lim} onShow={(c) => set('containment')(c)} current={inp} />}
       </div>
@@ -272,6 +335,16 @@ function Num({ sys, id, label, q, v, on, empty }) {
     <input id={id} type="number" inputMode="decimal" step="any" value={shown} placeholder={empty}
       onChange={(e) => { setTxt(e.target.value); const x = parseFloat(e.target.value); if (e.target.value.trim() === '' && empty) on(null); else if (Number.isFinite(x)) on(u.toSI(x)); }}
       onBlur={() => setTxt(null)} /></div>;
+}
+/** Rack airflow per kW of IT load (L/s or cfm per kW), converted to the equivalent server ΔT = 1 / (ρ · cp · q). */
+function PerKW({ sys, rho, dT, on }) {
+  const k = sys === 'SI' ? 1000 : 2118.88, lab = sys === 'SI' ? 'L/s per kW' : 'cfm per kW';
+  const qkw = 1000 / (rho * 1006 * dT);            // m³/s per kW
+  const [txt, setTxt] = useState(null);
+  return <div className="af-f"><label htmlFor="aQkw">Rack airflow <span>({lab})</span></label>
+    <input id="aQkw" type="number" inputMode="decimal" step="any" value={txt ?? String(+(qkw * k).toFixed(sys === 'SI' ? 1 : 0))}
+      onChange={(e) => { setTxt(e.target.value); const x = parseFloat(e.target.value); if (x > 0) on(1000 / (rho * 1006 * (x / k))); }} onBlur={() => setTxt(null)} />
+    <p className="af-note">Equivalent server ΔT {dT.toFixed(1)} K.</p></div>;
 }
 function Int({ id, label, v, on, min = 1 }) {
   const [txt, setTxt] = useState(null);
@@ -323,9 +396,9 @@ function HallMap({ model, rec, view, cut, vec, lim, fT, fL, fV, sys }) {
 
 /* ---------------------------------------------------------------- solver panel */
 
-function SolverPanel({ busy, rec, fdT }) {
-  const hist = busy ? busy.hist : rec ? rec.result.history : null;
-  const m = busy ? busy.model : rec?.model;
+function SolverPanel({ busy, job, rec, fdT }) {
+  const hist = busy ? job.hist : rec ? rec.result.history : null;
+  const m = busy ? job.model : rec?.model;
   if (!hist || !m) return null;
   const last = hist[hist.length - 1], res = busy ? null : rec.result;
   const flag = busy ? 'running' : res.converged ? 'converged' : 'not converged';
@@ -363,6 +436,19 @@ function ConvPlot({ hist }) {
   </svg>;
 }
 
+function GridCheck({ g, fT, fdT, stale }) {
+  const bad = Math.abs(g.dMax) > 1 || g.dRack > 1;
+  return <div className={`af-card af-grid${bad ? ' bad' : ''}`}>
+    <h3>Grid check: Quick ({g.q.model.cells.toLocaleString('en-US')} cells) vs Fine ({g.f.model.cells.toLocaleString('en-US')} cells)</h3>
+    <dl>
+      <dt>Max rack inlet</dt><dd>{fT(g.q.sum.res.maxInlet)} Quick · {fT(g.f.sum.res.maxInlet)} Fine · change {fdT(Math.abs(g.dMax), 2)}</dd>
+      <dt>Largest change at one rack</dt><dd>{fdT(g.dRack, 2)}</dd>
+      <dt>Converged</dt><dd>Quick {g.q.result.converged ? 'yes' : 'no'} · Fine {g.f.result.converged ? 'yes' : 'no'}</dd>
+    </dl>
+    <p className={bad ? 'af-warn' : 'af-note'}>{bad ? 'The result changes by more than 1 K with the finer grid: use the Fine grid results, and treat this layout with care.' : 'The result changes by less than 1 K with the finer grid: the Quick grid is fine enough for this layout.'}{stale ? ' (Inputs changed since this check.)' : ''}</p>
+  </div>;
+}
+
 /* ---------------------------------------------------------------- results */
 
 const VERDICT = { pass: 'Pass', warning: 'Warning', fail: 'Fail' };
@@ -382,7 +468,7 @@ function Results({ rec, stale, fT, fdT, fQ, onX, onP }) {
     </div>
     <p className="af-disc">{DISCLAIMER}</p>
     <div className="af-kpis">
-      <Kpi l="Max rack inlet" v={fT(r.maxInlet)} s={r.worst ? r.worst.id : ''} bad={r.maxInlet > c.recMax} />
+      <Kpi l="Max rack inlet" v={fT(r.maxInlet)} s={`${r.worst ? r.worst.id : ''}${VALIDATION ? ` · ± ${fdT(VALIDATION.band)}, from validation` : ''}`} bad={r.maxInlet > c.recMax} />
       <Kpi l="RCI HI" v={`${fmtN(Math.max(r.rciHi, 0), 0)} %`} s={rciRating(r.rciHi)} bad={r.rciHi < 91} />
       <Kpi l="RTI" v={`${fmtN(r.rti, 0)} %`} s={r.rti < 85 ? 'bypass' : r.rti > 105 ? 'recirculation' : 'balanced'} bad={r.rti < 85 || r.rti > 105} />
       <Kpi l="Bypass" v={pct(r.bypass)} s="of the supply air" />
@@ -424,7 +510,8 @@ function RowChart({ row, c, cls, fT }) {
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Inlet temperature of each rack in row ${row[0].row + 1}`}>
       {ticks.map((t) => <g key={t}><line x1={L} x2={W - 4} y1={y(t)} y2={y(t)} className="grid" /><text x={L - 4} y={y(t) + 3} textAnchor="end">{fT(t, 0).replace(/ .*/, '')}</text></g>)}
       {row.map((r, n) => <rect key={r.id} x={L + n * bw + bw * 0.15} width={bw * 0.7} y={y(r.tIn)} height={Math.max(0, y(tMin) - y(r.tIn))}
-        className={r.tIn > c.allMax ? 'b-bad' : r.tIn > c.recMax ? 'b-warn' : 'b-ok'}><title>{`${r.id}: ${fT(r.tIn)}`}</title></rect>)}
+        className={r.tIn > c.allMax ? 'b-bad' : r.tIn > c.recMax ? 'b-warn' : 'b-ok'}><title>{`${r.id}: ${fT(r.tIn)}${VALIDATION ? ` ± ${VALIDATION.band} K` : ''}`}</title></rect>)}
+      {VALIDATION && row.map((r, n) => <line key={'e' + r.id} x1={L + (n + 0.5) * bw} x2={L + (n + 0.5) * bw} y1={y(r.tIn + VALIDATION.band)} y2={y(r.tIn - VALIDATION.band)} className="err" />)}
       <line x1={L} x2={W - 4} y1={y(c.recMax)} y2={y(c.recMax)} className="lim" />
       <text x={W - 6} y={y(c.recMax) - 4} textAnchor="end" className="limt">{cls} recommended {fT(c.recMax, 0)}</text>
       <line x1={L} x2={W - 4} y1={y(c.allMax)} y2={y(c.allMax)} className="lim2" />

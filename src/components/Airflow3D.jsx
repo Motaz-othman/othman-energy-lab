@@ -50,6 +50,8 @@ export function buildScene(model, rec, z) {
     const g = boxAt(r.box, new THREE.MeshLambertMaterial({ color: t != null ? rgb(colour(t)) : new THREE.Color('#3b4a5e') }));
     edges(g, '#0f1b2d', (r.box.x0 + r.box.x1) / 2, (r.box.y0 + r.box.y1) / 2, (r.box.z0 + r.box.z1) / 2);
   });
+  // columns and cable trays
+  for (const b of model.obstructions || []) boxAt(b, new THREE.MeshLambertMaterial({ color: '#8a97aa' }));
   // fan wall units
   for (const u of model.units) boxAt({ ...u.box, x0: 0, x1: 0.08 }, new THREE.MeshLambertMaterial({ color: u.running ? '#0b5cad' : '#b8c2cf' }));
   // returns
