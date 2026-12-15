@@ -59,6 +59,11 @@ export const GRID: Record<GridMode, { h: number; hz: number; dt: number; maxStep
 /** Open fraction of the containment surfaces (panels, roofs, doors) for each leakage level. */
 export const LEAK_FRACTION: Record<Leakage, number> = { low: 0.02, medium: 0.05, high: 0.1 };
 
+/** Share of the server airflow that recirculates inside the rack, from exhaust back to intake, through missing
+ *  blanking panels and cable gaps (same leakage level). The server intake is then
+ *  T_front + f/(1 − f)·ΔT; the room still receives the rack airflow at T_front + ΔT (energy conserved). */
+export const BLANK_FRACTION: Record<Leakage, number> = { low: 0.02, medium: 0.05, high: 0.1 };
+
 export interface Box { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number }
 
 export interface ModelRack {
@@ -96,7 +101,9 @@ export interface FfdModel {
   leaks: Box[];
   /** Columns and cable trays, as boxes (for drawing). */
   obstructions: Box[];
-  returnMode: 'hot-aisle ceiling' | 'ceiling grilles' | 'fan wall return';
+  returnMode: 'hot-aisle ceiling' | 'ceiling over hot aisles';
+  /** Rack-internal recirculation fraction (blanking-panel leakage). */
+  blankLeak: number;
   files: Record<string, string>;
   assumptions: string[];
 }
@@ -201,9 +208,9 @@ export function buildModel(inp: HallInput, mode: GridMode = 'quick'): FfdModel {
   const fwW = Math.min(Ly, inp.fwWidth ?? Ly), fwY0 = (Ly - fwW) / 2;
 
   // return arrangement
-  const returnMode: FfdModel['returnMode'] = inp.containment === 'hot' ? 'hot-aisle ceiling'
-    : inp.plenum || inp.fwTop > inp.H - 0.3 ? 'ceiling grilles' : 'fan wall return';
-  const grilleX = 1.5;   // ceiling return grille strip next to the fan wall, m
+  // returns always in the ceiling above the hot aisles (contained or not), never next to the fan wall, so supply air
+  // cannot short-circuit from the fan wall to the return
+  const returnMode: FfdModel['returnMode'] = inp.containment === 'hot' ? 'hot-aisle ceiling' : 'ceiling over hot aisles';
 
   // breakpoints: map row-frame (a, b) to x, y
   const ax: number[] = [lay.a0, lay.a1], bx: number[] = [];
@@ -213,7 +220,6 @@ export function buildModel(inp: HallInput, mode: GridMode = 'quick'): FfdModel {
   const px = alongX ? ax : bx, py = alongX ? bx : ax;
   py.push(fwY0, fwY0 + fwW);
   for (let u = 0; u <= nUnits; u++) py.push(fwY0 + (u * fwW) / nUnits);
-  if (returnMode === 'ceiling grilles') px.push(grilleX);
   // building columns on a grid, clear of the racks and aisles (with 0.9 m clearance at the row ends) and the fan wall zone
   const colBoxes: Array<{ x0: number; x1: number; y0: number; y1: number }> = [];
   const sp = inp.columns ?? 0;
@@ -388,18 +394,10 @@ export function buildModel(inp: HallInput, mode: GridMode = 'quick'): FfdModel {
     }
     ports.push({ name, kind: 'return', faces, area: faces.reduce((s, f) => s + f.area, 0), box: plane === 'top' ? boxOf(i0, i1, j0, j1, nz, nz) : boxOf(1, 1, j0, j1, k0, k1) });
   };
-  if (returnMode === 'hot-aisle ceiling') {
-    lay.aisles.filter(a => a.kind === 'hot').forEach((a, n) => {
-      const ab = bR(a.b0, a.b1), r = ij(rowA, ab);
-      addOutlet(`Return HA-${n + 1}`, r.i[0], r.i[1], r.j[0], r.j[1], nz, nz, 'top');
-    });
-  } else if (returnMode === 'ceiling grilles') {
-    const ir = cellRange(fx, 0, grilleX), jr = cellRange(fy, fwY0, fwY0 + fwW);
-    addOutlet('Return grilles', ir[0], ir[1], jr[0], jr[1], nz, nz, 'top');
-  } else {
-    const jr = cellRange(fy, fwY0, fwY0 + fwW), kr = cellRange(fz, inp.fwTop, inp.H);
-    addOutlet('Fan wall return', 0, 0, jr[0], jr[1], kr[0], kr[1], 'x0');
-  }
+  lay.aisles.filter(a => a.kind === 'hot').forEach((a, n) => {
+    const ab = bR(a.b0, a.b1), r = ij(rowA, ab);
+    addOutlet(`Return HA-${n + 1}`, r.i[0], r.i[1], r.j[0], r.j[1], nz, nz, 'top');
+  });
 
   /* obstructions: columns (floor to ceiling) and cable trays (one cell layer 0.3 m above the racks), only in free room cells */
   const obstructions: Box[] = [];
@@ -495,8 +493,8 @@ export function buildModel(inp: HallInput, mode: GridMode = 'quick'): FfdModel {
     'Temperature advection: conservative first-order upwind scheme on the solver face velocities (replaces the semi-Lagrangian step for temperature only, so the rack heat is conserved); velocities use the solver\'s semi-Lagrangian scheme.',
     `Fan wall: ${inp.unitsRun} running unit(s) at ${inp.qUnit} m³/s each, uniform velocity over each unit face; standby unit(s) off and treated as wall.`,
     returnMode === 'hot-aisle ceiling' ? 'Return: through the ceiling above each contained hot aisle (to the return plenum or duct).'
-      : returnMode === 'ceiling grilles' ? `Return: ceiling grilles in a ${grilleX} m strip along the fan wall (fan wall gallery side).`
-        : 'Return: open band on the fan wall above the supply section.',
+      : `Return: ceiling grilles above each hot aisle, over the length of the rows (${inp.plenum ? 'to the return plenum' : 'ducted back to the fan wall'}); never next to the fan wall.`,
+    `Blanking-panel leakage (${inp.leakage}): ${Math.round(BLANK_FRACTION[inp.leakage] * 100)} % of the server airflow recirculates inside each rack, raising the server intake by ${(BLANK_FRACTION[inp.leakage] / (1 - BLANK_FRACTION[inp.leakage]) * inp.dT).toFixed(2)} K above the air in front of the rack.`,
     inp.containment === 'none' ? 'No containment.' : `Containment: thin solid panels; ${Math.round(fLeak * 100)} % of the panel area left open for leakage (${inp.leakage}).`,
     inp.containment === 'cold' ? (alongX ? 'Cold-aisle containment: the aisle end facing the fan wall stays open as the supply inlet.' : 'Cold-aisle containment in the parallel layout: the aisle ends stay open as the supply inlets.') : '',
     'Walls, floor and ceiling adiabatic; no heat gains other than the racks.',
@@ -506,7 +504,7 @@ export function buildModel(inp: HallInput, mode: GridMode = 'quick'): FfdModel {
 
   return {
     input: inp, mode, flow, Lx, Ly, Lz, nx, ny, nz, cells: nx * ny * nz, fx, fy, fz,
-    dt: G.dt, maxSteps: G.maxSteps, units, racks, ports, containment, leaks, obstructions, returnMode,
+    dt: G.dt, maxSteps: G.maxSteps, units, racks, ports, containment, leaks, obstructions, returnMode, blankLeak: BLANK_FRACTION[inp.leakage],
     files: { 'input.ffd': ffd, 'hall.cfd': cfd, 'hall.dat': dat },
     assumptions,
   };

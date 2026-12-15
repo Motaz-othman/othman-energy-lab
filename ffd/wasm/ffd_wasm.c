@@ -69,13 +69,26 @@ int ffd_init(void) {
  * pressure projection), sub-cycled so that no cell takes in more than 90 % of its volume per
  * sub-step. Written as dT = dt/V * sum(F_in * (T_upwind - T)), which equals the conservative flux
  * form when the face fluxes balance, so heat carried in at a rack back face (v * A * T_back) is
- * what the room receives, and stays bounded where the projection leaves a small imbalance. Diffusion, wall and source terms then use
- * the solver's own implicit diffusion step, as in temp_step().
+ * what the room receives, and stays bounded where the projection leaves a small imbalance. Turbulent diffusion is advanced in the
+ * same sub-steps (see w_temp_step_fv).
  */
 static int w_scheme = 0;
+static int ffd_t_sweeps = 0;   /* sub-steps of the last temperature step */
 
 int ffd_set_scheme(int conservative) { w_scheme = conservative ? 1 : 0; return w_scheme; }
 
+/*
+ * Temperature step, conservative scheme. Advection (upwind) and turbulent diffusion are advanced
+ * together in explicit sub-steps:
+ *   T_new = T + ds/V * [ sum F_in (T_up - T) + sum a_f (T_nb - T) ]
+ * with one diffusion coefficient a_f per face shared by both cells (mean of FFD's two per-cell Chen
+ * values), and no conduction to inlets, outlets, walls or racks (adiabatic; inlets and returns
+ * exchange heat by advection only). Each sub-step moves heat between cells without creating any, so
+ * at steady state the return and rack-front outflows balance the rack heat exactly. The earlier
+ * split form (advection, then an implicit diffusion solve with a 1 s step) reached a steady state
+ * of the split operator, not of the equation, and left about 2.5 % of the rack heat unbalanced.
+ * The sub-step count keeps every update a positive weighting of old values (bounded, stable).
+ */
 static int w_temp_step_fv(void) {
   int i, j, k, s, nsub;
   int imax = geom.imax, jmax = geom.jmax, kmax = geom.kmax;
@@ -84,85 +97,79 @@ static int w_temp_step_fv(void) {
   REAL *u = var[VX], *v = var[VY], *w = var[VZ];
   REAL *gx = var[GX], *gy = var[GY], *gz = var[GZ];
   REAL *flagp = var[FLAGP];
+  REAL *aw = var[AW], *ae = var[AE], *as = var[AS], *an = var[AN], *af = var[AF], *ab = var[AB];
   REAL dt = mytime.dt, ds, rate, maxrate = 0;
   REAL Dx, Dy, Dz, Vol, F, out, in, Tc;
 
-  /* largest outflow rate per volume, for the sub-step count */
+  /* diffusion coefficients (kappa * A / dx) from FFD, then adiabatic non-fluid faces and one value per face */
+  FOR_ALL_CELL T0[IX(i,j,k)] = T[IX(i,j,k)]; END_FOR
+  if(coef_diff(&para, var, T, T0, TEMP, 0, BINDEX)!=0) return 1;
   FOR_EACH_CELL
-    if(flagp[IX(i,j,k)]>=0) continue;
-    Dx = gx[IX(i,j,k)]-gx[IX(i-1,j,k)]; Dy = gy[IX(i,j,k)]-gy[IX(i,j-1,k)]; Dz = gz[IX(i,j,k)]-gz[IX(i,j,k-1)];
-    in = 0;
-    F = u[IX(i,j,k)]*Dy*Dz;   if(F<0) in -= F;
+    int c = IX(i,j,k);
+    if(flagp[c]>=0) continue;
+    if(i==imax || flagp[IX(i+1,j,k)]>=0) ae[c] = 0;
+    if(i==1    || flagp[IX(i-1,j,k)]>=0) aw[c] = 0;
+    if(j==jmax || flagp[IX(i,j+1,k)]>=0) an[c] = 0;
+    if(j==1    || flagp[IX(i,j-1,k)]>=0) as[c] = 0;
+    if(k==kmax || flagp[IX(i,j,k+1)]>=0) af[c] = 0;
+    if(k==1    || flagp[IX(i,j,k-1)]>=0) ab[c] = 0;
+  END_FOR
+  FOR_EACH_CELL
+    int c = IX(i,j,k), e = IX(i+1,j,k), nn = IX(i,j+1,k), t = IX(i,j,k+1);
+    REAL mm;
+    if(flagp[c]>=0) continue;
+    if(i<imax && flagp[e]<0) { mm = 0.5*(ae[c]+aw[e]); ae[c] = aw[e] = mm; }
+    if(j<jmax && flagp[nn]<0) { mm = 0.5*(an[c]+as[nn]); an[c] = as[nn] = mm; }
+    if(k<kmax && flagp[t]<0) { mm = 0.5*(af[c]+ab[t]); af[c] = ab[t] = mm; }
+  END_FOR
+
+  /* largest (inflow + diffusion) rate per volume, for the sub-step count */
+  FOR_EACH_CELL
+    int c = IX(i,j,k);
+    if(flagp[c]>=0) continue;
+    Dx = gx[c]-gx[IX(i-1,j,k)]; Dy = gy[c]-gy[IX(i,j-1,k)]; Dz = gz[c]-gz[IX(i,j,k-1)];
+    in = ae[c]+aw[c]+an[c]+as[c]+af[c]+ab[c];
+    F = u[c]*Dy*Dz;           if(F<0) in -= F;
     F = u[IX(i-1,j,k)]*Dy*Dz; if(F>0) in += F;
-    F = v[IX(i,j,k)]*Dx*Dz;   if(F<0) in -= F;
+    F = v[c]*Dx*Dz;           if(F<0) in -= F;
     F = v[IX(i,j-1,k)]*Dx*Dz; if(F>0) in += F;
-    F = w[IX(i,j,k)]*Dx*Dy;   if(F<0) in -= F;
+    F = w[c]*Dx*Dy;           if(F<0) in -= F;
     F = w[IX(i,j,k-1)]*Dx*Dy; if(F>0) in += F;
     rate = in/(Dx*Dy*Dz);
     if(rate>maxrate) maxrate = rate;
   END_FOR
   nsub = (int) ceil(dt*maxrate/0.9);
   if(nsub<1) nsub = 1;
-  if(nsub>200) nsub = 200;
+  if(nsub>400) nsub = 400;
   ds = dt/nsub;
+  ffd_t_sweeps = nsub;
 
-  FOR_ALL_CELL T0[IX(i,j,k)] = T[IX(i,j,k)]; END_FOR
   for(s=0; s<nsub; s++) {
     FOR_ALL_CELL Tn[IX(i,j,k)] = T0[IX(i,j,k)]; END_FOR
     FOR_EACH_CELL
-      if(flagp[IX(i,j,k)]>=0) continue;
-      Dx = gx[IX(i,j,k)]-gx[IX(i-1,j,k)]; Dy = gy[IX(i,j,k)]-gy[IX(i,j-1,k)]; Dz = gz[IX(i,j,k)]-gz[IX(i,j,k-1)];
+      int c = IX(i,j,k);
+      if(flagp[c]>=0) continue;
+      Dx = gx[c]-gx[IX(i-1,j,k)]; Dy = gy[c]-gy[IX(i,j-1,k)]; Dz = gz[c]-gz[IX(i,j,k-1)];
       Vol = Dx*Dy*Dz;
-      /* inflow through each face carries the upwind temperature: dT = dt/V * sum(F_in * (T_up - T)) */
-      Tc = T0[IX(i,j,k)];
+      Tc = T0[c];
+      /* inflow through each face carries the upwind temperature */
       in = 0;
-      F = u[IX(i,j,k)]*Dy*Dz;   if(F<0) in -= F*(T0[IX(i+1,j,k)]-Tc);
+      F = u[c]*Dy*Dz;           if(F<0) in -= F*(T0[IX(i+1,j,k)]-Tc);
       F = u[IX(i-1,j,k)]*Dy*Dz; if(F>0) in += F*(T0[IX(i-1,j,k)]-Tc);
-      F = v[IX(i,j,k)]*Dx*Dz;   if(F<0) in -= F*(T0[IX(i,j+1,k)]-Tc);
+      F = v[c]*Dx*Dz;           if(F<0) in -= F*(T0[IX(i,j+1,k)]-Tc);
       F = v[IX(i,j-1,k)]*Dx*Dz; if(F>0) in += F*(T0[IX(i,j-1,k)]-Tc);
-      F = w[IX(i,j,k)]*Dx*Dy;   if(F<0) in -= F*(T0[IX(i,j,k+1)]-Tc);
+      F = w[c]*Dx*Dy;           if(F<0) in -= F*(T0[IX(i,j,k+1)]-Tc);
       F = w[IX(i,j,k-1)]*Dx*Dy; if(F>0) in += F*(T0[IX(i,j,k-1)]-Tc);
-      Tn[IX(i,j,k)] = Tc + ds*in/Vol;
+      /* turbulent diffusion between fluid cells */
+      in += ae[c]*(T0[IX(i+1,j,k)]-Tc) + aw[c]*(T0[IX(i-1,j,k)]-Tc)
+          + an[c]*(T0[IX(i,j+1,k)]-Tc) + as[c]*(T0[IX(i,j-1,k)]-Tc)
+          + af[c]*(T0[IX(i,j,k+1)]-Tc) + ab[c]*(T0[IX(i,j,k-1)]-Tc);
+      Tn[c] = Tc + ds*in/Vol;
     END_FOR
     FOR_ALL_CELL T0[IX(i,j,k)] = Tn[IX(i,j,k)]; END_FOR
   }
-  /* T0 now holds the advected field. Diffuse into T as diffusion() does (coefficients, solve,
-     boundary values), except that no heat is conducted into inlet cells: their heat flux is the
-     advective one above. With the Chen turbulence model the conduction into fixed-temperature
-     inlet cells (rack faces, fan wall) otherwise removes a large share of the rack heat. */
-  {
-    REAL *aw = var[AW], *ae = var[AE], *as = var[AS], *an = var[AN], *af = var[AF], *ab = var[AB];
-    REAL *ap = var[AP], *ap0 = var[AP0];
-    if(coef_diff(&para, var, T, T0, TEMP, 0, BINDEX)!=0) return 1;
-    FOR_EACH_CELL
-      int c = IX(i,j,k);
-      if(flagp[c]>=0) continue;
-      if(flagp[IX(i+1,j,k)]==INLET) ae[c] = 0;
-      if(flagp[IX(i-1,j,k)]==INLET) aw[c] = 0;
-      if(flagp[IX(i,j+1,k)]==INLET) an[c] = 0;
-      if(flagp[IX(i,j-1,k)]==INLET) as[c] = 0;
-      if(flagp[IX(i,j,k+1)]==INLET) af[c] = 0;
-      if(flagp[IX(i,j,k-1)]==INLET) ab[c] = 0;
-    END_FOR
-    /* one coefficient per face shared by both cells (mean of the two), so the diffusive heat flux
-       leaving one cell is the flux entering the next; FFD evaluates the Chen eddy diffusivity per
-       cell, which otherwise makes the two sides of a face differ and creates or destroys heat */
-    FOR_EACH_CELL
-      int c = IX(i,j,k), e = IX(i+1,j,k), nn = IX(i,j+1,k), t = IX(i,j,k+1);
-      REAL mm;
-      if(flagp[c]>=0) continue;
-      if(i<imax && flagp[e]<0) { mm = 0.5*(ae[c]+aw[e]); ae[c] = aw[e] = mm; }
-      if(j<jmax && flagp[nn]<0) { mm = 0.5*(an[c]+as[nn]); an[c] = as[nn] = mm; }
-      if(k<kmax && flagp[t]<0) { mm = 0.5*(af[c]+ab[t]); af[c] = ab[t] = mm; }
-    END_FOR
-    FOR_EACH_CELL
-      int c = IX(i,j,k);
-      if(flagp[c]>=0) continue;
-      ap[c] = ap0[c] + ae[c] + aw[c] + an[c] + as[c] + af[c] + ab[c];
-    END_FOR
-    if(equ_solver(&para, var, TEMP, T)!=0) return 1;
-    return set_bnd(&para, var, TEMP, 0, T, BINDEX);
-  }
+  FOR_EACH_CELL if(flagp[IX(i,j,k)]<0) T[IX(i,j,k)] = T0[IX(i,j,k)]; END_FOR
+  return set_bnd(&para, var, TEMP, 0, T, BINDEX);
 }
 
 /*
@@ -312,6 +319,7 @@ static int w_vel_step(void) {
 
 /* Pressure solver iterations and relative residual of the last step (conservative scheme) */
 int ffd_cg_iters(void) { return w_cg_iters; }
+int ffd_t_sweeps_last(void) { return ffd_t_sweeps; }
 double ffd_cg_residual(void) { return w_cg_res; }
 
 int ffd_step(int n) {

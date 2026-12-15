@@ -170,3 +170,11 @@ td.v-pass{color:var(--good);font-weight:700} td.v-warning{color:var(--warn);font
 .af-open{position:relative}
 .af-open input{position:absolute;width:1px;height:1px;opacity:0}
 .af-open:focus-within{outline:2px solid var(--brand);outline-offset:1px}
+
+/* review fixes: checks, beta label, Fine option */
+.ck-ok{color:var(--good)} .ck-no{color:var(--bad)}
+.af-beta{display:block;font-style:normal;font-size:11.5px;font-weight:600;color:var(--warn);margin-left:6px}
+.af-cadb button:hover .af-beta{color:#ffd28a}
+.af-chk{display:flex;gap:10px;align-items:flex-start;min-height:44px;margin:10px 0 0;font-size:13.5px;font-weight:600;color:var(--text);cursor:pointer}
+.af-chk input{width:20px;height:20px;margin:2px 0 0;flex:none;accent-color:var(--brand)}
+.af-chk small{display:block;font-weight:400;color:var(--warn);font-size:12.5px;margin-top:2px}

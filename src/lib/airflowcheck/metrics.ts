@@ -87,7 +87,7 @@ export interface HallResults {
   bypass: number; recircAvg: number; recircWorst: number; verdict: Verdict;
 }
 /** All results metrics from the simulated rack inlet temperatures and return temperature. */
-export function hallResults(o: { racks: RackResult[]; tRet: number; tSup: number; dTserver: number; flow: FlowCheck; cls: AshraeClass; standby: number }): HallResults {
+export function hallResults(o: { racks: RackResult[]; tRet: number; tSup: number; dTserver: number; flow: FlowCheck; cls: AshraeClass; standby: number; tOutAvg?: number }): HallResults {
   const c = CLASSES[o.cls], t = o.racks.map((r) => r.tIn);
   const worst = o.racks.reduce<RackResult | null>((w, r) => (!w || r.tIn > w.tIn ? r : w), null);
   const rec = t.map((x) => recirculation(x, o.tSup, o.dTserver));
@@ -95,7 +95,7 @@ export function hallResults(o: { racks: RackResult[]; tRet: number; tSup: number
     maxInlet: worst ? worst.tIn : NaN, worst,
     rciHi: rciHi(t, c.recMax, c.allMax), rciLo: rciLo(t, c.recMin, c.allMin),
     rti: rti(o.tRet, o.tSup, o.dTserver),
-    bypass: bypass(o.tRet, o.tSup, t.length ? t.reduce((s, x) => s + x, 0) / t.length + o.dTserver : NaN),
+    bypass: bypass(o.tRet, o.tSup, o.tOutAvg ?? (t.length ? t.reduce((s, x) => s + x, 0) / t.length + o.dTserver : NaN)),
     recircAvg: rec.length ? rec.reduce((s, x) => s + x, 0) / rec.length : 0,
     recircWorst: rec.length ? Math.max(...rec) : 0,
     verdict: verdict(t, o.cls, o.flow.ar, o.standby),

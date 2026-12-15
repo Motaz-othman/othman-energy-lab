@@ -1,6 +1,6 @@
 // Data Hall Airflow Check: React island. Inputs (left), plan/section map (centre), results (right).
 // Every result comes from the FFD simulation (src/lib/airflowcheck), run in a Web Worker; SI inside, I-P at the edges.
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_INPUT, GRID, buildModel, checkInput } from '../lib/airflowcheck/ffdmodel';
 import { modelRunOptions } from '../lib/airflowcheck/ffdrunner';
 import { runFfd, FfdCancelled } from '../lib/airflowcheck/ffdclient';
@@ -16,6 +16,15 @@ import './airflow.css';
 const Hall3D = lazy(() => import('./Airflow3D.jsx'));   // three.js loads only when the 3D tab opens
 
 const DISCLAIMER = 'Screening model – verify detailed design with full CFD.';
+// reports carry this until the validation (docs/airflow-check-validation.md) is published
+const REPORT_NOTE = VALIDATION ? DISCLAIMER : 'Screening model – not yet validated. Verify detailed design with full CFD.';
+/** Automatic checks on every run: energy balance (heat carried by the returns vs rack heat) and mass balance
+ *  (supply vs return airflow), each pass/fail at 2 %. */
+const CHECK_TOL = 0.02;
+const checks = (h) => h ? [
+  { name: 'Energy balance', v: h.heat, text: `returns carry ${pct(h.heat, 1)} of the rack heat`, ok: Math.abs(h.heat - 1) <= CHECK_TOL },
+  { name: 'Mass balance', v: h.imbalance, text: `supply vs return airflow differ by ${pct(h.imbalance, 2)}`, ok: h.imbalance <= CHECK_TOL },
+] : [];
 const MODES = [['quick', 'Quick'], ['standard', 'Standard'], ['fine', 'Fine']];
 const CONT = [['none', 'No containment'], ['cold', 'Cold-aisle'], ['hot', 'Hot-aisle']];
 const CONT_SHORT = { none: 'None', cold: 'Cold-aisle', hot: 'Hot-aisle' };
@@ -39,6 +48,7 @@ export default function AirflowCheck() {
   const [eCut, setECut] = useState(null);
   const [vec, setVec] = useState(0);
   const [gridChk, setGridChk] = useState(null);
+  const [allowFine, setAllowFine] = useState(false);
   const [flowBasis, setFlowBasis] = useState('dT');   // rack airflow from the server ΔT, or entered per kW
   const [err, setErr] = useState('');
   const handle = useRef(null), stopAll = useRef(false);
@@ -217,13 +227,15 @@ export default function AirflowCheck() {
           </div>
           <p className="af-note">{inp.cls}: recommended {fT(CLASSES[inp.cls].recMin, 0)}–{fT(CLASSES[inp.cls].recMax, 0)}, allowable {fT(CLASSES[inp.cls].allMin, 0)}–{fT(CLASSES[inp.cls].allMax, 0)} rack inlet.</p>
           <details className="af-adv">
-            <summary>Advanced: airflow basis, obstructions, turbulence</summary>
+            <summary>Advanced: Fine grid, airflow basis, obstructions, turbulence</summary>
             <Sel id="aFb2" label="Rack airflow from" v={flowBasis} on={setFlowBasis} opts={[['dT', 'Server air ΔT'], ['kw', 'Airflow per kW']]} />
             {flowBasis === 'kw' && flow && <PerKW sys={sys} rho={flow.rho} dT={inp.dT} on={set('dT')} />}
             <div className="af-row">
               <Sel id="aTr" label="Cable trays over rows" v={inp.trays ? 'y' : 'n'} on={(v) => set('trays')(v === 'y')} opts={[['n', 'No'], ['y', 'Yes']]} />
               <Num sys={sys} id="aCol" label="Column grid" q="L" v={inp.columns || null} on={(v) => set('columns')(v || 0)} empty="none" />
             </div>
+            <label className="af-chk"><input type="checkbox" checked={allowFine} onChange={(e) => { setAllowFine(e.target.checked); if (!e.target.checked && mode === 'fine') setMode('quick'); }} />
+              <span>Fine grid (0.2 m) and grid check<small>Warning: a Fine run can take several minutes (about 6 minutes for the default hall on a laptop).</small></span></label>
             <Sel id="aTu" label="Turbulence model" v={inp.turbulence ?? 'CHEN'} on={set('turbulence')} opts={[['CHEN', 'Chen zero-equation (default)'], ['CONSTANT', 'Constant eddy viscosity']]} />
             <p className="af-note">Columns 0.6 × 0.6 m on the grid you enter, kept clear of the rows and aisles. The return plenum above the ceiling is outside the model.</p>
           </details>
@@ -239,13 +251,13 @@ export default function AirflowCheck() {
           </div>
           <div className="af-runrow">
             <div className="af-seg af-modes" role="group" aria-label="Grid">
-              {MODES.map(([m, name]) => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)} disabled={!!busy}>
+              {MODES.filter(([m]) => m !== 'fine' || allowFine).map(([m, name]) => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)} disabled={!!busy}>
                 {name}<small>{GRID[m].h} m · {counts[m] ? `${(counts[m] / 1000).toFixed(0)}k cells` : '–'}</small></button>)}
             </div>
             {!busy ? <>
               <button type="button" className="af-run" onClick={onRun} disabled={problems.length > 0}>Run simulation</button>
               <button type="button" className="af-btn" onClick={onCompare} disabled={problems.length > 0}>Compare containment</button>
-              <button type="button" className="af-btn" onClick={onGrid} disabled={problems.length > 0} title="Runs the Quick and Fine grids and reports the change in rack inlet temperatures">Grid check</button>
+              {allowFine && <button type="button" className="af-btn" onClick={onGrid} disabled={problems.length > 0} title="Runs the Quick and Fine grids and reports the change in rack inlet temperatures">Grid check</button>}
             </> : <>
               <button type="button" className="af-btn" onClick={onStop}>Stop and show</button>
               <button type="button" className="af-btn" onClick={onCancel}>Cancel</button>
@@ -298,7 +310,7 @@ export default function AirflowCheck() {
           <h3>Take it to full CFD</h3>
           <p className="af-note">Same model, ready for OpenFOAM or any CFD package; {rec && !stale ? `grid ${rec.mode}` : 'Quick grid'}. Nothing is uploaded.</p>
           <div className="af-cadb">
-            <button type="button" data-export="openfoam" onClick={exportFoam} disabled={!cadModel()}>OpenFOAM case (.zip)</button>
+            <button type="button" data-export="openfoam" onClick={exportFoam} disabled={!cadModel()}>OpenFOAM case (.zip) <em className="af-beta">Beta – not yet tested in OpenFOAM</em></button>
             <button type="button" data-export="stl" onClick={exportStl} disabled={!cadModel()}>Geometry (.stl)</button>
             <button type="button" data-export="csv" onClick={exportCsv} disabled={!cadModel()}>Inputs and boundaries (.csv)</button>
             <button type="button" data-export="json" onClick={saveProject}>Save project (.json)</button>
@@ -410,8 +422,9 @@ function SolverPanel({ busy, job, rec, fdT }) {
         <dt>Cell size</dt><dd>{GRID[m.mode].h} m plan, {GRID[m.mode].hz} m vertical (target, non-uniform)</dd>
         <dt>Time step</dt><dd>{m.dt} s, up to {m.maxSteps} steps</dd>
         <dt>Steps</dt><dd>{last ? last.steps : 0}{last ? `, ${fmtN(last.time, 0)} s of air time, ${fmtN(last.ms / 1000, 0)} s to run` : ''}</dd>
-        <dt>Criteria</dt><dd>inlet change &lt; 0.1 K over 200 steps, mass imbalance &lt; 1 %, heat balance within 3 %</dd>
-        {last && <><dt>Now</dt><dd>{fdT(last.dT, 2)} change · {pct(last.imbalance, 2)} imbalance · heat {pct(last.heat, 1)}</dd></>}
+        <dt>Criteria</dt><dd>inlet change &lt; 0.1 K over 200 steps, mass imbalance &lt; 1 %, energy balance within 2 %</dd>
+        {last && <><dt>Inlet change</dt><dd>{fdT(last.dT, 2)} over the last 200 steps</dd></>}
+        {checks(last).map((c) => <Fragment key={c.name}><dt>{c.name}</dt><dd><b className={c.ok ? 'ck-ok' : 'ck-no'}>{c.ok ? 'Pass' : 'Fail'}</b> {c.text} (limit 2 %)</dd></Fragment>)}
       </dl>
       <ConvPlot hist={hist} />
     </div>
@@ -564,7 +577,9 @@ function resultTable(rec, sys) {
     ['Max rack inlet', t(r.maxInlet), `${uT.label} (${r.worst?.id ?? ''})`], ['RCI HI', +Math.max(0, r.rciHi).toFixed(1), `% (${rciRating(r.rciHi)})`], ['RCI LO', +Math.max(0, r.rciLo).toFixed(1), '%'],
     ['RTI', +r.rti.toFixed(1), '%'], ['Bypass', +(r.bypass * 100).toFixed(1), '%'], ['Recirculation, average', +(r.recircAvg * 100).toFixed(1), '%'], ['Recirculation, worst rack', +(r.recircWorst * 100).toFixed(1), '%'],
     ['Airflow supplied', +uQ.fromSI(model.flow.qSup).toFixed(DEC[sys].Q), uQ.label], ['Airflow needed', +uQ.fromSI(model.flow.qReq).toFixed(DEC[sys].Q), uQ.label], ['Airflow ratio', +model.flow.ar.toFixed(3), ''],
-    ['Return air temperature', t(sum.tRet), uT.label], ['Heat balance (returns / IT load)', +(sum.heat * 100).toFixed(1), '%'], ['Mass imbalance', +(sum.imbalance * 100).toFixed(2), '%'],
+    ['Return air temperature', t(sum.tRet), uT.label],
+    ['Energy balance (returns / rack heat)', +(sum.heat * 100).toFixed(1), `% – ${Math.abs(sum.heat - 1) <= CHECK_TOL ? 'pass' : 'FAIL'} (limit 2 %)`],
+    ['Mass imbalance (supply vs return)', +(sum.imbalance * 100).toFixed(2), `% – ${sum.imbalance <= CHECK_TOL ? 'pass' : 'FAIL'} (limit 2 %)`],
     ['Grid', `${rec.mode}: ${model.nx} × ${model.ny} × ${model.nz}`, `${model.cells} cells`],
   ];
 }
@@ -572,7 +587,7 @@ function resultTable(rec, sys) {
 function sheets(rec, sys) {
   const uT = UNITS[sys].T, inp = rec.inp;
   return [
-    { name: 'Summary', head: [0, 2], widths: [34, 18, 22], rows: [['Data Hall Airflow Check – oenergylab.com'], [DISCLAIMER], ['Result', 'Value', 'Unit'], ...resultTable(rec, sys), [], [{ v: 'Input', b: true }, { v: 'Value', b: true }, { v: 'Unit', b: true }], ...inputTable(inp, sys)] },
+    { name: 'Summary', head: [0, 2], widths: [34, 18, 22], rows: [['Data Hall Airflow Check – oenergylab.com'], [REPORT_NOTE], ['Result', 'Value', 'Unit'], ...resultTable(rec, sys), [], [{ v: 'Input', b: true }, { v: 'Value', b: true }, { v: 'Unit', b: true }], ...inputTable(inp, sys)] },
     { name: 'Racks', head: [0], widths: [10, 6, 10, 14, 16], rows: [['Rack', 'Row', 'Position', `Inlet (${uT.label})`, 'Recirculation (%)'],
       ...rec.sum.racks.map((r) => [r.id, r.row + 1, r.pos + 1, +uT.fromSI(r.tIn).toFixed(2), +(100 * Math.max(0, Math.min(1, (r.tIn - inp.tSup) / (r.tIn + inp.dT - inp.tSup)))).toFixed(1)])] },
     { name: 'Assumptions', head: [0], widths: [120], rows: [['Model assumptions'], ...rec.model.assumptions.map((a) => [a]), [], ['Solver based on the open-source Fast Fluid Dynamics program (Purdue University / University of Miami), distributed with the LBNL Modelica Buildings Library.']] },
@@ -607,8 +622,8 @@ async function openReport(rec, sys) {
   const mesh = [['Cells', `${m.nx} × ${m.ny} × ${m.nz} = ${m.cells}`], ['Target cell size', `${GRID[m.mode].h} m plan, ${GRID[m.mode].hz} m vertical`], ['Time step', `${m.dt} s`],
     ['Steps / air time', `${R.steps} / ${R.time.toFixed(0)} s`], ['Run time in the browser', `${(rec.wall / 1000).toFixed(0)} s`],
     ['Convergence', R.converged ? 'converged' : 'NOT converged'], ['Last inlet change over 200 steps', hl ? `${hl.dT.toFixed(3)} K` : '–'],
-    ['Mass imbalance', hl ? `${(hl.imbalance * 100).toFixed(3)} %` : '–'], ['Heat balance', hl ? `${(hl.heat * 100).toFixed(1)} %` : '–'],
-    ['Criteria', 'inlet change < 0.1 K over 200 steps, mass imbalance < 1 %, heat balance within 3 %']];
+    ...checks(hl).map((c) => [c.name, `${c.ok ? 'PASS' : 'FAIL'}: ${c.text} (limit 2 %)`]),
+    ['Criteria', 'inlet change < 0.1 K over 200 steps, mass imbalance < 1 %, energy balance within 2 %']];
   const date = new Date().toISOString().slice(0, 10);
   const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Data hall airflow check – ${date}</title><style>
 body{font:13px/1.45 Barlow,system-ui,sans-serif;color:#0f1b2d;margin:0;background:#f3f5f8}.bar{position:sticky;top:0;background:#0f1b2d;color:#fff;padding:8px 16px;display:flex;gap:12px;align-items:center}
@@ -619,7 +634,7 @@ th,td{border:1px solid #d6dce4;padding:3px 7px;text-align:left}th{background:#f3
 @media print{.bar{display:none}body{background:#fff}.doc{padding:0}h2{break-after:avoid}img{break-inside:avoid}}</style></head><body>
 <div class="bar"><button onclick="print()">Save as PDF / Print</button><span>In the print dialog choose “Save as PDF”.</span></div><div class="doc">
 <h1>Data hall airflow check</h1><div class="sub">${date} · ${esc(CONT_SHORT[rec.inp.containment])} containment · ${esc(rec.mode)} grid · oenergylab.com</div>
-<div class="disc"><b>${esc(DISCLAIMER)}</b> ${rec.result.converged ? `Converged in ${rec.result.steps} steps.` : `<b>Not converged</b> after ${rec.result.steps} steps.`}</div>
+<div class="disc"><b>${esc(REPORT_NOTE)}</b> ${rec.result.converged ? `Converged in ${rec.result.steps} steps.` : `<b>Not converged</b> after ${rec.result.steps} steps.`}</div>
 <h2>Results</h2>${tb(resultTable(rec, sys), ['Result', 'Value', 'Unit'])}
 <h2>Plan at 1.2 m</h2><img alt="Plan temperature map" src="${mapImage(rec, 'plan', 1.2, sys, 1)}"><div class="leg"></div><div class="legt"><span>${uT.fromSI(T_LO).toFixed(0)} ${uT.label}</span><span>${uT.fromSI(T_HI).toFixed(0)} ${uT.label}</span></div>
 <h2>Section across the rows</h2><img alt="Section temperature map" src="${mapImage(rec, 'section', sec, sys, 0.5)}">

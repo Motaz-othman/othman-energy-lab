@@ -66,8 +66,14 @@ describe('boundary conditions', () => {
   });
 
   it('return arrangement follows containment and plenum', () => {
-    expect(buildModel({ ...DEFAULT_INPUT, containment: 'none' }).returnMode).toBe('ceiling grilles');
-    expect(buildModel({ ...DEFAULT_INPUT, containment: 'none', plenum: false }).returnMode).toBe('fan wall return');
+    expect(buildModel({ ...DEFAULT_INPUT, containment: 'none' }).returnMode).toBe('ceiling over hot aisles');
+    // returns over the hot aisles, never next to the fan wall, whatever the containment and plenum
+    for (const c of ['none', 'cold', 'hot'] as const) for (const plenum of [true, false]) {
+      const mm = buildModel({ ...DEFAULT_INPUT, containment: c, plenum });
+      const ret = mm.ports.filter(p => p.kind === 'return');
+      expect(ret).toHaveLength(2);
+      for (const p of ret) { expect(p.box.z1).toBeCloseTo(mm.Lz, 9); expect(p.box.x0).toBeGreaterThan(3); }
+    }
     expect(buildModel({ ...DEFAULT_INPUT, containment: 'cold' }).containment.length).toBeGreaterThan(0);
   });
 

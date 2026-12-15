@@ -14,6 +14,7 @@ describe('OpenFOAM case', () => {
     for (const [n, t] of Object.entries(c)) expect(t, n).not.toMatch(/undefined|NaN|Infinity/);
     expect(c['system/controlDict']).toContain('application     buoyantSimpleFoam;');
     expect(c['constant/turbulenceProperties']).toContain('kEpsilon');
+    expect(c['README.md']).toContain('Beta – not yet tested in OpenFOAM');
   });
   it('blockMesh reproduces the browser grid: one grading section per cell, fractions summing to 1', () => {
     const g = c['system/blockMeshDict'];

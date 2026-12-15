@@ -125,10 +125,14 @@ export function farEndHot(m: Pick<FfdModel, 'Lx' | 'racks'>, tIn: number[]): boo
 
 export function summarise(m: FfdModel, r: RunResult): Summary {
   const inp = m.input;
-  const racks: RackResult[] = m.racks.map((k, n) => ({ id: k.id, row: k.row, pos: k.pos, tIn: r.rackTin[n] }));
+  // server intake = air in front of the rack + internal recirculation through blanking-panel gaps
+  const rise = (m.blankLeak ?? 0) / (1 - (m.blankLeak ?? 0)) * inp.dT;
+  const tIn = r.rackTin.map(t => t + rise);
+  const racks: RackResult[] = m.racks.map((k, n) => ({ id: k.id, row: k.row, pos: k.pos, tIn: tIn[n] }));
   const tRet = returnTemp(m, r);
-  const res = hallResults({ racks, tRet, tSup: inp.tSup, dTserver: inp.dT, flow: m.flow, cls: inp.cls, standby: inp.unitsStandby });
-  const far = farEndHot(m, r.rackTin);
+  const res = hallResults({ racks, tRet, tSup: inp.tSup, dTserver: inp.dT, flow: m.flow, cls: inp.cls, standby: inp.unitsStandby,
+    tOutAvg: r.rackTin.length ? r.rackTin.reduce((a, x) => a + x, 0) / r.rackTin.length + inp.dT : NaN });
+  const far = farEndHot(m, tIn);
   const h = hints({ res, flow: m.flow, containment: inp.containment, endDoors: inp.endDoors, farEndHot: far, cls: inp.cls });
   const worstRow = res.worst ? racks.filter(k => k.row === res.worst!.row).sort((a, b) => a.pos - b.pos) : [];
   const last = r.history[r.history.length - 1];

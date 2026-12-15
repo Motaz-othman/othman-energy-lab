@@ -46,7 +46,7 @@ const csvRows = (rows: unknown[][]) => rows.map(r => r.map(csvCell).join(',')).j
 /** CSV: inputs, then every boundary condition with its box (m), airflow (m³/s) and temperature (°C). */
 export function csv(m: FfdModel, rackTin?: number[]): string {
   const inp = m.input;
-  const rows: unknown[][] = [['Data Hall Airflow Check', 'oenergylab.com'], ['Screening model – verify detailed design with full CFD.'], [],
+  const rows: unknown[][] = [['Data Hall Airflow Check', 'oenergylab.com'], ['Screening model – not yet validated. Verify detailed design with full CFD.'], [],
     ['Input', 'Value'], ...Object.entries(inp).map(([k, v]) => [k, v ?? '']), [],
     ['Frame', 'x normal to the fan wall (fan wall at x = 0), y along it, z up; m'], ['Grid', `${m.mode} ${m.nx} x ${m.ny} x ${m.nz}`], [],
     ['Boundary', 'Kind', 'x0', 'y0', 'z0', 'x1', 'y1', 'z1', 'Airflow m3/s', 'Temperature C', 'Note']];

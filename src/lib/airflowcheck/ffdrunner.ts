@@ -90,7 +90,7 @@ export async function runSolver(
   const racks = o.racks ?? [];
   const coupleEvery = Math.max(1, o.coupleEvery ?? 10);
   const chunk = Math.max(coupleEvery, o.chunk ?? 50);
-  const tol = o.tol ?? 0.1, window = o.window ?? 200, maxImb = o.maxImbalance ?? 0.01, heatTol = o.heatTol ?? 0.03;
+  const tol = o.tol ?? 0.1, window = o.window ?? 200, maxImb = o.maxImbalance ?? 0.01, heatTol = o.heatTol ?? 0.02;
 
   const rackTin = () => {
     const T = field(x.ffd_get_T());
