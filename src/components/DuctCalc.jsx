@@ -124,7 +124,7 @@ export default function DuctCalc() {
   return (
     <div className="dz-wrap">
       <div className="dz">
-        <div className="dz-title"><b>Duct Sizing Calculator</b>
+        <div className="dz-title"><span className="dz-name"><b>Duct Sizer</b><small>ASHRAE Fundamentals, Duct Design</small></span>
           <span className="dz-units" role="group" aria-label="Units">
             <button type="button" aria-pressed={sys === 'SI'} onClick={() => changeSys('SI')}>SI</button>
             <button type="button" aria-pressed={sys === 'IP'} onClick={() => changeSys('IP')}>I-P</button>
