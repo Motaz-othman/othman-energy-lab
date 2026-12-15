@@ -1,0 +1,74 @@
+# Data Hall Airflow Check: validation status
+
+**Status (2026-12-15): not validated.** The tool must not be called "validated" anywhere until the comparison
+below is done and its errors are published here. The page keeps its screening disclaimer:
+"Screening model – verify detailed design with full CFD." `src/lib/airflowcheck/validation.ts` keeps
+`VALIDATION = null`, so no "± x K, from validation" band is shown.
+
+## What has been checked
+
+| Check | Result |
+|---|---|
+| FFD build vs native build (LBNL `ForcedConvection` example, 10 × 10 × 10 cells, 1,000 steps) | `result.plt` identical (upstream scheme) |
+| Energy balance, default hall (400 kW, hot-aisle containment, Quick grid) | return air carries 101.5 % of the IT load; mass imbalance 1e-7 |
+| Energy balance, no containment | 94.8 % (Chen), 99.7 % (constant eddy viscosity), both not converged in 800 steps |
+| Grid check, default hall | max rack inlet 20.03 °C (Quick, 12,144 cells) vs 20.15 °C (Fine, about 170,000 cells): 0.12 K |
+| Unit tests | rack flows, fan wall flows, mass balance of the generated model, metrics against hand calculations, export formats |
+
+These are consistency checks, not a validation against measurements.
+
+## Planned validation cases and why they are not done yet
+
+### 1. Wibron, Ljung and Lundström (2018), SimScale "Airflow in a Data Center"
+
+E. Wibron, A.-L. Ljung, T. S. Lundström, "Computational Fluid Dynamics Modeling and Validating Experiments
+of Airflow in a Data Center", Energies 11(3), 644, 2018. SimScale validation case:
+https://www.simscale.com/docs/validation-cases/validation-case-airflow-in-a-data-center/
+
+Available in text: room 5.084 × 6.484 × 3.150 m, hard floor, partial hot-aisle containment (door at the row
+end), 4 CRAC units (front-face return, top supply; face velocities 0.59–0.62 m/s at 19.7–20.0 °C), 10 racks
+600 mm wide (face velocities 0.26–0.47 m/s, loads 0–5,326 W), rack temperature sensors 1.09 m above the door
+edge. Missing from the text: CRAC and rack positions and sizes (only in the layout figure; SimScale also
+measured them from the isometric image), CRAC and rack face areas (so no airflow in m³/s), probe-line
+coordinates, and every measured value (front and back rack temperatures and velocity profiles are figures only;
+the paper states only that the CFD front temperatures fall inside the ± 1 °C sensor error).
+
+Also, the room is small for this tool's grids: 0.5 m (Quick) gives about 10 × 13 cells and one cell per rack
+width. A fair test needs the Fine grid or a validation-only grid of about 0.1 m.
+
+To do: digitise Figure 2 (layout) and Figures 6–7 (measurements), or obtain the data from the authors; add a
+validation-only "CRAC units on walls" supply option (supply on the unit top, return on the unit front) to the
+model generator; run it on the Fine grid with Chen and constant eddy viscosity; tabulate rack front and back
+temperatures against the measurements.
+
+### 2. Kuzay et al. (2022), retrofitted data center dataset
+
+M. Kuzay et al., "Numerical and experimental dataset for a retrofitted data center", Data in Brief 45, 108587,
+2022 (PMC9508504); research paper: "Retrofitting of an air-cooled data center for energy efficiency", Case
+Studies in Thermal Engineering 36, 102228, 2022. Data and OpenFOAM cases: Zenodo, DOI 10.5281/zenodo.7035829.
+
+Available in the article: four racks with one in-row cooling unit, 2 kW scenario (server loads and flows per
+slot), exhaust temperatures measured by 11 sensors at the top of the rear door of rack 3; OpenFOAM error vs
+measurement 0.56 °C mean / 1.1 °C max (previous design) and 0.47 / 1.6 °C (retrofitted). Room geometry, unit
+airflow and supply temperature are only in the Zenodo archives (layout.csv, the OpenFOAM case).
+
+This is an in-row, 2 kW enclosure, far from a fan wall hall, and it measures exhaust rather than inlet
+temperatures. It can still test the solver and rack model once the geometry is read from the archive.
+
+To do: download the Zenodo archive, read the geometry and boundary values from the OpenFOAM case, build the
+case with the "CRAC on walls" option and compare the rack 3 exhaust temperatures.
+
+## Known issue to resolve before validation
+
+Without containment, and with cold-aisle containment, the default hall gives rack inlets of 31–55 °C and does
+not converge in 800 Quick steps. In these cases the supply air short-circuits to the ceiling returns beside the
+fan wall, and the result looks too pessimistic. With constant eddy viscosity the no-containment case gives
+22.5–43 °C, still not converged. The UI flags these runs as "not converged". The validation cases above should
+show whether the cause is the coarse grid, the turbulence model or the return arrangement. Until then, the
+hot-aisle results are the ones the energy and grid checks support.
+
+## Turbulence model choice
+
+Chen zero-equation (FFD `CHEN`) stays the default until the comparison above is done. The advanced input lets
+users run the constant eddy-viscosity model (`CONSTANT`) for comparison. The choice and its error will be
+recorded here.
