@@ -42,7 +42,7 @@ list.filter(r=>!isAstro(r)).forEach(build);   // standalone dist/ files: plain p
 // sitemap.xml: every public page, last-modified = the latest commit touching the page (tools: their whole folder)
 (function sitemap(){
   const {execSync}=require('child_process'), B='https://www.oenergylab.com/';
-  const pages=[['',['index.html']],['about/',['about']],['contact/',['contact']],['data-centers/',['data-centers/index.html']],...all.map(r=>[r+'/',isAstro(r)?[r,'../src/pages/'+r]:[r]]),['articles/',['articles/index.html']],['learn/',['learn/index.html']],['learn/data-center-cooling-roadmap/',['learn']],
+  const pages=[['',['index.html']],['about/',['about']],['contact/',['contact']],['data-centers/',['data-centers/index.html']],['hvac/',['hvac/index.html']],...all.map(r=>[r+'/',isAstro(r)?[r,'../src/pages/'+r]:[r]]),['articles/',['articles/index.html']],['learn/',['learn/index.html']],['learn/data-center-cooling-roadmap/',['learn']],
     ...fs.readdirSync(path.join(ROOT,'learn','data-center-cooling-roadmap')).filter(d=>fs.existsSync(path.join(ROOT,'learn','data-center-cooling-roadmap',d,'index.html'))).map(d=>['learn/data-center-cooling-roadmap/'+d+'/',['learn/data-center-cooling-roadmap/'+d,'tools/lessons']]),
     ...fs.readdirSync(path.join(ROOT,'articles')).filter(d=>fs.existsSync(path.join(ROOT,'articles',d,'index.html'))).map(d=>['articles/'+d+'/',['articles/'+d]])];
   const day=paths=>{ try{ return execSync(`git log -1 --format=%cs -- ${paths.join(' ')}`,{cwd:ROOT}).toString().trim(); }catch(e){ return ''; } };

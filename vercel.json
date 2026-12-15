@@ -23,6 +23,16 @@
       "source": "/lab/cooling-plant/",
       "destination": "/data-centers/cooling-plant/",
       "permanent": true
+    },
+    {
+      "source": "/data-centers/duct-sizing/",
+      "destination": "/hvac/duct-sizing/",
+      "permanent": true
+    },
+    {
+      "source": "/data-centers/duct-sizing/:path*",
+      "destination": "/hvac/duct-sizing/:path*",
+      "permanent": true
     }
   ]
 }

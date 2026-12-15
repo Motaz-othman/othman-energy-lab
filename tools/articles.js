@@ -88,11 +88,11 @@ const ARTICLES=[
   [`Why does recharge time matter?`,`After the hottest afternoon the tank must be full again before the next hot day. If it needs more than about 4 hours at the night load, recharging may not be safe during a heatwave: raise the design temperature or add a standby chiller.`],
   [`Is this the same as a ride-through tank?`,`No. A ride-through tank covers a few minutes of full cooling during a power changeover. A peak shaving tank covers the extreme-weather hours and lets the plant be rated lower. A reserve can be kept full for ride-through.`]]},
 
-{slug:'how-to-use-duct-sizing-calculator', date:'2026-12-14', tool:['Duct Sizing Calculator','data-centers/duct-sizing/'],
+{slug:'how-to-use-duct-sizing-calculator', date:'2026-12-14', tool:['Duct Sizing Calculator','hvac/duct-sizing/'],
  title:'How to use the Duct Sizing Calculator',
  desc:'Step-by-step guide to the free Duct Sizing Calculator: tick any two of flow rate, head loss, velocity and equivalent diameter, size round and rectangular ducts, with typical design values and the ASHRAE equations used.',
  caption:'Flow rate and head loss ticked; velocity and diameter calculated (I-P units)',
- body:`<p>A duct has four linked values: <b>flow rate</b>, <b>head loss</b> (friction loss per length), <b>velocity</b> and <b>equivalent diameter</b>. In the <a href="../../data-centers/duct-sizing/index.html">Duct Sizing Calculator</a> you tick any two boxes, enter their values, and the calculator works out the other two as you type.</p>
+ body:`<p>A duct has four linked values: <b>flow rate</b>, <b>head loss</b> (friction loss per length), <b>velocity</b> and <b>equivalent diameter</b>. In the <a href="../../hvac/duct-sizing/index.html">Duct Sizing Calculator</a> you tick any two boxes, enter their values, and the calculator works out the other two as you type.</p>
 <h2>How to use it</h2>
 <ol><li>Enter the air temperature and the elevation (the defaults, 20 °C / 68 °F at sea level, are standard air) and pick the duct material.</li>
 <li>Tick and enter the flow rate.</li>
