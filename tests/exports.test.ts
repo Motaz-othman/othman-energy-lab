@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { buildModel, DEFAULT_INPUT } from '../src/lib/airflowcheck/ffdmodel';
-import { openFoamCase, foamPatches } from '../src/lib/airflowcheck/openfoam';
-import { stl, csv, projectJson, readProject } from '../src/lib/airflowcheck/exports';
+import { buildModel, DEFAULT_INPUT } from '../src/lib/airflowsim/ffdmodel';
+import { openFoamCase, foamPatches } from '../src/lib/airflowsim/openfoam';
+import { stl, csv, projectJson, readProject } from '../src/lib/airflowsim/exports';
 
 const m = buildModel({ ...DEFAULT_INPUT, columns: 6, trays: true }, 'quick');
 
@@ -64,7 +64,7 @@ describe('STL, CSV and project file', () => {
     expect(readProject(projectJson(inp, 'standard'))).toEqual({ input: inp, mode: 'standard' });
     expect(() => readProject('{"a":1}')).toThrow(/project file/);
     expect(() => readProject('not json')).toThrow();
-    const bad = readProject(JSON.stringify({ app: 'oenergylab-airflow-check', input: { rows: 'x', cls: 'A9', L: 30, evil: 1 } }));
+    const bad = readProject(JSON.stringify({ app: 'oenergylab-airflow-simulation', input: { rows: 'x', cls: 'A9', L: 30, evil: 1 } }));
     expect(bad.input.rows).toBe(DEFAULT_INPUT.rows); expect(bad.input.cls).toBe('A1'); expect(bad.input.L).toBe(30);
     expect('evil' in bad.input).toBe(false); expect(bad.mode).toBe('quick');
   });

@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { WASI, File, OpenFile, ConsoleStdout, PreopenDirectory } from '@bjorn3/browser_wasi_shim';
-import { buildModel, checkInput, axisFaces, DEFAULT_INPUT, type HallInput } from '../src/lib/airflowcheck/ffdmodel';
-import { runSolver, modelRunOptions, type FfdExports } from '../src/lib/airflowcheck/ffdrunner';
+import { buildModel, checkInput, axisFaces, DEFAULT_INPUT, type HallInput } from '../src/lib/airflowsim/ffdmodel';
+import { runSolver, modelRunOptions, type FfdExports } from '../src/lib/airflowsim/ffdrunner';
 
 const sum = (a: number[]) => a.reduce((s, v) => s + v, 0);
 

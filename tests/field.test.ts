@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { colour, locate, makeField, sampleT, sampleVel, returnTemp, farEndHot } from '../src/lib/airflowcheck/field';
+import { colour, locate, makeField, sampleT, sampleVel, returnTemp, farEndHot } from '../src/lib/airflowsim/field';
 
 // 2 × 1 × 1 cells, faces 0–1–2 (x), 0–1 (y), 0–1 (z); arrays include the ghost layer: 4 × 3 × 3
 const nx = 2, ny = 1, nz = 1, IM = nx + 2, IJ = IM * (ny + 2), N = IJ * (nz + 2);

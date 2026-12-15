@@ -1,4 +1,4 @@
-// Data Hall Airflow Check engine: public API. Pure TypeScript, SI inside, no UI or framework dependencies.
+// Data Hall Airflow Simulation engine: public API. Pure TypeScript, SI inside, no UI or framework dependencies.
 export {
   CP_AIR, CLASSES, supplyDensity, rackFlow, flowCheck, rti, rciHi, rciLo, rciRating, recirculation, bypass,
   verdict, fanSaving, hallResults, hints,

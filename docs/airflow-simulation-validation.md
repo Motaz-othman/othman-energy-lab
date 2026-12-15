@@ -1,8 +1,8 @@
-# Data Hall Airflow Check: validation status
+# Data Hall Airflow Simulation: validation status
 
 **Status (2026-12-15): not validated.** The tool must not be called "validated" anywhere until the comparison
 below is done and its errors are published here. The page keeps its screening disclaimer:
-"Screening model – verify detailed design with full CFD." `src/lib/airflowcheck/validation.ts` keeps
+"Screening model – verify detailed design with full CFD." `src/lib/airflowsim/validation.ts` keeps
 `VALIDATION = null`, so no "± x K, from validation" band is shown.
 
 ## What has been checked
@@ -10,14 +10,19 @@ below is done and its errors are published here. The page keeps its screening di
 | Check | Result |
 |---|---|
 | FFD build vs native build (LBNL `ForcedConvection` example, 10 × 10 × 10 cells, 1,000 steps) | `result.plt` identical (upstream scheme) |
-| Energy balance, default hall, all three containment options (Quick grid, Chen) | return air carries 99.95 % (hot aisle), 100.03 % (cold aisle) and 99.92 % (none) of the IT load; all converged; mass imbalance 1e-7. Checked automatically on every run (pass/fail at 2 %) |
+| Energy balance, default hall (3 × 10 m³/s, airflow ratio 1.09), all three containment options (Quick grid, Chen) | return air carries 100.00 % (hot aisle), 99.99 % (cold aisle) and 99.95 % (none) of the IT load; all converged; mass imbalance 1e-7. Checked automatically on every run (pass/fail at 2 %) |
 | Heat conservation of the temperature step | before 2026-12-15 the temperature step advected, then diffused implicitly with the Chen eddy diffusivity; that split step left a 2.5 % surplus at steady state and the no-containment run did not converge. Advection and diffusion now run together in explicit conservative sub-steps; the per-cell heat residual sums to −0.05 % |
-| Default hall results (Quick, medium leakage) | max server intake: hot aisle 20.64 °C, cold aisle 26.61 °C, none 28.44 °C; RTI 79.7–79.8 %; bypass 20.3 %, 31.5 %, 35.0 % |
-| Leakage levels, hot-aisle containment | max server intake 20.25 / 20.64 / 21.42 °C for low / medium / high (blanking-panel recirculation 2 / 5 / 10 %) |
-| Grid check, default hall | max rack inlet 20.03 °C (Quick, 12,144 cells) vs 20.15 °C (Fine, about 170,000 cells): 0.12 K (run before the return and temperature-step changes of 2026-12-15; to be repeated) |
+| Default hall results (Quick, medium leakage) | max server intake: hot aisle 21.33 °C, cold aisle 28.00 °C, none 29.60 °C; RTI 91.7 % for all three; bypass 9.2 %, 24.0 %, 28.1 % |
+| Leakage levels, hot-aisle containment (Quick) | max server intake 20.26 / 21.33 / 22.23 °C for low / medium / high (containment panels 2 / 5 / 10 % open, blanking-panel recirculation 2 / 5 / 10 % of rack exhaust) |
+| Grid check, default hall, hot-aisle containment (2026-12-15, modified solver, new defaults) | max rack inlet 21.33 °C (Quick, 0.5 m, 12,144 cells, 300 steps) vs 21.66 °C (Fine, 0.2 m, about 170,000 cells, 250 steps, 336 s): change 0.33 K, inside the 1 K warning limit. Min inlet 20.63 vs 20.68 °C; RTI 91.7 % on both; bypass 9.2 vs 10.3 %; energy balance 100.00 vs 99.95 %; both converged |
 | Unit tests | rack flows, fan wall flows, mass balance of the generated model, metrics against hand calculations, export formats |
 
 These are consistency checks, not a validation against measurements.
+
+**Solver version.** The tool runs a modified FFD: the pressure projection is solved to convergence and the
+temperature transport is replaced by coupled advection-diffusion in conservative sub-steps, which closes the
+energy balance (see `ffd/README.md`, "Corrected steps"). Every check above, and any future validation, applies
+to this modified version, not to the original FFD program. The original licence and credit are unchanged.
 
 ## Planned validation cases and why they are not done yet
 

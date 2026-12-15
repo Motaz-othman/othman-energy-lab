@@ -1,7 +1,7 @@
-// Canvas 2D drawing for the Data Hall Airflow Check: plan view at a height and a section across the rows.
+// Canvas 2D drawing for the Data Hall Airflow Simulation: plan view at a height and a section across the rows.
 // Pure functions of (context, size, model, run record, options) so the report can redraw them off screen.
 // Model frame: x normal to the fan wall (fan wall on the left of the plan), y along it, z up.
-import { colour, sampleT, sampleVel } from '../lib/airflowcheck/field';
+import { colour, sampleT, sampleVel } from '../lib/airflowsim/field';
 
 const INK = '#0f1b2d', GREY = '#687588', RACK = '#3b4a5e', EMPTY = '#e9edf3';
 const PAD = { l: 34, r: 10, t: 12, b: 24 };

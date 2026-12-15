@@ -1,4 +1,4 @@
-/* Data Hall Airflow Check: inputs | map | results; one column on phones. Platform colours and type. */
+/* Data Hall Airflow Simulation: inputs | map | results; one column on phones. Platform colours and type. */
 main.layout.afmain{display:block;padding:8px 28px 28px}
 @media (max-width:900px){main.layout.afmain{padding:8px 16px 84px}}
 .af{display:grid;grid-template-columns:290px minmax(0,1fr) 340px;gap:16px;align-items:start}

@@ -1,9 +1,10 @@
-// Data Hall Airflow Check engine: hand-calculated checks.
+import { DEFAULT_INPUT } from '../src/lib/airflowsim/ffdmodel';
+// Data Hall Airflow Simulation engine: hand-calculated checks.
 import { describe, it, expect } from 'vitest';
 import {
   supplyDensity, rackFlow, flowCheck, rti, rciHi, rciLo, rciRating, recirculation, bypass, verdict, fanSaving,
   hallResults, hints, toSI, fromSI, type RackResult,
-} from '../src/lib/airflowcheck';
+} from '../src/lib/airflowsim';
 
 describe('boundary-condition flows', () => {
   it('rack airflow q = P / (ρ·cp·ΔT)', () => {
@@ -11,14 +12,15 @@ describe('boundary-condition flows', () => {
     expect(rackFlow(10000, 12, 1.2)).toBeCloseTo(0.690303, 5);
     expect(() => rackFlow(10000, 0, 1.2)).toThrow();
   });
-  it('default hall: 40 racks × 10 kW, 3 + 1 units × 11.5 m³/s at 20 °C', () => {
-    const f = flowCheck({ racks: 40, pRackW: 10000, dTserverK: 12, unitsRunning: 3, qUnit: 11.5, tSupC: 20 });
+  it('default hall: 40 racks × 10 kW, 3 + 1 units × 10 m³/s at 20 °C', () => {
+    const f = flowCheck({ racks: 40, pRackW: 10000, dTserverK: 12, unitsRunning: 3, qUnit: DEFAULT_INPUT.qUnit, tSupC: 20 });
+    expect(DEFAULT_INPUT.qUnit).toBe(10);
     expect(supplyDensity(20)).toBeCloseTo(1.2041, 3);
     expect(f.qReq).toBeCloseTo(400000 / (f.rho * 1006 * 12), 9);
     expect(f.qReq).toBeCloseTo(27.52, 1);
-    expect(f.qSup).toBe(34.5);
-    expect(f.ar).toBeCloseTo(34.5 / f.qReq, 9);
-    expect(f.ar).toBeCloseTo(1.254, 2);
+    expect(f.qSup).toBe(30);
+    expect(f.ar).toBeCloseTo(30 / f.qReq, 9);
+    expect(f.ar).toBeCloseTo(1.090, 2);
   });
 });
 
@@ -66,8 +68,25 @@ describe('results metrics', () => {
     expect(r.rti).toBeCloseTo(66.667, 2);
     expect(r.verdict).toBe('warning');
     expect(r.recircWorst).toBeCloseTo(9 / 21, 9);
-    const h = hints({ res: r, flow: f, containment: 'none', endDoors: false, farEndHot: true, cls: 'A1' }).map((x) => x.id);
-    expect(h).toEqual(expect.arrayContaining(['far', 'bypass', 'fans']));
+    // ratio 3 / 2.07 = 1.45 > 1.10 (fan speed) and inlets 9 K above supply (recirculation): two causes, two hints
+    const h = hints({ res: r, flow: f, containment: 'none', endDoors: false, farEndHot: true, cls: 'A1', tSup: 20 }).map((x) => x.id);
+    expect(h).toEqual(expect.arrayContaining(['far', 'fans', 'seal']));
+    expect(hints({ res: r, flow: f, containment: 'none', endDoors: false, farEndHot: false, cls: 'A1', tSup: 20 }).find((x) => x.id === 'fans')?.text)
+      .toMatch(/^Fan wall supplies 45 % more air than the racks need: reduce fan speed \(about 57 % fan power saving by the fan laws/);
+  });
+  it('hints: gaps and blanking panels only when recirculation is the cause', () => {
+    const at = (ar: number, maxInlet: number, rti = 92) => {
+      const flow = { ...flowCheck({ racks: 1, pRackW: 10000, dTserverK: 12, unitsRunning: 1, qUnit: 1, tSupC: 20 }), ar };
+      const res = { maxInlet, rti } as any;
+      return hints({ res, flow, containment: 'hot', endDoors: true, farEndHot: false, cls: 'A1', tSup: 20 }).map((x) => x.id);
+    };
+    expect(at(1.09, 20.6)).not.toContain('seal');     // default hall: small rise, no hint
+    expect(at(1.09, 20.6)).not.toContain('fans');     // ratio within 1.10
+    expect(at(1.05, 23)).toContain('seal');           // enough air, inlets 3 K above supply
+    expect(at(0.95, 23)).not.toContain('seal');       // short of air: not a sealing problem
+    expect(at(1.3, 23)).toEqual(expect.arrayContaining(['fans', 'seal']));   // two separate causes
+    expect(at(1.3, 20.5, 75)).toEqual(['fans', 'hotplenum']);               // bypass from over-supply: fan hint only
+    expect(at(1.05, 20.5, 80)).toContain('seal');     // bypass not explained by over-supply
   });
 });
 

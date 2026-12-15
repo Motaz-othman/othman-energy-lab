@@ -1,6 +1,6 @@
-# FFD solver for the Data Hall Airflow Check
+# FFD solver for the Data Hall Airflow Simulation
 
-The Airflow Check (`/data-centers/airflow-check/`) runs the Fast Fluid Dynamics (FFD)
+The Airflow Simulation (`/data-centers/airflow-simulation/`) runs the Fast Fluid Dynamics (FFD)
 program in the browser, compiled to WebAssembly (`public/airflow/ffd.wasm`).
 
 ## Source
@@ -47,27 +47,43 @@ line and time averaging.
 
 ## Corrected steps for the data hall (`ffd_set_scheme(1)`)
 
+**This is a modified version of FFD.** The Airflow Simulation runs with `ffd_set_scheme(1)`, which replaces
+the pressure projection and the whole temperature transport (advection and diffusion) of the upstream
+program with the steps below. Any validation of the Airflow Simulation applies to this modified version,
+not to the original FFD program. The vendored sources in `src/`, the licence and the credit above are
+unchanged.
+
 Checks on the data hall model showed that the upstream steps do not conserve mass or heat on a
 room-scale grid: with 400 kW of racks only about 10 % of the heat reached the return. Three causes,
 each fixed in `wasm/ffd_wasm.c` (the vendored sources are unchanged):
 
 1. **Pressure projection.** `project()` runs 5 Gauss-Seidel sweeps per step (`GS_P`), which
    leaves most of the divergence on 10^4 - 10^5 cells (sum of |net cell outflow| 57 m3/s against a
-   34.5 m3/s supply). The wrapper builds the same pressure equation and solves it with
+   34.5 m3/s supply, the earlier 3 × 11.5 m3/s default). The wrapper builds the same pressure equation and solves it with
    Jacobi-preconditioned conjugate gradients to a relative residual of 1e-4 (about 60-100
    iterations), with the outflow balanced before and after. Remaining divergence: 0.03 m3/s.
 2. **Temperature advection.** The semi-Lagrangian trace takes the boundary value outright when it
    reaches an inlet or outlet cell, so heat from a fixed-temperature face is under-counted. The
-   wrapper moves temperature with first-order upwind fluxes on the projected face velocities,
-   sub-cycled for stability (velocities keep the semi-Lagrangian scheme).
+   wrapper moves temperature with first-order upwind fluxes on the projected face velocities
+   (velocities keep the semi-Lagrangian scheme).
 3. **Turbulent diffusion.** With the Chen model each cell has its own eddy diffusivity, so the two
    sides of a face use different coefficients and heat is created or destroyed at every face; and
    heat diffuses into fixed-temperature inlet cells. The wrapper uses one mean coefficient per face
-   and no diffusion into inlet cells (their flux is the advective one).
+   and no diffusion to any non-fluid cell (inlets and returns exchange heat by advection only;
+   walls, racks and panels are adiabatic).
+4. **Coupled advection-diffusion in conservative sub-steps** (`w_temp_step_fv`, 2026-12-15).
+   Advection (2) and diffusion (3) are advanced together in explicit sub-steps,
+   T_new = T + ds/V · [Σ F_in (T_up − T) + Σ a_f (T_nb − T)], with the sub-step count set by both
+   the advective and diffusive limits so every update is a positive weighting of old values. An
+   earlier version advected first and then solved the diffusion implicitly over the full 1 s step;
+   with the large Chen eddy diffusivity that split step reached a steady state of the split
+   operator, not of the equation, which left 2.5 % of the rack heat unbalanced and kept the
+   no-containment run from converging. With the coupled step the per-cell heat residual sums to
+   −0.05 % and the energy balance closes within 0.1 % for all three containment options.
 
-Result on the default hall (Quick grid, steady): heat leaving through the returns = 98-100 % of
-the IT load, against about 10 % with the upstream steps. The ForcedConvection reference (below)
-uses the upstream steps and still matches the native build exactly. The worker (`src/lib/airflowcheck/ffd.worker.ts`) runs it with
+Result on the default hall (Quick grid, steady): heat leaving through the returns = 99.9-100.0 % of
+the IT load for all three containment options, against about 10 % with the upstream steps. The ForcedConvection reference (below)
+uses the upstream steps and still matches the native build exactly. The worker (`src/lib/airflowsim/ffd.worker.ts`) runs it with
 `@bjorn3/browser_wasi_shim` (in-memory files); `ffdclient.ts` gives progress, stop and
 cancel.
 
@@ -102,9 +118,9 @@ Measured on the default hall (24 x 14 x 4 m, 400 kW, hot-aisle containment), one
 
 | Grid | Cells | Time per step (Node 20) | Steps to converge |
 |---|---|---|---|
-| Quick, 0.5 m | 12,144 | about 50 ms | 200 |
+| Quick, 0.5 m | 12,144 | about 50 ms | 200-300 |
 | Standard, 0.3 m | 58,880 | about 320 ms | 200 |
 | Fine, 0.2 m | about 170,000 | about 1.3 s | 250 |
 
-Grid check on this hall: maximum rack inlet 20.03 °C (Quick) and 20.15 °C (Fine), a change of
-0.12 K, well inside the 1 K warning limit.
+Grid check on this hall (modified solver, 3 × 10 m³/s, 2026-12-15): maximum rack inlet 21.33 °C
+(Quick) and 21.66 °C (Fine, 336 s), a change of 0.33 K, inside the 1 K warning limit.

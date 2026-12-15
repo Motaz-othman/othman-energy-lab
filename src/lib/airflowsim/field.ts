@@ -133,7 +133,7 @@ export function summarise(m: FfdModel, r: RunResult): Summary {
   const res = hallResults({ racks, tRet, tSup: inp.tSup, dTserver: inp.dT, flow: m.flow, cls: inp.cls, standby: inp.unitsStandby,
     tOutAvg: r.rackTin.length ? r.rackTin.reduce((a, x) => a + x, 0) / r.rackTin.length + inp.dT : NaN });
   const far = farEndHot(m, tIn);
-  const h = hints({ res, flow: m.flow, containment: inp.containment, endDoors: inp.endDoors, farEndHot: far, cls: inp.cls });
+  const h = hints({ res, flow: m.flow, containment: inp.containment, endDoors: inp.endDoors, farEndHot: far, cls: inp.cls, tSup: inp.tSup });
   const worstRow = res.worst ? racks.filter(k => k.row === res.worst!.row).sort((a, b) => a.pos - b.pos) : [];
   const last = r.history[r.history.length - 1];
   return { racks, tRet, res, hints: h, worstRow, farEndHot: far, heat: last?.heat ?? NaN, imbalance: last?.imbalance ?? NaN };

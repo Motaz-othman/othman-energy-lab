@@ -45,7 +45,7 @@ export const DEFAULT_INPUT: HallInput = {
   L: 24, W: 14, H: 4, plenum: true,
   rows: 4, racksPerRow: 10, rackW: 0.6, rackD: 1.2, rackH: 2.2,
   pRackKW: 10, dT: 12, orientation: 'perpendicular', coldAisle: 1.2, hotAisle: 1.2,
-  fanWall: 'x0', unitsRun: 3, unitsStandby: 1, qUnit: 11.5, tSup: 20, fwBottom: 0.3, fwTop: 3.0, fwWidth: null,
+  fanWall: 'x0', unitsRun: 3, unitsStandby: 1, qUnit: 10, tSup: 20, fwBottom: 0.3, fwTop: 3.0, fwWidth: null,
   containment: 'hot', leakage: 'medium', endDoors: true, cls: 'A1', altitude: 0,
 };
 

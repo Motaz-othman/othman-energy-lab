@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { colour, sampleT } from '../lib/airflowcheck/field';
+import { colour, sampleT } from '../lib/airflowsim/field';
 
 const rgb = (c) => new THREE.Color(c[0] / 255, c[1] / 255, c[2] / 255);
 

@@ -1,22 +1,22 @@
-// Data Hall Airflow Check: React island. Inputs (left), plan/section map (centre), results (right).
-// Every result comes from the FFD simulation (src/lib/airflowcheck), run in a Web Worker; SI inside, I-P at the edges.
+// Data Hall Airflow Simulation: React island. Inputs (left), plan/section map (centre), results (right).
+// Every result comes from the FFD simulation (src/lib/airflowsim), run in a Web Worker; SI inside, I-P at the edges.
 import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { DEFAULT_INPUT, GRID, buildModel, checkInput } from '../lib/airflowcheck/ffdmodel';
-import { modelRunOptions } from '../lib/airflowcheck/ffdrunner';
-import { runFfd, FfdCancelled } from '../lib/airflowcheck/ffdclient';
-import { makeField, summarise, CSS_GRADIENT, T_LO, T_HI, sampleT, sampleVel } from '../lib/airflowcheck/field';
-import { CLASSES, flowCheck, rciRating } from '../lib/airflowcheck/metrics';
-import { UNITS } from '../lib/airflowcheck/units';
-import { VALIDATION } from '../lib/airflowcheck/validation';
-import { stl, csv, projectJson, readProject } from '../lib/airflowcheck/exports';
-import { openFoamCase } from '../lib/airflowcheck/openfoam';
+import { DEFAULT_INPUT, GRID, buildModel, checkInput } from '../lib/airflowsim/ffdmodel';
+import { modelRunOptions } from '../lib/airflowsim/ffdrunner';
+import { runFfd, FfdCancelled } from '../lib/airflowsim/ffdclient';
+import { makeField, summarise, CSS_GRADIENT, T_LO, T_HI, sampleT, sampleVel } from '../lib/airflowsim/field';
+import { CLASSES, flowCheck, rciRating } from '../lib/airflowsim/metrics';
+import { UNITS } from '../lib/airflowsim/units';
+import { VALIDATION } from '../lib/airflowsim/validation';
+import { stl, csv, projectJson, readProject } from '../lib/airflowsim/exports';
+import { openFoamCase } from '../lib/airflowsim/openfoam';
 import { drawView, viewHeight, viewGeom, pick } from './airflowDraw.js';
 import './airflow.css';
 
 const Hall3D = lazy(() => import('./Airflow3D.jsx'));   // three.js loads only when the 3D tab opens
 
 const DISCLAIMER = 'Screening model – verify detailed design with full CFD.';
-// reports carry this until the validation (docs/airflow-check-validation.md) is published
+// reports carry this until the validation (docs/airflow-simulation-validation.md) is published
 const REPORT_NOTE = VALIDATION ? DISCLAIMER : 'Screening model – not yet validated. Verify detailed design with full CFD.';
 /** Automatic checks on every run: energy balance (heat carried by the returns vs rack heat) and mass balance
  *  (supply vs return airflow), each pass/fail at 2 %. */
@@ -35,7 +35,7 @@ const pct = (v, d = 0) => (Number.isFinite(v) ? `${fmtN(v * 100, d)} %` : '–')
 
 function wasmUrl() { return new URL('../../airflow/ffd.wasm', location.href).href; }
 
-export default function AirflowCheck() {
+export default function AirflowSim() {
   const [sys, setSys] = useState('SI');
   const [inp, setInp] = useState(DEFAULT_INPUT);
   const [mode, setMode] = useState('quick');
@@ -144,17 +144,17 @@ export default function AirflowCheck() {
   const cadModel = () => (rec && !stale ? rec.model : preview);
   const exportFoam = async () => {
     const m = cadModel(); if (!m) return;
-    const JSZip = (await import('jszip')).default, zip = new JSZip(), dir = zip.folder('datahall-openfoam');
+    const JSZip = (await import('jszip')).default, zip = new JSZip(), dir = zip.folder('airflow-simulation-openfoam');
     for (const [n, t] of Object.entries(openFoamCase(m))) dir.file(n, t, n.startsWith('Allr') || n === 'Allclean' ? { unixPermissions: '755' } : undefined);
     dir.file('constant/triSurface/hall.stl', stl(m));
     const blob = await zip.generateAsync({ type: 'blob', platform: 'UNIX' });
-    window.downloadBlob && window.downloadBlob(blob, `datahall-openfoam-${stamp()}.zip`);
+    window.downloadBlob && window.downloadBlob(blob, `airflow-simulation-openfoam-${stamp()}.zip`);
   };
-  const exportStl = () => { const m = cadModel(); m && save(stl(m), `datahall-${stamp()}.stl`, 'model/stl'); };
-  const exportCsv = () => { const m = cadModel(); m && save(csv(m, rec && !stale ? rec.result.rackTin : undefined), `datahall-${stamp()}.csv`, 'text/csv'); };
-  const saveProject = () => save(projectJson(inp, mode), `datahall-project-${stamp()}.json`, 'application/json');
+  const exportStl = () => { const m = cadModel(); m && save(stl(m), `airflow-simulation-geometry-${stamp()}.stl`, 'model/stl'); };
+  const exportCsv = () => { const m = cadModel(); m && save(csv(m, rec && !stale ? rec.result.rackTin : undefined), `airflow-simulation-model-${stamp()}.csv`, 'text/csv'); };
+  const saveProject = () => save(projectJson(inp, mode), `airflow-simulation-project-${stamp()}.json`, 'application/json');
   const openProject = (file) => file && file.text().then((t) => { try { const p = readProject(t); setInp(p.input); setMode(p.mode); setErr(''); } catch (e) { setErr(e.message); } });
-  const exportXlsx = () => rec && !stale && window.xlsxBlob && window.downloadBlob(window.xlsxBlob(sheets(rec, sys)), `airflow-check-${new Date().toISOString().slice(0, 10)}.xlsx`);
+  const exportXlsx = () => rec && !stale && window.xlsxBlob && window.downloadBlob(window.xlsxBlob(sheets(rec, sys)), `airflow-simulation-report-${stamp()}.xlsx`);
   const exportPdf = () => rec && !stale && openReport(rec, sys);
 
   const elapsed = busy ? Math.max(0, ...busy.jobs.map((j) => (j.prog?.ms ?? 0) / 1000)) : 0;
@@ -587,7 +587,7 @@ function resultTable(rec, sys) {
 function sheets(rec, sys) {
   const uT = UNITS[sys].T, inp = rec.inp;
   return [
-    { name: 'Summary', head: [0, 2], widths: [34, 18, 22], rows: [['Data Hall Airflow Check – oenergylab.com'], [REPORT_NOTE], ['Result', 'Value', 'Unit'], ...resultTable(rec, sys), [], [{ v: 'Input', b: true }, { v: 'Value', b: true }, { v: 'Unit', b: true }], ...inputTable(inp, sys)] },
+    { name: 'Summary', head: [0, 2], widths: [34, 18, 22], rows: [['Data Hall Airflow Simulation – oenergylab.com'], [REPORT_NOTE], ['Result', 'Value', 'Unit'], ...resultTable(rec, sys), [], [{ v: 'Input', b: true }, { v: 'Value', b: true }, { v: 'Unit', b: true }], ...inputTable(inp, sys)] },
     { name: 'Racks', head: [0], widths: [10, 6, 10, 14, 16], rows: [['Rack', 'Row', 'Position', `Inlet (${uT.label})`, 'Recirculation (%)'],
       ...rec.sum.racks.map((r) => [r.id, r.row + 1, r.pos + 1, +uT.fromSI(r.tIn).toFixed(2), +(100 * Math.max(0, Math.min(1, (r.tIn - inp.tSup) / (r.tIn + inp.dT - inp.tSup)))).toFixed(1)])] },
     { name: 'Assumptions', head: [0], widths: [120], rows: [['Model assumptions'], ...rec.model.assumptions.map((a) => [a]), [], ['Solver based on the open-source Fast Fluid Dynamics program (Purdue University / University of Miami), distributed with the LBNL Modelica Buildings Library.']] },
@@ -625,7 +625,7 @@ async function openReport(rec, sys) {
     ...checks(hl).map((c) => [c.name, `${c.ok ? 'PASS' : 'FAIL'}: ${c.text} (limit 2 %)`]),
     ['Criteria', 'inlet change < 0.1 K over 200 steps, mass imbalance < 1 %, energy balance within 2 %']];
   const date = new Date().toISOString().slice(0, 10);
-  const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Data hall airflow check – ${date}</title><style>
+  const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>airflow-simulation-report-${date}</title><style>
 body{font:13px/1.45 Barlow,system-ui,sans-serif;color:#0f1b2d;margin:0;background:#f3f5f8}.bar{position:sticky;top:0;background:#0f1b2d;color:#fff;padding:8px 16px;display:flex;gap:12px;align-items:center}
 .bar button{font:inherit;font-weight:700;padding:6px 14px;border:0;background:#0b5cad;color:#fff;cursor:pointer}.doc{max-width:900px;margin:0 auto;background:#fff;padding:28px 34px}
 h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:22px 0 8px;border-bottom:2px solid #0f1b2d;padding-bottom:3px}table{border-collapse:collapse;width:100%;margin:6px 0}
@@ -633,7 +633,7 @@ th,td{border:1px solid #d6dce4;padding:3px 7px;text-align:left}th{background:#f3
 .cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}.sub{color:#3b4a5e}.leg{height:10px;background:${CSS_GRADIENT};margin:4px 0 2px}.legt{display:flex;justify-content:space-between;color:#3b4a5e;font-size:11px}
 @media print{.bar{display:none}body{background:#fff}.doc{padding:0}h2{break-after:avoid}img{break-inside:avoid}}</style></head><body>
 <div class="bar"><button onclick="print()">Save as PDF / Print</button><span>In the print dialog choose “Save as PDF”.</span></div><div class="doc">
-<h1>Data hall airflow check</h1><div class="sub">${date} · ${esc(CONT_SHORT[rec.inp.containment])} containment · ${esc(rec.mode)} grid · oenergylab.com</div>
+<h1>Data Hall Airflow Simulation</h1><div class="sub">${date} · ${esc(CONT_SHORT[rec.inp.containment])} containment · ${esc(rec.mode)} grid · oenergylab.com</div>
 <div class="disc"><b>${esc(REPORT_NOTE)}</b> ${rec.result.converged ? `Converged in ${rec.result.steps} steps.` : `<b>Not converged</b> after ${rec.result.steps} steps.`}</div>
 <h2>Results</h2>${tb(resultTable(rec, sys), ['Result', 'Value', 'Unit'])}
 <h2>Plan at 1.2 m</h2><img alt="Plan temperature map" src="${mapImage(rec, 'plan', 1.2, sys, 1)}"><div class="leg"></div><div class="legt"><span>${uT.fromSI(T_LO).toFixed(0)} ${uT.label}</span><span>${uT.fromSI(T_HI).toFixed(0)} ${uT.label}</span></div>

@@ -46,7 +46,7 @@ const csvRows = (rows: unknown[][]) => rows.map(r => r.map(csvCell).join(',')).j
 /** CSV: inputs, then every boundary condition with its box (m), airflow (m³/s) and temperature (°C). */
 export function csv(m: FfdModel, rackTin?: number[]): string {
   const inp = m.input;
-  const rows: unknown[][] = [['Data Hall Airflow Check', 'oenergylab.com'], ['Screening model – not yet validated. Verify detailed design with full CFD.'], [],
+  const rows: unknown[][] = [['Data Hall Airflow Simulation', 'oenergylab.com'], ['Screening model – not yet validated. Verify detailed design with full CFD.'], [],
     ['Input', 'Value'], ...Object.entries(inp).map(([k, v]) => [k, v ?? '']), [],
     ['Frame', 'x normal to the fan wall (fan wall at x = 0), y along it, z up; m'], ['Grid', `${m.mode} ${m.nx} x ${m.ny} x ${m.nz}`], [],
     ['Boundary', 'Kind', 'x0', 'y0', 'z0', 'x1', 'y1', 'z1', 'Airflow m3/s', 'Temperature C', 'Note']];
@@ -61,10 +61,10 @@ export function csv(m: FfdModel, rackTin?: number[]): string {
   return csvRows(rows);
 }
 
-export interface Project { app: 'oenergylab-airflow-check'; version: 1; saved: string; mode: GridMode; input: HallInput }
+export interface Project { app: 'oenergylab-airflow-simulation'; version: 1; saved: string; mode: GridMode; input: HallInput }
 
 export function projectJson(input: HallInput, mode: GridMode): string {
-  const p: Project = { app: 'oenergylab-airflow-check', version: 1, saved: new Date().toISOString(), mode, input };
+  const p: Project = { app: 'oenergylab-airflow-simulation', version: 1, saved: new Date().toISOString(), mode, input };
   return JSON.stringify(p, null, 2);
 }
 
@@ -72,7 +72,7 @@ export function projectJson(input: HallInput, mode: GridMode): string {
 export function readProject(text: string): { input: HallInput; mode: GridMode } {
   let o: any;
   try { o = JSON.parse(text); } catch { throw new Error('Not a JSON file.'); }
-  if (!o || o.app !== 'oenergylab-airflow-check' || typeof o.input !== 'object') throw new Error('Not a Data Hall Airflow Check project file.');
+  if (!o || o.app !== 'oenergylab-airflow-simulation' || typeof o.input !== 'object') throw new Error('Not a Data Hall Airflow Simulation project file.');
   const input: any = { ...DEFAULT_INPUT };
   const optional: Record<string, string> = { turbulence: 'string', trays: 'boolean', columns: 'number' };
   for (const [k, v] of Object.entries(o.input)) {

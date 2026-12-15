@@ -1,4 +1,4 @@
-// SI <-> I-P for the Data Hall Airflow Check. The engine and the solver work in SI; these convert at the edges.
+// SI <-> I-P for the Data Hall Airflow Simulation. The engine and the solver work in SI; these convert at the edges.
 import { FT, CFM } from '../ductcalc/units';
 
 export type System = 'SI' | 'IP';
