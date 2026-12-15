@@ -58,10 +58,14 @@ export function recirculation(tIn: number, tSup: number, dTserver: number): numb
   const r = (tIn - tSup) / (tIn + dTserver - tSup);
   return Math.min(1, Math.max(0, r));
 }
-/** Bypass fraction from the return temperature: b = 1 − (T_ret − T_sup)·Q_sup / (ΔT·Q_req), clipped to 0–1. */
-export function bypass(tRet: number, tSup: number, dTserver: number, qSup: number, qReq: number): number {
-  if (!(qReq > 0)) return 0;
-  return Math.min(1, Math.max(0, 1 - ((tRet - tSup) * qSup) / (dTserver * qReq)));
+/** Bypass fraction from the return temperature (Tozer, Kurkjian and Salim 2009): the share of supply air that
+ *  reaches the return without passing a rack, b = (T_out − T_ret) / (T_out − T_sup), with T_out the flow-averaged
+ *  rack exhaust temperature (all racks draw the same airflow here, so the mean of T_in + ΔT). Clipped to 0–1.
+ *  The form 1 − (T_ret − T_sup)·Q_sup / (ΔT·Q_req) is identically zero whenever the model conserves energy,
+ *  so it cannot show bypass from a simulated field. */
+export function bypass(tRet: number, tSup: number, tOutAvg: number): number {
+  if (!(tOutAvg - tSup > 1e-9)) return 0;
+  return Math.min(1, Math.max(0, (tOutAvg - tRet) / (tOutAvg - tSup)));
 }
 
 export type Verdict = 'pass' | 'warning' | 'fail';
@@ -91,7 +95,7 @@ export function hallResults(o: { racks: RackResult[]; tRet: number; tSup: number
     maxInlet: worst ? worst.tIn : NaN, worst,
     rciHi: rciHi(t, c.recMax, c.allMax), rciLo: rciLo(t, c.recMin, c.allMin),
     rti: rti(o.tRet, o.tSup, o.dTserver),
-    bypass: bypass(o.tRet, o.tSup, o.dTserver, o.flow.qSup, o.flow.qReq),
+    bypass: bypass(o.tRet, o.tSup, t.length ? t.reduce((s, x) => s + x, 0) / t.length + o.dTserver : NaN),
     recircAvg: rec.length ? rec.reduce((s, x) => s + x, 0) / rec.length : 0,
     recircWorst: rec.length ? Math.max(...rec) : 0,
     verdict: verdict(t, o.cls, o.flow.ar, o.standby),

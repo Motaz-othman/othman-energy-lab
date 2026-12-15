@@ -1,0 +1,100 @@
+---
+// Data Hall Airflow Check: browser-only CFD screening of a fan wall data hall (rack inlet temperatures, RCI, RTI).
+// Solver: Fast Fluid Dynamics (FFD) compiled to WebAssembly (ffd/), run in a Web Worker; engine in src/lib/airflowcheck.
+import AirflowCheck from '../../../components/AirflowCheck.jsx';
+const title = 'Data Hall Airflow Check: free airflow and rack inlet temperature calculator · Othman Energy Lab';
+const desc = 'Free browser-based data hall airflow check: fan wall supply, containment, bypass, recirculation, rack inlet temperatures, RCI and RTI against ASHRAE limits.';
+const url = 'https://www.oenergylab.com/data-centers/airflow-check/';
+const faq = [
+  ['Is this a real CFD simulation?', 'Yes. Every result comes from a 3D airflow and temperature simulation with the open-source Fast Fluid Dynamics (FFD) solver, compiled to WebAssembly and run in your browser. It is a screening model on a coarse grid for concept and schematic design: verify the detailed design with full CFD.'],
+  ['How long does a run take?', 'The Quick grid (0.5 m cells, about 12,000 cells for the default hall) usually takes 10 to 40 seconds on a laptop. Standard and Fine grids take a few minutes. The page stays usable while the solver runs, and you can stop or cancel at any time.'],
+  ['What do RCI and RTI mean?', 'The Rack Cooling Index (RCI HI) shows how far rack inlets go above the ASHRAE recommended maximum, as a share of the allowable band: 100 % means none do, 96 % or more is good, below 91 % is poor. The Return Temperature Index (RTI) compares the return air temperature rise with the server temperature rise: below 100 % means cold air bypasses the racks, above 100 % means hot air recirculates.'],
+  ['Is anything uploaded?', 'No. The hall model, the solver and the results stay in your browser. There is no sign-up and no server calculation.'],
+  ['Which equipment does it model?', 'It is vendor-neutral. The fan wall units are uniform supply openings with the airflow you enter, and each rack draws its airflow from the load and server temperature rise. No manufacturer data is used.'],
+];
+const ld = {"@context":"https://schema.org","@graph":[
+  {"@type":"WebApplication","name":"Data Hall Airflow Check","url":url,"description":desc,"applicationCategory":"EngineeringApplication","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"creator":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"author":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},
+  {"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Data Centers","item":"https://www.oenergylab.com/data-centers/"},{"@type":"ListItem","position":3,"name":"Data Hall Airflow Check","item":url}]},
+  {"@type":"FAQPage","mainEntity":faq.map(([q,a])=>({"@type":"Question","name":q,"acceptedAnswer":{"@type":"Answer","text":a}}))}]};
+---
+<!DOCTYPE html>
+<html lang="en" class="eng">
+<head>
+<!-- Google tag (gtag.js) -->
+<script is:inline async src="https://www.googletagmanager.com/gtag/js?id=GTM-WMV8R23W"></script>
+<script is:inline>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-FSNWF5QMP9');
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title>
+<meta name="description" content={desc}>
+<link rel="icon" href="../../shared/img/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../shared/img/apple-touch-icon.png">
+<meta name="theme-color" content="#0f1b2d">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Othman Energy Lab">
+<meta property="og:title" content="Data Hall Airflow Check · Othman Energy Lab">
+<meta property="og:description" content={desc}>
+<meta property="og:url" content={url}>
+<meta property="og:image" content="https://www.oenergylab.com/shared/img/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<link rel="canonical" href={url}>
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../../shared/css/base.css">
+<link rel="stylesheet" href="../../shared/css/theme-eng.css?v=9">
+<link rel="stylesheet" href="../../shared/css/tool-shell.css">
+<meta name="author" content="Mutaz Othman">
+<script is:inline type="application/ld+json" set:html={JSON.stringify(ld)}></script>
+</head>
+<body class="wide">
+<header class="sitebar" data-root="../../" data-page="data-centers"></header>
+<div class="pagehead">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../../index.html">Home</a> / <a href="../index.html">Data Centers</a> / Data Hall Airflow Check</nav>
+  <p class="eyebrow" style="margin:10px 0 2px">Roadmap step 2 · air cooling and containment</p>
+  <h1>Data Hall Airflow Check</h1>
+  <p class="intro">Check a fan wall data hall in 3D: where the supply air goes, how much bypasses or recirculates, and whether every rack inlet stays inside the ASHRAE range. A Fast Fluid Dynamics simulation runs in your browser.</p>
+  <div class="aftags"><span>Vendor-neutral</span><span>Runs in your browser · nothing uploaded</span><span>No sign-up</span></div>
+</div>
+
+<main class="layout afmain">
+  <AirflowCheck client:load />
+</main>
+
+<article class="afdoc">
+  <h2>How it works</h2>
+  <p>The tool builds a 3D model of the hall from your inputs and solves the airflow and air temperature with the Fast Fluid Dynamics (FFD) method, an open-source solver for indoor airflow. The C solver is compiled to WebAssembly and runs in a background thread of your browser, so the page stays usable and nothing leaves your computer.</p>
+  <p><b>Model.</b> The fan wall is one wall of the hall. Each running unit is a supply opening with uniform velocity (airflow per unit ÷ opening area) at the supply temperature; standby units are closed. Each rack is a solid block: its front face draws the rack airflow, q = P ÷ (ρ · c<sub>p</sub> · ΔT), from the room, and its back face blows the same airflow back at the area-averaged inlet temperature plus ΔT. This rack model follows Han, Tian, VanGilder, Zuo and Faulkner (2021). With hot-aisle containment the air returns through the ceiling above each hot aisle; without it, through ceiling grilles next to the fan wall, or through the fan wall above the supply if there is no plenum. Containment panels are thin solid walls with a share of their area left open for leakage (2, 5 or 10 %).</p>
+  <p><b>Solver.</b> FFD solves the Navier–Stokes equations step by step with buoyancy (Boussinesq) and a zero-equation turbulence model (Chen). For this tool the pressure step is solved to convergence and temperature is moved with a conservative scheme, so all rack heat reaches the returns. The run stops when every rack inlet temperature changes by less than 0.1 K over 200 steps, the supply and return airflows balance within 1 % and the return air carries the IT load within 3 %; otherwise the results are flagged "not converged".</p>
+  <p><b>Results.</b> Rack inlet temperature is the area average over each rack front. Return temperature is flow-weighted over the returns. From these come RCI HI and RCI LO (Herrlin), RTI, recirculation per rack, r = (T<sub>in</sub> − T<sub>sup</sub>) ÷ (T<sub>in</sub> + ΔT − T<sub>sup</sub>), and bypass, b = (T<sub>out</sub> − T<sub>ret</sub>) ÷ (T<sub>out</sub> − T<sub>sup</sub>) with T<sub>out</sub> the mean rack exhaust temperature. The verdict compares every inlet with the ASHRAE class you choose.</p>
+  <p><b>Limits.</b> The grid is coarse (0.5 m on Quick), so gaps, cable cut-outs and blanking panels are represented as averaged openings, not drawn one by one. Walls, floor and ceiling are adiabatic and there are no heat sources other than the racks. Results are for concept and schematic design. Screening model – verify detailed design with full CFD.</p>
+
+  <h2>Worked example (U.S. units)</h2>
+  <p>The default inputs are a 78.7 × 45.9 ft hall (24 × 14 m) with a 13.1 ft (4.0 m) ceiling and a return plenum. Four rows of ten racks, 10 kW each (400 kW), run at a server air temperature rise of 21.6 °F (12 K). Three fan wall units run and one is on standby, each supplying 24,370 cfm (11.5 m³/s) at 68 °F (20 °C). The hot aisles are contained, leakage is medium, and the limits are ASHRAE A1.</p>
+  <table>
+    <thead><tr><th>Step</th><th>Value</th></tr></thead>
+    <tbody>
+      <tr><td>Air density at 68 °F, sea level</td><td>0.0752 lb/ft³ (1.204 kg/m³)</td></tr>
+      <tr><td>Airflow per rack, q = P ÷ (ρ · c<sub>p</sub> · ΔT)</td><td>1,458 cfm (0.688 m³/s)</td></tr>
+      <tr><td>Airflow needed, 40 racks</td><td>58,310 cfm (27.5 m³/s)</td></tr>
+      <tr><td>Airflow supplied, 3 units</td><td>73,100 cfm (34.5 m³/s)</td></tr>
+      <tr><td>Airflow ratio</td><td>1.25</td></tr>
+    </tbody>
+  </table>
+  <p>A Quick run (0.5 m grid) converges in 200 steps. With the hot aisles contained the whole room becomes the cold plenum: every rack inlet is at 68.1 °F (20.0 °C) or less, RCI HI is 100 % and the verdict is <b>Pass</b>. The return air is 85.5 °F (29.7 °C), so RTI is 81 %: about 19 % of the supply air returns without passing a rack, because the fans supply 25 % more air than the racks draw. The tool suggests slowing the fans to an airflow ratio of 1.10, which cuts fan power by about 32 % (fan law). Use <b>Compare containment</b> to run the same hall with no containment and with cold-aisle containment.</p>
+
+  <h2>Questions</h2>
+  {faq.map(([q, a]) => <><h3>{q}</h3><p>{a}</p></>)}
+</article>
+
+<p class="toolfoot">Solver based on the open-source Fast Fluid Dynamics program (Purdue University / University of Miami), distributed with the LBNL Modelica Buildings Library. Screening model – verify detailed design with full CFD.</p>
+
+<footer class="sitefoot" data-root="../../"></footer>
+<script is:inline src="../../shared/js/site.js"></script>
+<script is:inline src="../../shared/js/export.js"></script>
+</body>
+</html>

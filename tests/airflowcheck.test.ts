@@ -40,11 +40,10 @@ describe('results metrics', () => {
     // T_in 23, T_sup 20, ΔT 12: (23 − 20) / (35 − 20) = 0.2
     expect(recirculation(23, 20, 12)).toBeCloseTo(0.2, 9);
     expect(recirculation(20, 20, 12)).toBe(0);
-    // T_ret 29.6, T_sup 20, ΔT 12, Q_sup 34.5, Q_req 27.6: 1 − 9.6 × 34.5 / (12 × 27.6) = 0
-    expect(bypass(29.6, 20, 12, 34.5, 27.6)).toBeCloseTo(0, 9);
-    // T_ret 28: 1 − 8 × 34.5 / 331.2 = 0.16667
-    expect(bypass(28, 20, 12, 34.5, 27.6)).toBeCloseTo(0.166667, 5);
-    expect(bypass(40, 20, 12, 34.5, 27.6)).toBe(0);
+    // rack exhaust 32 (T_in 20 + ΔT 12), T_ret 29.6, T_sup 20: (32 − 29.6) / (32 − 20) = 0.2
+    expect(bypass(29.6, 20, 32)).toBeCloseTo(0.2, 9);
+    expect(bypass(32, 20, 32)).toBe(0);     // return at the exhaust temperature: no bypass
+    expect(bypass(15, 20, 32)).toBe(1);
   });
   it('verdict', () => {
     expect(verdict([22, 26], 'A1', 1.2, 1)).toBe('pass');

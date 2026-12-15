@@ -1,0 +1,118 @@
+// Reading the solved FFD field: interpolation for the maps, rack inlet and return temperatures, and the
+// results summary (all KPIs, verdict and hints come from here, i.e. from the simulation).
+import type { FfdModel } from './ffdmodel';
+import type { RunResult } from './ffdrunner';
+import { CLASSES, hallResults, hints, type HallResults, type Hint, type RackResult } from './metrics';
+
+/** Colour scale of all maps, °C. */
+export const T_LO = 18, T_HI = 38;
+const STOPS: Array<[number, [number, number, number]]> = [
+  [0, [32, 84, 168]],      // blue
+  [0.25, [24, 150, 160]],  // teal
+  [0.5, [64, 168, 72]],    // green
+  [0.75, [240, 196, 40]],  // yellow
+  [1, [196, 36, 36]],      // red
+];
+/** RGB of a temperature on the 18–38 °C scale (clamped). */
+export function colour(t: number): [number, number, number] {
+  const s = Math.min(1, Math.max(0, (t - T_LO) / (T_HI - T_LO)));
+  for (let n = 1; n < STOPS.length; n++) {
+    const [s1, c1] = STOPS[n];
+    if (s <= s1) {
+      const [s0, c0] = STOPS[n - 1], w = (s - s0) / (s1 - s0);
+      return [0, 1, 2].map(k => Math.round(c0[k] + (c1[k] - c0[k]) * w)) as [number, number, number];
+    }
+  }
+  return STOPS[STOPS.length - 1][1];
+}
+export const CSS_GRADIENT = `linear-gradient(90deg, ${STOPS.map(([s, c]) => `rgb(${c.join(',')}) ${s * 100}%`).join(', ')})`;
+
+const SOLID = 1;
+
+export interface Field {
+  nx: number; ny: number; nz: number;
+  /** Cell-centre coordinates, index 1..n (index 0 and n+1 unused). */
+  cx: Float64Array; cy: Float64Array; cz: Float64Array;
+  T: Float64Array; U: Float64Array; V: Float64Array; W: Float64Array; flags: Float64Array;
+}
+
+const centres = (f: number[]) => {
+  const c = new Float64Array(f.length + 1);
+  for (let i = 1; i < f.length; i++) c[i] = (f[i - 1] + f[i]) / 2;
+  return c;
+};
+
+export function makeField(m: Pick<FfdModel, 'nx' | 'ny' | 'nz' | 'fx' | 'fy' | 'fz'>, r: Pick<RunResult, 'T' | 'U' | 'V' | 'W' | 'flags'>): Field {
+  return { nx: m.nx, ny: m.ny, nz: m.nz, cx: centres(m.fx), cy: centres(m.fy), cz: centres(m.fz), T: r.T, U: r.U, V: r.V, W: r.W, flags: r.flags };
+}
+
+/** Bracketing cell centres along one axis: [lower index, upper index, weight of the upper]. Clamped to 1..n. */
+export function locate(c: Float64Array, n: number, v: number): [number, number, number] {
+  if (v <= c[1]) return [1, 1, 0];
+  if (v >= c[n]) return [n, n, 0];
+  let lo = 1, hi = n;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (c[mid] <= v) lo = mid; else hi = mid; }
+  return [lo, hi, (v - c[lo]) / (c[hi] - c[lo])];
+}
+
+/** Trilinear temperature at a point, ignoring solid cells (racks, containment panels); NaN inside solids. */
+export function sampleT(f: Field, x: number, y: number, z: number): number {
+  const [i0, i1, wx] = locate(f.cx, f.nx, x), [j0, j1, wy] = locate(f.cy, f.ny, y), [k0, k1, wz] = locate(f.cz, f.nz, z);
+  const IM = f.nx + 2, IJ = IM * (f.ny + 2);
+  let s = 0, w = 0;
+  for (let c = 0; c < 8; c++) {
+    const i = c & 1 ? i1 : i0, j = c & 2 ? j1 : j0, k = c & 4 ? k1 : k0;
+    const ww = (c & 1 ? wx : 1 - wx) * (c & 2 ? wy : 1 - wy) * (c & 4 ? wz : 1 - wz);
+    if (ww <= 0) continue;
+    const idx = i + IM * j + IJ * k;
+    if (f.flags[idx] === SOLID) continue;
+    s += ww * f.T[idx]; w += ww;
+  }
+  return w > 1e-9 ? s / w : NaN;
+}
+
+/** Flow-weighted return air temperature over the return faces, °C. */
+export function returnTemp(m: Pick<FfdModel, 'ports'>, r: Pick<RunResult, 'T' | 'U' | 'V' | 'W'>): number {
+  let q = 0, qt = 0;
+  for (const p of m.ports) if (p.kind === 'return') for (const f of p.faces) {
+    const v = Math.max(0, (f.comp === 'U' ? r.U : f.comp === 'V' ? r.V : r.W)[f.idx] * f.sign) * f.area;
+    q += v; qt += v * r.T[f.cell];
+  }
+  return q > 0 ? qt / q : NaN;
+}
+
+export interface Summary {
+  racks: RackResult[];
+  tRet: number;
+  res: HallResults;
+  hints: Hint[];
+  /** Racks of the row with the hottest inlet, in order along the row. */
+  worstRow: RackResult[];
+  farEndHot: boolean;
+  /** Heat carried out by the returns / IT load at the end of the run. */
+  heat: number;
+  imbalance: number;
+}
+
+/** True when the racks in the far 40 % of the hall (from the fan wall) run more than 1 K hotter than the rest. */
+export function farEndHot(m: Pick<FfdModel, 'Lx' | 'racks'>, tIn: number[]): boolean {
+  const far: number[] = [], near: number[] = [];
+  m.racks.forEach((r, n) => ((r.box.x0 + r.box.x1) / 2 > 0.6 * m.Lx ? far : near).push(tIn[n]));
+  if (!far.length || !near.length) return false;
+  const avg = (a: number[]) => a.reduce((s, x) => s + x, 0) / a.length;
+  return avg(far) > avg(near) + 1;
+}
+
+export function summarise(m: FfdModel, r: RunResult): Summary {
+  const inp = m.input;
+  const racks: RackResult[] = m.racks.map((k, n) => ({ id: k.id, row: k.row, pos: k.pos, tIn: r.rackTin[n] }));
+  const tRet = returnTemp(m, r);
+  const res = hallResults({ racks, tRet, tSup: inp.tSup, dTserver: inp.dT, flow: m.flow, cls: inp.cls, standby: inp.unitsStandby });
+  const far = farEndHot(m, r.rackTin);
+  const h = hints({ res, flow: m.flow, containment: inp.containment, endDoors: inp.endDoors, farEndHot: far, cls: inp.cls });
+  const worstRow = res.worst ? racks.filter(k => k.row === res.worst!.row).sort((a, b) => a.pos - b.pos) : [];
+  const last = r.history[r.history.length - 1];
+  return { racks, tRet, res, hints: h, worstRow, farEndHot: far, heat: last?.heat ?? NaN, imbalance: last?.imbalance ?? NaN };
+}
+
+export const classLimits = (cls: keyof typeof CLASSES) => CLASSES[cls];

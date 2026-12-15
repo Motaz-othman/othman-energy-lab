@@ -1,0 +1,150 @@
+// Canvas 2D drawing for the Data Hall Airflow Check: plan view at a height and a section across the rows.
+// Pure functions of (context, size, model, run record, options) so the report can redraw them off screen.
+// Model frame: x normal to the fan wall (fan wall on the left of the plan), y along it, z up.
+import { colour, sampleT } from '../lib/airflowcheck/field';
+
+const INK = '#0f1b2d', GREY = '#687588', RACK = '#3b4a5e', EMPTY = '#e9edf3';
+const PAD = { l: 34, r: 10, t: 12, b: 24 };
+
+/** Plane of the view: the two in-plane axes and how a model box maps to them. */
+export function viewGeom(model, view, cut) {
+  if (view === 'plan') return { ha: 'x', va: 'y', H: model.Lx, V: model.Ly, cutAxis: 'z', cut };
+  const alongX = model.input.orientation === 'perpendicular';
+  // section across the rows: perpendicular rows run along x -> plane x = cut (y horizontal); parallel -> plane y = cut
+  return alongX ? { ha: 'y', va: 'z', H: model.Ly, V: model.Lz, cutAxis: 'x', cut } : { ha: 'x', va: 'z', H: model.Lx, V: model.Lz, cutAxis: 'y', cut };
+}
+
+/** Canvas height for a width, keeping the aspect of the view. */
+export function viewHeight(model, view, width, maxH = 640) {
+  const g = viewGeom(model, view, 0);
+  const s = (width - PAD.l - PAD.r) / g.H;
+  return Math.min(maxH, Math.max(160, Math.round(g.V * s + PAD.t + PAD.b)));
+}
+
+const lo = (b, a) => b[a + '0'], hi = (b, a) => b[a + '1'];
+const hits = (b, g) => lo(b, g.cutAxis) <= g.cut + 1e-9 && hi(b, g.cutAxis) >= g.cut - 1e-9;
+
+/** Draw a view. rec = { model, result, field, sum } or null (geometry preview). Returns the transform used. */
+export function drawView(ctx, w, h, model, rec, o) {
+  const g = viewGeom(model, o.view, o.cut);
+  const s = Math.min((w - PAD.l - PAD.r) / g.H, (h - PAD.t - PAD.b) / g.V);
+  const ox = PAD.l, oy = PAD.t + g.V * s;           // model (0,0) at bottom-left
+  const X = (v) => ox + v * s, Y = (v) => oy - v * s;
+  const T = { s, ox, oy, X, Y, g };
+  ctx.clearRect(0, 0, w, h);
+  ctx.font = '600 11px Barlow, system-ui, sans-serif';
+  ctx.textBaseline = 'middle';
+
+  // temperature field (one sample per CSS pixel, bilinear within the plane)
+  const pw = Math.max(1, Math.round(g.H * s)), ph = Math.max(1, Math.round(g.V * s));
+  if (rec && rec.field) {
+    const img = new ImageData(pw, ph), d = img.data;
+    for (let py = 0; py < ph; py++) {
+      const vv = g.V * (1 - (py + 0.5) / ph);
+      for (let px = 0; px < pw; px++) {
+        const hh = g.H * ((px + 0.5) / pw);
+        const p = { x: 0, y: 0, z: 0 };
+        p[g.ha] = hh; p[g.va] = vv; p[g.cutAxis] = g.cut;
+        const t = sampleT(rec.field, p.x, p.y, p.z), q = (py * pw + px) * 4;
+        if (Number.isNaN(t)) { d[q] = 59; d[q + 1] = 74; d[q + 2] = 94; d[q + 3] = 255; continue; }
+        const c = colour(t);
+        d[q] = c[0]; d[q + 1] = c[1]; d[q + 2] = c[2]; d[q + 3] = 255;
+      }
+    }
+    const off = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(pw, ph) : Object.assign(document.createElement('canvas'), { width: pw, height: ph });
+    off.getContext('2d').putImageData(img, 0, 0);
+    ctx.drawImage(off, X(0), Y(g.V), pw, ph);
+  } else {
+    ctx.fillStyle = EMPTY; ctx.fillRect(X(0), Y(g.V), g.H * s, g.V * s);
+  }
+
+  const rect = (b) => [X(lo(b, g.ha)), Y(hi(b, g.va)), Math.max(1, (hi(b, g.ha) - lo(b, g.ha)) * s), Math.max(1, (hi(b, g.va) - lo(b, g.va)) * s)];
+
+  // return openings (dotted)
+  ctx.save(); ctx.setLineDash([2, 3]); ctx.strokeStyle = INK; ctx.lineWidth = 1.2;
+  for (const p of model.ports) if (p.kind === 'return' && (o.view === 'plan' || hits(p.box, g))) {
+    const b = { ...p.box };
+    if (o.view === 'plan' && b.x1 - b.x0 < 1e-6) { b.x1 = b.x0 + 0.15; }          // fan wall return band: a thin strip
+    ctx.strokeRect(...rect(b));
+  }
+  ctx.restore();
+
+  // racks
+  const lim = o.limits, sum = rec && rec.sum;
+  model.racks.forEach((r, n) => {
+    if (o.view !== 'plan' && !hits(r.box, g)) return;
+    const [x, y, ww, hh] = rect(r.box);
+    const above = o.view === 'plan' && g.cut > r.box.z1;
+    ctx.fillStyle = above ? 'rgba(59,74,94,.25)' : RACK;
+    ctx.fillRect(x, y, ww, hh);
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 0.8; ctx.strokeRect(x + 0.4, y + 0.4, ww - 0.8, hh - 0.8);
+    // front face marker (cold side)
+    ctx.fillStyle = '#9cc3ea';
+    const f = r.facing, t = 2.2;
+    if (o.view === 'plan') {
+      if (f === '-y') ctx.fillRect(x, y + hh - t, ww, t); else if (f === '+y') ctx.fillRect(x, y, ww, t);
+      else if (f === '-x') ctx.fillRect(x, y, t, hh); else ctx.fillRect(x + ww - t, y, t, hh);
+    } else {
+      const left = g.ha === 'y' ? f === '-y' : f === '-x', right = g.ha === 'y' ? f === '+y' : f === '+x';
+      if (left) ctx.fillRect(x, y, t, hh); else if (right) ctx.fillRect(x + ww - t, y, t, hh);
+    }
+  });
+
+  // containment (dashed)
+  ctx.save(); ctx.setLineDash([5, 3]); ctx.strokeStyle = INK; ctx.lineWidth = 1.6;
+  for (const b of model.containment) if (o.view === 'plan' ? b.z0 <= Math.max(g.cut, model.input.rackH) : hits(b, g)) ctx.strokeRect(...rect(b));
+  ctx.restore();
+
+  // fan wall units on the left wall (plan, and the parallel-row section which shows the fan wall)
+  if (g.ha === 'x') {
+    for (const u of model.units) {
+      const a0 = o.view === 'plan' ? u.box.y0 : u.box.z0, a1 = o.view === 'plan' ? u.box.y1 : u.box.z1;
+      if (o.view !== 'plan' && !(u.box.y0 <= g.cut && u.box.y1 >= g.cut)) continue;
+      const y0 = Y(a1), y1 = Y(a0);
+      ctx.fillStyle = u.running ? '#0b5cad' : '#b8c2cf';
+      ctx.fillRect(PAD.l - 9, y0 + 1, 7, y1 - y0 - 2);
+      ctx.save(); ctx.translate(PAD.l - 20, (y0 + y1) / 2); ctx.rotate(-Math.PI / 2);
+      ctx.fillStyle = u.running ? INK : GREY; ctx.textAlign = 'center';
+      ctx.fillText(u.running ? u.name : `${u.name} (standby)`, 0, 0);
+      ctx.restore();
+    }
+  }
+
+  // hall outline
+  ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.strokeRect(X(0), Y(g.V), g.H * s, g.V * s);
+
+  // hot-spot labels: racks above the recommended maximum
+  if (sum && lim) {
+    ctx.textAlign = 'center';
+    model.racks.forEach((r, n) => {
+      const t = sum.racks[n].tIn;
+      if (!(t > lim.recMax)) return;
+      if (o.view !== 'plan' && !hits(r.box, g)) return;
+      const [x, y, ww, hh] = rect(r.box);
+      const txt = o.fmtT(t);
+      const tw = ctx.measureText(txt).width + 8;
+      const cx = x + ww / 2, cy = o.view === 'plan' ? (r.facing === '-y' ? y + hh + 9 : r.facing === '+y' ? y - 9 : y + hh / 2) : y - 9;
+      ctx.fillStyle = t > lim.allMax ? '#c62828' : '#fff'; ctx.strokeStyle = '#c62828'; ctx.lineWidth = 1.2;
+      ctx.fillRect(cx - tw / 2, cy - 8, tw, 16); ctx.strokeRect(cx - tw / 2, cy - 8, tw, 16);
+      ctx.fillStyle = t > lim.allMax ? '#fff' : '#c62828'; ctx.fillText(txt, cx, cy + 0.5);
+    });
+  }
+
+  // scale bar and axis note
+  ctx.textAlign = 'left'; ctx.fillStyle = GREY; ctx.font = '500 11px Barlow, system-ui, sans-serif';
+  const sb = o.scaleBar || { len: 5, label: '5 m' };
+  const sx = X(0), sy = h - 9;
+  ctx.strokeStyle = GREY; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(sx, sy - 3); ctx.lineTo(sx, sy); ctx.lineTo(sx + sb.len * s, sy); ctx.lineTo(sx + sb.len * s, sy - 3); ctx.stroke();
+  ctx.fillText(sb.label, sx + sb.len * s + 6, sy - 1);
+  return T;
+}
+
+/** Model coordinates (in the view plane) of a canvas point, or null outside the hall. */
+export function pick(T, px, py) {
+  const hh = (px - T.ox) / T.s, vv = (T.oy - py) / T.s;
+  if (hh < 0 || vv < 0 || hh > T.g.H || vv > T.g.V) return null;
+  const p = { x: 0, y: 0, z: 0 };
+  p[T.g.ha] = hh; p[T.g.va] = vv; p[T.g.cutAxis] = T.g.cut;
+  return p;
+}
