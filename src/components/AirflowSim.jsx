@@ -12,7 +12,7 @@ import { stl, csv, projectJson, readProject } from '../lib/airflowsim/exports';
 import { openFoamCase } from '../lib/airflowsim/openfoam';
 import { SCALARS, scalarAt, autoRange, cssScale, streamlines, meshStats } from '../lib/airflowsim/scalars';
 import { estimate, remainingSteps, stepMs, calibrate, fmtDur, machineFactor } from '../lib/airflowsim/estimate';
-import { drawView, viewHeight, viewGeom, pick, rackAt } from './airflowDraw.js';
+import { drawView, viewHeight, viewGeom, pick, rackAt, unitAt } from './airflowDraw.js';
 import { drawIso, isoImage, pickFace } from './airflowIso.js';
 import './airflow.css';
 
@@ -78,6 +78,7 @@ export default function AirflowSim() {
   const fP = (pa) => fPa(sys, pa);
 
   const set = (k) => (v) => setInp((o) => ({ ...o, [k]: v }));
+  const toggleUnit = (k) => setInp((o) => { const off = new Set(o.unitsOff ?? []); if (off.has(k)) off.delete(k); else off.add(k); return { ...o, unitFail: 'none', unitsOff: [...off].sort((a, b) => a - b) }; });
   const hall = useMemo(() => resolveInput(inp), [inp]);
   const problems = useMemo(() => checkInput(inp), [inp]);
   const preview = useMemo(() => { try { return buildModel(inp, 'quick'); } catch { return null; } }, [inp]);
@@ -218,16 +219,26 @@ export default function AirflowSim() {
             <MultiR sys={sys} label="Cold / hot aisle" q="L" sep="/" items={[['aCa', inp.coldAisle, set('coldAisle'), 'Cold aisle width'], ['aHa', inp.hotAisle, set('hotAisle'), 'Hot aisle width']]} />
           </Sec>
           <TreeGroup label="Physics and boundary conditions" />
-          <Sec title="Fan wall" sum={`${inp.unitsRun}+${inp.unitsStandby}${inp.fanWalls === 2 ? ' ×2' : ''} · ${fQ(inp.qUnit)}`}>
+          <Sec title="Fan wall" sum={`${inp.unitsRun}+${inp.unitsStandby}${inp.fanWalls === 2 ? ' ×2' : ''} · ${fQ(preview?.qEach ?? inp.qUnit)}`}>
             <SegR label="Fan walls" v={String(inp.fanWalls ?? 1)} on={(v) => set('fanWalls')(+v)} opts={[['1', 'One side'], ['2', 'Two sides']]} />
             <SegR label="Position" v={inp.fanWall} on={set('fanWall')} opts={[['x0', 'End wall'], ['y0', 'Side wall']]} />
             <MultiInt label={inp.fanWalls === 2 ? 'Run / standby per side' : 'Running / standby'} sep="/" items={[['aUr', inp.unitsRun, set('unitsRun'), 'Running units', 1], ['aUs', inp.unitsStandby, set('unitsStandby'), 'Standby units', 0]]} />
-            <NumR sys={sys} id="aQu" label="Airflow per unit" q="Q" v={inp.qUnit} on={set('qUnit')} />
+            <SegR label="Airflow control" v={inp.fanControl ?? 'fixed'} on={set('fanControl')} opts={[['fixed', 'Fixed per unit'], ['demand', 'Match demand']]} />
+            {(inp.fanControl ?? 'fixed') === 'fixed'
+              ? <NumR sys={sys} id="aQu" label="Airflow per unit" q="Q" v={inp.qUnit} on={set('qUnit')} />
+              : <PlainR id="aMg" label="Airflow margin" unit="×" v={inp.margin ?? null} on={(v) => set('margin')(v)} empty="1.0" />}
+            <NumR sys={sys} id="aQm" label="Max airflow per unit" q="Q" v={inp.qMax ?? null} on={(v) => set('qMax')(v || null)} empty="no cap" />
+            <PlainR id="aCk" label="Cooling capacity per unit" unit="kW" v={inp.capKW ?? null} on={(v) => set('capKW')(v || null)} empty="not checked" />
             <NumR sys={sys} id="aUw" label="Unit width" q="L" v={inp.unitW ?? null} on={(v) => set('unitW')(v || null)} empty="shared" />
             <MultiR sys={sys} label="Discharge from / to" q="L" sep="–" items={[['aFb', inp.fwBottom, set('fwBottom'), 'Unit discharge from (above floor)'], ['aFt', inp.fwTop, set('fwTop'), 'Unit discharge to (above floor)']]} />
-            {inp.unitW > 0 && inp.fwTop > inp.fwBottom && <p className="af-check">Unit face {fL(inp.unitW, sys === 'SI' ? 2 : 1)} × {fL(inp.fwTop - inp.fwBottom, sys === 'SI' ? 2 : 1)} · discharge {fV(inp.qUnit / (inp.unitW * (inp.fwTop - inp.fwBottom)))}</p>}
+            {inp.unitW > 0 && inp.fwTop > inp.fwBottom && <p className="af-check">Unit face {fL(inp.unitW, sys === 'SI' ? 2 : 1)} × {fL(inp.fwTop - inp.fwBottom, sys === 'SI' ? 2 : 1)} · discharge {fV((preview?.qEach ?? inp.qUnit) / (inp.unitW * (inp.fwTop - inp.fwBottom)))}</p>}
             <NumR sys={sys} id="aTs" label="Supply air" q="T" v={inp.tSup} on={set('tSup')} />
-            <SelR id="aFail" label="Unit failure" v={inp.unitFail ?? 'none'} on={set('unitFail')} opts={Object.entries(FAIL)} />
+            {(inp.unitsOff ?? []).length === 0 && <SelR id="aFail" label="Unit failure" v={inp.unitFail ?? 'none'} on={set('unitFail')} opts={Object.entries(FAIL)} />}
+            <p className="af-check">{(inp.unitsOff ?? []).length
+              ? <>Units off: <b>{(preview?.units ?? []).filter((u) => u.failed).map((u) => u.name).join(', ')}</b> <button type="button" className="af-link" onClick={() => set('unitsOff')([])}>Clear</button></>
+              : 'Click a unit on the plan to switch it off (failed).'}</p>
+            {preview && <p className="af-check">Each running unit {fQ(preview.qEach)} · {preview.units.filter((u) => u.running).length} running{inp.capKW ? ` · capacity ${fmtN(preview.units.filter((u) => u.running).length * inp.capKW, 0)} kW` : ''}</p>}
+            {(preview?.warnings ?? []).map((w) => <p key={w} className="af-check bad">▲ {w}</p>)}
             {flow && <p className={`af-check${flow.ar < 1 ? ' bad' : ''}`}>Need {fQ(flow.qReq)} · supply {fQ(flow.qSup)} · ratio <b>{fmtN(flow.ar, 2)}</b> {flow.ar < 1 ? '▲ less air than the racks draw' : '✓'}</p>}
           </Sec>
           <Sec title="Airflow management" sum={`${inp.leakage} leakage · ${inp.cls === 'Custom' ? `max ${fT(inp.customMax ?? 27, 0)}` : inp.cls}`}>
@@ -324,7 +335,7 @@ export default function AirflowSim() {
           </div>
           {!model ? <p className="af-note af-pad">Fix the inputs to see the hall.</p>
             : view === '3d' ? <View3D model={model} rec={rec && !stale ? rec : null} z={zCut} lim={lim} fT={fT} scalar={scalar} lines={lines} labelOf={(t) => partLabel(model, live, t, fT, fP)} />
-              : <HallMap model={model} rec={rec && !stale ? rec : null} view={view} cut={cut} vec={vec} layer={layer} lim={lim} fT={fT} fL={fL} fV={fV} fP={fP} sys={sys} scalar={scalar} mesh={mesh} />}
+              : <HallMap onUnit={view === 'plan' && !busy ? toggleUnit : null} model={model} rec={rec && !stale ? rec : null} view={view} cut={cut} vec={vec} layer={layer} lim={lim} fT={fT} fL={fL} fV={fV} fP={fP} sys={sys} scalar={scalar} mesh={mesh} />}
           <div className="af-legend">
             <ColorBar kind={fld} conv={convS(fld)} lo={(rng ?? auto)[0]} hi={(rng ?? auto)[1]} bands={bands} />
             <span className="af-key"><i className="k-rack" />Rack (front light)</span>
@@ -472,7 +483,7 @@ function RunLine({ rec }) {
 
 /* ---------------------------------------------------------------- map */
 
-function HallMap({ model, rec, view, cut, vec, layer, lim, fT, fL, fV, fP, sys, scalar, mesh }) {
+function HallMap({ onUnit, model, rec, view, cut, vec, layer, lim, fT, fL, fV, fP, sys, scalar, mesh }) {
   const box = useRef(null), cv = useRef(null), tr = useRef(null);
   const [w, setW] = useState(720);
   const [probe, setProbe] = useState(null);
@@ -489,9 +500,17 @@ function HallMap({ model, rec, view, cut, vec, layer, lim, fT, fL, fV, fP, sys, 
     const ctx = c.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     tr.current = drawView(ctx, w, h, model, rec, { view, cut, vectors: vec, rackLayer: layer, limits: lim, fmtT: (t) => fT(t, 1), fmtL: (m) => fL(m, 1), scaleBar: sys === 'SI' ? { len: 5, label: '5 m' } : { len: 6.096, label: '20 ft' }, scalar, mesh, theme: 'dark' });
   }, [model, rec, view, cut, vec, layer, w, h, lim, sys, scalar, mesh]);
+  const [over, setOver] = useState(false);
+  const onClick = (e) => {
+    if (!onUnit || !tr.current) return;
+    const r = cv.current.getBoundingClientRect(), k = unitAt(model, tr.current, e.clientX - r.left, e.clientY - r.top);
+    if (k >= 0) onUnit(k);
+  };
   const onMove = (e) => {
-    if (!rec || !tr.current) return;
+    if (!tr.current) return;
     const r = cv.current.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    if (onUnit) setOver(unitAt(model, tr.current, x, y) >= 0);
+    if (!rec) return;
     const n = rackAt(model, tr.current, x, y);
     if (n >= 0) { setProbe({ x, y, rack: model.racks[n].id, t: rec.sum.racks[n].tIn, dp: rec.sum.dP?.[n] }); return; }
     const p = pick(tr.current, x, y);
@@ -504,7 +523,7 @@ function HallMap({ model, rec, view, cut, vec, layer, lim, fT, fL, fV, fP, sys, 
   };
   const label = view === 'plan' ? `Plan of the data hall at ${fL(cut, 1)}` : view === 'section' ? 'Section across the rows' : 'Elevation along the rows';
   return <div className="af-map af-dark" ref={box}>
-    <canvas ref={cv} style={{ width: `${w}px`, height: `${h}px` }} role="img" aria-label={`${label}${rec ? ', coloured by air temperature' : ''}`}
+    <canvas ref={cv} onClick={onClick} style={{ width: `${w}px`, height: `${h}px`, cursor: over ? 'pointer' : undefined }} role="img" aria-label={`${label}${rec ? ', coloured by air temperature' : ''}`}
       onPointerMove={onMove} onPointerLeave={() => setProbe(null)} />
     {probe && <span className="af-probe" style={{ left: Math.min(probe.x + 12, w - 220), top: Math.max(0, probe.y - (probe.rack ? 34 : 96)) }}>
       {probe.rack ? <>{probe.rack} · inlet {fT(probe.t)}{Number.isFinite(probe.dp) ? ` · Δp ${fP(probe.dp)}` : ''}</>
@@ -897,8 +916,10 @@ function inputTable(inp0, sys) {
     ['Cold aisle width', v('L', inp.coldAisle), u('L').label], ['Hot aisle width', v('L', inp.hotAisle), u('L').label],
     ['Fan walls', inp.fanWalls === 2 ? 'two opposite sides' : 'one side', ''],
     ['Fan wall position', inp.fanWall === 'x0' ? 'end wall' : 'side wall', ''], [inp.fanWalls === 2 ? 'Running units per side' : 'Running units', inp.unitsRun, ''], [inp.fanWalls === 2 ? 'Standby units per side' : 'Standby units', inp.unitsStandby, ''],
-    ['Unit failure', FAIL[inp.unitFail ?? 'none'], ''],
-    ['Airflow per unit', v('Q', inp.qUnit), u('Q').label], ['Supply air temperature', v('T', inp.tSup), u('T').label],
+    (inp.unitsOff ?? []).length ? ['Units off (failed)', inp.unitsOff.map((k) => k + 1).join(', '), 'unit no.'] : ['Unit failure', FAIL[inp.unitFail ?? 'none'], ''],
+    ['Airflow control', inp.fanControl === 'demand' ? `match demand × ${inp.margin ?? 1}` : 'fixed per unit', ''],
+    ...(inp.fanControl === 'demand' ? [] : [['Airflow per unit', v('Q', inp.qUnit), u('Q').label]]),
+    ['Max airflow per unit', inp.qMax ? v('Q', inp.qMax) : 'no cap', inp.qMax ? u('Q').label : ''], ['Cooling capacity per unit', inp.capKW ?? 'not checked', inp.capKW ? 'kW' : ''], ['Supply air temperature', v('T', inp.tSup), u('T').label],
     ['Unit width', inp.unitW ? v('L', inp.unitW) : 'shared wall width', inp.unitW ? u('L').label : ''], ['Unit discharge, above floor', `${v('L', inp.fwBottom)}–${v('L', inp.fwTop)}`, u('L').label], ...(inp.unitW ? [] : [['Fan wall width', v('L', inp.fwWidth), inp.fwWidth == null ? '' : u('L').label]]),
     ['Containment', CONT_SHORT[inp.containment], ''], ['Leakage', inp.leakage, ''], ['End-of-row doors', inp.endDoors ? 'yes' : 'no', ''], ['Pass criterion', limitsOf(inp).name, ''],
   ];

@@ -140,8 +140,9 @@ export function drawView(ctx, w, h, model, rec, o) {
       if (o.view !== 'plan' && !(u.box.y0 <= g.cut && u.box.y1 >= g.cut)) continue;
       const y0 = Y(a1), y1 = Y(a0), right = u.side === 1;
       const bx = right ? X(g.H) + 2 : PAD.l - 9, tx = right ? X(g.H) + 15 : PAD.l - 20;
-      ctx.fillStyle = u.failed ? '#c62828' : u.running ? '#0b5cad' : '#b8c2cf';
+      ctx.fillStyle = u.failed ? '#7d8693' : u.running ? '#0b5cad' : '#b8c2cf';
       ctx.fillRect(bx, y0 + 1, 7, y1 - y0 - 2);
+      if (u.failed) { ctx.save(); ctx.strokeStyle = '#c62828'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(bx, y0 + 1); ctx.lineTo(bx + 7, y1 - 1); ctx.moveTo(bx + 7, y0 + 1); ctx.lineTo(bx, y1 - 1); ctx.stroke(); ctx.restore(); }
       ctx.save(); ctx.translate(tx, (y0 + y1) / 2); ctx.rotate(right ? Math.PI / 2 : -Math.PI / 2);
       ctx.fillStyle = u.failed ? '#c62828' : u.running ? INK : GREY; ctx.textAlign = 'center';
       // longest label that fits the unit as drawn (small units at large halls get the short name, or none)
@@ -203,6 +204,13 @@ export function rackAt(model, T, px, py) {
   const p = pick(T, px, py); if (!p) return null;
   const g = T.g;
   return model.racks.findIndex((r) => lo(r.box, g.ha) <= p[g.ha] && hi(r.box, g.ha) >= p[g.ha] && lo(r.box, g.va) <= p[g.va] && hi(r.box, g.va) >= p[g.va] && (g.cutAxis === 'z' || hits(r.box, g)));
+}
+
+/** Fan wall unit drawn at a canvas point (plan view), or -1. */
+export function unitAt(model, T, px, py) {
+  if (!T || T.g.ha !== 'x' || T.g.cutAxis !== 'z') return -1;
+  const y = (T.oy - py) / T.s, xl = T.ox, xr = T.ox + T.g.H * T.s;
+  return model.units.findIndex((u) => y >= u.box.y0 && y <= u.box.y1 && (u.side === 1 ? px >= xr - 2 && px <= xr + 24 : px >= xl - 24 && px <= xl + 2));
 }
 
 export function pick(T, px, py) {

@@ -52,6 +52,13 @@ export interface HallInput {
   /** Width of one fan wall unit, m: the units stand side by side at this width in the middle of the wall, the rest of the
    *  wall is solid. Absent / null (files saved before 2026-12-17): the units share fwWidth (or the whole wall). */
   unitW?: number | null;
+  /** Fan wall airflow control: 'fixed' = each running unit at qUnit (standby units off); 'demand' = every unit that is
+   *  not switched off runs, sharing the rack demand × margin equally, each capped at qMax. */
+  fanControl?: 'fixed' | 'demand';
+  /** Maximum airflow of one unit, m³/s; cooling capacity of one unit, kW; airflow margin over the rack demand (demand control). */
+  qMax?: number | null; capKW?: number | null; margin?: number;
+  /** Units switched off (failed), by index: side × (units per side) + position along the wall. */
+  unitsOff?: number[];
   /** Relative humidity for the air density, % (default 50, typical supply air). */
   rh?: number;
   /** Air temperature for the density, °C (default: the supply temperature). */
@@ -63,7 +70,7 @@ export const DEFAULT_INPUT: HallInput = {
   rows: 4, racksPerRow: 10, rackW: 0.6, rackD: 1.2, rackH: 2.2,
   pRackKW: 10, dT: 12, orientation: 'perpendicular', coldAisle: 1.2, hotAisle: 1.2,
   fanWall: 'x0', unitsRun: 3, unitsStandby: 1, qUnit: 10, tSup: 20, fwBottom: 0.1, fwTop: 3.6, fwWidth: null,
-  containment: 'hot', leakage: 'medium', endDoors: true, cls: 'A1', altitude: 0,
+  containment: 'hot', leakage: 'medium', endDoors: true, cls: 'A1', altitude: 0, qMax: 12.5, capKW: 150,
 };
 
 /** Target cell size (horizontal, vertical) in m, time step in s and step cap for each grid mode. */
@@ -103,6 +110,10 @@ export interface ModelPort { name: string; kind: 'supply' | 'return'; faces: Por
 export interface ModelUnit { name: string; running: boolean; q: number; v: number; area: number; box: Box; inletId: number; side: 0 | 1; failed?: boolean }
 
 export interface FfdModel {
+  /** Notes that do not stop the run (capacity, airflow cap). */
+  warnings: string[];
+  /** Airflow of each running unit, m³/s. */
+  qEach: number;
   input: HallInput;
   mode: GridMode;
   flow: FlowCheck;
@@ -238,6 +249,9 @@ export function checkInput(input: HallInput): string[] {
   if (!(inp.racksPerRow >= 1 && inp.racksPerRow <= 40 && Number.isInteger(inp.racksPerRow))) e.push('Racks per row: a whole number from 1 to 40.');
   if (!(inp.unitsRun >= 1 && Number.isInteger(inp.unitsRun))) e.push('At least one running fan wall unit.');
   if ((inp.unitFail ?? 'none') !== 'none' && inp.unitsRun * (inp.fanWalls === 2 ? 2 : 1) < 2) e.push('A unit failure needs at least two running units.');
+  if ((inp.unitsOff ?? []).length >= (inp.unitsRun + inp.unitsStandby) * (inp.fanWalls === 2 ? 2 : 1)) e.push('At least one fan wall unit must stay on.');
+  if (inp.qMax != null && !(inp.qMax > 0)) e.push('Maximum airflow per unit must be more than zero.');
+  if (inp.fanControl === 'demand' && !((inp.margin ?? 1) >= 0.8 && (inp.margin ?? 1) <= 2)) e.push('Airflow margin: 0.8 to 2.');
   if (inp.autoSize && !((inp.fwClear ?? 3) >= 0.5 && (inp.endClear ?? 1.2) >= 0.6)) e.push('Clearances: at least 0.5 m at the fan wall and 0.6 m at the row ends.');
   if (!(inp.unitsStandby >= 0 && Number.isInteger(inp.unitsStandby))) e.push('Standby units: a whole number, zero or more.');
   if (!(inp.pRackKW >= 0)) e.push('Load per rack must be zero or more.');
@@ -264,8 +278,16 @@ const f6 = (v: number) => v.toFixed(6);
 
 /** Units of one fan wall after the failure scenario (side 0 only): running flags in order along the wall. */
 export function unitStates(inp: HallInput, side: 0 | 1): Array<{ running: boolean; failed: boolean }> {
-  const n = inp.unitsRun + inp.unitsStandby, fail = side === 0 ? inp.unitFail ?? 'none' : 'none';
-  const st = Array.from({ length: n }, (_, u) => ({ running: u < inp.unitsRun, failed: false }));
+  const n = inp.unitsRun + inp.unitsStandby, demand = inp.fanControl === 'demand', off = new Set(inp.unitsOff ?? []);
+  const st = Array.from({ length: n }, (_, u) => ({ running: demand || u < inp.unitsRun, failed: false }));
+  if (off.size) {
+    let lost = 0;
+    st.forEach((x, u) => { if (off.has(side * n + u)) { if (x.running) lost++; x.running = false; x.failed = true; } });
+    // fixed control: a standby unit starts for each running unit switched off (N+1 behaviour)
+    if (!demand) for (let u = inp.unitsRun; u < n && lost > 0; u++) if (!st[u].failed) { st[u].running = true; lost--; }
+    return st;
+  }
+  const fail = side === 0 ? inp.unitFail ?? 'none' : 'none';
   if (fail !== 'none') {
     const f = Math.floor((inp.unitsRun - 1) / 2);
     st[f] = { running: false, failed: true };
@@ -284,7 +306,14 @@ export function buildModel(input: HallInput, mode: GridMode = 'quick'): FfdModel
   const Lz = inp.H;
   const states = [unitStates(inp, 0), unitStates(inp, 1)].slice(0, sides);
   const nRunning = states.flat().filter(u => u.running).length, nStandby = states.flat().filter(u => !u.running && !u.failed).length;
-  const flow = flowCheck({ racks: inp.rows * inp.racksPerRow, pRackW: inp.pRackKW * 1000, dTserverK: inp.dT, unitsRunning: nRunning, qUnit: inp.qUnit, tSupC: inp.tSup, altM: inp.altitude, rh: inp.rh, tRhoC: inp.tRho });
+  const fc = flowCheck({ racks: inp.rows * inp.racksPerRow, pRackW: inp.pRackKW * 1000, dTserverK: inp.dT, unitsRunning: nRunning, qUnit: inp.qUnit, tSupC: inp.tSup, altM: inp.altitude, rh: inp.rh, tRhoC: inp.tRho });
+  const warnings: string[] = [];
+  const qMax = inp.qMax ?? Infinity, want = inp.fanControl === 'demand' ? ((inp.margin ?? 1) * fc.qReq) / Math.max(1, nRunning) : inp.qUnit;
+  const qEach = Math.min(qMax, want);
+  if (want > qMax + 1e-9) warnings.push(`Each running unit would need ${want.toFixed(2)} m³/s; it is capped at its maximum ${qMax.toFixed(2)} m³/s.`);
+  const flow: FlowCheck = { ...fc, qSup: nRunning * qEach, ar: fc.qReq > 0 ? (nRunning * qEach) / fc.qReq : Infinity };
+  const heatKW = inp.rows * inp.racksPerRow * inp.pRackKW;
+  if (inp.capKW != null && inp.capKW > 0 && heatKW > nRunning * inp.capKW + 1e-9) warnings.push(`Cooling load ${heatKW.toFixed(0)} kW exceeds the ${nRunning} running units' capacity (${nRunning} × ${inp.capKW.toFixed(0)} = ${(nRunning * inp.capKW).toFixed(0)} kW).`);
   const nUnits = inp.unitsRun + inp.unitsStandby;
   // fan wall units at their real width, side by side in the middle of the wall (older files: shared wall width)
   const fwW = inp.unitW ? Math.min(Ly, nUnits * inp.unitW) : Math.min(Ly, inp.fwWidth ?? Ly), fwY0 = (Ly - fwW) / 2;
@@ -344,7 +373,7 @@ export function buildModel(input: HallInput, mode: GridMode = 'quick'): FfdModel
     const jr = cellRange(fy, fwY0 + (u * fwW) / nUnits, fwY0 + ((u + 1) * fwW) / nUnits);
     let area = 0;
     for (let j = jr[0]; j <= jr[1]; j++) for (let k = kFw[0]; k <= kFw[1]; k++) area += dy(j) * dz(k);
-    const v = running ? inp.qUnit / area : 0;
+    const v = running ? qEach / area : 0;
     const name = sides === 2 ? `FWU-${side === 0 ? 'A' : 'B'}${u + 1}` : `FWU-${u + 1}`;
     let inletId = -1;
     if (running) {
@@ -356,7 +385,7 @@ export function buildModel(input: HallInput, mode: GridMode = 'quick'): FfdModel
           : { idx: IX(nx, j, k), comp: 'U', sign: -1, area: dy(j) * dz(k), cell: IX(nx + 1, j, k) });
     }
     const xw = side === 0 ? 0 : Lx;
-    units.push({ name, running, failed, side, q: running ? inp.qUnit : 0, v, area, inletId, box: { x0: xw, x1: xw, y0: fy[jr[0] - 1], y1: fy[jr[1]], z0: fz[kFw[0] - 1], z1: fz[kFw[1]] } });
+    units.push({ name, running, failed, side, q: running ? qEach : 0, v, area, inletId, box: { x0: xw, x1: xw, y0: fy[jr[0] - 1], y1: fy[jr[1]], z0: fz[kFw[0] - 1], z1: fz[kFw[1]] } });
   }
 
   /* racks */
@@ -579,10 +608,12 @@ export function buildModel(input: HallInput, mode: GridMode = 'quick'): FfdModel
     `Grid: ${mode} (${G.h} m horizontal, ${G.hz} m vertical target), non-uniform, aligned with racks, aisles and the fan wall.`,
     'Rack model after Han et al. (2021): the front face draws the rack airflow, the back face returns it at T_in + ΔT; racks are solid inside.',
     'Temperature advection: conservative first-order upwind scheme on the solver face velocities (replaces the semi-Lagrangian step for temperature only, so the rack heat is conserved); velocities use the solver\'s semi-Lagrangian scheme.',
-    sides === 2 ? `Fan walls on two opposite sides: ${inp.unitsRun} running and ${inp.unitsStandby} standby unit(s) per side at ${inp.qUnit} m³/s each, uniform velocity over each unit face; standby unit(s) off and treated as wall.`
-      : `Fan wall: ${inp.unitsRun} running unit(s) at ${inp.qUnit} m³/s each, uniform velocity over each unit face; standby unit(s) off and treated as wall.`,
+    sides === 2 ? `Fan walls on two opposite sides: ${inp.unitsRun} running and ${inp.unitsStandby} standby unit(s) per side at ${qEach.toFixed(2)} m³/s each, uniform velocity over each unit face; standby unit(s) off and treated as wall.`
+      : `Fan wall: ${nRunning} running unit(s) at ${qEach.toFixed(2)} m³/s each, uniform velocity over each unit face; units that are off are treated as wall.`,
+    inp.fanControl === 'demand' ? `Airflow control: match demand. Every unit that is not off runs; the rack airflow × ${(inp.margin ?? 1).toFixed(2)} is shared equally${Number.isFinite(qMax) ? `, each capped at ${qMax.toFixed(2)} m³/s` : ''}.` : '',
+    inp.capKW ? `Cooling capacity ${inp.capKW.toFixed(0)} kW per unit: ${(nRunning * inp.capKW).toFixed(0)} kW running against a ${heatKW.toFixed(0)} kW load.` : '',
     inp.unitW ? `Fan wall unit size: ${inp.unitW} m wide, discharging from ${inp.fwBottom} to ${inp.fwTop} m above the floor (${(units.find(u => u.running)?.v ?? 0).toFixed(2)} m/s at the unit face); units side by side in the middle of the wall, the rest of the wall solid.` : 'Fan wall units share the supply opening width (project saved before unit sizes were added).',
-    (inp.unitFail ?? 'none') === 'none' ? '' : `Unit failure scenario: ${units.find(u => u.failed)?.name} off${inp.unitFail === 'standby' && inp.unitsStandby > 0 ? `, standby unit ${units[inp.unitsRun]?.name ?? ''} started` : ', no standby unit started'}; ${nRunning} unit(s) running.`,
+    (inp.unitsOff ?? []).length ? `Units off (failed): ${units.filter(u => u.failed).map(u => u.name).join(', ')}; ${nRunning} unit(s) running.` : (inp.unitFail ?? 'none') === 'none' ? '' : `Unit failure scenario: ${units.find(u => u.failed)?.name} off${inp.unitFail === 'standby' && inp.unitsStandby > 0 ? `, standby unit ${units[inp.unitsRun]?.name ?? ''} started` : ', no standby unit started'}; ${nRunning} unit(s) running.`,
     inp.autoSize ? `Hall sized to the layout: ${(inp.fwClear ?? 3).toFixed(1)} m clear in front of ${sides === 2 ? 'each fan wall' : 'the fan wall'}, ${(inp.endClear ?? 1.2).toFixed(1)} m at the other row ends and sides (${Lx.toFixed(1)} × ${Ly.toFixed(1)} m).` : '',
     returnMode === 'hot-aisle ceiling' ? 'Return: through the ceiling above each contained hot aisle (to the return plenum or duct).'
       : `Return: ceiling grilles above each hot aisle, over the length of the rows (${inp.plenum ? 'to the return plenum' : 'ducted back to the fan wall'}); never next to the fan wall.`,
@@ -596,7 +627,7 @@ export function buildModel(input: HallInput, mode: GridMode = 'quick'): FfdModel
   ].filter(Boolean);
 
   return {
-    input: inp, mode, flow, Lx, Ly, Lz, nx, ny, nz, cells: nx * ny * nz, fx, fy, fz,
+    input: inp, mode, flow, warnings, qEach, Lx, Ly, Lz, nx, ny, nz, cells: nx * ny * nz, fx, fy, fz,
     dt: G.dt, maxSteps: G.maxSteps, units, racks, ports, containment, leaks, obstructions, returnMode, blankLeak: BLANK_FRACTION[inp.leakage],
     reach: lay.reach, sides, running: nRunning, standby: nStandby,
     files: { 'input.ffd': ffd, 'hall.cfd': cfd, 'hall.dat': dat },

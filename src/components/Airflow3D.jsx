@@ -58,7 +58,7 @@ export function buildScene(model, rec, z, o = {}) {
   // columns and cable trays
   (model.obstructions || []).forEach((b, n) => boxAt(b, new THREE.MeshLambertMaterial({ color: '#8a97aa' }), 0.04, { kind: 'obs', id: n }));
   // fan wall units
-  for (const u of model.units) { const x = u.box.x0, d = u.side === 1 ? -0.08 : 0.08; boxAt({ ...u.box, x0: Math.min(x, x + d), x1: Math.max(x, x + d) }, new THREE.MeshLambertMaterial({ color: u.failed ? '#b42318' : u.running ? '#0b5cad' : '#b8c2cf' }), 0.04, { kind: 'unit', id: model.units.indexOf(u) }); }
+  for (const u of model.units) { const x = u.box.x0, d = u.side === 1 ? -0.08 : 0.08; boxAt({ ...u.box, x0: Math.min(x, x + d), x1: Math.max(x, x + d) }, new THREE.MeshLambertMaterial({ color: u.failed ? '#7d8693' : u.running ? '#0b5cad' : '#b8c2cf' }), 0.04, { kind: 'unit', id: model.units.indexOf(u) }); }
   // returns
   for (const p of model.ports) if (p.kind === 'return') {
     const b = p.box, g = new THREE.BoxGeometry(Math.max(0.04, b.x1 - b.x0), Math.max(0.04, b.y1 - b.y0), Math.max(0.04, b.z1 - b.z0));
