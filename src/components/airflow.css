@@ -310,3 +310,8 @@ details:not([open])>.af-shead{margin-bottom:0;border-bottom:0}
 .af-in .af-tog button[aria-pressed=true]{background:var(--af-st);color:#fff}
 .af-in .af-tog button[aria-pressed=true] small{color:#dbe6f1}
 .af-in .af-fold button{border-color:var(--af-st);color:var(--af-st)}
+
+/* 2026-12-17d: simulation type sits with Compare / Run on the right */
+.af-trow .af-tbtn{align-items:center}
+.af-trow .af-tbtn .af-tl{margin-left:0}
+.af-trow .af-tbtn .af-simsel,.af-trow .af-simsel{width:auto;flex:0 0 auto;min-width:0;max-width:none}

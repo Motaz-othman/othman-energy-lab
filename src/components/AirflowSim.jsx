@@ -249,16 +249,16 @@ export default function AirflowSim() {
       <div className="af-mid">
         <div className="af-tool">
           <div className="af-trow">
-            <label className="af-tl" htmlFor="aSim">Simulation</label>
-            <select id="aSim" className="af-simsel" value={mode} onChange={(e) => setMode(e.target.value)} disabled={!!busy}
-              title={`${GRID[mode].h} m grid · ${counts[mode] ? counts[mode].toLocaleString('en-US') : '–'} cells${est(mode) ? ` · at most ${fmtDur(est(mode).most)}` : ''}`}>
-              {MODES.filter(([m]) => m !== 'fine' || allowFine).map(([m, name]) => <option key={m} value={m}>{`${name} · about ${est(m) ? fmtDur(est(m).typical) : '–'}`}</option>)}
-            </select>
             <span className="af-tl" id="tlC">Containment</span>
             <div className="af-seg af-seg3" role="group" aria-labelledby="tlC">
               {CONT.map(([c, name]) => <button key={c} type="button" aria-pressed={inp.containment === c} onClick={() => set('containment')(c)} disabled={!!busy}>{name}</button>)}
             </div>
             <div className="af-tbtn">
+              <label className="af-tl" htmlFor="aSim">Simulation</label>
+              <select id="aSim" className="af-simsel" value={mode} onChange={(e) => setMode(e.target.value)} disabled={!!busy}
+                title={`${GRID[mode].h} m grid · ${counts[mode] ? counts[mode].toLocaleString('en-US') : '–'} cells${est(mode) ? ` · at most ${fmtDur(est(mode).most)}` : ''}`}>
+                {MODES.filter(([m]) => m !== 'fine' || allowFine).map(([m, name]) => <option key={m} value={m}>{`${name} · about ${est(m) ? fmtDur(est(m).typical) : '–'}`}</option>)}
+              </select>
               {!busy ? <>
                 {allowFine && <button type="button" className="af-tb" onClick={onGrid} disabled={problems.length > 0} title="Runs the Quick and Fine grids and reports the change in rack inlet temperatures">Grid check</button>}
                 <button type="button" className="af-tb" onClick={onCompare} disabled={problems.length > 0} title="Runs no containment, cold-aisle and hot-aisle containment side by side">Compare</button>
