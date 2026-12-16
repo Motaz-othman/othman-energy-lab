@@ -74,8 +74,14 @@ export function readProject(text: string): { input: HallInput; mode: GridMode } 
   try { o = JSON.parse(text); } catch { throw new Error('Not a JSON file.'); }
   if (!o || o.app !== 'oenergylab-airflow-simulation' || typeof o.input !== 'object') throw new Error('Not a Data Hall Airflow Simulation project file.');
   const input: any = { ...DEFAULT_INPUT };
-  const optional: Record<string, string> = { turbulence: 'string', trays: 'boolean', columns: 'number', rh: 'number', tRho: 'number', customMax: 'number', customRecMin: 'number', customRecMax: 'number', fanControl: 'string', margin: 'number' };
+  const optional: Record<string, string> = { turbulence: 'string', trays: 'boolean', columns: 'number', rh: 'number', tRho: 'number', customMax: 'number', customRecMin: 'number', customRecMax: 'number', fanControl: 'string', margin: 'number', airPct: 'number' };
   for (const [k, v] of Object.entries(o.input)) {
+    if (k === 'rackKW') { if (v && typeof v === 'object' && !Array.isArray(v)) input.rackKW = Object.fromEntries(Object.entries(v).filter(([id, x]) => /^R\d+-\d+$/.test(id) && typeof x === 'number' && Number.isFinite(x))); continue; }
+    if (k === 'equip') {
+      if (Array.isArray(v)) input.equip = v.filter((e: any) => e && ['PDU', 'CDU', 'Other'].includes(e.kind) && ['x', 'y', 'lx', 'ly', 'h', 'kW'].every((n) => Number.isFinite(e[n])))
+        .map((e: any) => ({ kind: e.kind, x: e.x, y: e.y, lx: e.lx, ly: e.ly, h: e.h, kW: e.kW, ...(Number.isFinite(e.dT) ? { dT: e.dT } : {}), ...(e.facing === '+x' ? { facing: '+x' } : {}), ...(typeof e.name === 'string' ? { name: e.name.slice(0, 40) } : {}) }));
+      continue;
+    }
     if (k === 'unitsOff') { if (Array.isArray(v)) input.unitsOff = v.filter((x) => Number.isInteger(x) && x >= 0); continue; }
     const def = (DEFAULT_INPUT as any)[k];
     const want = k in DEFAULT_INPUT ? (def === null ? 'number' : typeof def) : optional[k];

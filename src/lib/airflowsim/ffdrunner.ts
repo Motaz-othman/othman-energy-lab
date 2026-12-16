@@ -175,15 +175,17 @@ export async function runSolver(
 
 /** Run options for a generated hall model (rack coupling, ports, heat load). */
 export function modelRunOptions(m: {
-  maxSteps: number; input: { dT: number; rows: number; racksPerRow: number; pRackKW: number };
-  flow: { rho: number }; racks: Array<{ frontId: number; backId: number; cells: number[]; areas: number[] }>;
+  maxSteps: number; flow: { rho: number }; heatKW: number;
+  racks: Array<{ frontId: number; backId: number; cells: number[]; areas: number[]; dT: number }>;
+  equip?: Array<{ frontId: number; backId: number; cells: number[]; areas: number[]; dT: number }>;
   ports: Array<{ kind: 'supply' | 'return'; faces: FluxFace[] }>;
 }): RunOptions {
   return {
     maxSteps: m.maxSteps,
-    racks: m.racks.map(r => ({ front: r.frontId, back: r.backId, cells: r.cells, areas: r.areas, dT: m.input.dT })),
+    // racks first, then equipment: rackTin keeps the rack order, equipment intakes follow
+    racks: [...m.racks, ...(m.equip ?? [])].map(r => ({ front: r.frontId, back: r.backId, cells: r.cells, areas: r.areas, dT: r.dT })),
     supply: m.ports.filter(p => p.kind === 'supply').flatMap(p => p.faces),
     returns: m.ports.filter(p => p.kind === 'return').flatMap(p => p.faces),
-    heatLoad: (m.input.rows * m.input.racksPerRow * m.input.pRackKW * 1000) / (m.flow.rho * 1006),
+    heatLoad: (m.heatKW * 1000) / (m.flow.rho * 1006),
   };
 }

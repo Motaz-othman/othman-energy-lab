@@ -118,6 +118,13 @@ export function drawView(ctx, w, h, model, rec, o) {
     }
   });
 
+  // equipment heat sources (PDU, CDU, other): amber blocks with the intake face marked
+  for (const q of model.equip || []) {
+    if (o.view !== 'plan' && !hits(q.box, g)) continue;
+    const r = rect(q.box);
+    ctx.fillStyle = '#b7791f'; ctx.fillRect(...r); ctx.strokeStyle = '#f6d58e'; ctx.lineWidth = 1; ctx.strokeRect(...r);
+    if (r[2] > 18 && r[3] > 10) { ctx.fillStyle = '#fff'; ctx.font = '600 10px Barlow, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(q.kind, r[0] + r[2] / 2, r[1] + r[3] / 2 + 3.5); }
+  }
   // obstructions: columns and cable trays (trays drawn as outlines in plan, they are above the racks)
   for (const b of model.obstructions || []) {
     if (o.view !== 'plan' && !hits(b, g)) continue;

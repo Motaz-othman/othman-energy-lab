@@ -1,7 +1,7 @@
 // Data Hall Airflow Simulation: React island. Inputs (left), run bar + views (centre), results datasheet (right).
 // Every result comes from the FFD simulation (src/lib/airflowsim), run in a Web Worker; SI inside, I-P at the edges.
 import { Component, Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { DEFAULT_INPUT, GRID, LEAK_FRACTION, buildModel, checkInput, resolveInput } from '../lib/airflowsim/ffdmodel';
+import { DEFAULT_INPUT, GRID, LEAK_FRACTION, buildModel, checkInput, resolveInput, rackId } from '../lib/airflowsim/ffdmodel';
 import { modelRunOptions } from '../lib/airflowsim/ffdrunner';
 import { runFfd, FfdCancelled } from '../lib/airflowsim/ffdclient';
 import { makeField, summarise, CSS_GRADIENT, T_LO, T_HI, sampleT, sampleVel } from '../lib/airflowsim/field';
@@ -79,6 +79,15 @@ export default function AirflowSim() {
 
   const set = (k) => (v) => setInp((o) => ({ ...o, [k]: v }));
   const toggleUnit = (k) => setInp((o) => { const off = new Set(o.unitsOff ?? []); if (off.has(k)) off.delete(k); else off.add(k); return { ...o, unitFail: 'none', unitsOff: [...off].sort((a, b) => a - b) }; });
+  const [rlOpen, setRlOpen] = useState(false), [placing, setPlacing] = useState(null);
+  const focusRack = (id) => { setInOpen(true); setRlOpen(true); setTimeout(() => { const el = document.getElementById(`rk-${id}`); if (el) { el.focus(); el.select?.(); } }, 60); };
+  const onPick = (h) => {
+    if (placing != null) {
+      if (h.at) setInp((o) => { const a = [...(o.equip ?? [])], e = { ...a[placing] }; e.x = +Math.max(0.05, h.at.x - e.lx / 2).toFixed(2); e.y = +Math.max(0, h.at.y - e.ly / 2).toFixed(2); a[placing] = e; return { ...o, equip: a }; });
+      setPlacing(null); return;
+    }
+    if (h.unit != null) toggleUnit(h.unit); else if (h.rack) focusRack(h.rack);
+  };
   const hall = useMemo(() => resolveInput(inp), [inp]);
   const problems = useMemo(() => checkInput(inp), [inp]);
   const preview = useMemo(() => { try { return buildModel(inp, 'quick'); } catch { return null; } }, [inp]);
@@ -215,6 +224,9 @@ export default function AirflowSim() {
             <MultiR sys={sys} label="Rack W×D×H" q="L" sep="×" items={[['aRw', inp.rackW, set('rackW'), 'Rack width'], ['aRd', inp.rackD, set('rackD'), 'Rack depth'], ['aRh', inp.rackH, set('rackH'), 'Rack height']]} />
             <NumR sys={sys} id="aP" label="Load per rack" q="P" v={inp.pRackKW} on={set('pRackKW')} />
             <NumR sys={sys} id="aDT" label="Server air ΔT" q="dT" v={inp.dT} on={set('dT')} />
+            <RackLoads inp={inp} setInp={setInp} open={rlOpen} setOpen={setRlOpen} />
+            <PlainR id="aAir" label="Air-cooled share" unit="%" v={inp.airPct ?? null} on={(v) => set('airPct')(v)} empty="100" />
+            {(inp.airPct ?? 100) < 100 && <p className="af-check">Liquid share {fmtN(100 - inp.airPct, 0)} % ({fmtN(((100 - inp.airPct) / 100) * (preview ? preview.racks.reduce((a, r) => a + r.kW, 0) : 0), 0)} kW) goes to liquid cooling and is not in the room air. Size it with the <a href="/data-centers/rack-cooling/">Liquid Rack Cooling</a> tool.</p>}
             <SegR label="Rows to fan wall" v={inp.orientation} on={set('orientation')} opts={[['perpendicular', 'Perpendicular'], ['parallel', 'Parallel']]} />
             <MultiR sys={sys} label="Cold / hot aisle" q="L" sep="/" items={[['aCa', inp.coldAisle, set('coldAisle'), 'Cold aisle width'], ['aHa', inp.hotAisle, set('hotAisle'), 'Hot aisle width']]} />
           </Sec>
@@ -240,6 +252,9 @@ export default function AirflowSim() {
             {preview && <p className="af-check">Each running unit {fQ(preview.qEach)} · {preview.units.filter((u) => u.running).length} running{inp.capKW ? ` · capacity ${fmtN(preview.units.filter((u) => u.running).length * inp.capKW, 0)} kW` : ''}</p>}
             {(preview?.warnings ?? []).map((w) => <p key={w} className="af-check bad">▲ {w}</p>)}
             {flow && <p className={`af-check${flow.ar < 1 ? ' bad' : ''}`}>Need {fQ(flow.qReq)} · supply {fQ(flow.qSup)} · ratio <b>{fmtN(flow.ar, 2)}</b> {flow.ar < 1 ? '▲ less air than the racks draw' : '✓'}</p>}
+          </Sec>
+          <Sec title="Heat sources" sum={(inp.equip ?? []).length ? `${inp.equip.length} block(s) · ${fmtN(inp.equip.reduce((a, e) => a + (e.kW || 0), 0), 1)} kW` : 'none'}>
+            <EquipList sys={sys} inp={inp} setInp={setInp} placing={placing} setPlacing={setPlacing} />
           </Sec>
           <Sec title="Airflow management" sum={`${inp.leakage} leakage · ${inp.cls === 'Custom' ? `max ${fT(inp.customMax ?? 27, 0)}` : inp.cls}`}>
             <SegR label="Leakage" v={inp.leakage} on={set('leakage')} opts={[['low', 'Low'], ['medium', 'Med'], ['high', 'High']]} />
@@ -335,7 +350,7 @@ export default function AirflowSim() {
           </div>
           {!model ? <p className="af-note af-pad">Fix the inputs to see the hall.</p>
             : view === '3d' ? <View3D model={model} rec={rec && !stale ? rec : null} z={zCut} lim={lim} fT={fT} scalar={scalar} lines={lines} labelOf={(t) => partLabel(model, live, t, fT, fP)} />
-              : <HallMap onUnit={view === 'plan' && !busy ? toggleUnit : null} model={model} rec={rec && !stale ? rec : null} view={view} cut={cut} vec={vec} layer={layer} lim={lim} fT={fT} fL={fL} fV={fV} fP={fP} sys={sys} scalar={scalar} mesh={mesh} />}
+              : <HallMap onPick={view === 'plan' && !busy ? onPick : null} placing={placing != null} model={model} rec={rec && !stale ? rec : null} view={view} cut={cut} vec={vec} layer={layer} lim={lim} fT={fT} fL={fL} fV={fV} fP={fP} sys={sys} scalar={scalar} mesh={mesh} />}
           <div className="af-legend">
             <ColorBar kind={fld} conv={convS(fld)} lo={(rng ?? auto)[0]} hi={(rng ?? auto)[1]} bands={bands} />
             <span className="af-key"><i className="k-rack" />Rack (front light)</span>
@@ -418,6 +433,55 @@ function MultiR({ sys, label, q, sep, items }) {
     <span className={`af-boxes n${items.length}`}>{items.map(([id, v, on, aria, empty], n) => <Fragment key={id}>{n > 0 && <i>{sep}</i>}<NumIn sys={sys} id={id} q={q} v={v} on={on} empty={empty} aria={`${aria} (${UNITS[sys][q].label})`} /></Fragment>)}</span>
     <span className="af-u">{UNITS[sys][q].label}</span></div>;
 }
+/** Load per rack: grid of rows × racks (kW), fill row, fill all; a rack clicked on the plan opens here. */
+function KwCell({ id, v, ph, on }) {
+  const [txt, setTxt] = useState(null);
+  return <input id={id} type="number" inputMode="decimal" step="any" min="0" placeholder={ph} className={v != null ? 'set' : ''} aria-label={`Load of ${id.slice(3)} (kW)`}
+    value={txt ?? (v == null ? '' : String(v))} onChange={(e) => { setTxt(e.target.value); const x = parseFloat(e.target.value); on(e.target.value.trim() === '' ? null : Number.isFinite(x) ? x : undefined); }} onBlur={() => setTxt(null)} />;
+}
+function RackLoads({ inp, setInp, open, setOpen }) {
+  const [fill, setFill] = useState('');
+  const own = inp.rackKW ?? {}, n = Object.keys(own).length, x = parseFloat(fill);
+  const setK = (id, v) => { if (v === undefined) return; setInp((o) => { const m = { ...(o.rackKW ?? {}) }; if (v == null) delete m[id]; else m[id] = v; return { ...o, rackKW: m }; }); };
+  const fillRow = (r) => x >= 0 && setInp((o) => { const m = { ...(o.rackKW ?? {}) }; for (let p = 0; p < o.racksPerRow; p++) m[rackId(r, p)] = x; return { ...o, rackKW: m }; });
+  const fillAll = () => x >= 0 && setInp((o) => ({ ...o, pRackKW: x, rackKW: {} }));
+  const total = Array.from({ length: inp.rows }, (_, r) => Array.from({ length: inp.racksPerRow }, (_, p) => own[rackId(r, p)] ?? inp.pRackKW)).flat().reduce((a, k) => a + k, 0);
+  return <div className="af-rl">
+    <p className="af-check">{n ? <>{n} rack(s) with their own load · total <b>{fmtN(total, 0)} kW</b></> : 'All racks at the load per rack.'}{' '}
+      <button type="button" className="af-link" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Hide' : 'Edit'} rack loads</button>
+      {n > 0 && <> · <button type="button" className="af-link" onClick={() => setInp((o) => ({ ...o, rackKW: {} }))}>Reset</button></>}</p>
+    {open && <div className="af-rlt">
+      <div className="af-rlf"><label>Fill value <input type="number" min="0" step="any" value={fill} onChange={(e) => setFill(e.target.value)} placeholder={String(inp.pRackKW)} /> kW</label>
+        <button type="button" className="af-link" onClick={fillAll} disabled={!(x >= 0)}>Fill all</button><span>Click a rack on the plan to edit it.</span></div>
+      <div className="af-rlwrap"><table className="af-rltab"><thead><tr><th>kW</th>{Array.from({ length: inp.racksPerRow }, (_, p) => <th key={p}>{p + 1}</th>)}<th /></tr></thead>
+        <tbody>{Array.from({ length: inp.rows }, (_, r) => <tr key={r}><th>R{r + 1}</th>
+          {Array.from({ length: inp.racksPerRow }, (_, p) => { const id = rackId(r, p); return <td key={id}><KwCell id={`rk-${id}`} v={own[id] ?? null} ph={String(inp.pRackKW)} on={(v) => setK(id, v)} /></td>; })}
+          <td><button type="button" className="af-link" onClick={() => fillRow(r)} disabled={!(x >= 0)}>Fill row</button></td></tr>)}</tbody></table></div>
+    </div>}
+  </div>;
+}
+const EQ_DEF = { PDU: { lx: 0.8, ly: 0.6, h: 2.0, kW: 5 }, CDU: { lx: 1.2, ly: 0.8, h: 2.0, kW: 3 }, Other: { lx: 1.0, ly: 1.0, h: 2.0, kW: 2 } };
+/** Equipment heat sources: PDU, CDU or other block with position, size, heat and air ΔT; Place = click its centre on the plan. */
+function EquipList({ sys, inp, setInp, placing, setPlacing }) {
+  const eq = inp.equip ?? [];
+  const upd = (n, k) => (v) => setInp((o) => { const a = [...(o.equip ?? [])]; a[n] = { ...a[n], [k]: v }; return { ...o, equip: a }; });
+  const add = (kind) => setInp((o) => ({ ...o, equip: [...(o.equip ?? []), { kind, x: 1.0, y: 0.4, ...EQ_DEF[kind], dT: 10, facing: '-x' }] }));
+  const del = (n) => { setPlacing(null); setInp((o) => ({ ...o, equip: (o.equip ?? []).filter((_, m) => m !== n) })); };
+  return <div className="af-eq">
+    {eq.map((e, n) => { const nm = e.name || `${e.kind}-${n + 1}`; return <div key={n} className="af-eqb">
+      <div className="af-eqh"><b>{nm}</b><span>{e.kind}</span>
+        <button type="button" className="af-link" aria-pressed={placing === n} onClick={() => setPlacing(placing === n ? null : n)}>{placing === n ? 'Click the plan…' : 'Place on plan'}</button>
+        <button type="button" className="af-link" onClick={() => del(n)} aria-label={`Remove ${nm}`}>Remove</button></div>
+      <MultiR sys={sys} label="Position x / y" q="L" sep="/" items={[[`eX${n}`, e.x, upd(n, 'x'), 'Distance from the fan wall'], [`eY${n}`, e.y, upd(n, 'y'), 'Position along the fan wall']]} />
+      <MultiR sys={sys} label="Size x×y×H" q="L" sep="×" items={[[`eL${n}`, e.lx, upd(n, 'lx'), 'Size normal to the fan wall'], [`eW${n}`, e.ly, upd(n, 'ly'), 'Size along the fan wall'], [`eH${n}`, e.h, upd(n, 'h'), 'Height']]} />
+      <PlainR id={`eK${n}`} label="Heat to room air" unit="kW" v={e.kW} on={(v) => upd(n, 'kW')(v ?? 0)} />
+      <NumR sys={sys} id={`eT${n}`} label="Air ΔT through it" q="dT" v={e.dT ?? 10} on={upd(n, 'dT')} />
+      <SegR label="Air intake" v={e.facing ?? '-x'} on={upd(n, 'facing')} opts={[['-x', 'Toward fan wall'], ['+x', 'Away']]} />
+    </div>; })}
+    <p className="af-check">{eq.length ? 'x is the distance from the fan wall, y the position along it (lower-left corner).' : 'No equipment in the room. Add PDUs, CDUs or other heat sources; each is a fan-cooled block like a rack.'}</p>
+    <div className="af-eqadd">{['PDU', 'CDU', 'Other'].map((k) => <button key={k} type="button" className="af-btn" onClick={() => add(k)}>+ {k}</button>)}</div>
+  </div>;
+}
 function MultiInt({ label, sep, items }) {
   return <div className="af-r af-multi"><span className="af-lbl">{label}</span>
     <span className="af-boxes n2">{items.map(([id, v, on, aria, min], n) => <Fragment key={id}>{n > 0 && <i>{sep}</i>}<IntIn id={id} v={v} on={on} min={min} aria={aria} /></Fragment>)}</span>
@@ -483,7 +547,7 @@ function RunLine({ rec }) {
 
 /* ---------------------------------------------------------------- map */
 
-function HallMap({ onUnit, model, rec, view, cut, vec, layer, lim, fT, fL, fV, fP, sys, scalar, mesh }) {
+function HallMap({ onPick, placing, model, rec, view, cut, vec, layer, lim, fT, fL, fV, fP, sys, scalar, mesh }) {
   const box = useRef(null), cv = useRef(null), tr = useRef(null);
   const [w, setW] = useState(720);
   const [probe, setProbe] = useState(null);
@@ -502,14 +566,16 @@ function HallMap({ onUnit, model, rec, view, cut, vec, layer, lim, fT, fL, fV, f
   }, [model, rec, view, cut, vec, layer, w, h, lim, sys, scalar, mesh]);
   const [over, setOver] = useState(false);
   const onClick = (e) => {
-    if (!onUnit || !tr.current) return;
-    const r = cv.current.getBoundingClientRect(), k = unitAt(model, tr.current, e.clientX - r.left, e.clientY - r.top);
-    if (k >= 0) onUnit(k);
+    if (!onPick || !tr.current) return;
+    const r = cv.current.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    if (placing) { const p = pick(tr.current, x, y); onPick({ at: p }); return; }
+    const k = unitAt(model, tr.current, x, y); if (k >= 0) { onPick({ unit: k }); return; }
+    const n = rackAt(model, tr.current, x, y); if (n >= 0) onPick({ rack: model.racks[n].id });
   };
   const onMove = (e) => {
     if (!tr.current) return;
     const r = cv.current.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-    if (onUnit) setOver(unitAt(model, tr.current, x, y) >= 0);
+    if (onPick) setOver(placing ? 'crosshair' : unitAt(model, tr.current, x, y) >= 0 || rackAt(model, tr.current, x, y) >= 0 ? 'pointer' : false);
     if (!rec) return;
     const n = rackAt(model, tr.current, x, y);
     if (n >= 0) { setProbe({ x, y, rack: model.racks[n].id, t: rec.sum.racks[n].tIn, dp: rec.sum.dP?.[n] }); return; }
@@ -523,7 +589,7 @@ function HallMap({ onUnit, model, rec, view, cut, vec, layer, lim, fT, fL, fV, f
   };
   const label = view === 'plan' ? `Plan of the data hall at ${fL(cut, 1)}` : view === 'section' ? 'Section across the rows' : 'Elevation along the rows';
   return <div className="af-map af-dark" ref={box}>
-    <canvas ref={cv} onClick={onClick} style={{ width: `${w}px`, height: `${h}px`, cursor: over ? 'pointer' : undefined }} role="img" aria-label={`${label}${rec ? ', coloured by air temperature' : ''}`}
+    <canvas ref={cv} onClick={onClick} style={{ width: `${w}px`, height: `${h}px`, cursor: over || undefined }} role="img" aria-label={`${label}${rec ? ', coloured by air temperature' : ''}`}
       onPointerMove={onMove} onPointerLeave={() => setProbe(null)} />
     {probe && <span className="af-probe" style={{ left: Math.min(probe.x + 12, w - 220), top: Math.max(0, probe.y - (probe.rack ? 34 : 96)) }}>
       {probe.rack ? <>{probe.rack} · inlet {fT(probe.t)}{Number.isFinite(probe.dp) ? ` · Δp ${fP(probe.dp)}` : ''}</>
@@ -723,6 +789,7 @@ function partLabel(model, rec, t, fT, fP) {
   if (t.kind === 'unit') { const u = model.units[t.id]; return u.running ? `${u.name} · velocity inlet · ${fmtN(u.v, 2)} m/s` : `${u.name} · ${u.failed ? 'failed' : 'standby'} · wall (closed)`; }
   if (t.kind === 'cont') return `Containment panel · baffle, ${fmtN(LEAK_FRACTION[model.input.leakage] * 100, 0)} % open`;
   if (t.kind === 'obs') return 'Column / cable tray · wall';
+  if (t.kind === 'equip') { const q = model.equip?.[t.id]; return q ? `${q.name} · ${q.kind} · ${fmtN(q.kW, 1)} kW to room air (fixed-flow intake and exhaust)` : ''; }
   return '';
 }
 
@@ -912,7 +979,9 @@ function inputTable(inp0, sys) {
     ['Ceiling return plenum', inp.plenum ? 'yes' : 'no', ''], ['Site altitude', v('L', inp.altitude, 0), u('L').label],
     ['Rows', inp.rows, ''], ['Racks per row', inp.racksPerRow, ''],
     ['Rack width', v('L', inp.rackW), u('L').label], ['Rack depth', v('L', inp.rackD), u('L').label], ['Rack height', v('L', inp.rackH), u('L').label],
-    ['Load per rack', inp.pRackKW, 'kW'], ['Server air ΔT', v('dT', inp.dT), u('dT').label], ['Row orientation', inp.orientation, ''],
+    ['Load per rack', inp.pRackKW, 'kW'], ...(Object.keys(inp.rackKW ?? {}).length ? [['Racks with their own load', Object.entries(inp.rackKW).map(([k, v]) => `${k} ${v}`).join(', '), 'kW']] : []),
+    ...((inp.airPct ?? 100) < 100 ? [['Air-cooled share of rack load', inp.airPct, '%']] : []),
+    ...(inp.equip ?? []).map((e, n) => [`${e.name || `${e.kind}-${n + 1}`} (heat source)`, `${e.kW} kW · ${e.lx}×${e.ly}×${e.h} m at x ${e.x}, y ${e.y} · ΔT ${e.dT ?? 10} K`, '']), ['Server air ΔT', v('dT', inp.dT), u('dT').label], ['Row orientation', inp.orientation, ''],
     ['Cold aisle width', v('L', inp.coldAisle), u('L').label], ['Hot aisle width', v('L', inp.hotAisle), u('L').label],
     ['Fan walls', inp.fanWalls === 2 ? 'two opposite sides' : 'one side', ''],
     ['Fan wall position', inp.fanWall === 'x0' ? 'end wall' : 'side wall', ''], [inp.fanWalls === 2 ? 'Running units per side' : 'Running units', inp.unitsRun, ''], [inp.fanWalls === 2 ? 'Standby units per side' : 'Standby units', inp.unitsStandby, ''],

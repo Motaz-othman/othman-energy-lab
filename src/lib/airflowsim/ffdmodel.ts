@@ -9,7 +9,7 @@
 // returns it on the hot side with no net mass source. The worker sets the front layer to the area-averaged inlet
 // temperature and the back layer to that plus ΔT as it steps. Temperature is advected with the wrapper's
 // conservative upwind scheme (ffd_set_scheme(1), see ffd/wasm/ffd_wasm.c), so the room receives the full rack heat.
-import { flowCheck, type AshraeClass, type Containment, type FlowCheck } from './metrics';
+import { flowCheck, rackFlow, type AshraeClass, type Containment, type FlowCheck } from './metrics';
 
 export type GridMode = 'quick' | 'standard' | 'fine';
 export type Orientation = 'perpendicular' | 'parallel';
@@ -59,6 +59,12 @@ export interface HallInput {
   qMax?: number | null; capKW?: number | null; margin?: number;
   /** Units switched off (failed), by index: side × (units per side) + position along the wall. */
   unitsOff?: number[];
+  /** Load of single racks, kW, by rack id (e.g. "R2-05"); racks not listed carry pRackKW. */
+  rackKW?: Record<string, number>;
+  /** Air-cooled share of the rack load, % (hybrid racks; the rest goes to liquid cooling and is not in the room). Default 100. */
+  airPct?: number;
+  /** Other heat sources in the room (PDU, CDU, other), modelled like racks: fan-cooled, intake face and exhaust face. */
+  equip?: EquipInput[];
   /** Relative humidity for the air density, % (default 50, typical supply air). */
   rh?: number;
   /** Air temperature for the density, °C (default: the supply temperature). */
@@ -88,6 +94,24 @@ export const LEAK_FRACTION: Record<Leakage, number> = { low: 0.02, medium: 0.05,
  *  T_front + f/(1 − f)·ΔT; the room still receives the rack airflow at T_front + ΔT (energy conserved). */
 export const BLANK_FRACTION: Record<Leakage, number> = { low: 0.02, medium: 0.05, high: 0.1 };
 
+/** Equipment block in the model frame: x from the (first) fan wall, y along it; lx, ly, h its size, m. */
+export interface EquipInput {
+  name?: string; kind: 'PDU' | 'CDU' | 'Other';
+  x: number; y: number; lx: number; ly: number; h: number;
+  /** Heat released to the room air, kW, and the air temperature rise through the block, K (default 10). */
+  kW: number; dT?: number;
+  /** Intake on the face toward the fan wall ('-x', default) or away from it ('+x'). */
+  facing?: '-x' | '+x';
+}
+
+export const rackId = (r: number, p: number) => `R${r + 1}-${String(p + 1).padStart(2, '0')}`;
+
+export interface ModelEquip {
+  name: string; kind: EquipInput['kind']; kW: number; dT: number;
+  frontId: number; backId: number; cells: number[]; areas: number[]; backCells: number[];
+  q: number; v: number; faceArea: number; box: Box;
+}
+
 export interface Box { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number }
 
 export interface ModelRack {
@@ -98,6 +122,8 @@ export interface ModelRack {
   cells: number[]; areas: number[];
   /** Field indices of the room cells just behind the rack back face (hot side), same order and areas as cells. */
   backCells: number[];
+  /** Rack load, kW (all), air-cooled part, kW, and the air temperature rise used for the coupling, K. */
+  kW: number; airKW: number; dT: number;
   q: number; v: number; faceArea: number;
   facing: '-x' | '+x' | '-y' | '+y';
   box: Box;
@@ -125,6 +151,10 @@ export interface FfdModel {
   dt: number; maxSteps: number;
   units: ModelUnit[];
   racks: ModelRack[];
+  /** Equipment heat sources (PDU, CDU, other). */
+  equip: ModelEquip[];
+  /** Heat released to the room air, kW (racks air-cooled part + equipment). */
+  heatKW: number;
   ports: ModelPort[];
   containment: Box[];
   /** Containment cells left open for leakage, as boxes (for drawing). */
@@ -249,6 +279,9 @@ export function checkInput(input: HallInput): string[] {
   if (!(inp.racksPerRow >= 1 && inp.racksPerRow <= 40 && Number.isInteger(inp.racksPerRow))) e.push('Racks per row: a whole number from 1 to 40.');
   if (!(inp.unitsRun >= 1 && Number.isInteger(inp.unitsRun))) e.push('At least one running fan wall unit.');
   if ((inp.unitFail ?? 'none') !== 'none' && inp.unitsRun * (inp.fanWalls === 2 ? 2 : 1) < 2) e.push('A unit failure needs at least two running units.');
+  for (const [id, k] of Object.entries(inp.rackKW ?? {})) if (!(k >= 0 && k <= 300)) e.push(`Load of rack ${id}: 0 to 300 kW.`);
+  if (inp.airPct != null && !(inp.airPct >= 0 && inp.airPct <= 100)) e.push('Air-cooled share: 0 to 100 %.');
+  (inp.equip ?? []).forEach((q, n) => { const nm = q.name || `${q.kind}-${n + 1}`; if (!(q.lx > 0 && q.ly > 0 && q.h > 0)) e.push(`${nm}: size must be more than zero.`); if (!(q.kW >= 0)) e.push(`${nm}: heat must be zero or more.`); if (q.dT != null && !(q.dT > 0)) e.push(`${nm}: air ΔT must be more than zero.`); });
   if ((inp.unitsOff ?? []).length >= (inp.unitsRun + inp.unitsStandby) * (inp.fanWalls === 2 ? 2 : 1)) e.push('At least one fan wall unit must stay on.');
   if (inp.qMax != null && !(inp.qMax > 0)) e.push('Maximum airflow per unit must be more than zero.');
   if (inp.fanControl === 'demand' && !((inp.margin ?? 1) >= 0.8 && (inp.margin ?? 1) <= 2)) e.push('Airflow margin: 0.8 to 2.');
@@ -307,12 +340,19 @@ export function buildModel(input: HallInput, mode: GridMode = 'quick'): FfdModel
   const states = [unitStates(inp, 0), unitStates(inp, 1)].slice(0, sides);
   const nRunning = states.flat().filter(u => u.running).length, nStandby = states.flat().filter(u => !u.running && !u.failed).length;
   const fc = flowCheck({ racks: inp.rows * inp.racksPerRow, pRackW: inp.pRackKW * 1000, dTserverK: inp.dT, unitsRunning: nRunning, qUnit: inp.qUnit, tSupC: inp.tSup, altM: inp.altitude, rh: inp.rh, tRhoC: inp.tRho });
+  const airF = Math.max(0, Math.min(100, inp.airPct ?? 100)) / 100, rho = fc.rho;
+  const kwOf = (id: string) => inp.rackKW?.[id] ?? inp.pRackKW;
+  let rackKWsum = 0, qRacks = 0;
+  for (let r = 0; r < inp.rows; r++) for (let p = 0; p < inp.racksPerRow; p++) { const k = kwOf(rackId(r, p)); rackKWsum += k; qRacks += rackFlow(k * airF * 1000, inp.dT, rho); }
+  const eqs = inp.equip ?? [], eqKW = eqs.reduce((a, e) => a + e.kW, 0), qEq = eqs.reduce((a, e) => a + rackFlow(e.kW * 1000, e.dT ?? 10, rho), 0);
+  const nR = inp.rows * inp.racksPerRow;
+  fc.qReq = qRacks + qEq; fc.qRack = nR ? qRacks / nR : 0;
   const warnings: string[] = [];
   const qMax = inp.qMax ?? Infinity, want = inp.fanControl === 'demand' ? ((inp.margin ?? 1) * fc.qReq) / Math.max(1, nRunning) : inp.qUnit;
   const qEach = Math.min(qMax, want);
   if (want > qMax + 1e-9) warnings.push(`Each running unit would need ${want.toFixed(2)} m³/s; it is capped at its maximum ${qMax.toFixed(2)} m³/s.`);
   const flow: FlowCheck = { ...fc, qSup: nRunning * qEach, ar: fc.qReq > 0 ? (nRunning * qEach) / fc.qReq : Infinity };
-  const heatKW = inp.rows * inp.racksPerRow * inp.pRackKW;
+  const heatKW = rackKWsum * airF + eqKW;
   if (inp.capKW != null && inp.capKW > 0 && heatKW > nRunning * inp.capKW + 1e-9) warnings.push(`Cooling load ${heatKW.toFixed(0)} kW exceeds the ${nRunning} running units' capacity (${nRunning} × ${inp.capKW.toFixed(0)} = ${(nRunning * inp.capKW).toFixed(0)} kW).`);
   const nUnits = inp.unitsRun + inp.unitsStandby;
   // fan wall units at their real width, side by side in the middle of the wall (older files: shared wall width)
@@ -344,8 +384,13 @@ export function buildModel(input: HallInput, mode: GridMode = 'quick'): FfdModel
       colBoxes.push(b); px.push(b.x0, b.x1); py.push(b.y0, b.y1);
     }
   }
+  eqs.forEach((e, n) => {
+    const nm = e.name || `${e.kind}-${n + 1}`;
+    if (!(e.x > 0 && e.y >= 0 && e.x + e.lx < Lx && e.y + e.ly <= Ly && e.h < Lz)) throw new Error(`${nm} is outside the hall or touches the wall at its intake or exhaust (hall ${Lx.toFixed(1)} × ${Ly.toFixed(1)} m in the model frame).`);
+    px.push(e.x, e.x + e.lx); py.push(e.y, e.y + e.ly);
+  });
   const fx = axisFaces(px, Lx, G.h), fy = axisFaces(py, Ly, G.h);
-  const fz = axisFaces([inp.fwBottom, inp.fwTop, inp.rackH, Math.min(inp.H, inp.rackH + G.hz)], Lz, G.hz);
+  const fz = axisFaces([inp.fwBottom, inp.fwTop, inp.rackH, Math.min(inp.H, inp.rackH + G.hz), ...eqs.map((e) => e.h)], Lz, G.hz);
   const nx = fx.length - 1, ny = fy.length - 1, nz = fz.length - 1;
   const IMAX = nx + 2, IJMAX = (nx + 2) * (ny + 2);
   const IX = (i: number, j: number, k: number) => i + IMAX * j + IJMAX * k;
@@ -411,25 +456,51 @@ export function buildModel(input: HallInput, mode: GridMode = 'quick'): FfdModel
         for (const bb of [upB, frontB, backB, backB - row.facing]) keep.add(alongX ? IX(a, bb, k) : IX(bb, a, k));
         areas.push(A);
       }
-      const q = flow.qRack, v = (q / faceArea) * dirSign;
+      const id = rackId(row.r, p), kW = kwOf(id), airKW = kW * airF;
+      const q = rackFlow(airKW * 1000, inp.dT, rho), v = (q / faceArea) * dirSign, dTr = q > 0 ? inp.dT : 0;
       const vel = alongX ? `0.000000 ${f6(v)} 0.000000` : `${f6(v)} 0.000000 0.000000`;
       const plane = (bIdx: number) => alongX
         ? `${ar[0]} ${bIdx} 1 ${ar[1] - ar[0] + 1} 0 ${kRack}`
         : `${bIdx} ${ar[0]} 1 0 ${ar[1] - ar[0] + 1} ${kRack}`;
-      const id = `R${row.r + 1}-${String(p + 1).padStart(2, '0')}`;
       const T0 = inp.tSup;
       const frontId = addInlet(`${id} front`, `${plane(frontB)} ${f6(T0)} 0.000000 ${vel}`);
-      const backId = addInlet(`${id} back`, `${plane(backB)} ${f6(T0 + inp.dT)} 0.000000 ${vel}`);
+      const backId = addInlet(`${id} back`, `${plane(backB)} ${f6(T0 + dTr)} 0.000000 ${vel}`);
       for (let bb = Math.min(frontB, backB) + 1; bb < Math.max(frontB, backB); bb++)
         for (let a = ar[0]; a <= ar[1]; a++) for (let k = 1; k <= kRack; k++) solid[alongX ? IX(a, bb, k) : IX(bb, a, k)] = 1;
       const ijr = ij(ar, br);
       racks.push({
-        id, row: row.r, pos: p, frontId, backId, cells, areas, backCells, q, v: Math.abs(v), faceArea,
+        id, row: row.r, pos: p, frontId, backId, cells, areas, backCells, kW, airKW, dT: dTr, q, v: Math.abs(v), faceArea,
         facing: (alongX ? (row.facing < 0 ? '-y' : '+y') : (row.facing < 0 ? '-x' : '+x')),
         box: boxOf(ijr.i[0], ijr.i[1], ijr.j[0], ijr.j[1], 1, kRack),
       });
     }
   }
+
+  /* equipment: fan-cooled blocks, coupled like racks (intake face = area-averaged room air, exhaust = that + ΔT) */
+  const equip: ModelEquip[] = [];
+  eqs.forEach((e, n) => {
+    const name = e.name || `${e.kind}-${n + 1}`;
+    const ir = cellRange(fx, e.x, e.x + e.lx), jr = cellRange(fy, e.y, e.y + e.ly), kTop = cellRange(fz, 0, e.h)[1];
+    if (ir[1] - ir[0] < 1 || jr[1] < jr[0] || kTop < 1) throw new Error(`${name} is less than two grid cells deep; make it larger or choose a finer grid.`);
+    const fwd = (e.facing ?? '-x') === '-x', frontI = fwd ? ir[0] : ir[1], backI = fwd ? ir[1] : ir[0];
+    const upI = frontI + (fwd ? -1 : 1), behind = backI + (fwd ? 1 : -1);
+    if (upI < 1 || upI > nx || behind < 1 || behind > nx) throw new Error(`${name} touches a wall; leave space for its intake and exhaust.`);
+    for (let i = Math.min(upI, behind); i <= Math.max(upI, behind); i++) for (let j = jr[0]; j <= jr[1]; j++) for (let k = 1; k <= kTop; k++)
+      if (solid[IX(i, j, k)] || (i >= ir[0] && i <= ir[1] && keep.has(IX(i, j, k)))) throw new Error(`${name} overlaps a rack or the space in front of or behind a rack.`);
+    const cells: number[] = [], areas: number[] = [], backCells: number[] = [];
+    let faceArea = 0;
+    for (let j = jr[0]; j <= jr[1]; j++) for (let k = 1; k <= kTop; k++) {
+      const A = dy(j) * dz(k); faceArea += A; areas.push(A);
+      cells.push(IX(upI, j, k)); backCells.push(IX(behind, j, k));
+      for (const ii of [upI, frontI, backI, behind]) keep.add(IX(ii, j, k));
+    }
+    const dTe = e.dT ?? 10, q = rackFlow(e.kW * 1000, dTe, rho), v = (q / faceArea) * (fwd ? 1 : -1), dTc = q > 0 ? dTe : 0;
+    const vel = `${f6(v)} 0.000000 0.000000`, plane = (i: number) => `${i} ${jr[0]} 1 0 ${jr[1] - jr[0] + 1} ${kTop}`;
+    const frontId = addInlet(`${name} intake`, `${plane(frontI)} ${f6(inp.tSup)} 0.000000 ${vel}`);
+    const backId = addInlet(`${name} exhaust`, `${plane(backI)} ${f6(inp.tSup + dTc)} 0.000000 ${vel}`);
+    for (let i = ir[0] + 1; i < ir[1]; i++) for (let j = jr[0]; j <= jr[1]; j++) for (let k = 1; k <= kTop; k++) solid[IX(i, j, k)] = 4;
+    equip.push({ name, kind: e.kind, kW: e.kW, dT: dTc, frontId, backId, cells, areas, backCells, q, v: Math.abs(v), faceArea, box: boxOf(ir[0], ir[1], jr[0], jr[1], 1, kTop) });
+  });
 
   /* containment (thin solid layers) */
   const containment: Box[] = [];
@@ -549,7 +620,7 @@ export function buildModel(input: HallInput, mode: GridMode = 'quick'): FfdModel
       let e = i;
       while (e + 1 <= nx && solid[IX(e + 1, j, k)] === s) e++;
       // a block that starts at i = 1 or j = 1 or k = 1 is extended into the wall by the reader; harmless (wall is solid)
-      blockLines.push(s === 1 ? 'Rack' : s === 2 ? 'Containment' : 'Obstruction', `${i} ${j} ${k} ${e - i + 1} 1 1 0 0.000000`);
+      blockLines.push(s === 1 ? 'Rack' : s === 2 ? 'Containment' : s === 4 ? 'Equipment' : 'Obstruction', `${i} ${j} ${k} ${e - i + 1} 1 1 0 0.000000`);
       i = e + 1;
     }
   }
@@ -607,6 +678,9 @@ export function buildModel(input: HallInput, mode: GridMode = 'quick'): FfdModel
     `Buoyancy on (Boussinesq), reference temperature T_supply + ΔT/2 = ${(inp.tSup + inp.dT / 2).toFixed(1)} °C, β = 1/T_ref.`,
     `Grid: ${mode} (${G.h} m horizontal, ${G.hz} m vertical target), non-uniform, aligned with racks, aisles and the fan wall.`,
     'Rack model after Han et al. (2021): the front face draws the rack airflow, the back face returns it at T_in + ΔT; racks are solid inside.',
+    inp.rackKW && Object.keys(inp.rackKW).length ? `Rack loads set per rack (${Object.keys(inp.rackKW).length} rack(s) differ from ${inp.pRackKW} kW); the rack airflow follows each rack's air-cooled load at the same server ΔT.` : '',
+    airF < 1 ? `Hybrid racks: ${(airF * 100).toFixed(0)} % of the rack load is air-cooled and released to the room; the other ${(100 - airF * 100).toFixed(0)} % goes to liquid cooling and is not modelled here.` : '',
+    equip.length ? `Equipment heat sources (${equip.map((q) => `${q.name} ${q.kW} kW`).join(', ')}): fan-cooled blocks coupled like racks, air rise ${[...new Set(equip.map((q) => q.dT))].join(' / ')} K.` : '',
     'Temperature advection: conservative first-order upwind scheme on the solver face velocities (replaces the semi-Lagrangian step for temperature only, so the rack heat is conserved); velocities use the solver\'s semi-Lagrangian scheme.',
     sides === 2 ? `Fan walls on two opposite sides: ${inp.unitsRun} running and ${inp.unitsStandby} standby unit(s) per side at ${qEach.toFixed(2)} m³/s each, uniform velocity over each unit face; standby unit(s) off and treated as wall.`
       : `Fan wall: ${nRunning} running unit(s) at ${qEach.toFixed(2)} m³/s each, uniform velocity over each unit face; units that are off are treated as wall.`,
@@ -627,7 +701,7 @@ export function buildModel(input: HallInput, mode: GridMode = 'quick'): FfdModel
   ].filter(Boolean);
 
   return {
-    input: inp, mode, flow, warnings, qEach, Lx, Ly, Lz, nx, ny, nz, cells: nx * ny * nz, fx, fy, fz,
+    input: inp, mode, flow, warnings, qEach, equip, heatKW, Lx, Ly, Lz, nx, ny, nz, cells: nx * ny * nz, fx, fy, fz,
     dt: G.dt, maxSteps: G.maxSteps, units, racks, ports, containment, leaks, obstructions, returnMode, blankLeak: BLANK_FRACTION[inp.leakage],
     reach: lay.reach, sides, running: nRunning, standby: nStandby,
     files: { 'input.ffd': ffd, 'hall.cfd': cfd, 'hall.dat': dat },

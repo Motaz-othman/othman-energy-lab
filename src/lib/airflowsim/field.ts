@@ -152,11 +152,12 @@ export function summarise(m: FfdModel, r: RunResult): Summary {
   const inp = m.input;
   // server intake = air in front of the rack + internal recirculation through blanking-panel gaps
   const rise = (m.blankLeak ?? 0) / (1 - (m.blankLeak ?? 0)) * inp.dT;
-  const tIn = r.rackTin.map(t => t + rise);
+  const front = r.rackTin.slice(0, m.racks.length);   // equipment intakes follow the racks
+  const tIn = front.map(t => t + rise);
   const racks: RackResult[] = m.racks.map((k, n) => ({ id: k.id, row: k.row, pos: k.pos, tIn: tIn[n] }));
   const tRet = returnTemp(m, r);
   const res = hallResults({ racks, tRet, tSup: inp.tSup, dTserver: inp.dT, flow: m.flow, cls: limitsOf(inp), standby: m.standby ?? inp.unitsStandby,
-    tOutAvg: r.rackTin.length ? r.rackTin.reduce((a, x) => a + x, 0) / r.rackTin.length + inp.dT : NaN });
+    tOutAvg: (() => { const qs = m.racks.reduce((a, k) => a + k.q, 0); return qs > 0 ? m.racks.reduce((a, k, n) => a + k.q * (front[n] + k.dT), 0) / qs : NaN; })() });
   const far = farEndHot(m, tIn);
   const dP = rackDP(m, r);
   const lowDP = inp.containment === 'none' ? [] : m.racks.filter((_, n) => dP[n] < DP_MIN).map(k => k.id);
