@@ -472,3 +472,33 @@ html .af-xl td.v{font-size:12px}
 .af-srvmap{max-height:420px}
 .af-zones{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--text2);margin:2px 0 4px;padding:0 8px}
 .af-zones b{color:var(--text);font-variant-numeric:tabular-nums}
+
+/* scenario manager (v2) */
+.af-scn{border:1px solid var(--border);background:var(--bg);padding:6px 8px;margin:0 0 8px}
+.af-scnh{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;margin-bottom:4px}
+.af-scnh span{color:var(--text2);font-size:12px}
+.af-scnt{width:100%;border-collapse:collapse;font-size:12.5px}
+.af-scnt td{padding:2px 4px;border-bottom:1px solid var(--border)}
+.af-scnt tr.on td{background:#e6eef8}
+.af-scnt td.c{width:20px}
+.af-scnt td.ty{color:var(--text2);white-space:nowrap}
+.af-scnt td.st{text-align:right;white-space:nowrap;color:var(--text2);font-variant-numeric:tabular-nums}
+.af-scnt td.st.ok{color:var(--text)}
+.af-scnt td.nm input{width:100%;font:inherit;border:1px solid #0b5cad;padding:0 3px;border-radius:0}
+.af-scnb{background:none;border:0;padding:0;font:inherit;color:var(--text);cursor:pointer;text-align:left}
+.af-scnb[aria-pressed="true"]{font-weight:700;color:#0b5cad}
+.af-scna{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 4px;font-size:12.5px}
+.af-scna select{font:inherit;min-height:26px;border:1px solid var(--border);border-radius:0;background:var(--surface);color:var(--text)}
+.af-scx{margin:4px 0}
+.af-mini{margin-top:6px}
+.af-mini td,.af-mini th{font-size:12px;white-space:nowrap}
+.af-mini tr.hl td{font-weight:700;background:#fdecea}
+.af-cmp{margin-top:12px}
+.af-cmpmaps{display:grid;gap:8px;margin:6px 0}
+.af-cmpmaps figure{margin:0}
+.af-cmpmaps figcaption{font-size:12.5px;font-weight:600;margin-bottom:3px;display:flex;align-items:center;gap:6px}
+.af-cmpmaps figcaption i{display:inline-block;width:12px;height:3px}
+.af-refcap{display:flex;align-items:center;justify-content:center;border:1px dashed var(--border);color:var(--text2)}
+.af-mini-map{background:#1b2332}
+.af-cmpt td,.af-cmpt th{font-size:12.5px;white-space:nowrap}
+.af-cmpchart{max-width:760px}

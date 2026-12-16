@@ -359,7 +359,8 @@ export function buildModel(input: HallInput, mode: GridMode = 'quick'): FfdModel
   const qMax = inp.qMax ?? Infinity, want = inp.fanControl === 'demand' ? ((inp.margin ?? 1) * fc.qReq) / Math.max(1, nRunning) : inp.qUnit;
   const qEach = Math.min(qMax, want);
   if (want > qMax + 1e-9) warnings.push(`Each running unit would need ${want.toFixed(2)} m³/s; it is capped at its maximum ${qMax.toFixed(2)} m³/s.`);
-  const flow: FlowCheck = { ...fc, qSup: nRunning * qEach, ar: fc.qReq > 0 ? (nRunning * qEach) / fc.qReq : Infinity };
+  // ratio rounded to 1e-9 so that "match demand" at margin 1.0 reads exactly 1 (no false shortage from rounding)
+  const flow: FlowCheck = { ...fc, qSup: nRunning * qEach, ar: fc.qReq > 0 ? Math.round(((nRunning * qEach) / fc.qReq) * 1e9) / 1e9 : Infinity };
   const heatKW = rackKWsum * airF + eqKW;
   if (inp.capKW != null && inp.capKW > 0 && heatKW > nRunning * inp.capKW + 1e-9) warnings.push(`Cooling load ${heatKW.toFixed(0)} kW exceeds the ${nRunning} running units' capacity (${nRunning} × ${inp.capKW.toFixed(0)} = ${(nRunning * inp.capKW).toFixed(0)} kW).`);
   const nUnits = inp.unitsRun + inp.unitsStandby;

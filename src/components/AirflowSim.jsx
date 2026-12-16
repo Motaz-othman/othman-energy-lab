@@ -14,12 +14,15 @@ import { SCALARS, scalarAt, autoRange, cssScale, colourOf, streamlines, meshStat
 import { estimate, remainingSteps, stepMs, calibrate, fmtDur, machineFactor } from '../lib/airflowsim/estimate';
 import { drawView, viewHeight, viewGeom, pick, rackAt, unitAt } from './airflowDraw.js';
 import { drawIso, isoImage, pickFace } from './airflowIso.js';
+import { ScenarioBar, ScenarioTools, ScenarioCompare } from './airflowScenarios.jsx';
+import { scenarioInput, failureCandidates, densitySearch, passLimit, kpis } from '../lib/airflowsim/scenarios';
 import './airflow.css';
 
 const Hall3D = lazy(() => import('./Airflow3D.jsx'));   // three.js loads only when "Full 3D" is chosen
 
 const DISCLAIMER = 'Screening model – verify detailed design with full CFD.';
 // reports carry this until the validation (docs/airflow-simulation-validation.md) is published
+const REPORT_FOOT = VALIDATION ? 'Screening model' : 'Screening model – not yet validated';
 const REPORT_NOTE = VALIDATION ? DISCLAIMER : 'Screening model – not yet validated. Verify detailed design with full CFD.';
 /** Automatic checks on every run: energy balance (heat carried by the returns vs rack heat) and mass balance
  *  (supply vs return airflow), each pass/fail at 2 %. */
@@ -44,7 +47,14 @@ function wasmUrl() { return new URL('../../airflow/ffd.wasm', location.href).hre
 
 export default function AirflowSim() {
   const [sys, setSys] = useState('SI');
-  const [inp, setInp] = useState(DEFAULT_INPUT);
+  // scenarios: each keeps its inputs and its last results; the inputs panel edits the active one
+  const [meta, setMeta] = useState({ project: '', docNo: '', rev: 'A', by: '', date: new Date().toISOString().slice(0, 10), history: [] });
+  const [scen, setScen] = useState(() => [{ id: 1, name: 'Base', type: 'normal', inp: DEFAULT_INPUT }]);
+  const [act, setAct] = useState(1), [cmp, setCmp] = useState([]);
+  const cur = scen.find((x) => x.id === act) ?? scen[0];
+  const inp = cur.inp;
+  const setInp = (v) => setScen((list) => list.map((x) => (x.id === cur.id ? { ...x, inp: typeof v === 'function' ? v(x.inp) : v } : x)));
+  const patchScen = (id, p) => setScen((list) => list.map((x) => (x.id === id ? { ...x, ...(typeof p === 'function' ? p(x) : p) } : x)));
   const [mode, setMode] = useState('quick');
   const [busy, setBusy] = useState(null);          // { label, started, jobs: [{ name, prog, hist, maxSteps, model, done }] }
   const [runs, setRuns] = useState([]);            // newest first: { key, inp, mode, model, result, field, sum }
@@ -130,7 +140,9 @@ export default function AirflowSim() {
       upd(n, (j) => ({ ...j, done: true }));
       if (result.steps > 0 && width === 1) { calibrate(m.cells, sp.mode, result.ms / result.steps); setSpeed(machineFactor()); }
       const r = { key: keyOf(sp.inp, sp.mode), inp: sp.inp, mode: sp.mode, model: m, result, field: makeField(m, result), sum: summarise(m, result), wall: performance.now() - t0 };
-      setRuns((list) => [r, ...list.filter((x) => x.key !== r.key)].slice(0, 8));
+      setRuns((list) => [r, ...list.filter((x) => x.key !== r.key)].slice(0, 16));
+      const k = JSON.stringify(sp.inp);
+      setScen((list) => list.map((x) => (JSON.stringify(x.inp) === k ? { ...x, rec: r } : x)));
       return r;
     };
     const out = new Array(specs.length);
@@ -155,6 +167,36 @@ export default function AirflowSim() {
     const d = q.sum.racks.map((r, n) => Math.abs(r.tIn - f.sum.racks[n].tIn));
     setGridChk({ inp: JSON.stringify(inp), q, f, dMax: f.sum.res.maxInlet - q.sum.res.maxInlet, dRack: Math.max(...d) });
   });
+  // scenario manager
+  const recOf = (x) => runs.find((r) => r.key === keyOf(x.inp, mode)) || runs.find((r) => JSON.stringify(r.inp) === JSON.stringify(x.inp)) || (x.rec && JSON.stringify(x.rec.inp) === JSON.stringify(x.inp) ? x.rec : null);
+  const nextId = () => Math.max(...scen.map((x) => x.id)) + 1;
+  const TYPE_NAME = { normal: 'Normal', failure: 'Unit failure', load: 'Custom loads', density: 'Density search', mitigation: 'Mitigation' };
+  const onAdd = (type) => {
+    const id = nextId(), name = `${TYPE_NAME[type]} ${scen.filter((x) => x.type === type).length + 1}`;
+    setScen((list) => [...list, { id, name, type, inp: scenarioInput(type, inp), ...(type === 'mitigation' ? { baseId: cur.id } : {}) }]);
+    setAct(id);
+    if (type === 'mitigation' || type === 'failure') setCmp([cur.id, id]);
+  };
+  const onDup = (id) => { const o = scen.find((x) => x.id === id); const nid = nextId(); setScen((list) => [...list, { ...o, id: nid, name: `${o.name} copy`, rec: undefined, search: undefined, worst: undefined }]); setAct(nid); };
+  const onRename = (id, name) => patchScen(id, { name });
+  const onDelete = (id) => { if (scen.length < 2) return; const rest = scen.filter((x) => x.id !== id); setScen(rest.map((x) => (x.baseId === id ? { ...x, baseId: rest[0].id } : x))); setCmp((c) => c.filter((x) => x !== id)); if (act === id) setAct(rest[0].id); };
+  const onType = (id, type) => patchScen(id, (x) => ({ type, inp: scenarioInput(type, x.inp), ...(type === 'mitigation' && !x.baseId ? { baseId: scen.find((y) => y.id !== id)?.id } : {}) }));
+  const onBase = (baseId) => { patchScen(cur.id, { baseId }); setCmp([baseId, cur.id]); };
+  const onWorst = () => guarded(async () => {
+    const id = cur.id, base = cur.inp, cand = failureCandidates(base);
+    const specs = cand.map((u) => ({ inp: { ...base, fanControl: 'demand', unitFail: 'none', unitsOff: [u] }, mode, name: `Unit ${u + 1} off` }));
+    const rs = await simulateMany(specs, 'Worst case: unit failure');
+    const worst = rs.map((r, n) => ({ unit: cand[n], name: r.model.units[cand[n]]?.name ?? `Unit ${cand[n] + 1}`, tMax: kpis(r).maxServer }));
+    const w = worst.reduce((a, x) => (x.tMax > a.tMax ? x : a));
+    patchScen(id, { worst, inp: specs[cand.indexOf(w.unit)].inp, rec: rs[cand.indexOf(w.unit)] });
+  });
+  const onSearch = (rack) => guarded(async () => {
+    const id = cur.id, base = cur.inp;
+    const res = await densitySearch({ inp: base, rack, limit: passLimit(limitsOf(base)), run: async (i) => { const [r] = await simulateMany([{ inp: i, mode, name: `${rack} at ${fmtN(i.rackKW[rack], 1)} kW` }], `Density search: ${rack}`); return kpis(r).maxServer; } });
+    patchScen(id, { rack, search: res });
+  });
+  const cmpList = cmp.map((id) => scen.find((x) => x.id === id)).filter(Boolean).map((x) => ({ s: x, rec: recOf(x) }));
+  const onRunMissing = () => guarded(() => simulateMany(cmpList.filter((x) => !x.rec).map((x) => ({ inp: x.s.inp, mode, name: x.s.name })), 'Running scenarios'));
   const onStop = () => handle.current?.forEach((h) => h.stop());
   const onCancel = () => { stopAll.current = true; handle.current?.forEach((h) => h.cancel()); };
 
@@ -194,8 +236,10 @@ export default function AirflowSim() {
   const exportCsv = () => { const m = cadModel(); m && save(csv(m, rec && !stale ? rec.result.rackTin : undefined), `airflow-simulation-model-${stamp()}.csv`, 'text/csv'); };
   const saveProject = () => save(projectJson(inp, mode), `airflow-simulation-project-${stamp()}.json`, 'application/json');
   const openProject = (file) => file && file.text().then((t) => { try { const p = readProject(t); setInp(p.input); setMode(p.mode); setErr(''); } catch (e) { setErr(e.message); } });
-  const exportXlsx = () => rec && !stale && window.xlsxBlob && window.downloadBlob(window.xlsxBlob(sheets(rec, sys)), `airflow-simulation-report-${stamp()}.xlsx`);
-  const exportPdf = () => rec && !stale && openReport(rec, sys);
+  const repList = () => { const l = scen.map((x) => ({ s: x, rec: recOf(x) })).filter((x) => x.rec); return l.length ? l : [{ s: cur, rec }]; };
+  const repName = () => `airflow-simulation-report${meta.docNo ? `-${meta.docNo.replace(/[^\w.-]+/g, '_')}` : ''}-${stamp()}`;
+  const exportXlsx = () => rec && !stale && window.xlsxBlob && window.downloadBlob(window.xlsxBlob(sheets(repList(), { s: cur, rec }, sys, meta)), `${repName()}.xlsx`);
+  const exportPdf = () => rec && !stale && openReport(repList(), { s: cur, rec }, sys, meta);
 
   const summary = `${fL(hall.L, 1)} × ${fL(hall.W, 1)} · ${inp.rows} × ${inp.racksPerRow} racks · ${fmtN(inp.rows * inp.racksPerRow * inp.pRackKW, 0)} kW · ${inp.fanWalls === 2 ? 'two fan walls' : 'one fan wall'}`;
 
@@ -210,6 +254,9 @@ export default function AirflowSim() {
         </div>
         {!inOpen && <div className="af-fold"><span>{summary}</span><button type="button" onClick={() => setInOpen(true)}>Edit</button></div>}
         {inOpen && <div className="af-pbody">
+          <ScenarioBar scen={scen} act={cur.id} setAct={(id) => { setPlacing(null); setAct(id); }} recOf={recOf} cmp={cmp} setCmp={setCmp} onAdd={onAdd} onDup={onDup} onRename={onRename} onDelete={onDelete} onType={onType} busy={busy}>
+            <ScenarioTools key={cur.id} s={cur} scen={scen} rec={recOf(cur)} lim={limitsOf(inp)} fT={fT} busy={busy} onWorst={onWorst} onSearch={onSearch} onBase={onBase} />
+          </ScenarioBar>
           <TreeGroup label="Geometry" />
           <Sec title="Data hall" sum={`${fL(hall.L, 1)} × ${fL(hall.W, 1)} × ${fL(inp.H, 1)}`}>
             <SegR label="Size hall to layout" v={inp.autoSize ? 'y' : 'n'} opts={[['y', 'Auto'], ['n', 'Manual']]}
@@ -289,6 +336,7 @@ export default function AirflowSim() {
             <p className="af-note">Columns 0.6 × 0.6 m on the grid entered, kept clear of the rows and aisles. The return plenum above the ceiling is outside the model.</p>
           </details>
           <div className="af-pfoot">
+            <ReportMeta meta={meta} setMeta={setMeta} />
             <button type="button" className="af-link" onClick={() => setInp(DEFAULT_INPUT)}>Reset to the worked example</button>
             {rec && <button type="button" className="af-link af-foldb" onClick={() => setInOpen(false)}>Fold inputs</button>}
           </div>
@@ -374,6 +422,7 @@ export default function AirflowSim() {
 
         <SolverPanel busy={busy} rec={rec && !stale ? rec : null} fT={fT} fdT={fdT} fQ={fQ} fV={fV} />
         {gridChk && <GridCheck g={gridChk} fT={fT} fdT={fdT} stale={gridChk.inp !== JSON.stringify(inp)} />}
+        {cmpList.length > 1 && <ScenarioCompare list={cmpList} z={zCut} lim={limitsOf(cmpList[0].s.inp)} fT={fT} fdT={fdT} fQ={fQ} fP={fP} sys={sys} onRunMissing={onRunMissing} busy={busy} />}
         {compare && <CompareTable compare={compare} fT={fT} onShow={(c) => set('containment')(c)} current={inp} />}
 
         <div className="af-sheet af-cad">
@@ -490,6 +539,20 @@ function EquipList({ sys, inp, setInp, placing, setPlacing }) {
 }
 function MultiR2({ label, items, unit }) {
   return <div className="af-r af-multi"><span className="af-lbl">{label}</span><span className="af-boxes n2">{items[0]}<i>/</i>{items[1]}</span><span className="af-u">{unit}</span></div>;
+}
+/** Report cover details: project, document number, revision, date, prepared by and the revision history. */
+function ReportMeta({ meta, setMeta }) {
+  const [open, setOpen] = useState(false);
+  const up = (k) => (e) => setMeta((m) => ({ ...m, [k]: e.target.value }));
+  const upH = (n, k) => (e) => setMeta((m) => ({ ...m, history: m.history.map((h, i) => (i === n ? { ...h, [k]: e.target.value } : h)) }));
+  return <details className="af-sec af-node af-meta" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}><summary><h2>Report details</h2><span className="af-nsum">{meta.docNo || 'cover page'}{meta.rev ? ` · rev ${meta.rev}` : ''}</span></summary>
+    <div className="af-nbody">
+      {[['project', 'Project name'], ['docNo', 'Document number'], ['rev', 'Revision'], ['date', 'Date'], ['by', 'Prepared by']].map(([k, l]) => <div key={k} className="af-r af-txt"><label htmlFor={`rm-${k}`}>{l}</label><input id={`rm-${k}`} type={k === 'date' ? 'date' : 'text'} value={meta[k]} onChange={up(k)} maxLength={80} /></div>)}
+      <p className="af-check">Revision history</p>
+      {meta.history.length > 0 && <table className="af-rltab af-revt"><thead><tr><th>Rev</th><th>Date</th><th>Description</th><th>By</th><th /></tr></thead>
+        <tbody>{meta.history.map((h, n) => <tr key={n}>{['rev', 'date', 'desc', 'by'].map((k) => <td key={k}><input value={h[k]} onChange={upH(n, k)} aria-label={`Revision ${n + 1} ${k}`} /></td>)}<td><button type="button" className="af-link" onClick={() => setMeta((m) => ({ ...m, history: m.history.filter((_, i) => i !== n) }))} aria-label="Remove revision">✕</button></td></tr>)}</tbody></table>}
+      <button type="button" className="af-link" onClick={() => setMeta((m) => ({ ...m, history: [...m.history, { rev: m.rev, date: m.date, desc: m.history.length ? '' : 'First issue', by: m.by }] }))}>+ Add revision</button>
+    </div></details>;
 }
 function MultiInt({ label, sep, items }) {
   return <div className="af-r af-multi"><span className="af-lbl">{label}</span>
@@ -1051,30 +1114,86 @@ function resultTable(rec, sys) {
   ];
 }
 
-function sheets(rec, sys) {
-  const uT = UNITS[sys].T, inp = rec.inp, paU = sys === 'SI' ? 'Pa' : 'in. w.g.';
+/** Design basis of the report: the general engineering assumptions behind every scenario. */
+function basisRows(rec, sys) {
+  const inp = rec.inp, m = rec.model, uT = UNITS[sys].T, L = limitsOf(inp), t = (c) => `${fmtN(uT.fromSI(c), 1)} ${uT.label}`;
   return [
-    { name: 'Summary', head: [0, 2], widths: [36, 18, 22], rows: [['Data Hall Airflow Simulation – oenergylab.com'], [REPORT_NOTE], ['Result', 'Value', 'Unit'], ...resultTable(rec, sys), [], [{ v: 'Input', b: true }, { v: 'Value', b: true }, { v: 'Unit', b: true }], ...inputTable(inp, sys)] },
-    { name: 'Racks', head: [0], widths: [10, 6, 10, 14, 16, 20], rows: [['Rack', 'Row', 'Position', `Inlet (${uT.label})`, 'Recirculation (%)', `Cold-to-hot (${paU})`],
-      ...rec.sum.racks.map((r, n) => [r.id, r.row + 1, r.pos + 1, +uT.fromSI(r.tIn).toFixed(2), +(100 * Math.max(0, Math.min(1, (r.tIn - inp.tSup) / (r.tIn + inp.dT - inp.tSup)))).toFixed(1),
-        sys === 'SI' ? +rec.sum.dP[n].toFixed(2) : +(rec.sum.dP[n] / 249.089).toFixed(4)])] },
-    { name: 'Assumptions', head: [0], widths: [120], rows: [['Model assumptions'], ...rec.model.assumptions.map((a) => [a]), [], ['Solver based on the open-source Fast Fluid Dynamics program (Purdue University / University of Miami), distributed with the LBNL Modelica Buildings Library.']] },
+    ['Purpose', 'Screening of the airflow and rack inlet temperatures in a data hall with a fan wall; not for detailed design.'],
+    ['Validation status', VALIDATION ? 'Compared with public benchmark data (see the tool page).' : 'Not yet validated against public measured data.'],
+    ['Pass criterion', `${L.name}; verdict PASS when every rack inlet is within ${L.band ? 'the recommended range' : 'the maximum'}`],
+    ['Server inlet', `Air in front of the rack face averaged over each server's height (${serverCount(inp)} servers per rack), plus blanking-panel leakage`],
+    ['Air properties', `Moist air ρ = ${m.flow.rho.toFixed(4)} kg/m³ (${t(inp.tRho ?? inp.tSup)}, ${inp.rh ?? 50} % RH, ${fmtN(UNITS[sys].L.fromSI(inp.altitude), 0)} ${UNITS[sys].L.label}); cp = 1006 J/(kg·K)`],
+    ['Rack airflow', 'q = air-cooled load / (ρ · cp · server ΔT), per rack; liquid-cooled share not in the room air'],
+    ['Fan wall', inp.fanControl === 'demand' ? 'Match demand: units that are on share the rack airflow × margin, each up to its maximum' : 'Fixed airflow per running unit; standby units off'],
+    ['Solver', 'Fast Fluid Dynamics (FFD), transient to steady state, Chen zero-equation turbulence, Boussinesq buoyancy, in the browser'],
+    ['Grid', `${rec.mode}: ${GRID[rec.mode].h} m plan, ${GRID[rec.mode].hz} m vertical target cell size`],
+    ['Convergence', 'Rack inlet change < 0.1 K over 200 steps, mass imbalance < 1 %, energy balance within 2 %'],
+  ];
+}
+const TYPE_LABEL = { normal: 'Normal operation', failure: 'Unit failure', load: 'Custom rack loads', density: 'Max rack density search', mitigation: 'Base vs mitigation' };
+/** Rows of inputs that differ from the reference scenario. */
+function inputDiff(inp, ref, sys) {
+  const a = inputTable(inp, sys), b = new Map(inputTable(ref, sys).map((r) => [r[0], r]));
+  return a.filter((r) => { const o = b.get(r[0]); return !o || String(o[1]) !== String(r[1]); }).map((r) => [r[0], b.get(r[0]) ? String(b.get(r[0])[1]) : '–', String(r[1]), r[2]]);
+}
+function hottestServers(rec, sys, n = 10) {
+  const uT = UNITS[sys].T, N = serverCount(rec.inp);
+  return [...(rec.sum.servers ?? [])].sort((a, b) => b.tIn - a.tIn).slice(0, n).map((x, i) => [i + 1, x.rack, `${x.n} / ${N}`, `${x.z0.toFixed(2)}–${x.z1.toFixed(2)} m`, +uT.fromSI(x.tIn).toFixed(1), +x.kW.toFixed(2)]);
+}
+function kpiRows(list, sys) {
+  const uT = UNITS[sys].T, uQ = UNITS[sys].Q, K = list.map((x) => kpis(x.rec)), t = (c) => +uT.fromSI(c).toFixed(1);
+  return [
+    ['Type', ...list.map((x) => TYPE_LABEL[x.s.type])],
+    ['Verdict', ...list.map((x) => VERDICT[x.rec.sum.res.verdict])],
+    [`Max rack inlet (${uT.label})`, ...K.map((k) => t(k.maxInlet))], [`Max server inlet (${uT.label})`, ...K.map((k) => t(k.maxServer))],
+    ['RCI HI (%)', ...K.map((k) => +Math.max(0, k.rciHi).toFixed(1))], ['RTI (%)', ...K.map((k) => +k.rti.toFixed(1))],
+    ['Airflow ratio', ...K.map((k) => +k.ar.toFixed(3))], ['Units running', ...K.map((k) => k.running)], [`Airflow per unit (${uQ.label})`, ...K.map((k) => +uQ.fromSI(k.qEach).toFixed(DEC[sys].Q))],
+    ['Heat to room air (kW)', ...K.map((k) => +k.heatKW.toFixed(1))], [`Return air (${uT.label})`, ...K.map((k) => t(k.tRet))],
+  ];
+}
+function coverRows(meta) {
+  return [['Project', meta.project || '–'], ['Document number', meta.docNo || '–'], ['Revision', meta.rev || '–'], ['Date', meta.date || '–'], ['Prepared by', meta.by || '–']];
+}
+const sheetName = (n, name) => `S${n} ${name}`.replace(/[\[\]:*?/\\]/g, ' ').slice(0, 31);
+
+function sheets(list, active, sys, meta) {
+  const uT = UNITS[sys].T, paU = sys === 'SI' ? 'Pa' : 'in. w.g.', ref = list[0];
+  const scen = list.map((x, n) => {
+    const r = x.rec, inp = r.inp, extra = [];
+    if (x.s.worst) extra.push([], [{ v: 'Worst case: unit off', b: true }, { v: `Max server inlet (${uT.label})`, b: true }], ...x.s.worst.map((w) => [w.name, +uT.fromSI(w.tMax).toFixed(1)]));
+    if (x.s.search) extra.push([], [{ v: `Max density search: ${x.s.search.rack}`, b: true }, { v: x.s.search.kW == null ? 'fails at low load' : `${fmtN(x.s.search.kW, 1)} kW`, b: true }, { v: `${x.s.search.runs} runs`, b: true }],
+      [{ v: 'Run', b: true }, { v: 'Rack load (kW)', b: true }, { v: `Max server inlet (${uT.label})`, b: true }, { v: 'Status', b: true }], ...x.s.search.history.map((h, i) => [i + 1, +h.kW.toFixed(1), +uT.fromSI(h.tMax).toFixed(1), h.pass ? 'PASS' : 'FAIL']));
+    const diff = n > 0 ? inputDiff(inp, ref.rec.inp, sys) : [];
+    return { name: sheetName(n + 1, x.s.name), head: [0], widths: [36, 18, 18, 18, 16, 16], rows: [[`S${n + 1}. ${x.s.name} – ${TYPE_LABEL[x.s.type]}`], [REPORT_FOOT],
+      [{ v: 'Result', b: true }, { v: 'Value', b: true }, { v: 'Unit', b: true }], ...resultTable(r, sys),
+      ...(diff.length ? [[], [{ v: `Inputs changed vs ${ref.s.name}`, b: true }, { v: ref.s.name, b: true }, { v: x.s.name, b: true }, { v: 'Unit', b: true }], ...diff] : []),
+      [], [{ v: 'Hottest servers', b: true }], [{ v: 'No.', b: true }, { v: 'Rack', b: true }, { v: 'Server', b: true }, { v: 'Height', b: true }, { v: `Inlet (${uT.label})`, b: true }, { v: 'Load (kW)', b: true }], ...hottestServers(r, sys),
+      [], [{ v: 'Rack', b: true }, { v: 'Row', b: true }, { v: 'Position', b: true }, { v: `Inlet (${uT.label})`, b: true }, { v: `Cold-to-hot (${paU})`, b: true }],
+      ...r.sum.racks.map((k, i) => [k.id, k.row + 1, k.pos + 1, +uT.fromSI(k.tIn).toFixed(2), sys === 'SI' ? +r.sum.dP[i].toFixed(2) : +(r.sum.dP[i] / 249.089).toFixed(4)]), ...extra] };
+  });
+  return [
+    { name: 'Cover', head: [0, 8], widths: [24, 16, 50, 20], rows: [['Data Hall Airflow Simulation – report'], [REPORT_FOOT], [], ...coverRows(meta), [], [], ['Revision', 'Date', 'Description', 'Prepared by'], ...(meta.history.length ? meta.history.map((h) => [h.rev, h.date, h.desc, h.by]) : [[meta.rev || '–', meta.date, 'Issue', meta.by || '']]), [], ['oenergylab.com']] },
+    { name: 'Design basis', head: [0, 2], widths: [24, 110], rows: [['Design basis and assumptions'], [REPORT_FOOT], ['Item', 'Basis'], ...basisRows(active.rec, sys), [], [{ v: 'Input (active scenario)', b: true }, { v: 'Value', b: true }, { v: 'Unit', b: true }], ...inputTable(active.rec.inp, sys)] },
+    ...(list.length > 1 ? [{ name: 'Scenarios', head: [0, 2], widths: [30, ...list.map(() => 20)], rows: [['Scenarios compared'], [REPORT_FOOT], ['Parameter', ...list.map((x) => x.s.name)], ...kpiRows(list, sys)] }] : []),
+    ...scen,
+    { name: 'Assumptions', head: [0], widths: [120], rows: [['Model assumptions (active scenario)'], ...active.rec.model.assumptions.map((a) => [a]), [], [REPORT_FOOT], ['Solver based on the open-source Fast Fluid Dynamics program (Purdue University / University of Miami), distributed with the LBNL Modelica Buildings Library.']] },
   ];
 }
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-function mapImage(rec, view, cut, sys, vectors = 0, kind = null) {
+function mapImage(rec, view, cut, sys, vectors = 0, kind = null, scalarObj = null) {
   const w = 900, h = viewHeight(rec.model, view, w, 700), c = document.createElement('canvas');
   c.width = w * 2; c.height = h * 2;
   const ctx = c.getContext('2d'); ctx.setTransform(2, 0, 0, 2, 0, 0);
   const uT = UNITS[sys].T;
   drawView(ctx, w, h, rec.model, rec, { view, cut, vectors, limits: limitsOf(rec.inp), fmtL: (m) => `${UNITS[sys].L.fromSI(m).toFixed(1)} ${UNITS[sys].L.label}`, fmtT: (t) => `${uT.fromSI(t).toFixed(1)} ${uT.label}`, scaleBar: sys === 'SI' ? { len: 5, label: '5 m' } : { len: 6.096, label: '20 ft' },
-    scalar: kind ? (() => { const [lo, hi] = autoRange(kind, rec.field, rec.model); return { kind, at: scalarAt(kind, rec.field, rec.model), lo, hi, bands: 0 }; })() : undefined, triad: true });
+    scalar: scalarObj ? scalarObj : kind ? (() => { const [lo, hi] = autoRange(kind, rec.field, rec.model); return { kind, at: scalarAt(kind, rec.field, rec.model), lo, hi, bands: 0 }; })() : undefined, triad: true });
   return c.toDataURL('image/png');
 }
 
-async function openReport(rec, sys) {
+async function openReport(list, active, sys, meta) {
+  const rec = active.rec;
   const wnd = window.open('', '_blank');
   if (!wnd) { alert('Allow pop-ups for this site to open the PDF report.'); return; }
   wnd.document.write('<p style="font:14px system-ui;padding:20px">Preparing the report…</p>');
@@ -1113,8 +1232,38 @@ async function openReport(rec, sys) {
 <text x="${Lp + 8}" y="${top + 12}">— T (inlet change, K)   - - continuity (%)   ··· energy (%)   - - - tolerance 0.1 K</text></svg>`;
   })();
   const fig = (n, t, src) => `<figure><img alt="${esc(t)}" src="${src}"><figcaption>Figure ${n}. ${esc(t)}</figcaption></figure>`;
-  const date = new Date().toISOString().slice(0, 10);
-  const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>airflow-simulation-report-${date}</title><style>
+  const uTl = uT.label, tF = (c) => `${fmtN(uT.fromSI(c), 1)} ${uTl}`;
+  const hist = meta.history.length ? meta.history : [{ rev: meta.rev || '–', date, desc: 'Issue', by: meta.by || '' }];
+  const coverHtml = `<section class="cover"><div class="sub">Othman Energy Lab · oenergylab.com</div><h1>Data Hall Airflow Simulation</h1><div class="sub" style="font-size:16px">CFD screening report${meta.project ? ` – ${esc(meta.project)}` : ''}</div>
+<table class="kv"><tbody>${coverRows(meta).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</tbody></table>
+<div class="disc"><b>${esc(REPORT_FOOT)}.</b> ${esc(REPORT_NOTE.replace(/^Screening model[^.]*\.\s*/, ''))} ${list.length} scenario(s): ${list.map((x) => esc(x.s.name)).join(', ')}.</div>
+<div class="rh"><h3>Revision history</h3>${tb(hist.map((h) => [h.rev, h.date, h.desc, h.by]), ['Rev', 'Date', 'Description', 'Prepared by'])}</div></section>`;
+  const verdictCls = (v) => (v === 'pass' ? 'pass' : v === 'warning' ? 'warn' : 'fail');
+  const tbv = (rows, head) => `<table><thead><tr>${head.map((x) => `<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((x, i) => `<td${i > 0 && typeof x === 'number' ? ' class="v"' : ''}>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  let fn = 0;
+  const scenHtml = list.map((x, n) => {
+    const r = x.rec, ref = list[0], diff = n > 0 ? inputDiff(r.inp, ref.rec.inp, sys) : [];
+    const base = x.s.type === 'mitigation' ? list.find((y) => y.s.id === x.s.baseId) : null;
+    let h = `<h2 class="newp">${n + 3}. Scenario S${n + 1}: ${esc(x.s.name)} – ${esc(TYPE_LABEL[x.s.type])}</h2>
+<div class="disc ${verdictCls(r.sum.res.verdict)}"><b>${VERDICT[r.sum.res.verdict]}</b> · max rack inlet ${tF(r.sum.res.maxInlet)} · max server inlet ${tF(kpis(r).maxServer)} · criterion ${esc(limitsOf(r.inp).name)} · ${r.result.converged ? `converged in ${r.result.steps} steps` : 'NOT converged'}</div>
+${diff.length ? `<h3>Inputs changed vs S1 ${esc(ref.s.name)}</h3>${tb(diff, ['Input', ref.s.name, x.s.name, 'Unit'])}` : ''}
+<h3>Results</h3>${tbv(resultTable(r, sys), ['Result', 'Value', 'Unit'])}
+${fig(++fn, `${x.s.name}: temperature, plan at 1.2 m`, mapImage(r, 'plan', 1.2, sys, 1))}
+<h3>Hottest servers</h3>${tbv(hottestServers(r, sys), ['No.', 'Rack', 'Server', 'Height', `Inlet (${uTl})`, 'Load (kW)'])}`;
+    if (x.s.worst) h += `<h3>Worst case: unit failure</h3>${tbv(x.s.worst.map((w) => [w.name, +uT.fromSI(w.tMax).toFixed(1)]), ['Unit off', `Max server inlet (${uTl})`])}<p>The worst case is kept: ${esc(x.s.worst.reduce((a, w) => (w.tMax > a.tMax ? w : a)).name)} off.</p>`;
+    if (x.s.search) { const q = x.s.search; h += `<h3>Maximum rack density search: ${esc(q.rack)}</h3><p><b>${q.kW == null ? 'Fails even at low load.' : q.status === 'cap' ? `Passes up to the ${q.kW} kW cap.` : `Maximum ${fmtN(q.kW, 1)} kW`}</b> (${q.runs} runs; hottest server inlet ≤ ${tF(q.limit)}).</p>${tbv(q.history.map((s2, i) => [i + 1, +s2.kW.toFixed(1), +uT.fromSI(s2.tMax).toFixed(1), s2.pass ? 'PASS' : 'FAIL']), ['Run', 'Rack load (kW)', `Max server inlet (${uTl})`, 'Status'])}`; }
+    if (base?.rec) {
+      const two = [base, x], rows = kpiRows(two, sys).slice(2).map((rw) => [...rw, typeof rw[1] === 'number' ? +(rw[2] - rw[1]).toFixed(2) : '']);
+      h += `<h3>Changes vs base ${esc(base.s.name)}</h3>${tbv(rows, ['Parameter', base.s.name, x.s.name, 'Change'])}${fig(++fn, `ΔT = ${x.s.name} − ${base.s.name}, plan at 1.2 m (blue cooler, red warmer, ±4 K)`, mapImage(r, 'plan', 1.2, sys, 0, null, { kind: 'dT', at: (a, b2, c) => sampleT(r.field, a, b2, c) - sampleT(base.rec.field, a, b2, c), lo: -4, hi: 4, bands: 16 }))}`;
+    }
+    return h;
+  }).join('');
+  const bodyHtml = `<h2>1. Design basis and assumptions</h2>${tb(basisRows(rec, sys), ['Item', 'Basis'])}<p class="sub">Detailed model assumptions in Appendix B; every input of each scenario in its section and in Appendix A.</p>
+<h2>2. Scenarios</h2>${list.length > 1 ? tbv(kpiRows(list, sys), ['Parameter', ...list.map((x, n) => `S${n + 1} ${x.s.name}`)]) : `<p>One scenario: ${esc(list[0].s.name)}.</p>`}
+${rec.sum.hints.length ? `<h3>Recommendations (${esc(active.s.name)})</h3><ol>${rec.sum.hints.map((h) => `<li>${esc(h.text)}</li>`).join('')}</ol>` : ''}
+${scenHtml}`;
+  const date = meta.date || new Date().toISOString().slice(0, 10);
+  const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${esc(meta.docNo || 'airflow-simulation-report')}${meta.rev ? ` rev ${esc(meta.rev)}` : ''} ${date}</title><style>
 body{font:13px/1.45 Barlow,system-ui,sans-serif;color:#0f1b2d;margin:0;background:#f3f5f8}.bar{position:sticky;top:0;background:#0f1b2d;color:#fff;padding:8px 16px;display:flex;gap:12px;align-items:center}
 .bar button{font:inherit;font-weight:700;padding:6px 14px;border:0;background:#0b5cad;color:#fff;cursor:pointer}.doc{max-width:900px;margin:0 auto;background:#fff;padding:28px 34px}
 h1{font-size:22px;margin:0 0 4px}h2{font-size:15px;margin:24px 0 8px;border-bottom:1.5px solid #0f1b2d;padding-bottom:3px;text-transform:uppercase;letter-spacing:.04em}h3{font-size:13px;margin:14px 0 4px}
@@ -1122,27 +1271,32 @@ table{border-collapse:collapse;width:100%;margin:6px 0}th,td{border:1px solid #b
 td.mono,.mono td:nth-child(2){font-family:Consolas,monospace;font-size:12px}img{width:100%;border:1px solid #d6dce4}figure{margin:8px 0 12px;break-inside:avoid}figcaption{font-size:11.5px;color:#3b4a5e;margin-top:3px}
 .disc{border:1px solid #0f1b2d;padding:6px 10px;margin:10px 0}.sub{color:#3b4a5e}.leg{height:10px;background:${CSS_GRADIENT};margin:4px 0 2px;border:1px solid #444}.legt{display:flex;justify-content:space-between;color:#3b4a5e;font-size:11px}
 .toc{columns:2;font-size:12.5px;margin:6px 0 0;padding-left:18px}
-@media print{.bar{display:none}body{background:#fff}.doc{padding:0}h2{break-after:avoid}}</style></head><body>
+.cover{min-height:900px;display:flex;flex-direction:column}.cover h1{font-size:28px;margin:80px 0 6px}.cover .kv{width:60%;margin:30px 0}.cover .kv td:first-child{width:38%;background:#f2f2f2;font-weight:600}.cover .rh{margin-top:auto}
+.foot{display:none}.pg{width:100%;border:0;margin:0}.pg>tbody>tr>td,.pg>tfoot>tr>td{border:0;padding:0}
+td.v{text-align:right;font-variant-numeric:tabular-nums}.pass{background:#c6efce}.warn{background:#ffeb9c}.fail{background:#ffc7ce}
+@page{size:A4;margin:14mm 14mm 12mm}
+@media print{.bar{display:none}body{background:#fff}.doc{padding:0;max-width:none}h2{break-after:avoid}.cover{min-height:250mm;break-after:page}.newp{break-before:page}
+.foot{display:flex;justify-content:space-between;position:fixed;bottom:0;left:0;right:0;font-size:9.5px;color:#3b4a5e;border-top:1px solid #0f1b2d;padding-top:2px;background:#fff}.spacer{height:9mm}}</style></head><body>
 <div class="bar"><button onclick="print()">Save as PDF / Print</button><span>In the print dialog choose “Save as PDF”.</span></div><div class="doc">
-<h1>Data Hall Airflow Simulation – CFD report</h1><div class="sub">${date} · ${esc(CONT_SHORT[rec.inp.containment])} containment · ${esc(rec.mode)} grid · oenergylab.com</div>
-<div class="disc"><b>${esc(REPORT_NOTE)}</b> ${R.converged ? `Converged in ${R.steps} steps.` : `<b>Not converged</b> after ${R.steps} steps.`}</div>
-<ol class="toc"><li>Case summary</li><li>Geometry and inputs</li><li>Mesh</li><li>Boundary conditions</li><li>Solver and convergence</li><li>Results</li><li>Limitations and assumptions</li></ol>
-<h2>1. Case summary</h2>${tb(resultTable(rec, sys), ['Result', 'Value', 'Unit'])}
-${rec.sum.hints.length ? `<h3>Recommendations</h3><ol>${rec.sum.hints.map((h) => `<li>${esc(h.text)}</li>`).join('')}</ol>` : ''}
-<h2>2. Geometry and inputs</h2>${tb(inputTable(rec.inp, sys), ['Input', 'Value', 'Unit'])}
-${img3d ? fig(1, 'Model geometry: fan wall units, racks coloured by inlet temperature, containment and the temperature slice at 1.2 m', img3d) : ''}
-<h2>3. Mesh</h2>${tb(mesh, ['Item', 'Value'])}
-<h2>4. Boundary conditions</h2>${tb(bc.rows, ['Patch', 'Type', 'Value'])}
-<h2>5. Solver and convergence</h2>${tb(solver, ['Item', 'Value'])}<h3>Residuals</h3>${res}
-<h2>6. Results</h2>
-${fig(2, `Temperature, plan at 1.2 m (${uT.fromSI(T_LO).toFixed(0)}–${uT.fromSI(T_HI).toFixed(0)} ${uT.label})`, mapImage(rec, 'plan', 1.2, sys, 1))}<div class="leg"></div><div class="legt"><span>${uT.fromSI(T_LO).toFixed(0)} ${uT.label}</span><span>${uT.fromSI(T_HI).toFixed(0)} ${uT.label}</span></div>
-${fig(3, 'Velocity magnitude, plan at 1.2 m (blue low, red high; 1st–99th percentile range)', mapImage(rec, 'plan', 1.2, sys, 0, 'U'))}
-${fig(4, 'Static pressure, plan at 1.2 m (gauge, relative to the room mean; blue low, red high)', mapImage(rec, 'plan', 1.2, sys, 0, 'p'))}
-${fig(5, 'Temperature, section across the rows through the hottest rack', mapImage(rec, 'section', sec, sys, 0.5))}
-${fig(6, 'Temperature, elevation along the hottest row', mapImage(rec, 'elevation', el, sys, 0.5))}
-<h3>Rack inlets and cold-to-hot pressure</h3>${tb(rec.sum.racks.map((r, n) => [r.id, r.row + 1, r.pos + 1, `${uT.fromSI(r.tIn).toFixed(1)} ${uT.label}`, fPa(sys, rec.sum.dP[n])]), ['Rack', 'Row', 'Position', 'Inlet', 'Cold-to-hot pressure'])}
-<h2>7. Limitations and assumptions</h2><ul>${m.assumptions.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>
+${coverHtml}
+<table class="pg"><tbody><tr><td>
+${bodyHtml}
+<h2 class="newp">Appendix A. CFD case details – ${esc(active.s.name)}</h2>
+<h3>A.1 Geometry and inputs</h3>${tb(inputTable(rec.inp, sys), ['Input', 'Value', 'Unit'])}
+${img3d ? fig('A1', 'Model geometry: fan wall units, racks coloured by inlet temperature, containment and the temperature slice at 1.2 m', img3d) : ''}
+<h3>A.2 Mesh</h3>${tb(mesh, ['Item', 'Value'])}
+<h3>A.3 Boundary conditions</h3>${tb(bc.rows, ['Patch', 'Type', 'Value'])}
+<h3>A.4 Solver and convergence</h3>${tb(solver, ['Item', 'Value'])}<h3>Residuals</h3>${res}
+<h3>A.5 Field results</h3>
+${fig('A2', 'Velocity magnitude, plan at 1.2 m (blue low, red high; 1st–99th percentile range)', mapImage(rec, 'plan', 1.2, sys, 0, 'U'))}
+${fig('A3', 'Static pressure, plan at 1.2 m (relative to the room mean; blue low, red high)', mapImage(rec, 'plan', 1.2, sys, 0, 'p'))}
+${fig('A4', 'Temperature, section across the rows through the hottest rack', mapImage(rec, 'section', sec, sys, 0.5))}
+${fig('A5', 'Temperature, elevation along the hottest row', mapImage(rec, 'elevation', el, sys, 0.5))}
+<h3>A.6 Rack inlets and cold-to-hot pressure</h3>${tb(rec.sum.racks.map((r, n) => [r.id, r.row + 1, r.pos + 1, `${uT.fromSI(r.tIn).toFixed(1)} ${uT.label}`, fPa(sys, rec.sum.dP[n])]), ['Rack', 'Row', 'Position', 'Inlet', 'Cold-to-hot pressure'])}
+<h2>Appendix B. Model assumptions – ${esc(active.s.name)}</h2><ul>${m.assumptions.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>
 <p class="sub">Solver based on the open-source Fast Fluid Dynamics program (Purdue University / University of Miami), distributed with the LBNL Modelica Buildings Library.</p>
+</td></tr></tbody><tfoot><tr><td><div class="spacer"></div></td></tr></tfoot></table>
+<div class="foot"><span><b>${esc(REPORT_FOOT)}</b></span><span>${esc([meta.project, meta.docNo, meta.rev ? `rev ${meta.rev}` : '', date].filter(Boolean).join(' · '))}</span><span>oenergylab.com</span></div>
 </div><script>addEventListener('load',()=>setTimeout(()=>print(),400));<\/script></body></html>`;
   wnd.document.open(); wnd.document.write(html); wnd.document.close();
 }
