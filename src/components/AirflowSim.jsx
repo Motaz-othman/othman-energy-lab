@@ -10,9 +10,10 @@ import { UNITS } from '../lib/airflowsim/units';
 import { VALIDATION } from '../lib/airflowsim/validation';
 import { stl, csv, projectJson, readProject } from '../lib/airflowsim/exports';
 import { openFoamCase } from '../lib/airflowsim/openfoam';
+import { SCALARS, scalarAt, autoRange, cssScale, streamlines, meshStats } from '../lib/airflowsim/scalars';
 import { estimate, remainingSteps, stepMs, calibrate, fmtDur, machineFactor } from '../lib/airflowsim/estimate';
 import { drawView, viewHeight, viewGeom, pick, rackAt } from './airflowDraw.js';
-import { drawIso, isoImage } from './airflowIso.js';
+import { drawIso, isoImage, pickFace } from './airflowIso.js';
 import './airflow.css';
 
 const Hall3D = lazy(() => import('./Airflow3D.jsx'));   // three.js loads only when "Full 3D" is chosen
@@ -53,7 +54,12 @@ export default function AirflowSim() {
   const [sCut, setSCut] = useState(null);
   const [eCut, setECut] = useState(null);
   const [vec, setVec] = useState(0);
-  const [layer, setLayer] = useState('t');         // racks in the maps: 't' plain, 'dp' cold-to-hot pressure
+  const [layer, setLayer] = useState('t');
+  const [fld, setFld] = useState('T');              // field shown: T, U (speed), p (pressure), RI
+  const [rng, setRng] = useState(null);            // fixed colour range [lo, hi] in SI, or null = auto
+  const [bands, setBands] = useState(0);           // 0 = smooth, else banded colour scale
+  const [mesh, setMesh] = useState(false);
+  const [stream, setStream] = useState(false);         // racks in the maps: 't' plain, 'dp' cold-to-hot pressure
   const [gridChk, setGridChk] = useState(null);
   const [allowFine, setAllowFine] = useState(false);
   const [flowBasis, setFlowBasis] = useState('dT');   // rack airflow from the server ΔT, or entered per kW
@@ -85,6 +91,13 @@ export default function AirflowSim() {
   const stale = rec && !exact;
   const model = rec && !stale ? rec.model : preview || rec?.model;
   const lim = CLASSES[(rec?.inp || inp).cls];
+  const live = rec && !stale ? rec : null;
+  const auto = useMemo(() => autoRange(fld, live?.field ?? null, live?.model ?? null), [fld, live]);
+  const scalar = useMemo(() => (live ? { kind: fld, at: scalarAt(fld, live.field, live.model), lo: (rng ?? auto)[0], hi: (rng ?? auto)[1], bands } : null), [live, fld, rng, auto, bands]);
+  const lines = useMemo(() => (live && stream ? streamlines(live.field, live.model) : null), [live, stream]);
+  useEffect(() => { setRng(null); }, [fld]);
+  const fmtS = (k, v, d) => (k === 'T' ? fT(v, d) : k === 'U' ? fV(v) : k === 'p' ? fP(v) : `${fmtN(v, d ?? 0)} %`);
+  const convS = (k) => (k === 'T' ? U('T') : k === 'U' ? U('V') : k === 'p' ? (sys === 'SI' ? { label: 'Pa', fromSI: (x) => x, toSI: (x) => x } : { label: 'in. w.g.', fromSI: (x) => x / 249.089, toSI: (x) => x * 249.089 }) : { label: '%', fromSI: (x) => x, toSI: (x) => x });
 
   // Runs: one or more jobs, each in its own Web Worker. Independent runs (scenario compare, grid check) go in
   // parallel on machines with 4+ cores; the solver itself is single-threaded (no SharedArrayBuffer, no COOP/COEP).
@@ -186,7 +199,8 @@ export default function AirflowSim() {
         </div>
         {!inOpen && <div className="af-fold"><span>{summary}</span><button type="button" onClick={() => setInOpen(true)}>Edit</button></div>}
         {inOpen && <div className="af-pbody">
-          <Sec title="Data hall">
+          <TreeGroup label="Geometry" />
+          <Sec title="Data hall" sum={`${fL(hall.L, 1)} × ${fL(hall.W, 1)} × ${fL(inp.H, 1)}`}>
             <SegR label="Size hall to layout" v={inp.autoSize ? 'y' : 'n'} opts={[['y', 'Auto'], ['n', 'Manual']]}
               on={(v) => setInp((o) => (v === 'y' ? { ...o, autoSize: true } : { ...o, ...resolveInput(o), autoSize: false }))} />
             <NumR sys={sys} id="aL" label="Hall length" q="L" v={hall.L} on={set('L')} ro={inp.autoSize} />
@@ -194,7 +208,7 @@ export default function AirflowSim() {
             <NumR sys={sys} id="aH" label="Ceiling height" q="L" v={inp.H} on={set('H')} />
             <SegR label="Return plenum" v={inp.plenum ? 'y' : 'n'} on={(v) => set('plenum')(v === 'y')} opts={[['y', 'Yes'], ['n', 'No']]} />
           </Sec>
-          <Sec title="IT racks">
+          <Sec title="IT racks" sum={`${inp.rows} × ${inp.racksPerRow} · ${fmtN(inp.rows * inp.racksPerRow * inp.pRackKW, 0)} kW`}>
             <IntR id="aRows" label="Rows" v={inp.rows} on={set('rows')} max={30} />
             <IntR id="aRpr" label="Racks per row" v={inp.racksPerRow} on={set('racksPerRow')} max={40} />
             <MultiR sys={sys} label="Rack W×D×H" q="L" sep="×" items={[['aRw', inp.rackW, set('rackW'), 'Rack width'], ['aRd', inp.rackD, set('rackD'), 'Rack depth'], ['aRh', inp.rackH, set('rackH'), 'Rack height']]} />
@@ -203,7 +217,8 @@ export default function AirflowSim() {
             <SegR label="Rows to fan wall" v={inp.orientation} on={set('orientation')} opts={[['perpendicular', 'Perpendicular'], ['parallel', 'Parallel']]} />
             <MultiR sys={sys} label="Cold / hot aisle" q="L" sep="/" items={[['aCa', inp.coldAisle, set('coldAisle'), 'Cold aisle width'], ['aHa', inp.hotAisle, set('hotAisle'), 'Hot aisle width']]} />
           </Sec>
-          <Sec title="Fan wall">
+          <TreeGroup label="Physics and boundary conditions" />
+          <Sec title="Fan wall" sum={`${inp.unitsRun}+${inp.unitsStandby}${inp.fanWalls === 2 ? ' ×2' : ''} · ${fQ(inp.qUnit)}`}>
             <SegR label="Fan walls" v={String(inp.fanWalls ?? 1)} on={(v) => set('fanWalls')(+v)} opts={[['1', 'One side'], ['2', 'Two sides']]} />
             <SegR label="Position" v={inp.fanWall} on={set('fanWall')} opts={[['x0', 'End wall'], ['y0', 'Side wall']]} />
             <MultiInt label={inp.fanWalls === 2 ? 'Run / standby per side' : 'Running / standby'} sep="/" items={[['aUr', inp.unitsRun, set('unitsRun'), 'Running units', 1], ['aUs', inp.unitsStandby, set('unitsStandby'), 'Standby units', 0]]} />
@@ -215,14 +230,15 @@ export default function AirflowSim() {
             <SelR id="aFail" label="Unit failure" v={inp.unitFail ?? 'none'} on={set('unitFail')} opts={Object.entries(FAIL)} />
             {flow && <p className={`af-check${flow.ar < 1 ? ' bad' : ''}`}>Need {fQ(flow.qReq)} · supply {fQ(flow.qSup)} · ratio <b>{fmtN(flow.ar, 2)}</b> {flow.ar < 1 ? '▲ less air than the racks draw' : '✓'}</p>}
           </Sec>
-          <Sec title="Airflow management">
+          <Sec title="Airflow management" sum={`${inp.leakage} leakage · ${inp.cls}`}>
             <SegR label="Leakage" v={inp.leakage} on={set('leakage')} opts={[['low', 'Low'], ['medium', 'Med'], ['high', 'High']]} />
             <SegR label="End-of-row doors" v={inp.endDoors ? 'y' : 'n'} on={(v) => set('endDoors')(v === 'y')} opts={[['y', 'Yes'], ['n', 'No']]} />
             <SegR label="ASHRAE class" v={inp.cls} on={set('cls')} opts={[['A1', 'A1'], ['A2', 'A2']]} />
             <p className="af-check">{inp.cls} recommended {fT(CLASSES[inp.cls].recMin, 0)}–{fT(CLASSES[inp.cls].recMax, 0)}, allowable {fT(CLASSES[inp.cls].allMin, 0)}–{fT(CLASSES[inp.cls].allMax, 0)}</p>
           </Sec>
-          <details className="af-adv">
-            <summary>Advanced</summary>
+          <TreeGroup label="Mesh and solver" />
+          <details className="af-adv af-node">
+            <summary><h2>Advanced</h2><span className="af-nsum">{(inp.turbulence ?? 'CHEN') === 'CHEN' ? 'Chen' : 'const νt'} · {fL(inp.altitude, 0)}</span></summary>
             {inp.autoSize && <>
               <NumR sys={sys} id="aFc" label="Clearance at fan wall" q="L" v={inp.fwClear ?? 3} on={set('fwClear')} />
               <NumR sys={sys} id="aEc" label="Clearance at row ends" q="L" v={inp.endClear ?? 1.2} on={set('endClear')} />
@@ -271,6 +287,7 @@ export default function AirflowSim() {
               </>}
             </div>
           </div>
+          <CaseStrip problems={problems} model={model} rec={live} busy={busy} gridChk={gridChk && gridChk.inp === JSON.stringify(inp) ? gridChk : null} allowFine={allowFine} />
           {problems.length > 0 && <ul className="af-err">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
           {err && <p className="af-err" role="alert">Simulation failed: {err}</p>}
           {busy ? <Progress busy={busy} speed={speed} fT={fT} fdT={fdT} />
@@ -292,11 +309,18 @@ export default function AirflowSim() {
             {view !== '3d' && <label className="af-slide">Racks <select value={layer} onChange={(e) => setLayer(e.target.value)} aria-label="Rack colouring">
               <option value="t">Plain</option><option value="dp">Cold-to-hot pressure</option></select></label>}
           </div>
+          <div className="af-disp">
+            <label className="af-slide">Field <select value={fld} onChange={(e) => setFld(e.target.value)} aria-label="Field shown">{SCALARS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
+            <RangeCtl conv={convS(fld)} auto={auto} rng={rng} setRng={setRng} />
+            <label className="af-slide">Colours <select value={bands} onChange={(e) => setBands(+e.target.value)} aria-label="Colour bands"><option value="0">Smooth</option><option value="10">10 bands</option><option value="20">20 bands</option></select></label>
+            {view !== '3d' && <label className="af-chk2"><input type="checkbox" checked={mesh} onChange={(e) => setMesh(e.target.checked)} />Mesh</label>}
+            {view === '3d' && <label className="af-chk2"><input type="checkbox" checked={stream} onChange={(e) => setStream(e.target.checked)} disabled={!live} />Streamlines</label>}
+          </div>
           {!model ? <p className="af-note af-pad">Fix the inputs to see the hall.</p>
-            : view === '3d' ? <View3D model={model} rec={rec && !stale ? rec : null} z={zCut} lim={lim} fT={fT} />
-              : <HallMap model={model} rec={rec && !stale ? rec : null} view={view} cut={cut} vec={vec} layer={layer} lim={lim} fT={fT} fL={fL} fV={fV} fP={fP} sys={sys} />}
+            : view === '3d' ? <View3D model={model} rec={rec && !stale ? rec : null} z={zCut} lim={lim} fT={fT} scalar={scalar} lines={lines} labelOf={(t) => partLabel(model, live, t, fT, fP)} />
+              : <HallMap model={model} rec={rec && !stale ? rec : null} view={view} cut={cut} vec={vec} layer={layer} lim={lim} fT={fT} fL={fL} fV={fV} fP={fP} sys={sys} scalar={scalar} mesh={mesh} />}
           <div className="af-legend">
-            <ColorBar fT={fT} />
+            <ColorBar kind={fld} conv={convS(fld)} lo={(rng ?? auto)[0]} hi={(rng ?? auto)[1]} bands={bands} />
             <span className="af-key"><i className="k-rack" />Rack (front light)</span>
             {layer === 'dp' && view !== '3d' && <span className="af-key"><i className="k-dp" />Hot side above cold side</span>}
             <span className="af-key"><i className="k-cont" />Containment</span>
@@ -305,7 +329,7 @@ export default function AirflowSim() {
             {model?.units?.some((u) => u.failed) && <span className="af-key"><i className="k-fail" />Failed unit</span>}
             {model?.obstructions?.length > 0 && <span className="af-key"><i className="k-obs" />Column / tray</span>}
           </div>
-          <p className="af-note af-pad">{view === 'plan' ? `Plan at ${fL(zCut, 1)} above the floor; fan wall${model?.sides === 2 ? 's left and right' : ' on the left'}. Contour lines every 1 K.` : view === 'section' ? `Section across the rows at ${fL(cut, 1)} from the ${model?.input.orientation === 'perpendicular' ? 'fan wall' : 'hall end'}.` : view === 'elevation' ? `Elevation along the rows at ${fL(cut, 1)}, in the aisle in front of the ${rec && !stale ? 'hottest' : 'middle'} rack by default.` : `Racks coloured by inlet temperature, slice at ${fL(zCut, 1)}.`}
+          <p className="af-note af-pad">{view === 'plan' ? `Plan at ${fL(zCut, 1)} above the floor; fan wall${model?.sides === 2 ? 's left and right' : ' on the left'}. Contour lines at the colour-scale steps.` : view === 'section' ? `Section across the rows at ${fL(cut, 1)} from the ${model?.input.orientation === 'perpendicular' ? 'fan wall' : 'hall end'}.` : view === 'elevation' ? `Elevation along the rows at ${fL(cut, 1)}, in the aisle in front of the ${rec && !stale ? 'hottest' : 'middle'} rack by default.` : `Racks coloured by inlet temperature, slice at ${fL(zCut, 1)}.`}
             {stale && ' The map shows the hall for the current inputs; run the simulation to see its temperatures.'}
             {!rec && ' Run the simulation to see the temperatures.'}</p>
         </div>
@@ -341,9 +365,10 @@ export default function AirflowSim() {
 
 /* ---------------------------------------------------------------- inputs: one line per value */
 
-function Sec({ title, children }) {
-  return <div className="af-sec"><h2>{title}</h2>{children}</div>;
+function Sec({ title, sum, children }) {
+  return <details className="af-sec af-node" open><summary><h2>{title}</h2>{sum && <span className="af-nsum">{sum}</span>}</summary><div className="af-nbody">{children}</div></details>;
 }
+const TreeGroup = ({ label }) => <div className="af-tgrp">{label}</div>;
 /** Number box in display units; ro = calculated (read only). */
 function NumIn({ sys, id, q, v, on, ro, empty, aria }) {
   const u = UNITS[sys][q], d = DEC[sys][q];
@@ -435,7 +460,7 @@ function RunLine({ rec }) {
 
 /* ---------------------------------------------------------------- map */
 
-function HallMap({ model, rec, view, cut, vec, layer, lim, fT, fL, fV, fP, sys }) {
+function HallMap({ model, rec, view, cut, vec, layer, lim, fT, fL, fV, fP, sys, scalar, mesh }) {
   const box = useRef(null), cv = useRef(null), tr = useRef(null);
   const [w, setW] = useState(720);
   const [probe, setProbe] = useState(null);
@@ -450,8 +475,8 @@ function HallMap({ model, rec, view, cut, vec, layer, lim, fT, fL, fV, fP, sys }
     const dpr = window.devicePixelRatio || 1;
     c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
     const ctx = c.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    tr.current = drawView(ctx, w, h, model, rec, { view, cut, vectors: vec, rackLayer: layer, limits: lim, fmtT: (t) => fT(t, 1), fmtL: (m) => fL(m, 1), scaleBar: sys === 'SI' ? { len: 5, label: '5 m' } : { len: 6.096, label: '20 ft' } });
-  }, [model, rec, view, cut, vec, layer, w, h, lim, sys]);
+    tr.current = drawView(ctx, w, h, model, rec, { view, cut, vectors: vec, rackLayer: layer, limits: lim, fmtT: (t) => fT(t, 1), fmtL: (m) => fL(m, 1), scaleBar: sys === 'SI' ? { len: 5, label: '5 m' } : { len: 6.096, label: '20 ft' }, scalar, mesh, theme: 'dark' });
+  }, [model, rec, view, cut, vec, layer, w, h, lim, sys, scalar, mesh]);
   const onMove = (e) => {
     if (!rec || !tr.current) return;
     const r = cv.current.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
@@ -461,17 +486,22 @@ function HallMap({ model, rec, view, cut, vec, layer, lim, fT, fL, fV, fP, sys }
     if (!p) { setProbe(null); return; }
     const u = sampleVel(rec.field, p.x, p.y, p.z), g = tr.current.g;
     const a = u ? { x: u[0], y: u[1], z: u[2] } : null;
-    setProbe({ x, y, t: sampleT(rec.field, p.x, p.y, p.z), sp: u ? Math.hypot(...u) : NaN,
+    const pa = scalarAt('p', rec.field, rec.model)(p.x, p.y, p.z), t = sampleT(rec.field, p.x, p.y, p.z);
+    setProbe({ x, y, t, sp: u ? Math.hypot(...u) : NaN, pa, ri: (100 * (t - rec.model.input.tSup)) / rec.model.input.dT, at: p,
       ang: a ? Math.atan2(-a[g.va], a[g.ha]) : 0, inPlane: a ? Math.hypot(a[g.ha], a[g.va]) : 0 });
   };
   const label = view === 'plan' ? `Plan of the data hall at ${fL(cut, 1)}` : view === 'section' ? 'Section across the rows' : 'Elevation along the rows';
-  return <div className="af-map" ref={box}>
+  return <div className="af-map af-dark" ref={box}>
     <canvas ref={cv} style={{ width: `${w}px`, height: `${h}px` }} role="img" aria-label={`${label}${rec ? ', coloured by air temperature' : ''}`}
       onPointerMove={onMove} onPointerLeave={() => setProbe(null)} />
-    {probe && <span className="af-probe" style={{ left: Math.min(probe.x + 12, w - 210), top: probe.y - 34 }}>
+    {probe && <span className="af-probe" style={{ left: Math.min(probe.x + 12, w - 220), top: Math.max(0, probe.y - (probe.rack ? 34 : 96)) }}>
       {probe.rack ? <>{probe.rack} · inlet {fT(probe.t)}{Number.isFinite(probe.dp) ? ` · Δp ${fP(probe.dp)}` : ''}</>
-        : Number.isNaN(probe.t) ? 'panel / obstruction' : <>{fT(probe.t)} · {fV(probe.sp)}
-          {probe.inPlane > 0.02 && <i className="af-dir" style={{ transform: `rotate(${probe.ang}rad)` }} aria-hidden="true">→</i>}</>}</span>}
+        : Number.isNaN(probe.t) ? 'panel / obstruction' : <span className="af-pgrid">
+          <span>x, y, z</span><b>{fL(probe.at.x, 1).replace(/\s.*$/, '')}, {fL(probe.at.y, 1).replace(/\s.*$/, '')}, {fL(probe.at.z, 1)}</b>
+          <span>T</span><b>{fT(probe.t)}</b>
+          <span>|U|</span><b>{fV(probe.sp)}{probe.inPlane > 0.02 && <i className="af-dir" style={{ transform: `rotate(${probe.ang}rad)` }} aria-hidden="true">→</i>}</b>
+          <span>p</span><b>{Number.isFinite(probe.pa) ? fP(probe.pa) : '–'}</b>
+          <span>RI</span><b>{fmtN(probe.ri, 0)} %</b></span>}</span>}
   </div>;
 }
 
@@ -484,7 +514,7 @@ class Guard extends Component {
   render() { return this.state.failed ? this.props.fallback(() => this.setState({ failed: false })) : this.props.children; }
 }
 
-function View3D({ model, rec, z }) {
+function View3D({ model, rec, z, scalar, lines, labelOf }) {
   const [full, setFull] = useState(false);
   useEffect(() => { setFull(store.get('af-3d') === 'full'); }, []);
   const choose = (f) => { setFull(f); store.set('af-3d', f ? 'full' : 'light'); };
@@ -495,15 +525,16 @@ function View3D({ model, rec, z }) {
     </div>
     {full
       ? <Guard fallback={(retry) => <div className="af-3dfail"><p>The full 3D view could not start on this computer or network (for example a remote or isolated browser). The light 3D view below works everywhere.</p>
-          <button type="button" className="af-btn" onClick={retry}>Retry full 3D</button><SimpleHall3D model={model} rec={rec} z={z} /></div>}>
-          <Suspense fallback={<p className="af-note af-pad">Loading the full 3D view…</p>}><Hall3D model={model} rec={rec} z={z} /></Suspense>
+          <button type="button" className="af-btn" onClick={retry}>Retry full 3D</button><SimpleHall3D model={model} rec={rec} z={z} scalar={scalar} lines={lines} labelOf={labelOf} /></div>}>
+          <Suspense fallback={<p className="af-note af-pad">Loading the full 3D view…</p>}><Hall3D model={model} rec={rec} z={z} scalar={scalar} lines={lines} labelOf={labelOf} theme="dark" /></Suspense>
         </Guard>
-      : <SimpleHall3D model={model} rec={rec} z={z} />}
+      : <SimpleHall3D model={model} rec={rec} z={z} scalar={scalar} lines={lines} labelOf={labelOf} />}
   </div>;
 }
 
-function SimpleHall3D({ model, rec, z }) {
-  const box = useRef(null), cv = useRef(null), drag = useRef(null);
+function SimpleHall3D({ model, rec, z, scalar, lines, labelOf }) {
+  const box = useRef(null), cv = useRef(null), drag = useRef(null), faces = useRef(null);
+  const [tip, setTip] = useState(null);
   const [w, setW] = useState(720);
   const [cam, setCam] = useState({ az: -0.6, el: 0.62, zoom: 1 });
   useEffect(() => {
@@ -517,18 +548,21 @@ function SimpleHall3D({ model, rec, z }) {
     const dpr = window.devicePixelRatio || 1;
     c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
     const ctx = c.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    drawIso(ctx, w, h, model, rec, { ...cam, z });
-  }, [model, rec, z, w, h, cam]);
+    faces.current = drawIso(ctx, w, h, model, rec, { ...cam, z, theme: 'dark', scalar, lines });
+  }, [model, rec, z, w, h, cam, scalar, lines]);
   const down = (e) => { drag.current = { x: e.clientX, y: e.clientY, cam }; e.currentTarget.setPointerCapture(e.pointerId); };
   const move = (e) => {
-    const d = drag.current; if (!d) return;
+    const d = drag.current;
+    if (!d) { const r = cv.current.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, f = pickFace(faces.current, x, y); setTip(f && labelOf ? { x, y, text: labelOf(f) } : null); return; }
+    setTip(null);
     setCam({ ...d.cam, az: d.cam.az + (e.clientX - d.x) * 0.008, el: Math.min(1.45, Math.max(0.12, d.cam.el + (e.clientY - d.y) * 0.006)) });
   };
   const wheel = (e) => { e.preventDefault(); setCam((c) => ({ ...c, zoom: Math.min(4, Math.max(0.5, c.zoom * (e.deltaY < 0 ? 1.1 : 0.9))) })); };
   useEffect(() => { const c = cv.current; if (!c) return; c.addEventListener('wheel', wheel, { passive: false }); return () => c.removeEventListener('wheel', wheel); }, []);
   return <div className="af-3d" ref={box}>
     <canvas ref={cv} style={{ width: `${w}px`, height: `${h}px` }} role="img" aria-label="3D view of the data hall: racks coloured by inlet temperature, a temperature slice and the containment"
-      onPointerDown={down} onPointerMove={move} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} />
+      onPointerDown={down} onPointerMove={move} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} onPointerLeave={() => setTip(null)} />
+    {tip && <span className="af-probe" style={tip.x > w / 2 ? { right: w - tip.x + 12, top: tip.y - 30 } : { left: tip.x + 12, top: tip.y - 30 }}>{tip.text}</span>}
   </div>;
 }
 
@@ -547,13 +581,17 @@ function SolverPanel({ busy, rec, fT, fdT, fQ, fV }) {
       <dl>
         <dt>Mesh</dt><dd>{m.nx} × {m.ny} × {m.nz} = {m.cells.toLocaleString('en-US')} cells</dd>
         <dt>Cell size</dt><dd>{GRID[m.mode].h} m plan, {GRID[m.mode].hz} m vertical (target, non-uniform)</dd>
+        {(() => { const q = meshStats(m); return <>
+          <dt>Cell size, min / max</dt><dd>{fmtN(q.min, 2)} / {fmtN(q.max, 2)} m (x {fmtN(q.dx[0], 2)}–{fmtN(q.dx[1], 2)}, y {fmtN(q.dy[0], 2)}–{fmtN(q.dy[1], 2)}, z {fmtN(q.dz[0], 2)}–{fmtN(q.dz[1], 2)})</dd>
+          <dt>Max aspect ratio</dt><dd className={q.aspect > 10 ? 'ck-no' : ''}>{fmtN(q.aspect, 1)}{q.aspect > 10 ? ' (high: refine the grid)' : ''}</dd>
+          <dt>Resolution</dt><dd>{Number.isFinite(q.aisle) ? `${q.aisle} cells across the aisle between rows 1 and 2 · ` : ''}{q.rackFace} cells up the rack face</dd></>; })()}
         <dt>Time step</dt><dd>{m.dt} s, up to {m.maxSteps} steps</dd>
         <dt>Steps</dt><dd>{last ? last.steps : 0}{last ? `, ${fmtN(last.time, 0)} s of air time, ${fmtN(last.ms / 1000, 0)} s to run` : ''}</dd>
         <dt>Criteria</dt><dd>inlet change &lt; 0.1 K over 200 steps, mass imbalance &lt; 1 %, energy balance within 2 %</dd>
         {last && <><dt>Inlet change</dt><dd>{fdT(last.dT, 2)} over the last 200 steps</dd></>}
         {checks(last).map((c) => <Fragment key={c.name}><dt>{c.name}</dt><dd><b className={c.ok ? 'ck-ok' : 'ck-no'}>{c.ok ? 'Pass' : 'Fail'}</b> {c.text} (limit 2 %)</dd></Fragment>)}
       </dl>
-      <ConvPlot hist={hist} />
+      <div><ConvPlot hist={hist} /><MonitorPlot hist={hist} m={m} fT={fT} /></div>
     </div>
     <BoundaryTable m={m} fT={fT} fdT={fdT} fQ={fQ} fV={fV} />
     <SolverLog m={m} hist={hist} res={res} fT={fT} />
@@ -616,13 +654,51 @@ function SolverLog({ m, hist, res, fT }) {
 }
 
 /* ParaView-style colour legend: title, bar and ticks */
-function ColorBar({ fT }) {
-  const n = 5, unit = fT(T_LO, 0).replace(/^\S+\s*/, '');
-  const ticks = Array.from({ length: n }, (_, k) => T_LO + (T_HI - T_LO) * k / (n - 1));
-  return <span className="af-cbar" role="img" aria-label={`Temperature colour scale ${fT(T_LO, 0)} to ${fT(T_HI, 0)}`}>
-    <b>T [{unit}]</b>
-    <span className="af-cb"><i style={{ background: CSS_GRADIENT }} /><span className="af-cbt">{ticks.map((t) => <span key={t}>{fT(t, 0).replace(/\s.*$/, '')}</span>)}</span></span>
+const SYM = { T: 'T', U: '|U|', p: 'p', RI: 'RI' };
+/** Decimals for the ticks of a range in display units. */
+const tickDec = (span) => (span >= 20 ? 0 : span >= 2 ? 1 : span >= 0.2 ? 2 : 3);
+
+/* ParaView-style colour legend: field symbol and unit, framed bar (smooth or banded) and ticks */
+function ColorBar({ kind, conv, lo, hi, bands }) {
+  const n = 5, a = conv.fromSI(lo), b = conv.fromSI(hi), d = tickDec(Math.abs(b - a));
+  const ticks = Array.from({ length: n }, (_, k) => a + (b - a) * k / (n - 1));
+  return <span className="af-cbar" role="img" aria-label={`${SYM[kind]} colour scale ${fmtN(a, d)} to ${fmtN(b, d)} ${conv.label}`}>
+    <b>{SYM[kind]} [{conv.label}]</b>
+    <span className="af-cb"><i style={{ background: cssScale(bands) }} /><span className="af-cbt">{ticks.map((t, k) => <span key={k}>{fmtN(t, d)}</span>)}</span></span>
   </span>;
+}
+
+/* Colour range: automatic, or fixed min / max typed in display units */
+function RangeCtl({ conv, auto, rng, setRng }) {
+  const cur = rng ?? auto, d = tickDec(Math.abs(conv.fromSI(cur[1]) - conv.fromSI(cur[0])));
+  const put = (k, txt) => { const x = parseFloat(txt); if (!Number.isFinite(x)) return; const r = [...cur]; r[k] = conv.toSI(x); if (r[1] > r[0]) setRng(r); };
+  return <span className="af-slide af-rng">Range
+    <span className="af-seg af-sm2" role="group" aria-label="Colour range"><button type="button" aria-pressed={!rng} onClick={() => setRng(null)}>Auto</button><button type="button" aria-pressed={!!rng} onClick={() => setRng(cur)}>Fixed</button></span>
+    {rng && <><input type="number" step="any" defaultValue={+conv.fromSI(cur[0]).toFixed(d)} key={`lo${cur[0]}`} onBlur={(e) => put(0, e.target.value)} onKeyDown={(e) => e.key === 'Enter' && put(0, e.target.value)} aria-label="Range minimum" />
+      –<input type="number" step="any" defaultValue={+conv.fromSI(cur[1]).toFixed(d)} key={`hi${cur[1]}`} onBlur={(e) => put(1, e.target.value)} onKeyDown={(e) => e.key === 'Enter' && put(1, e.target.value)} aria-label="Range maximum" /></>}
+  </span>;
+}
+
+/* Name and state of a part under the pointer in 3D (patch-style labels) */
+function partLabel(model, rec, t, fT, fP) {
+  if (!model || !t) return '';
+  if (t.kind === 'rack') { const r = model.racks[t.id]; const k = rec?.sum?.racks[t.id]; return `${r.id} · rack (fixed-flow front and back)${k ? ` · inlet ${fT(k.tIn)}` : ''}${rec?.sum?.dP && Number.isFinite(rec.sum.dP[t.id]) ? ` · Δp ${fP(rec.sum.dP[t.id])}` : ''}`; }
+  if (t.kind === 'unit') { const u = model.units[t.id]; return u.running ? `${u.name} · velocity inlet · ${fmtN(u.v, 2)} m/s` : `${u.name} · ${u.failed ? 'failed' : 'standby'} · wall (closed)`; }
+  if (t.kind === 'cont') return `Containment panel · baffle, ${fmtN(LEAK_FRACTION[model.input.leakage] * 100, 0)} % open`;
+  if (t.kind === 'obs') return 'Column / cable tray · wall';
+  return '';
+}
+
+/* Case status strip: geometry, mesh, boundary conditions, solution and grid check, like a CFD case tree */
+function CaseStrip({ problems, model, rec, busy, gridChk, allowFine }) {
+  const st = [
+    ['Geometry', problems.length ? 'bad' : 'ok', problems.length ? `${problems.length} issue${problems.length > 1 ? 's' : ''}` : 'valid'],
+    ['Mesh', model ? 'ok' : 'off', model ? `${model.cells.toLocaleString('en-US')} cells` : '–'],
+    ['Boundary conditions', model && !problems.length ? 'ok' : 'off', model ? `${model.units.filter((u) => u.running).length} inlets · ${model.ports.filter((p) => p.kind === 'return').length} outlets` : '–'],
+    ['Solution', busy ? 'run' : rec ? (rec.result.converged ? 'ok' : 'warn') : 'off', busy ? 'running' : rec ? (rec.result.converged ? `converged · ${rec.result.steps} steps` : 'not converged') : 'not run'],
+    ['Grid check', gridChk ? (Math.abs(gridChk.dMax) > 1 || gridChk.dRack > 1 ? 'warn' : 'ok') : 'off', gridChk ? (Math.abs(gridChk.dMax) > 1 || gridChk.dRack > 1 ? 'grid-sensitive' : 'independent') : allowFine ? 'not run' : 'off (Advanced)'],
+  ];
+  return <ol className="af-case" aria-label="Case status">{st.map(([k, c, v]) => <li key={k} className={`c-${c}`}><b>{k}</b><span>{v}</span></li>)}</ol>;
 }
 
 function ConvPlot({ hist }) {
@@ -642,6 +718,34 @@ function ConvPlot({ hist }) {
       <line x1={L + 6} x2={L + 20} y1={top + 18} y2={top + 18} className="c-imb" /><text x={L + 24} y={top + 21}>continuity (mass imbalance), %</text>
       <line x1={L + 6} x2={L + 20} y1={top + 30} y2={top + 30} className="c-en" /><text x={L + 24} y={top + 33}>energy imbalance, %</text></g>
   </svg>;
+}
+
+/* Monitor points: inlet temperature of up to three racks against the step (hottest, coldest and middle by default) */
+function MonitorPlot({ hist, m, fT }) {
+  const ok = hist.filter((p) => p.tin && p.tin.length);
+  const last = ok[ok.length - 1];
+  const def = useMemo(() => {
+    if (!last) return [];
+    const ix = last.tin.map((t, n) => [t, n]).sort((a, b) => b[0] - a[0]);
+    return [...new Set([ix[0][1], ix[ix.length - 1][1], ix[Math.floor(ix.length / 2)][1]])];
+  }, [m, !!last]);
+  const [sel, setSel] = useState(null);
+  const pick = sel ?? def;
+  if (!last || !pick.length) return null;
+  const W = 300, H = 120, L = 34, B = 18, R = 8, top = 8, cols = ['#e4572e', '#2e86de', '#17a589'];
+  const maxS = Math.max(200, last.steps), vals = ok.flatMap((p) => pick.map((n) => p.tin[n])).filter(Number.isFinite);
+  let lo = Math.min(...vals), hi = Math.max(...vals); if (hi - lo < 0.5) { const c = (hi + lo) / 2; lo = c - 0.25; hi = c + 0.25; }
+  const x = (st) => L + (W - L - R) * (st / maxS), y = (t) => top + (H - top - B) * (1 - (t - lo) / (hi - lo));
+  return <div className="af-mon">
+    <svg className="af-conv" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Monitor points: rack inlet temperature per step">
+      {[lo, (lo + hi) / 2, hi].map((t, k) => <g key={k}><line x1={L} x2={W - R} y1={y(t)} y2={y(t)} className="grid" /><text x={L - 4} y={y(t) + 3} textAnchor="end">{fT(t, 1).replace(/\s.*$/, '')}</text></g>)}
+      {pick.map((n, k) => <path key={n} d={ok.map((p, i) => `${i ? 'L' : 'M'}${x(p.steps).toFixed(1)} ${y(p.tin[n]).toFixed(1)}`).join('')} style={{ stroke: cols[k], fill: 'none', strokeWidth: 1.5 }} />)}
+      <text x={L} y={H - 4}>0</text><text x={W - R} y={H - 4} textAnchor="end">{maxS} steps</text>
+    </svg>
+    <div className="af-monsel">Monitor points (air at the rack front, {fT(0, 0).replace(/^\S+\s*/, '')}):
+      {pick.map((n, k) => <select key={k} value={n} style={{ borderColor: cols[k], color: cols[k] }} aria-label={`Monitor point ${k + 1}`} onChange={(e) => { const p = [...pick]; p[k] = +e.target.value; setSel(p); }}>
+        {m.racks.map((r, i) => <option key={r.id} value={i}>{r.id}</option>)}</select>)}</div>
+  </div>;
 }
 
 function GridCheck({ g, fT, fdT, stale }) {

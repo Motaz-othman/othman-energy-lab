@@ -15,7 +15,11 @@ const STOPS: Array<[number, [number, number, number]]> = [
 ];
 /** RGB of a temperature on the 18–38 °C scale (clamped). */
 export function colour(t: number): [number, number, number] {
-  const s = Math.min(1, Math.max(0, (t - T_LO) / (T_HI - T_LO)));
+  return colourN((t - T_LO) / (T_HI - T_LO));
+}
+/** RGB at a position 0…1 of the colour scale (clamped). */
+export function colourN(s0: number): [number, number, number] {
+  const s = Math.min(1, Math.max(0, s0));
   for (let n = 1; n < STOPS.length; n++) {
     const [s1, c1] = STOPS[n];
     if (s <= s1) {
@@ -34,6 +38,8 @@ export interface Field {
   /** Cell-centre coordinates, index 1..n (index 0 and n+1 unused). */
   cx: Float64Array; cy: Float64Array; cz: Float64Array;
   T: Float64Array; U: Float64Array; V: Float64Array; W: Float64Array; flags: Float64Array;
+  /** Kinematic pressure (Pa = ρ·P), when the run returned it. */
+  P?: Float64Array;
 }
 
 const centres = (f: number[]) => {
@@ -42,8 +48,8 @@ const centres = (f: number[]) => {
   return c;
 };
 
-export function makeField(m: Pick<FfdModel, 'nx' | 'ny' | 'nz' | 'fx' | 'fy' | 'fz'>, r: Pick<RunResult, 'T' | 'U' | 'V' | 'W' | 'flags'>): Field {
-  return { nx: m.nx, ny: m.ny, nz: m.nz, cx: centres(m.fx), cy: centres(m.fy), cz: centres(m.fz), T: r.T, U: r.U, V: r.V, W: r.W, flags: r.flags };
+export function makeField(m: Pick<FfdModel, 'nx' | 'ny' | 'nz' | 'fx' | 'fy' | 'fz'>, r: Pick<RunResult, 'T' | 'U' | 'V' | 'W' | 'flags'> & { P?: Float64Array }): Field {
+  return { nx: m.nx, ny: m.ny, nz: m.nz, cx: centres(m.fx), cy: centres(m.fy), cz: centres(m.fz), T: r.T, U: r.U, V: r.V, W: r.W, flags: r.flags, P: r.P };
 }
 
 /** Bracketing cell centres along one axis: [lower index, upper index, weight of the upper]. Clamped to 1..n. */

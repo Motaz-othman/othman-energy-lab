@@ -398,3 +398,52 @@ html .af-xl.af-bct td.ty{font-family:ui-monospace,Consolas,Menlo,monospace;font-
 .af-cbt span{position:relative;padding-top:3px}
 .af-cbt span::before{content:"";position:absolute;top:-1px;left:50%;width:1px;height:4px;background:#444}
 .af-cbt span:first-child::before{left:0}.af-cbt span:last-child::before{left:auto;right:0}
+
+/* 2026-12-17h: CFD workspace - dark viewport, display bar, case strip, probe, model tree, monitor points */
+.af-map.af-dark{background:linear-gradient(180deg,#3a4352,#12171e)}
+.af-3d{position:relative;background:#12171e}
+.af-map{position:relative}
+.af-disp{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:6px 10px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);background:color-mix(in srgb,var(--navy) 4%,var(--surface));font-size:12.5px}
+.af-disp select{min-height:26px;font-size:12.5px}
+.af-rng{display:inline-flex;align-items:center;gap:5px}
+.af-rng input{width:64px;min-height:26px;font:12.5px ui-monospace,Consolas,monospace;text-align:right;padding:1px 4px;border:1px solid var(--border)}
+.af-seg.af-sm2{border:1px solid #8fa3ba}
+.af-seg.af-sm2 button{min-height:24px;padding:1px 8px;font-size:12px;border:0;border-right:1px solid #8fa3ba;background:var(--surface);color:var(--text2)}
+.af-seg.af-sm2 button:last-child{border-right:0}
+.af-seg.af-sm2 button[aria-pressed=true]{background:#2b5c8a;color:#fff}
+.af-chk2{display:inline-flex;align-items:center;gap:5px;font-weight:600;color:var(--text2);cursor:pointer}
+.af-chk2 input{accent-color:#2b5c8a;width:15px;height:15px}
+/* case status strip */
+.af-case{display:flex;flex-wrap:wrap;list-style:none;margin:0;padding:0;border-top:1px solid #243246;background:#16202c;counter-reset:cs}
+.af-case li{flex:1 1 auto;display:flex;flex-direction:column;gap:0;padding:4px 10px 5px 26px;position:relative;border-right:1px solid #243246;font-size:11.5px;color:#9fb0c4;counter-increment:cs;min-width:0}
+.af-case li:last-child{border-right:0}
+.af-case li b{font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#dfe6ee;white-space:nowrap}
+.af-case li span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.af-case li::before{content:"";position:absolute;left:9px;top:9px;width:9px;height:9px;border-radius:50%;background:#4a5a6e}
+.af-case li.c-ok::before{background:#2fb36b}.af-case li.c-warn::before{background:#f0a020}.af-case li.c-bad::before{background:#e0483a}
+.af-case li.c-run::before{background:#4aa3ff;animation:afpulse 1s ease-in-out infinite}
+@keyframes afpulse{50%{opacity:.35}}
+/* probe readout */
+.af-probe{z-index:3}
+.af-pgrid{display:grid;grid-template-columns:auto auto;gap:0 10px;font-size:12px}
+.af-pgrid span{color:#9fb0c4}.af-pgrid b{font:600 12px ui-monospace,Consolas,monospace;text-align:right;white-space:nowrap}
+/* model tree */
+.af-tgrp{margin:12px 0 2px;font-family:var(--cond);font-size:10.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#5b6b80;display:flex;align-items:center;gap:8px}
+.af-tgrp::after{content:"";flex:1;height:1px;background:color-mix(in srgb,#2b5c8a 25%,var(--border))}
+.af-in details.af-node>summary{list-style:none;display:flex;align-items:center;gap:8px;cursor:pointer;margin:0 -8px 4px;padding:5px 8px;background:linear-gradient(90deg,color-mix(in srgb,#2b5c8a 16%,var(--surface)),var(--surface))}
+.af-in details.af-node>summary::-webkit-details-marker{display:none}
+.af-in details.af-node>summary::before{content:"";width:0;height:0;border-left:5px solid #2b5c8a;border-top:4px solid transparent;border-bottom:4px solid transparent;transition:transform .15s}
+.af-in details.af-node[open]>summary::before{transform:rotate(90deg)}
+.af-in details.af-node>summary h2{margin:0;padding:0;background:none;color:#2b5c8a;font-family:var(--cond);font-size:12.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+.af-in .af-sec.af-node h2{margin:0;background:none;padding:0}
+.af-nsum{margin-left:auto;font:500 11px ui-monospace,Consolas,monospace;color:#5b6b80;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:55%}
+.af-in details.af-node:not([open])>summary{margin-bottom:0}
+.af-in .af-adv.af-node{background:var(--surface);border:1px solid color-mix(in srgb,#2b5c8a 22%,var(--border));border-left:3px solid #2b5c8a;margin:8px 0 0;padding:0 8px 6px}
+/* monitor points */
+.af-mon{margin-top:8px}
+.af-monsel{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;font-size:11.5px;color:var(--text2)}
+.af-monsel select{font:600 11.5px ui-monospace,Consolas,monospace;padding:0 2px;border:1.5px solid;background:var(--surface);min-height:22px}
+/* numbers in monospace, like solver output */
+html .af-xl td.v,.af-solgrid dd,.af-runline span{font-family:ui-monospace,Consolas,Menlo,monospace;font-size:11.5px}
+html .af-xl td.v{font-size:12px}
+.af-monsel select{width:auto;flex:0 0 auto;max-width:90px}

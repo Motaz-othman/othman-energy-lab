@@ -56,6 +56,8 @@ export interface RunProgress {
   /** Heat leaving through the returns / IT load (1 = balanced); NaN without a load. */
   heat: number;
   maxInlet: number;
+  /** Every rack inlet temperature at this step (monitor points), °C. */
+  tin?: number[];
   cg: number;
   ms: number;
 }
@@ -150,7 +152,7 @@ export async function runSolver(
     }
     if (!Number.isFinite(dT)) throw new Error('FFD solution diverged.');
     const b = balance();
-    const p: RunProgress = { steps, time: x.ffd_time(), dT, imbalance: b.imbalance, heat: b.heat, maxInlet: racks.length ? maxInlet : NaN, cg: x.ffd_cg_iters(), ms: now() - t0 };
+    const p: RunProgress = { steps, time: x.ffd_time(), dT, imbalance: b.imbalance, heat: b.heat, maxInlet: racks.length ? maxInlet : NaN, tin: racks.length ? cur.slice() : undefined, cg: x.ffd_cg_iters(), ms: now() - t0 };
     history.push(p);
     hooks.progress?.(p);
     const spanOk = steps - ref.steps >= window;

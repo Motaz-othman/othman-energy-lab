@@ -2,8 +2,12 @@
 // Pure functions of (context, size, model, run record, options) so the report can redraw them off screen.
 // Model frame: x normal to the fan wall (fan wall on the left of the plan), y along it, z up.
 import { colour, sampleT, sampleVel } from '../lib/airflowsim/field';
+import { colourOf, levels } from '../lib/airflowsim/scalars';
 
-const INK = '#0f1b2d', GREY = '#687588', RACK = '#3b4a5e', EMPTY = '#e9edf3';
+const RACK = '#3b4a5e';
+const LIGHT = { ink: '#0f1b2d', grey: '#687588', empty: '#e9edf3', mesh: 'rgba(15,27,45,.22)' };
+/** Dark viewport (ParaView / CFD style): the canvas is transparent over a dark background set in CSS. */
+const DARK = { ink: '#dfe6ee', grey: '#a3b3c6', empty: '#2a3544', mesh: 'rgba(223,230,238,.18)' };
 const PAD0 = { l: 34, r: 30, t: 24, b: 24 };
 /** Margins: dimension lines on the top and right, and room on the right for the second fan wall's labels. */
 const pads = (model) => (model.sides === 2 ? { ...PAD0, r: PAD0.l + 30 } : PAD0);
@@ -42,12 +46,14 @@ export function drawView(ctx, w, h, model, rec, o) {
   const ox = PAD.l, oy = PAD.t + g.V * s;           // model (0,0) at bottom-left
   const X = (v) => ox + v * s, Y = (v) => oy - v * s;
   const T = { s, ox, oy, X, Y, g };
+  const C = o.theme === 'dark' ? DARK : LIGHT, INK = C.ink, GREY = C.grey, EMPTY = C.empty;
   ctx.clearRect(0, 0, w, h);
   ctx.font = '600 11px Barlow, system-ui, sans-serif';
   ctx.textBaseline = 'middle';
 
   // temperature field (one sample per CSS pixel, bilinear within the plane)
   const pw = Math.max(1, Math.round(g.H * s)), ph = Math.max(1, Math.round(g.V * s));
+  const sc = rec && rec.field ? o.scalar : null;
   if (rec && rec.field) {
     const img = new ImageData(pw, ph), d = img.data, tv = new Float32Array(pw * ph);
     for (let py = 0; py < ph; py++) {
@@ -56,19 +62,27 @@ export function drawView(ctx, w, h, model, rec, o) {
         const hh = g.H * ((px + 0.5) / pw);
         const p = { x: 0, y: 0, z: 0 };
         p[g.ha] = hh; p[g.va] = vv; p[g.cutAxis] = g.cut;
-        const t = sampleT(rec.field, p.x, p.y, p.z), q = (py * pw + px) * 4;
+        const t = sc ? sc.at(p.x, p.y, p.z) : sampleT(rec.field, p.x, p.y, p.z), q = (py * pw + px) * 4;
         tv[py * pw + px] = t;
         if (Number.isNaN(t)) { d[q] = 59; d[q + 1] = 74; d[q + 2] = 94; d[q + 3] = 255; continue; }
-        const c = colour(t);
+        const c = sc ? colourOf(t, sc.lo, sc.hi, sc.bands) : colour(t);
         d[q] = c[0]; d[q + 1] = c[1]; d[q + 2] = c[2]; d[q + 3] = 255;
       }
     }
     const off = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(pw, ph) : Object.assign(document.createElement('canvas'), { width: pw, height: ph });
     off.getContext('2d').putImageData(img, 0, 0);
     ctx.drawImage(off, X(0), Y(g.V), pw, ph);
-    if (o.contours !== false) contours(ctx, tv, pw, ph, X(0), Y(g.V));
+    if (o.contours !== false) contours(ctx, tv, pw, ph, X(0), Y(g.V), sc ? levels(sc.lo, sc.hi, sc.bands) : null, o.theme === 'dark');
   } else {
     ctx.fillStyle = EMPTY; ctx.fillRect(X(0), Y(g.V), g.H * s, g.V * s);
+  }
+
+  if (o.mesh) {
+    const fa = { x: model.fx, y: model.fy, z: model.fz };
+    ctx.save(); ctx.strokeStyle = rec && rec.field ? 'rgba(255,255,255,.35)' : C.mesh; ctx.lineWidth = 0.6; ctx.beginPath();
+    for (const v of fa[g.ha]) { ctx.moveTo(X(v), Y(0)); ctx.lineTo(X(v), Y(g.V)); }
+    for (const v of fa[g.va]) { ctx.moveTo(X(0), Y(v)); ctx.lineTo(X(g.H), Y(v)); }
+    ctx.stroke(); ctx.restore();
   }
 
   const rect = (b) => [X(lo(b, g.ha)), Y(hi(b, g.va)), Math.max(1, (hi(b, g.ha) - lo(b, g.ha)) * s), Math.max(1, (hi(b, g.va) - lo(b, g.va)) * s)];
@@ -179,6 +193,7 @@ export function drawView(ctx, w, h, model, rec, o) {
   ctx.strokeStyle = GREY; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(sx, sy - 3); ctx.lineTo(sx, sy); ctx.lineTo(sx + sb.len * s, sy); ctx.lineTo(sx + sb.len * s, sy - 3); ctx.stroke();
   ctx.fillText(sb.label, sx + sb.len * s + 6, sy - 1);
+  if (o.triad !== false) triad(ctx, X(g.H) - 34, h - 8, g.ha, g.va, INK);
   return T;
 }
 
@@ -199,14 +214,16 @@ export function pick(T, px, py) {
 }
 
 /** Contour lines at every whole °C (marching squares on a 3 px lattice of the sampled field). */
-function contours(ctx, tv, pw, ph, x0, y0) {
+function contours(ctx, tv, pw, ph, x0, y0, lv, dark) {
   const S = 3, nx = Math.floor((pw - 1) / S) + 1, ny = Math.floor((ph - 1) / S) + 1;
   const at = (i, j) => tv[Math.min(ph - 1, j * S) * pw + Math.min(pw - 1, i * S)];
   let lo = Infinity, hi = -Infinity;
   for (let n = 0; n < tv.length; n++) { const t = tv[n]; if (t === t) { if (t < lo) lo = t; if (t > hi) hi = t; } }
   if (!(hi > lo)) return;
-  ctx.save(); ctx.lineWidth = 0.8; ctx.strokeStyle = 'rgba(15,27,45,.38)'; ctx.beginPath();
-  for (let L = Math.ceil(lo); L <= Math.floor(hi); L++) {
+  ctx.save(); ctx.lineWidth = 0.8; ctx.strokeStyle = dark ? 'rgba(10,14,20,.45)' : 'rgba(15,27,45,.38)'; ctx.beginPath();
+  const list = lv || Array.from({ length: Math.max(0, Math.floor(hi) - Math.ceil(lo) + 1) }, (_, n) => Math.ceil(lo) + n);
+  for (const L of list) {
+    if (L < lo || L > hi) continue;
     for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
       const a = at(i, j), b = at(i + 1, j), c = at(i + 1, j + 1), d = at(i, j + 1);
       if (a !== a || b !== b || c !== c || d !== d) continue;
@@ -249,5 +266,20 @@ function vectors(ctx, field, g, T, spacing) {
     }
     ctx.stroke();
   }
+  ctx.restore();
+}
+
+/** Small axis triad (model frame) at a corner: horizontal and vertical axes of the view. */
+function triad(ctx, x, y, ha, va, ink) {
+  const L = 18;
+  ctx.save(); ctx.lineWidth = 1.4; ctx.font = '700 10px Barlow, system-ui, sans-serif'; ctx.textBaseline = 'middle';
+  const col = { x: '#d9534f', y: '#3fae5a', z: '#3b7dd8' };
+  const arrow = (dx, dy, c, t) => {
+    ctx.strokeStyle = c; ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + dx, y + dy); ctx.stroke();
+    const a = Math.atan2(dy, dx); ctx.beginPath(); ctx.moveTo(x + dx, y + dy); ctx.lineTo(x + dx - 5 * Math.cos(a - 0.5), y + dy - 5 * Math.sin(a - 0.5)); ctx.lineTo(x + dx - 5 * Math.cos(a + 0.5), y + dy - 5 * Math.sin(a + 0.5)); ctx.fill();
+    ctx.textAlign = 'center'; ctx.fillText(t, x + dx + Math.sign(dx) * 7, y + dy + Math.sign(dy) * 7);
+  };
+  arrow(L, 0, col[ha], ha); arrow(0, -L, col[va], va);
+  ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(x, y, 1.6, 0, 7); ctx.fill();
   ctx.restore();
 }
