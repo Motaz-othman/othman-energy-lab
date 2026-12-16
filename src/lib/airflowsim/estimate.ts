@@ -1,19 +1,20 @@
 // Run time estimates for the grid buttons and the countdown during a run.
 // Time per solver step grows a little faster than the cell count (the pressure solver needs more iterations on
-// larger grids): ms/step ≈ BASE · cells^1.3 · mode factor · machine factor. The machine factor is learnt from the
+// larger grids): ms/step ≈ BASE · cells^1.1 · mode factor · machine factor (fitted 2026-12-16 to runs of 4.8k, 15k
+// and 68k cells: 20, 72 and 387 ms/step). The machine factor is learnt from the
 // last runs on this computer and kept in localStorage (nothing leaves the browser).
 import type { GridMode } from './ffdmodel';
 import type { RunProgress } from './ffdrunner';
 
-/** ms per step per cells^1.3 on a typical laptop browser (Quick grid), from measured runs. */
-const BASE = 4.2e-4;
+/** ms per step per cells^1.1 on a typical laptop browser (Quick grid), from measured runs. */
+const BASE = 1.8e-3;
 /** Smaller time steps on finer grids need more temperature sub-steps per step. */
-const MODE_F: Record<GridMode, number> = { quick: 1, standard: 1.25, fine: 1.6 };
+const MODE_F: Record<GridMode, number> = { quick: 1, standard: 1.05, fine: 1.05 };
 /** Typical steps to convergence (most runs converge in 200–450 steps). */
 export const TYPICAL_STEPS = 320;
-const KEY = 'af-speed-v1';
+const KEY = 'af-speed-v2';   // v2: new exponent, old factors no longer apply
 
-const model = (cells: number, mode: GridMode) => BASE * Math.pow(Math.max(1, cells), 1.3) * MODE_F[mode];
+const model = (cells: number, mode: GridMode) => BASE * Math.pow(Math.max(1, cells), 1.1) * MODE_F[mode];
 
 /** Machine speed factor (1 = typical laptop) from earlier runs on this computer. */
 export function machineFactor(): number {

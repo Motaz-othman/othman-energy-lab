@@ -101,6 +101,7 @@ export default function AirflowSim() {
       if (stopAll.current) throw new FfdCancelled();
       const h = runFfd({ wasmUrl: wasmUrl(), files: m.files, options: modelRunOptions(m) }, (pr) => upd(n, (j) => ({ ...j, prog: pr, hist: [...j.hist, pr] })));
       handle.current.push(h);
+      upd(n, (j) => ({ ...j, started: true }));
       const result = await h.result;
       upd(n, (j) => ({ ...j, done: true }));
       if (result.steps > 0 && width === 1) { calibrate(m.cells, sp.mode, result.ms / result.steps); setSpeed(machineFactor()); }
@@ -417,7 +418,7 @@ function Progress({ busy, speed, fT, fdT }) {
       <span><em>Max inlet</em>{p && Number.isFinite(p.maxInlet) ? fT(p.maxInlet) : '–'}</span>
       <span><em>Inlet change</em>{p ? `${fdT(p.dT, 2)} → ${fdT(0.1, 2)}` : '–'}</span>
       <span><em>Energy</em>{p && Number.isFinite(p.heat) ? <>{pct(p.heat, 1)} {Math.abs(p.heat - 1) <= CHECK_TOL ? '✓' : '…'}</> : '–'}</span>
-    </div> : <div className="af-chips">{jobs.map((j) => <span key={j.name}><em>{j.name}</em>{j.done ? 'done ✓' : j.prog ? `step ${j.prog.steps} · ${fmtDur(j.left)}` : 'waiting'}</span>)}</div>}
+    </div> : <div className="af-chips">{jobs.map((j) => <span key={j.name}><em>{j.name}</em>{j.done ? 'done ✓' : j.prog ? `step ${j.prog.steps} · ${fmtDur(j.left)}` : j.started ? 'starting' : 'waiting'}</span>)}</div>}
     {left > 180 && <p className="af-pnote">Long run: “Stop and show” gives the result so far, marked not converged.</p>}
   </div>;
 }
