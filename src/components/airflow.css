@@ -463,3 +463,10 @@ html .af-xl td.v{font-size:12px}
 .af-eqh{display:flex;align-items:baseline;gap:8px;font-size:13px}
 .af-eqh span{color:var(--text2);font-size:12px;margin-right:auto}
 .af-eqadd{display:flex;gap:6px;margin:4px 0}
+.af-srv{margin-top:10px}
+.af-srvmap{max-width:640px}
+.af-srvmap rect.sv-bad{stroke:#c62828;stroke-width:1}
+.af-srvscale{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text2);margin:2px 0 6px}
+.af-srvscale i{display:inline-block;width:160px;height:8px}
+.af-srvt td,.af-srvt th{font-size:12px;white-space:nowrap;padding-left:4px;padding-right:4px}
+.af-srvmap{max-height:420px}

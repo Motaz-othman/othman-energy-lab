@@ -74,7 +74,7 @@ export function readProject(text: string): { input: HallInput; mode: GridMode } 
   try { o = JSON.parse(text); } catch { throw new Error('Not a JSON file.'); }
   if (!o || o.app !== 'oenergylab-airflow-simulation' || typeof o.input !== 'object') throw new Error('Not a Data Hall Airflow Simulation project file.');
   const input: any = { ...DEFAULT_INPUT };
-  const optional: Record<string, string> = { turbulence: 'string', trays: 'boolean', columns: 'number', rh: 'number', tRho: 'number', customMax: 'number', customRecMin: 'number', customRecMax: 'number', fanControl: 'string', margin: 'number', airPct: 'number' };
+  const optional: Record<string, string> = { turbulence: 'string', trays: 'boolean', columns: 'number', rh: 'number', tRho: 'number', customMax: 'number', customRecMin: 'number', customRecMax: 'number', fanControl: 'string', margin: 'number', airPct: 'number', servers: 'number', ruPerServer: 'number' };
   for (const [k, v] of Object.entries(o.input)) {
     if (k === 'rackKW') { if (v && typeof v === 'object' && !Array.isArray(v)) input.rackKW = Object.fromEntries(Object.entries(v).filter(([id, x]) => /^R\d+-\d+$/.test(id) && typeof x === 'number' && Number.isFinite(x))); continue; }
     if (k === 'equip') {
@@ -86,7 +86,7 @@ export function readProject(text: string): { input: HallInput; mode: GridMode } 
     const def = (DEFAULT_INPUT as any)[k];
     const want = k in DEFAULT_INPUT ? (def === null ? 'number' : typeof def) : optional[k];
     if (!want) continue;
-    if (v === null && ['fwWidth', 'unitW', 'qMax', 'capKW', 'tRho', 'customRecMin', 'customRecMax'].includes(k)) { input[k] = null; continue; }
+    if (v === null && ['fwWidth', 'unitW', 'ruPerServer', 'qMax', 'capKW', 'tRho', 'customRecMin', 'customRecMax'].includes(k)) { input[k] = null; continue; }
     if (typeof v === want && (want !== 'number' || Number.isFinite(v))) input[k] = v;
   }
   const enums: Record<string, string[]> = { orientation: ['perpendicular', 'parallel'], fanWall: ['x0', 'y0'], containment: ['none', 'cold', 'hot'], leakage: ['low', 'medium', 'high'], cls: ['A1', 'A2', 'Custom'], turbulence: ['CHEN', 'CONSTANT'], unitFail: ['none', 'standby', 'nostandby'], fanControl: ['fixed', 'demand'] };

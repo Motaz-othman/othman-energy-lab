@@ -65,6 +65,8 @@ export interface HallInput {
   airPct?: number;
   /** Other heat sources in the room (PDU, CDU, other), modelled like racks: fan-cooled, intake face and exhaust face. */
   equip?: EquipInput[];
+  /** Servers per rack (default 10), or rack units per server (then servers = 42 U / that, rounded down). */
+  servers?: number; ruPerServer?: number | null;
   /** Relative humidity for the air density, % (default 50, typical supply air). */
   rh?: number;
   /** Air temperature for the density, °C (default: the supply temperature). */
@@ -103,6 +105,10 @@ export interface EquipInput {
   /** Intake on the face toward the fan wall ('-x', default) or away from it ('+x'). */
   facing?: '-x' | '+x';
 }
+
+/** Servers per rack: from the rack units per server when given (42 U rack), else the count (default 10). */
+export const serverCount = (inp: Pick<HallInput, 'servers' | 'ruPerServer'>) =>
+  inp.ruPerServer && inp.ruPerServer > 0 ? Math.max(1, Math.floor(42 / inp.ruPerServer)) : Math.max(1, Math.round(inp.servers ?? 10));
 
 export const rackId = (r: number, p: number) => `R${r + 1}-${String(p + 1).padStart(2, '0')}`;
 
@@ -282,6 +288,8 @@ export function checkInput(input: HallInput): string[] {
   for (const [id, k] of Object.entries(inp.rackKW ?? {})) if (!(k >= 0 && k <= 300)) e.push(`Load of rack ${id}: 0 to 300 kW.`);
   if (inp.airPct != null && !(inp.airPct >= 0 && inp.airPct <= 100)) e.push('Air-cooled share: 0 to 100 %.');
   (inp.equip ?? []).forEach((q, n) => { const nm = q.name || `${q.kind}-${n + 1}`; if (!(q.lx > 0 && q.ly > 0 && q.h > 0)) e.push(`${nm}: size must be more than zero.`); if (!(q.kW >= 0)) e.push(`${nm}: heat must be zero or more.`); if (q.dT != null && !(q.dT > 0)) e.push(`${nm}: air ΔT must be more than zero.`); });
+  if (inp.servers != null && !(inp.servers >= 1 && inp.servers <= 60)) e.push('Servers per rack: 1 to 60.');
+  if (inp.ruPerServer != null && !(inp.ruPerServer >= 1 && inp.ruPerServer <= 42)) e.push('Rack units per server: 1 to 42.');
   if ((inp.unitsOff ?? []).length >= (inp.unitsRun + inp.unitsStandby) * (inp.fanWalls === 2 ? 2 : 1)) e.push('At least one fan wall unit must stay on.');
   if (inp.qMax != null && !(inp.qMax > 0)) e.push('Maximum airflow per unit must be more than zero.');
   if (inp.fanControl === 'demand' && !((inp.margin ?? 1) >= 0.8 && (inp.margin ?? 1) <= 2)) e.push('Airflow margin: 0.8 to 2.');

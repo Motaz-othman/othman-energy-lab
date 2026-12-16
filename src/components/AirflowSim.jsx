@@ -1,7 +1,7 @@
 // Data Hall Airflow Simulation: React island. Inputs (left), run bar + views (centre), results datasheet (right).
 // Every result comes from the FFD simulation (src/lib/airflowsim), run in a Web Worker; SI inside, I-P at the edges.
 import { Component, Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { DEFAULT_INPUT, GRID, LEAK_FRACTION, buildModel, checkInput, resolveInput, rackId } from '../lib/airflowsim/ffdmodel';
+import { DEFAULT_INPUT, GRID, LEAK_FRACTION, buildModel, checkInput, resolveInput, rackId, serverCount } from '../lib/airflowsim/ffdmodel';
 import { modelRunOptions } from '../lib/airflowsim/ffdrunner';
 import { runFfd, FfdCancelled } from '../lib/airflowsim/ffdclient';
 import { makeField, summarise, CSS_GRADIENT, T_LO, T_HI, sampleT, sampleVel } from '../lib/airflowsim/field';
@@ -10,7 +10,7 @@ import { UNITS } from '../lib/airflowsim/units';
 import { VALIDATION } from '../lib/airflowsim/validation';
 import { stl, csv, projectJson, readProject } from '../lib/airflowsim/exports';
 import { openFoamCase } from '../lib/airflowsim/openfoam';
-import { SCALARS, scalarAt, autoRange, cssScale, streamlines, meshStats } from '../lib/airflowsim/scalars';
+import { SCALARS, scalarAt, autoRange, cssScale, colourOf, streamlines, meshStats } from '../lib/airflowsim/scalars';
 import { estimate, remainingSteps, stepMs, calibrate, fmtDur, machineFactor } from '../lib/airflowsim/estimate';
 import { drawView, viewHeight, viewGeom, pick, rackAt, unitAt } from './airflowDraw.js';
 import { drawIso, isoImage, pickFace } from './airflowIso.js';
@@ -224,6 +224,7 @@ export default function AirflowSim() {
             <MultiR sys={sys} label="Rack W×D×H" q="L" sep="×" items={[['aRw', inp.rackW, set('rackW'), 'Rack width'], ['aRd', inp.rackD, set('rackD'), 'Rack depth'], ['aRh', inp.rackH, set('rackH'), 'Rack height']]} />
             <NumR sys={sys} id="aP" label="Load per rack" q="P" v={inp.pRackKW} on={set('pRackKW')} />
             <NumR sys={sys} id="aDT" label="Server air ΔT" q="dT" v={inp.dT} on={set('dT')} />
+            <MultiR2 label="Servers per rack / U each" items={[<IntIn key="s" id="aSrv" v={inp.servers ?? 10} on={set('servers')} max={60} aria="Servers per rack" />, <input key="u" id="aRu" type="number" min="1" max="42" step="1" placeholder="–" aria-label="Rack units per server (optional, 42 U rack)" value={inp.ruPerServer ?? ''} onChange={(e) => set('ruPerServer')(e.target.value === '' ? null : +e.target.value)} />]} unit={`= ${serverCount(inp)}`} />
             <RackLoads inp={inp} setInp={setInp} open={rlOpen} setOpen={setRlOpen} />
             <PlainR id="aAir" label="Air-cooled share" unit="%" v={inp.airPct ?? null} on={(v) => set('airPct')(v)} empty="100" />
             {(inp.airPct ?? 100) < 100 && <p className="af-check">Liquid share {fmtN(100 - inp.airPct, 0)} % ({fmtN(((100 - inp.airPct) / 100) * (preview ? preview.racks.reduce((a, r) => a + r.kW, 0) : 0), 0)} kW) goes to liquid cooling and is not in the room air. Size it with the <a href="/data-centers/rack-cooling/">Liquid Rack Cooling</a> tool.</p>}
@@ -481,6 +482,9 @@ function EquipList({ sys, inp, setInp, placing, setPlacing }) {
     <p className="af-check">{eq.length ? 'x is the distance from the fan wall, y the position along it (lower-left corner).' : 'No equipment in the room. Add PDUs, CDUs or other heat sources; each is a fan-cooled block like a rack.'}</p>
     <div className="af-eqadd">{['PDU', 'CDU', 'Other'].map((k) => <button key={k} type="button" className="af-btn" onClick={() => add(k)}>+ {k}</button>)}</div>
   </div>;
+}
+function MultiR2({ label, items, unit }) {
+  return <div className="af-r af-multi"><span className="af-lbl">{label}</span><span className="af-boxes n2">{items[0]}<i>/</i>{items[1]}</span><span className="af-u">{unit}</span></div>;
 }
 function MultiInt({ label, sep, items }) {
   return <div className="af-r af-multi"><span className="af-lbl">{label}</span>
@@ -878,6 +882,7 @@ function Results({ rec, stale, sys, fT, fdT, fQ, fP, onX, onP }) {
       : (flow.ar < 1 && model.standby === 0 && r.maxInlet <= c.allMax) ? 'The running units supply less air than the racks draw and there is no standby unit.'
         : `Rack inlets above ${cn} ${inp.cls === 'Custom' ? 'maximum' : 'allowable'} ${fT(c.allMax, 1)}.`;
   const minIn = Math.min(...sum.racks.map((k) => k.tIn));
+  const hotS = (sum.servers ?? []).reduce((a, x) => (!a || x.tIn > a.tIn ? x : a), null);
   const dpOk = inp.containment === 'none' ? null : sum.lowDP.length === 0;
   const minDP = Math.min(...sum.dP), maxDP = Math.max(...sum.dP);
   const ok = 'OK', warn = 'CHECK', bad = 'FAIL';
@@ -889,6 +894,7 @@ function Results({ rec, stale, sys, fT, fdT, fQ, fP, onX, onP }) {
   const groups = [
     ['Rack inlet', [
       [`Max inlet temp. (${r.worst?.id ?? '–'})`, [tMax[0] + band, tMax[1]], `≤ ${fT(c.recMax, 0)} rec · ${fT(c.allMax, 0)} allow`, r.maxInlet > c.allMax ? bad : r.maxInlet > c.recMax ? warn : ok],
+      ...(sum.servers?.length ? [[`Max server inlet (${hotS.rack} #${hotS.n})`, U(fT(hotS.tIn)), `≤ ${fT(c.recMax, 0)} rec · ${fT(c.allMax, 0)} allow`, hotS.tIn > c.allMax ? bad : hotS.tIn > c.recMax ? warn : ok]] : []),
       ['Min inlet temp.', U(fT(minIn)), `≥ ${fT(c.recMin, 0)} rec`, minIn < c.allMin ? bad : minIn < c.recMin ? warn : ok],
       ['RCI HI / LO', [`${fmtN(Math.max(0, r.rciHi), 0)} / ${fmtN(Math.max(0, r.rciLo), 0)}`, '%'], '≥ 96 % good', r.rciHi < 91 ? bad : r.rciHi < 96 ? warn : ok],
       ['RTI', [fmtN(r.rti, 0), '%'], '100 % balanced', r.rti < 85 || r.rti > 105 ? warn : ''],
@@ -904,7 +910,7 @@ function Results({ rec, stale, sys, fT, fdT, fQ, fP, onX, onP }) {
     ]],
   ];
   return <div className="af-sheet af-results">
-    <div className="af-shead"><h3>Results</h3><span>{CONT_SHORT[inp.containment]} · {rec.mode} · {inp.rows} × {inp.racksPerRow} racks · {fmtN(inp.rows * inp.racksPerRow * inp.pRackKW, 0)} kW</span>
+    <div className="af-shead"><h3>Results</h3><span>{CONT_SHORT[inp.containment]} · {rec.mode} · {inp.rows} × {inp.racksPerRow} racks · {fmtN(model.heatKW ?? inp.rows * inp.racksPerRow * inp.pRackKW, 0)} kW to air</span>
       <span className="af-xp"><button type="button" id="xport" onClick={onX} disabled={stale}>Excel</button><button type="button" id="xpdf" onClick={onP} disabled={stale}>PDF</button></span></div>
     {stale && <p className="af-stale" role="status">Inputs changed since this run. Run again to update the results.</p>}
     <div className="af-verdict"><span className={`af-stamp s-${r.verdict}`}>{VERDICT[r.verdict]}</span><span>{vtext}</span></div>
@@ -918,8 +924,35 @@ function Results({ rec, stale, sys, fT, fdT, fQ, fP, onX, onP }) {
     <div className="af-chartbar"><b>Hottest row (row {sum.worstRow[0] ? sum.worstRow[0].row + 1 : '–'})</b>
       <span className="af-tog af-tog-sm" role="group" aria-label="Chart">{[['t', 'Inlet'], ['dp', 'Pressure']].map(([k, t]) => <button key={k} type="button" aria-pressed={chart === k} onClick={() => setChart(k)}>{t}</button>)}</span></div>
     <RowChart rec={rec} mode={chart} c={c} cls={inp.cls === 'Custom' ? 'Custom' : inp.cls} fT={fT} sys={sys} />
+    {sum.servers?.length > 0 && <ServerView rec={rec} c={c} fT={fT} fQ={fQ} />}
     {sum.hints.length > 0 && <div className="af-recs"><b>Recommendations</b><ol>{sum.hints.map((h) => <li key={h.id}>{h.text}</li>)}</ol></div>}
     <p className="af-foot">{DISCLAIMER}</p>
+  </div>;
+}
+
+/** Server inlets: rack-front elevations coloured by server inlet (rows stacked, racks across, servers up), and the hottest servers. */
+function ServerView({ rec, c, fT, fQ }) {
+  const { sum, inp, model } = rec, S = sum.servers, N = serverCount(inp);
+  const lo = inp.tSup, hi = Math.max(c.allMax, ...S.map((x) => x.tIn));
+  const rpr = inp.racksPerRow, cw = Math.max(10, Math.min(26, 560 / rpr)), ch = Math.max(4, Math.min(9, 90 / N)), L = 34, gap = 14;
+  const W = L + rpr * cw + 8, rows = inp.rows, H = rows * (N * ch + gap) + 12;
+  const by = new Map(S.map((x) => [`${x.rack}#${x.n}`, x]));
+  const hot = [...S].sort((a, b) => b.tIn - a.tIn).slice(0, 10);
+  const st = (t) => (t > c.allMax ? 'FAIL' : t > c.recMax ? 'CHECK' : 'OK');
+  return <div className="af-srv">
+    <div className="af-chartbar"><b>Server inlets – rack fronts ({N} servers per rack, #1 at the bottom)</b></div>
+    <svg className="af-chart af-srvmap" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Rack front elevations coloured by server inlet temperature">
+      {Array.from({ length: rows }, (_, r) => { const y0 = 6 + r * (N * ch + gap); return <g key={r}>
+        <text x={L - 6} y={y0 + (N * ch) / 2 + 3} textAnchor="end">R{r + 1}</text>
+        {Array.from({ length: rpr }, (_, p) => Array.from({ length: N }, (_, n) => { const x = by.get(`${rackId(r, p)}#${n + 1}`); if (!x) return null; const [R, G, B] = colourOf(x.tIn, lo, hi);
+          return <rect key={`${p}-${n}`} x={L + p * cw + 0.5} y={y0 + (N - 1 - n) * ch} width={cw - 1} height={ch - 0.6} fill={`rgb(${R},${G},${B})`} className={x.tIn > c.allMax ? 'sv-bad' : ''}><title>{`${x.rack} server ${x.n}: ${fT(x.tIn)}`}</title></rect>; }))}
+        {Array.from({ length: rpr }, (_, p) => (rpr <= 14 || p % 2 === 0) && r === rows - 1 && <text key={p} x={L + (p + 0.5) * cw} y={y0 + N * ch + 10} textAnchor="middle">{p + 1}</text>)}
+      </g>; })}
+    </svg>
+    <p className="af-srvscale"><span>{fT(lo, 0)}</span><i style={{ background: cssScale(0) }} /><span>{fT(hi, 0)}</span></p>
+    <table className="af-xl af-srvt"><thead><tr><th>No.</th><th>Rack</th><th>Server</th><th>Height</th><th>Inlet</th><th>Load</th><th>Airflow</th><th>Status</th></tr></thead>
+      <tbody>{hot.map((x, i) => <tr key={`${x.rack}#${x.n}`}><td className="no">{i + 1}</td><td>{x.rack}</td><td>{x.n} / {N}</td><td>{x.z0.toFixed(2)}–{x.z1.toFixed(2)} m</td><td className="v">{fT(x.tIn)}</td><td className="v">{fmtN(x.kW, 2)} kW</td><td className="v">{fQ(x.q)}</td><td className={`st x-${st(x.tIn).toLowerCase()}`}>{st(x.tIn)}</td></tr>)}</tbody></table>
+    <p className="af-check">Each server draws its share of the rack airflow (rack air-cooled load ÷ {N} at the server ΔT); its inlet is the air in front of the rack averaged over the server's height, plus the blanking-panel leak.</p>
   </div>;
 }
 
@@ -979,7 +1012,7 @@ function inputTable(inp0, sys) {
     ['Ceiling return plenum', inp.plenum ? 'yes' : 'no', ''], ['Site altitude', v('L', inp.altitude, 0), u('L').label],
     ['Rows', inp.rows, ''], ['Racks per row', inp.racksPerRow, ''],
     ['Rack width', v('L', inp.rackW), u('L').label], ['Rack depth', v('L', inp.rackD), u('L').label], ['Rack height', v('L', inp.rackH), u('L').label],
-    ['Load per rack', inp.pRackKW, 'kW'], ...(Object.keys(inp.rackKW ?? {}).length ? [['Racks with their own load', Object.entries(inp.rackKW).map(([k, v]) => `${k} ${v}`).join(', '), 'kW']] : []),
+    ['Servers per rack', inp.ruPerServer ? `${serverCount(inp)} (${inp.ruPerServer} U each, 42 U rack)` : serverCount(inp), ''], ['Load per rack', inp.pRackKW, 'kW'], ...(Object.keys(inp.rackKW ?? {}).length ? [['Racks with their own load', Object.entries(inp.rackKW).map(([k, v]) => `${k} ${v}`).join(', '), 'kW']] : []),
     ...((inp.airPct ?? 100) < 100 ? [['Air-cooled share of rack load', inp.airPct, '%']] : []),
     ...(inp.equip ?? []).map((e, n) => [`${e.name || `${e.kind}-${n + 1}`} (heat source)`, `${e.kW} kW · ${e.lx}×${e.ly}×${e.h} m at x ${e.x}, y ${e.y} · ΔT ${e.dT ?? 10} K`, '']), ['Server air ΔT', v('dT', inp.dT), u('dT').label], ['Row orientation', inp.orientation, ''],
     ['Cold aisle width', v('L', inp.coldAisle), u('L').label], ['Hot aisle width', v('L', inp.hotAisle), u('L').label],
