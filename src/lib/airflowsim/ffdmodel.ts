@@ -32,6 +32,8 @@ export interface HallInput {
   leakage: Leakage;
   endDoors: boolean;
   cls: AshraeClass;
+  /** Custom criterion (cls 'Custom'): maximum server inlet, and an optional recommended band, °C. */
+  customMax?: number | null; customRecMin?: number | null; customRecMax?: number | null;
   altitude: number;
   /** Turbulence model (default CHEN, the zero-equation model; CONSTANT = constant eddy viscosity). */
   turbulence?: 'CHEN' | 'CONSTANT';
@@ -239,6 +241,7 @@ export function checkInput(input: HallInput): string[] {
   if (inp.autoSize && !((inp.fwClear ?? 3) >= 0.5 && (inp.endClear ?? 1.2) >= 0.6)) e.push('Clearances: at least 0.5 m at the fan wall and 0.6 m at the row ends.');
   if (!(inp.unitsStandby >= 0 && Number.isInteger(inp.unitsStandby))) e.push('Standby units: a whole number, zero or more.');
   if (!(inp.pRackKW >= 0)) e.push('Load per rack must be zero or more.');
+  if (inp.cls === 'Custom' && !((inp.customMax ?? 27) > 15 && (inp.customMax ?? 27) < 60)) e.push('Custom maximum server inlet: 15 to 60 °C.');
   if (inp.rh != null && !(inp.rh >= 0 && inp.rh <= 100)) e.push('Relative humidity: 0 to 100 %.');
   if (inp.rackH >= inp.H - 0.2) e.push('Racks must be at least 0.2 m lower than the ceiling.');
   if (!(inp.fwTop > inp.fwBottom && inp.fwBottom >= 0 && inp.fwTop <= inp.H)) e.push('Fan wall unit discharge must lie between the floor and the ceiling.');

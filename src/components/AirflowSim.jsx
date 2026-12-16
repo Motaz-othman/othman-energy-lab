@@ -5,7 +5,7 @@ import { DEFAULT_INPUT, GRID, LEAK_FRACTION, buildModel, checkInput, resolveInpu
 import { modelRunOptions } from '../lib/airflowsim/ffdrunner';
 import { runFfd, FfdCancelled } from '../lib/airflowsim/ffdclient';
 import { makeField, summarise, CSS_GRADIENT, T_LO, T_HI, sampleT, sampleVel } from '../lib/airflowsim/field';
-import { CLASSES, flowCheck, rciRating } from '../lib/airflowsim/metrics';
+import { CLASSES, flowCheck, limitsOf, rciRating } from '../lib/airflowsim/metrics';
 import { UNITS } from '../lib/airflowsim/units';
 import { VALIDATION } from '../lib/airflowsim/validation';
 import { stl, csv, projectJson, readProject } from '../lib/airflowsim/exports';
@@ -90,7 +90,7 @@ export default function AirflowSim() {
   const rec = exact || runs[0] || null;
   const stale = rec && !exact;
   const model = rec && !stale ? rec.model : preview || rec?.model;
-  const lim = CLASSES[(rec?.inp || inp).cls];
+  const lim = limitsOf(rec?.inp || inp);
   const live = rec && !stale ? rec : null;
   const auto = useMemo(() => autoRange(fld, live?.field ?? null, live?.model ?? null), [fld, live]);
   const scalar = useMemo(() => (live ? { kind: fld, at: scalarAt(fld, live.field, live.model), lo: (rng ?? auto)[0], hi: (rng ?? auto)[1], bands } : null), [live, fld, rng, auto, bands]);
@@ -230,11 +230,14 @@ export default function AirflowSim() {
             <SelR id="aFail" label="Unit failure" v={inp.unitFail ?? 'none'} on={set('unitFail')} opts={Object.entries(FAIL)} />
             {flow && <p className={`af-check${flow.ar < 1 ? ' bad' : ''}`}>Need {fQ(flow.qReq)} · supply {fQ(flow.qSup)} · ratio <b>{fmtN(flow.ar, 2)}</b> {flow.ar < 1 ? '▲ less air than the racks draw' : '✓'}</p>}
           </Sec>
-          <Sec title="Airflow management" sum={`${inp.leakage} leakage · ${inp.cls}`}>
+          <Sec title="Airflow management" sum={`${inp.leakage} leakage · ${inp.cls === 'Custom' ? `max ${fT(inp.customMax ?? 27, 0)}` : inp.cls}`}>
             <SegR label="Leakage" v={inp.leakage} on={set('leakage')} opts={[['low', 'Low'], ['medium', 'Med'], ['high', 'High']]} />
             <SegR label="End-of-row doors" v={inp.endDoors ? 'y' : 'n'} on={(v) => set('endDoors')(v === 'y')} opts={[['y', 'Yes'], ['n', 'No']]} />
-            <SegR label="ASHRAE class" v={inp.cls} on={set('cls')} opts={[['A1', 'A1'], ['A2', 'A2']]} />
-            <p className="af-check">{inp.cls} recommended {fT(CLASSES[inp.cls].recMin, 0)}–{fT(CLASSES[inp.cls].recMax, 0)}, allowable {fT(CLASSES[inp.cls].allMin, 0)}–{fT(CLASSES[inp.cls].allMax, 0)}</p>
+            <SegR label="Pass criterion" v={inp.cls} on={set('cls')} opts={[['A1', 'A1'], ['A2', 'A2'], ['Custom', 'Custom']]} />
+            {inp.cls === 'Custom' && <>
+              <NumR sys={sys} id="aCmax" label="Max server inlet" q="T" v={inp.customMax ?? 27} on={set('customMax')} />
+              <MultiR sys={sys} label="Recommended (optional)" q="T" sep="–" items={[['aCrl', inp.customRecMin ?? null, set('customRecMin'), 'Recommended minimum', '18'], ['aCrh', inp.customRecMax ?? null, set('customRecMax'), 'Recommended maximum', 'none']]} /></>}
+            <p className="af-check">{(() => { const c = limitsOf(inp); return inp.cls === 'Custom' ? `Pass: every server inlet ≤ ${fT(c.recMax, 1)}${c.band ? `; warning up to ${fT(c.allMax, 1)}` : ''}` : `${inp.cls} recommended ${fT(c.recMin, 0)}–${fT(c.recMax, 0)}, allowable ${fT(c.allMin, 0)}–${fT(c.allMax, 0)}`; })()}</p>
           </Sec>
           <TreeGroup label="Mesh and solver" />
           <details className="af-adv af-node">
@@ -401,7 +404,7 @@ function IntR({ id, label, v, on, max }) {
 }
 function MultiR({ sys, label, q, sep, items }) {
   return <div className="af-r af-multi"><span className="af-lbl">{label}</span>
-    <span className={`af-boxes n${items.length}`}>{items.map(([id, v, on, aria], n) => <Fragment key={id}>{n > 0 && <i>{sep}</i>}<NumIn sys={sys} id={id} q={q} v={v} on={on} aria={`${aria} (${UNITS[sys][q].label})`} /></Fragment>)}</span>
+    <span className={`af-boxes n${items.length}`}>{items.map(([id, v, on, aria, empty], n) => <Fragment key={id}>{n > 0 && <i>{sep}</i>}<NumIn sys={sys} id={id} q={q} v={v} on={on} empty={empty} aria={`${aria} (${UNITS[sys][q].label})`} /></Fragment>)}</span>
     <span className="af-u">{UNITS[sys][q].label}</span></div>;
 }
 function MultiInt({ label, sep, items }) {
@@ -782,12 +785,12 @@ const VERDICT = { pass: 'PASS', warning: 'WARNING', fail: 'FAIL' };
 
 function Results({ rec, stale, sys, fT, fdT, fQ, fP, onX, onP }) {
   const { sum, result, model, inp } = rec;
-  const r = sum.res, c = CLASSES[inp.cls], flow = model.flow;
+  const r = sum.res, c = limitsOf(inp), flow = model.flow, cn = inp.cls === 'Custom' ? 'the custom' : `ASHRAE ${inp.cls}`;
   const [chart, setChart] = useState('t');
-  const vtext = r.verdict === 'pass' ? `All rack inlets within ASHRAE ${inp.cls} recommended.`
-    : r.verdict === 'warning' ? `Some rack inlets above ${inp.cls} recommended ${fT(c.recMax, 0)}, all within allowable ${fT(c.allMax, 0)}.`
+  const vtext = r.verdict === 'pass' ? `All rack inlets within ${cn} ${c.band ? 'recommended range' : `maximum ${fT(c.allMax, 1)}`}.`
+    : r.verdict === 'warning' ? `Some rack inlets above ${cn} recommended ${fT(c.recMax, 1)}, all within ${inp.cls === 'Custom' ? 'the maximum' : 'allowable'} ${fT(c.allMax, 1)}.`
       : (flow.ar < 1 && model.standby === 0 && r.maxInlet <= c.allMax) ? 'The running units supply less air than the racks draw and there is no standby unit.'
-        : `Rack inlets above ${inp.cls} allowable ${fT(c.allMax, 0)}.`;
+        : `Rack inlets above ${cn} ${inp.cls === 'Custom' ? 'maximum' : 'allowable'} ${fT(c.allMax, 1)}.`;
   const minIn = Math.min(...sum.racks.map((k) => k.tIn));
   const dpOk = inp.containment === 'none' ? null : sum.lowDP.length === 0;
   const minDP = Math.min(...sum.dP), maxDP = Math.max(...sum.dP);
@@ -828,7 +831,7 @@ function Results({ rec, stale, sys, fT, fdT, fQ, fP, onX, onP }) {
     </table>
     <div className="af-chartbar"><b>Hottest row (row {sum.worstRow[0] ? sum.worstRow[0].row + 1 : '–'})</b>
       <span className="af-tog af-tog-sm" role="group" aria-label="Chart">{[['t', 'Inlet'], ['dp', 'Pressure']].map(([k, t]) => <button key={k} type="button" aria-pressed={chart === k} onClick={() => setChart(k)}>{t}</button>)}</span></div>
-    <RowChart rec={rec} mode={chart} c={c} cls={inp.cls} fT={fT} sys={sys} />
+    <RowChart rec={rec} mode={chart} c={c} cls={inp.cls === 'Custom' ? 'Custom' : inp.cls} fT={fT} sys={sys} />
     {sum.hints.length > 0 && <div className="af-recs"><b>Recommendations</b><ol>{sum.hints.map((h) => <li key={h.id}>{h.text}</li>)}</ol></div>}
     <p className="af-foot">{DISCLAIMER}</p>
   </div>;
@@ -897,7 +900,7 @@ function inputTable(inp0, sys) {
     ['Unit failure', FAIL[inp.unitFail ?? 'none'], ''],
     ['Airflow per unit', v('Q', inp.qUnit), u('Q').label], ['Supply air temperature', v('T', inp.tSup), u('T').label],
     ['Unit width', inp.unitW ? v('L', inp.unitW) : 'shared wall width', inp.unitW ? u('L').label : ''], ['Unit discharge, above floor', `${v('L', inp.fwBottom)}–${v('L', inp.fwTop)}`, u('L').label], ...(inp.unitW ? [] : [['Fan wall width', v('L', inp.fwWidth), inp.fwWidth == null ? '' : u('L').label]]),
-    ['Containment', CONT_SHORT[inp.containment], ''], ['Leakage', inp.leakage, ''], ['End-of-row doors', inp.endDoors ? 'yes' : 'no', ''], ['ASHRAE class', inp.cls, ''],
+    ['Containment', CONT_SHORT[inp.containment], ''], ['Leakage', inp.leakage, ''], ['End-of-row doors', inp.endDoors ? 'yes' : 'no', ''], ['Pass criterion', limitsOf(inp).name, ''],
   ];
 }
 
@@ -938,7 +941,7 @@ function mapImage(rec, view, cut, sys, vectors = 0, kind = null) {
   c.width = w * 2; c.height = h * 2;
   const ctx = c.getContext('2d'); ctx.setTransform(2, 0, 0, 2, 0, 0);
   const uT = UNITS[sys].T;
-  drawView(ctx, w, h, rec.model, rec, { view, cut, vectors, limits: CLASSES[rec.inp.cls], fmtL: (m) => `${UNITS[sys].L.fromSI(m).toFixed(1)} ${UNITS[sys].L.label}`, fmtT: (t) => `${uT.fromSI(t).toFixed(1)} ${uT.label}`, scaleBar: sys === 'SI' ? { len: 5, label: '5 m' } : { len: 6.096, label: '20 ft' },
+  drawView(ctx, w, h, rec.model, rec, { view, cut, vectors, limits: limitsOf(rec.inp), fmtL: (m) => `${UNITS[sys].L.fromSI(m).toFixed(1)} ${UNITS[sys].L.label}`, fmtT: (t) => `${uT.fromSI(t).toFixed(1)} ${uT.label}`, scaleBar: sys === 'SI' ? { len: 5, label: '5 m' } : { len: 6.096, label: '20 ft' },
     scalar: kind ? (() => { const [lo, hi] = autoRange(kind, rec.field, rec.model); return { kind, at: scalarAt(kind, rec.field, rec.model), lo, hi, bands: 0 }; })() : undefined, triad: true });
   return c.toDataURL('image/png');
 }

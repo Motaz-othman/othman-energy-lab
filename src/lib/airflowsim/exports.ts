@@ -82,7 +82,7 @@ export function readProject(text: string): { input: HallInput; mode: GridMode } 
     if (v === null && (k === 'fwWidth' || k === 'unitW')) { input[k] = null; continue; }
     if (typeof v === want && (want !== 'number' || Number.isFinite(v))) input[k] = v;
   }
-  const enums: Record<string, string[]> = { orientation: ['perpendicular', 'parallel'], fanWall: ['x0', 'y0'], containment: ['none', 'cold', 'hot'], leakage: ['low', 'medium', 'high'], cls: ['A1', 'A2'], turbulence: ['CHEN', 'CONSTANT'], unitFail: ['none', 'standby', 'nostandby'] };
+  const enums: Record<string, string[]> = { orientation: ['perpendicular', 'parallel'], fanWall: ['x0', 'y0'], containment: ['none', 'cold', 'hot'], leakage: ['low', 'medium', 'high'], cls: ['A1', 'A2', 'Custom'], turbulence: ['CHEN', 'CONSTANT'], unitFail: ['none', 'standby', 'nostandby'] };
   for (const [k, ok] of Object.entries(enums)) if (k in input && !ok.includes(input[k])) input[k] = (DEFAULT_INPUT as any)[k] ?? undefined;
   if (input.fanWalls !== 1 && input.fanWalls !== 2) input.fanWalls = 1;
   if (!('autoSize' in o.input)) input.autoSize = false;   // files saved before auto-size keep their hall size

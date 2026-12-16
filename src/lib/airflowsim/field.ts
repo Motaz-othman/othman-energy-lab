@@ -2,7 +2,7 @@
 // results summary (all KPIs, verdict and hints come from here, i.e. from the simulation).
 import type { FfdModel } from './ffdmodel';
 import type { RunResult } from './ffdrunner';
-import { CLASSES, hallResults, hints, type HallResults, type Hint, type RackResult } from './metrics';
+import { CLASSES, limitsOf, hallResults, hints, type HallResults, type Hint, type RackResult } from './metrics';
 
 /** Colour scale of all maps, °C. */
 export const T_LO = 18, T_HI = 38;
@@ -155,12 +155,12 @@ export function summarise(m: FfdModel, r: RunResult): Summary {
   const tIn = r.rackTin.map(t => t + rise);
   const racks: RackResult[] = m.racks.map((k, n) => ({ id: k.id, row: k.row, pos: k.pos, tIn: tIn[n] }));
   const tRet = returnTemp(m, r);
-  const res = hallResults({ racks, tRet, tSup: inp.tSup, dTserver: inp.dT, flow: m.flow, cls: inp.cls, standby: m.standby ?? inp.unitsStandby,
+  const res = hallResults({ racks, tRet, tSup: inp.tSup, dTserver: inp.dT, flow: m.flow, cls: limitsOf(inp), standby: m.standby ?? inp.unitsStandby,
     tOutAvg: r.rackTin.length ? r.rackTin.reduce((a, x) => a + x, 0) / r.rackTin.length + inp.dT : NaN });
   const far = farEndHot(m, tIn);
   const dP = rackDP(m, r);
   const lowDP = inp.containment === 'none' ? [] : m.racks.filter((_, n) => dP[n] < DP_MIN).map(k => k.id);
-  const h = hints({ res, flow: m.flow, containment: inp.containment, endDoors: inp.endDoors, farEndHot: far, cls: inp.cls, tSup: inp.tSup, lowDP, minDP: inp.containment === 'none' ? NaN : Math.min(...dP), nRacks: m.racks.length, reach: m.reach, sides: m.sides });
+  const h = hints({ res, flow: m.flow, containment: inp.containment, endDoors: inp.endDoors, farEndHot: far, cls: limitsOf(inp), tSup: inp.tSup, lowDP, minDP: inp.containment === 'none' ? NaN : Math.min(...dP), nRacks: m.racks.length, reach: m.reach, sides: m.sides });
   const worstRow = res.worst ? racks.filter(k => k.row === res.worst!.row).sort((a, b) => a.pos - b.pos) : [];
   const last = r.history[r.history.length - 1];
   return { racks, dP, lowDP, tRet, res, hints: h, worstRow, farEndHot: far, heat: last?.heat ?? NaN, imbalance: last?.imbalance ?? NaN };

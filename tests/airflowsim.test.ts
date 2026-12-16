@@ -122,3 +122,20 @@ describe('moist air density (item 7)', () => {
     expect(moistDensity(20, 1500, 50)).toBeLessThan(moistDensity(20, 0, 50) * 0.85);
   });
 });
+
+import { limitsOf } from '../src/lib/airflowsim/metrics';
+describe('custom pass criterion (item 6)', () => {
+  it('maximum only: pass up to the maximum, RCI as the share within it', () => {
+    const c = limitsOf({ cls: 'Custom', customMax: 25 });
+    expect(c.recMax).toBe(25); expect(c.band).toBe(false); expect(c.name).toMatch(/Custom: maximum server inlet 25.0/);
+    expect(verdict([22, 24.9], c, 1.1, 1)).toBe('pass');
+    expect(verdict([22, 25.5], c, 1.1, 1)).toBe('fail');
+    expect(rciHi([22, 26], c.recMax, c.allMax)).toBe(50);
+  });
+  it('with a recommended band: warning between the band and the maximum', () => {
+    const c = limitsOf({ cls: 'Custom', customMax: 30, customRecMin: 18, customRecMax: 25 });
+    expect(verdict([22, 27], c, 1.1, 1)).toBe('warning');
+    expect(rciHi([22, 27], c.recMax, c.allMax)).toBeCloseTo((1 - 2 / (5 * 2)) * 100, 9);
+    expect(limitsOf({ cls: 'A1' }).name).toBe('ASHRAE A1');
+  });
+});
