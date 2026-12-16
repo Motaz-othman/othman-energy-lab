@@ -74,16 +74,25 @@ export function readProject(text: string): { input: HallInput; mode: GridMode } 
   try { o = JSON.parse(text); } catch { throw new Error('Not a JSON file.'); }
   if (!o || o.app !== 'oenergylab-airflow-simulation' || typeof o.input !== 'object') throw new Error('Not a Data Hall Airflow Simulation project file.');
   const input: any = { ...DEFAULT_INPUT };
-  const optional: Record<string, string> = { turbulence: 'string', trays: 'boolean', columns: 'number' };
+  const optional: Record<string, string> = { turbulence: 'string', trays: 'boolean', columns: 'number', rh: 'number', tRho: 'number', customMax: 'number', customRecMin: 'number', customRecMax: 'number', fanControl: 'string', margin: 'number', airPct: 'number', servers: 'number', ruPerServer: 'number' };
   for (const [k, v] of Object.entries(o.input)) {
+    if (k === 'rackKW') { if (v && typeof v === 'object' && !Array.isArray(v)) input.rackKW = Object.fromEntries(Object.entries(v).filter(([id, x]) => /^R\d+-\d+$/.test(id) && typeof x === 'number' && Number.isFinite(x))); continue; }
+    if (k === 'equip') {
+      if (Array.isArray(v)) input.equip = v.filter((e: any) => e && ['PDU', 'CDU', 'Other'].includes(e.kind) && ['x', 'y', 'lx', 'ly', 'h', 'kW'].every((n) => Number.isFinite(e[n])))
+        .map((e: any) => ({ kind: e.kind, x: e.x, y: e.y, lx: e.lx, ly: e.ly, h: e.h, kW: e.kW, ...(Number.isFinite(e.dT) ? { dT: e.dT } : {}), ...(e.facing === '+x' ? { facing: '+x' } : {}), ...(typeof e.name === 'string' ? { name: e.name.slice(0, 40) } : {}) }));
+      continue;
+    }
+    if (k === 'unitsOff') { if (Array.isArray(v)) input.unitsOff = v.filter((x) => Number.isInteger(x) && x >= 0); continue; }
     const def = (DEFAULT_INPUT as any)[k];
     const want = k in DEFAULT_INPUT ? (def === null ? 'number' : typeof def) : optional[k];
     if (!want) continue;
-    if (v === null && (k === 'fwWidth' || k === 'unitW')) { input[k] = null; continue; }
+    if (v === null && ['fwWidth', 'unitW', 'ruPerServer', 'qMax', 'capKW', 'tRho', 'customRecMin', 'customRecMax'].includes(k)) { input[k] = null; continue; }
     if (typeof v === want && (want !== 'number' || Number.isFinite(v))) input[k] = v;
   }
-  const enums: Record<string, string[]> = { orientation: ['perpendicular', 'parallel'], fanWall: ['x0', 'y0'], containment: ['none', 'cold', 'hot'], leakage: ['low', 'medium', 'high'], cls: ['A1', 'A2'], turbulence: ['CHEN', 'CONSTANT'], unitFail: ['none', 'standby', 'nostandby'] };
+  const enums: Record<string, string[]> = { orientation: ['perpendicular', 'parallel'], fanWall: ['x0', 'y0'], containment: ['none', 'cold', 'hot'], leakage: ['low', 'medium', 'high'], cls: ['A1', 'A2', 'Custom'], turbulence: ['CHEN', 'CONSTANT'], unitFail: ['none', 'standby', 'nostandby'], fanControl: ['fixed', 'demand'] };
   for (const [k, ok] of Object.entries(enums)) if (k in input && !ok.includes(input[k])) input[k] = (DEFAULT_INPUT as any)[k] ?? undefined;
+  if (!('qMax' in o.input)) input.qMax = null;   // files saved before the unit model: no cap, no capacity check
+  if (!('capKW' in o.input)) input.capKW = null;
   if (input.fanWalls !== 1 && input.fanWalls !== 2) input.fanWalls = 1;
   if (!('autoSize' in o.input)) input.autoSize = false;   // files saved before auto-size keep their hall size
   if (!('unitW' in o.input)) { input.unitW = null; if (!('fwBottom' in o.input)) input.fwBottom = 0.3; if (!('fwTop' in o.input)) input.fwTop = 3.0; }   // older files keep their fan wall

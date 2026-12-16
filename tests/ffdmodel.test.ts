@@ -217,4 +217,13 @@ describe('solver (WASM, small hall)', () => {
     expect(last.imbalance).toBeLessThan(0.01);
     expect(Math.abs(last.heat - 1)).toBeLessThan(0.05);
   }, 120000);
+
+  it('per-rack loads, hybrid share and an equipment block keep the heat balance closed', async () => {
+    const { m, res } = await solve({ ...small, rackKW: { 'R1-01': 12, 'R2-05': 0 }, airPct: 80, equip: [{ kind: 'PDU', x: 1.0, y: 0.4, lx: 1.0, ly: 0.8, h: 1.8, kW: 3 }] }, 600);
+    const last = res.history[res.history.length - 1];
+    expect(m.heatKW).toBeCloseTo((60 + 6 - 6) * 0.8 + 3, 9);
+    expect(res.rackTin).toHaveLength(11);
+    expect(last.imbalance).toBeLessThan(0.01);
+    expect(Math.abs(last.heat - 1)).toBeLessThan(0.05);
+  }, 120000);
 });

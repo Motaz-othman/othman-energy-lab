@@ -1,8 +1,8 @@
 // Reading the solved FFD field: interpolation for the maps, rack inlet and return temperatures, and the
 // results summary (all KPIs, verdict and hints come from here, i.e. from the simulation).
-import type { FfdModel } from './ffdmodel';
+import { serverCount, type FfdModel } from './ffdmodel';
 import type { RunResult } from './ffdrunner';
-import { CLASSES, hallResults, hints, type HallResults, type Hint, type RackResult } from './metrics';
+import { CLASSES, limitsOf, hallResults, hints, type HallResults, type Hint, type RackResult } from './metrics';
 
 /** Colour scale of all maps, °C. */
 export const T_LO = 18, T_HI = 38;
@@ -122,6 +122,42 @@ export interface Summary {
   /** Heat carried out by the returns / IT load at the end of the run. */
   heat: number;
   imbalance: number;
+  /** Server inlets: every rack split into equal-height servers (n = 1 at the bottom). */
+  servers: ServerResult[];
+}
+
+export interface ServerResult { rack: string; rackIdx: number; n: number; z0: number; z1: number; tIn: number; kW: number; q: number }
+
+/** Server inlet temperatures: the air temperature in front of the rack face, averaged over each server's share of the
+ *  face height (vertical profile between the cell centres, width-weighted across the face), plus the blank-leak rise. */
+export function serverInlets(m: Pick<FfdModel, 'racks' | 'nx' | 'ny' | 'fz' | 'input' | 'blankLeak'>, T: ArrayLike<number>): ServerResult[] {
+  const N = serverCount(m.input), IMAX = m.nx + 2, IJMAX = (m.nx + 2) * (m.ny + 2);
+  const rise = ((m.blankLeak ?? 0) / (1 - (m.blankLeak ?? 0))) * m.input.dT;
+  const out: ServerResult[] = [];
+  m.racks.forEach((r, idx) => {
+    // columns of front cells: key (i, j) -> list of [zc, T], width weight
+    const cols = new Map<number, { w: number; p: Array<[number, number]> }>();
+    r.cells.forEach((c, q) => {
+      const k = Math.floor(c / IJMAX), key = c % IJMAX, dz = m.fz[k] - m.fz[k - 1], zc = (m.fz[k] + m.fz[k - 1]) / 2;
+      const col = cols.get(key) ?? { w: r.areas[q] / dz, p: [] };
+      col.p.push([zc, T[c]]); cols.set(key, col);
+    });
+    const top = Math.max(...r.cells.map((c) => m.fz[Math.floor(c / IJMAX)]));
+    const prof = (p: Array<[number, number]>, z: number) => {
+      if (z <= p[0][0]) return p[0][1];
+      for (let a = 1; a < p.length; a++) if (z <= p[a][0]) { const [z0, t0] = p[a - 1], [z1, t1] = p[a]; return t0 + ((t1 - t0) * (z - z0)) / (z1 - z0); }
+      return p[p.length - 1][1];
+    };
+    for (const col of cols.values()) col.p.sort((a, b) => a[0] - b[0]);
+    const wsum = [...cols.values()].reduce((a, c) => a + c.w, 0);
+    for (let n = 0; n < N; n++) {
+      const z0 = (top * n) / N, z1 = (top * (n + 1)) / N;
+      let t = 0;
+      for (const col of cols.values()) { let s = 0; for (let q = 0; q < 6; q++) s += prof(col.p, z0 + ((q + 0.5) * (z1 - z0)) / 6); t += (col.w * s) / 6; }
+      out.push({ rack: r.id, rackIdx: idx, n: n + 1, z0, z1, tIn: t / wsum + rise, kW: r.kW / N, q: r.q / N });
+    }
+  });
+  return out;
 }
 
 /** Cold-to-hot pressure difference below which a rack is reported (Pa): the cold side must stay above the hot side. */
@@ -152,18 +188,19 @@ export function summarise(m: FfdModel, r: RunResult): Summary {
   const inp = m.input;
   // server intake = air in front of the rack + internal recirculation through blanking-panel gaps
   const rise = (m.blankLeak ?? 0) / (1 - (m.blankLeak ?? 0)) * inp.dT;
-  const tIn = r.rackTin.map(t => t + rise);
+  const front = r.rackTin.slice(0, m.racks.length);   // equipment intakes follow the racks
+  const tIn = front.map(t => t + rise);
   const racks: RackResult[] = m.racks.map((k, n) => ({ id: k.id, row: k.row, pos: k.pos, tIn: tIn[n] }));
   const tRet = returnTemp(m, r);
-  const res = hallResults({ racks, tRet, tSup: inp.tSup, dTserver: inp.dT, flow: m.flow, cls: inp.cls, standby: m.standby ?? inp.unitsStandby,
-    tOutAvg: r.rackTin.length ? r.rackTin.reduce((a, x) => a + x, 0) / r.rackTin.length + inp.dT : NaN });
+  const res = hallResults({ racks, tRet, tSup: inp.tSup, dTserver: inp.dT, flow: m.flow, cls: limitsOf(inp), standby: m.standby ?? inp.unitsStandby,
+    tOutAvg: (() => { const qs = m.racks.reduce((a, k) => a + k.q, 0); return qs > 0 ? m.racks.reduce((a, k, n) => a + k.q * (front[n] + k.dT), 0) / qs : NaN; })() });
   const far = farEndHot(m, tIn);
   const dP = rackDP(m, r);
   const lowDP = inp.containment === 'none' ? [] : m.racks.filter((_, n) => dP[n] < DP_MIN).map(k => k.id);
-  const h = hints({ res, flow: m.flow, containment: inp.containment, endDoors: inp.endDoors, farEndHot: far, cls: inp.cls, tSup: inp.tSup, lowDP, minDP: inp.containment === 'none' ? NaN : Math.min(...dP), nRacks: m.racks.length, reach: m.reach, sides: m.sides });
+  const h = hints({ res, flow: m.flow, containment: inp.containment, endDoors: inp.endDoors, farEndHot: far, cls: limitsOf(inp), tSup: inp.tSup, lowDP, minDP: inp.containment === 'none' ? NaN : Math.min(...dP), nRacks: m.racks.length, reach: m.reach, sides: m.sides });
   const worstRow = res.worst ? racks.filter(k => k.row === res.worst!.row).sort((a, b) => a.pos - b.pos) : [];
   const last = r.history[r.history.length - 1];
-  return { racks, dP, lowDP, tRet, res, hints: h, worstRow, farEndHot: far, heat: last?.heat ?? NaN, imbalance: last?.imbalance ?? NaN };
+  return { racks, dP, lowDP, tRet, res, hints: h, worstRow, farEndHot: far, heat: last?.heat ?? NaN, imbalance: last?.imbalance ?? NaN, servers: r.T ? serverInlets(m, r.T) : [] };
 }
 
 export const classLimits = (cls: keyof typeof CLASSES) => CLASSES[cls];

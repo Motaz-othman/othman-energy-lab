@@ -1,6 +1,6 @@
 // Data Hall Airflow Simulation: boundary-condition flows and the results metrics derived from the CFD field.
 // SI inside: m, m³/s, W, °C, K. Air properties reuse the duct calculator (ideal gas, standard atmosphere).
-import { air } from '../ductcalc/air';
+import { air, pressurePa } from '../ductcalc/air';
 
 export const CP_AIR = 1006;   // J/(kg·K), dry air
 
@@ -9,10 +9,31 @@ export const CLASSES = {
   A1: { recMin: 18, recMax: 27, allMin: 15, allMax: 32 },
   A2: { recMin: 18, recMax: 27, allMin: 10, allMax: 35 },
 } as const;
-export type AshraeClass = keyof typeof CLASSES;
+export type AshraeClass = keyof typeof CLASSES | 'Custom';
+/** Inlet limits used for the verdict, RCI and charts, °C, with a name for reports. */
+export interface Limits { recMin: number; recMax: number; allMin: number; allMax: number; name: string; band: boolean }
+/** Limits for a class; Custom: the entered maximum server inlet, and an optional recommended band inside it. */
+export function limitsOf(o: { cls: AshraeClass; customMax?: number | null; customRecMin?: number | null; customRecMax?: number | null }): Limits {
+  if (o.cls !== 'Custom') return { ...CLASSES[o.cls], name: `ASHRAE ${o.cls}`, band: true };
+  const allMax = o.customMax ?? 27, band = o.customRecMax != null && o.customRecMax < allMax;
+  const recMax = band ? o.customRecMax! : allMax, recMin = o.customRecMin ?? 18, allMin = Math.min(15, recMin);
+  return { recMin, recMax, allMin, allMax, band, name: `Custom: maximum server inlet ${allMax.toFixed(1)} °C${band ? `, recommended ${recMin.toFixed(0)}–${recMax.toFixed(1)} °C` : ''}` };
+}
+const L = (c: AshraeClass | Limits): Limits => (typeof c === 'string' ? limitsOf({ cls: c }) : c);
 
-/** Air density (kg/m³) at the supply temperature (°C) and site altitude (m). */
+/** Air density (kg/m³) at the supply temperature (°C) and site altitude (m), dry air. */
 export const supplyDensity = (tSupC: number, altM = 0): number => air(tSupC, altM).rho;
+
+/** Typical relative humidity of data hall supply air used when none is entered, %. */
+export const RH_DEFAULT = 50;
+/** Saturation vapour pressure over water, Pa (Magnus form, Alduchov and Eskridge 1996). */
+export const pSat = (tC: number): number => 610.94 * Math.exp((17.625 * tC) / (tC + 243.04));
+/** Moist air density (kg/m³) at temperature tC, site altitude altM (standard atmosphere) and relative humidity rh (%):
+ *  ρ = (p − p_v) / (R_d T) + p_v / (R_v T), R_d = 287.058, R_v = 461.495 J/(kg·K). */
+export function moistDensity(tC: number, altM = 0, rh = RH_DEFAULT): number {
+  const T = tC + 273.15, p = pressurePa(altM), pv = Math.min(p, Math.max(0, rh / 100) * pSat(tC));
+  return (p - pv) / (287.058 * T) + pv / (461.495 * T);
+}
 
 /** Airflow drawn by one rack (m³/s): q = P / (ρ · cp · ΔT). */
 export function rackFlow(pRackW: number, dTserverK: number, rho: number, cp = CP_AIR): number {
@@ -29,8 +50,8 @@ export interface FlowCheck {
   rho: number;        // kg/m³
 }
 /** Airflow needed by the racks and supplied by the running fan wall units. */
-export function flowCheck(o: { racks: number; pRackW: number; dTserverK: number; unitsRunning: number; qUnit: number; tSupC: number; altM?: number }): FlowCheck {
-  const rho = supplyDensity(o.tSupC, o.altM ?? 0);
+export function flowCheck(o: { racks: number; pRackW: number; dTserverK: number; unitsRunning: number; qUnit: number; tSupC: number; altM?: number; rh?: number; tRhoC?: number | null }): FlowCheck {
+  const rho = moistDensity(o.tRhoC ?? o.tSupC, o.altM ?? 0, o.rh ?? RH_DEFAULT);
   const qRack = rackFlow(o.pRackW, o.dTserverK, rho), qReq = qRack * o.racks, qSup = o.unitsRunning * o.qUnit;
   return { qRack, qReq, qSup, ar: qReq > 0 ? qSup / qReq : Infinity, rho };
 }
@@ -41,12 +62,14 @@ export const rti = (tRet: number, tSup: number, dTserver: number): number => ((t
 /** Rack Cooling Index, high side (%), Herrlin: 1 − Σ(over-temperature above the recommended max) / (allowable band × n). */
 export function rciHi(inlets: number[], recMax: number, allMax: number): number {
   if (!inlets.length) return 100;
+  if (!(allMax > recMax)) return (100 * inlets.filter((t) => t <= allMax).length) / inlets.length;   // no band: share within the maximum
   const over = inlets.reduce((s, t) => s + Math.max(0, t - recMax), 0);
   return Math.min(100, (1 - over / ((allMax - recMax) * inlets.length)) * 100);
 }
 /** Rack Cooling Index, low side (%). */
 export function rciLo(inlets: number[], recMin: number, allMin: number): number {
   if (!inlets.length) return 100;
+  if (!(recMin > allMin)) return (100 * inlets.filter((t) => t >= allMin).length) / inlets.length;
   const under = inlets.reduce((s, t) => s + Math.max(0, recMin - t), 0);
   return Math.min(100, (1 - under / ((recMin - allMin) * inlets.length)) * 100);
 }
@@ -71,8 +94,8 @@ export function bypass(tRet: number, tSup: number, tOutAvg: number): number {
 export type Verdict = 'pass' | 'warning' | 'fail';
 /** Pass: all inlets in the recommended range. Warning: some outside it but within allowable. Fail: any outside
  *  allowable, or less airflow than the racks need with no standby unit to make it up. */
-export function verdict(inlets: number[], cls: AshraeClass, ar: number, standby: number): Verdict {
-  const c = CLASSES[cls];
+export function verdict(inlets: number[], cls: AshraeClass | Limits, ar: number, standby: number): Verdict {
+  const c = L(cls);
   if (inlets.some((t) => t > c.allMax || t < c.allMin) || (ar < 1 && standby === 0)) return 'fail';
   if (inlets.some((t) => t > c.recMax || t < c.recMin) || ar < 1) return 'warning';
   return 'pass';
@@ -87,8 +110,8 @@ export interface HallResults {
   bypass: number; recircAvg: number; recircWorst: number; verdict: Verdict;
 }
 /** All results metrics from the simulated rack inlet temperatures and return temperature. */
-export function hallResults(o: { racks: RackResult[]; tRet: number; tSup: number; dTserver: number; flow: FlowCheck; cls: AshraeClass; standby: number; tOutAvg?: number }): HallResults {
-  const c = CLASSES[o.cls], t = o.racks.map((r) => r.tIn);
+export function hallResults(o: { racks: RackResult[]; tRet: number; tSup: number; dTserver: number; flow: FlowCheck; cls: AshraeClass | Limits; standby: number; tOutAvg?: number }): HallResults {
+  const c = L(o.cls), t = o.racks.map((r) => r.tIn);
   const worst = o.racks.reduce<RackResult | null>((w, r) => (!w || r.tIn > w.tIn ? r : w), null);
   const rec = t.map((x) => recirculation(x, o.tSup, o.dTserver));
   return {
@@ -105,8 +128,8 @@ export function hallResults(o: { racks: RackResult[]; tRet: number; tSup: number
 export type Containment = 'none' | 'cold' | 'hot';
 export interface Hint { id: string; text: string }
 /** Short, rule-based hints from the results. */
-export function hints(o: { res: HallResults; flow: FlowCheck; containment: Containment; endDoors: boolean; farEndHot: boolean; cls: AshraeClass; tSup?: number; lowDP?: string[]; minDP?: number; nRacks?: number; reach?: number; sides?: 1 | 2 }): Hint[] {
-  const h: Hint[] = [], c = CLASSES[o.cls];
+export function hints(o: { res: HallResults; flow: FlowCheck; containment: Containment; endDoors: boolean; farEndHot: boolean; cls: AshraeClass | Limits; tSup?: number; lowDP?: string[]; minDP?: number; nRacks?: number; reach?: number; sides?: 1 | 2 }): Hint[] {
+  const h: Hint[] = [], c = L(o.cls);
   if (o.farEndHot && o.res.maxInlet > c.recMax) h.push({ id: 'far', text: o.containment === 'none' ? 'Racks far from the fan wall run hot: add aisle containment or end-of-row doors.' : o.endDoors ? 'Racks far from the fan wall run hot: check containment gaps and the airflow reaching the far end.' : 'Racks far from the fan wall run hot: add end-of-row doors to stop hot air wrapping around the row ends.' });
   /* One hint per cause.
      - Over-supply (airflow ratio above 1.10) is a fan speed matter, but slowing the fans is only suggested

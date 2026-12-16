@@ -13,12 +13,13 @@ describe('boundary-condition flows', () => {
     expect(() => rackFlow(10000, 0, 1.2)).toThrow();
   });
   it('default hall: 40 racks × 10 kW, 3 + 1 units × 10 m³/s at 20 °C', () => {
-    const f = flowCheck({ racks: 40, pRackW: 10000, dTserverK: 12, unitsRunning: 3, qUnit: DEFAULT_INPUT.qUnit, tSupC: 20 });
+    const f = flowCheck({ racks: 40, pRackW: 10000, dTserverK: 12, unitsRunning: 3, qUnit: DEFAULT_INPUT.qUnit, tSupC: 20, rh: 0 });
     expect(DEFAULT_INPUT.qUnit).toBe(10);
     expect(supplyDensity(20)).toBeCloseTo(1.2041, 3);
     expect(f.qReq).toBeCloseTo(400000 / (f.rho * 1006 * 12), 9);
     expect(f.qReq).toBeCloseTo(27.52, 1);
     expect(f.qSup).toBe(30);
+    expect(flowCheck({ racks: 40, pRackW: 10000, dTserverK: 12, unitsRunning: 3, qUnit: 10, tSupC: 20 }).rho).toBeCloseTo(1.1989, 3);   // default: 50 % RH
     expect(f.ar).toBeCloseTo(30 / f.qReq, 9);
     expect(f.ar).toBeCloseTo(1.090, 2);
   });
@@ -60,7 +61,7 @@ describe('results metrics', () => {
     expect(fanSaving(1.05)).toBe(0);
   });
   it('hall results and hints', () => {
-    const f = flowCheck({ racks: 3, pRackW: 10000, dTserverK: 12, unitsRunning: 3, qUnit: 1, tSupC: 20 });
+    const f = flowCheck({ racks: 3, pRackW: 10000, dTserverK: 12, unitsRunning: 3, qUnit: 1, tSupC: 20, rh: 0 });
     const racks: RackResult[] = [{ id: 'A1', row: 1, pos: 1, tIn: 21 }, { id: 'A2', row: 1, pos: 2, tIn: 24 }, { id: 'A3', row: 1, pos: 3, tIn: 29 }];
     const r = hallResults({ racks, tRet: 28, tSup: 20, dTserver: 12, flow: f, cls: 'A1', standby: 1 });
     expect(r.maxInlet).toBe(29); expect(r.worst?.id).toBe('A3');
@@ -109,5 +110,32 @@ describe('units', () => {
     expect(fromSI('IP', 'dT', 12)).toBeCloseTo(21.6, 9);
     expect(fromSI('IP', 'Q', 11.5)).toBeCloseTo(24367, 0);
     expect(fromSI('IP', 'L', 24)).toBeCloseTo(78.74, 2);
+  });
+});
+
+import { moistDensity, pSat } from '../src/lib/airflowsim/metrics';
+describe('moist air density (item 7)', () => {
+  it('saturation pressure and density against psychrometric tables', () => {
+    expect(Math.abs(pSat(20) - 2339)).toBeLessThan(10);                       // 2.339 kPa at 20 °C
+    expect(moistDensity(20, 0, 0)).toBeCloseTo(1.2041, 3);          // dry air, sea level
+    expect(moistDensity(20, 0, 50)).toBeCloseTo(1.1989, 3);         // moist air is lighter
+    expect(moistDensity(20, 1500, 50)).toBeLessThan(moistDensity(20, 0, 50) * 0.85);
+  });
+});
+
+import { limitsOf } from '../src/lib/airflowsim/metrics';
+describe('custom pass criterion (item 6)', () => {
+  it('maximum only: pass up to the maximum, RCI as the share within it', () => {
+    const c = limitsOf({ cls: 'Custom', customMax: 25 });
+    expect(c.recMax).toBe(25); expect(c.band).toBe(false); expect(c.name).toMatch(/Custom: maximum server inlet 25.0/);
+    expect(verdict([22, 24.9], c, 1.1, 1)).toBe('pass');
+    expect(verdict([22, 25.5], c, 1.1, 1)).toBe('fail');
+    expect(rciHi([22, 26], c.recMax, c.allMax)).toBe(50);
+  });
+  it('with a recommended band: warning between the band and the maximum', () => {
+    const c = limitsOf({ cls: 'Custom', customMax: 30, customRecMin: 18, customRecMax: 25 });
+    expect(verdict([22, 27], c, 1.1, 1)).toBe('warning');
+    expect(rciHi([22, 27], c.recMax, c.allMax)).toBeCloseTo((1 - 2 / (5 * 2)) * 100, 9);
+    expect(limitsOf({ cls: 'A1' }).name).toBe('ASHRAE A1');
   });
 });

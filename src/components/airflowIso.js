@@ -82,9 +82,10 @@ export function drawIso(ctx, w, h, model, rec, o) {
     box(r.box, t != null ? colour(t) : hex('#3b4a5e'), 'rack', n);
   });
   (model.obstructions || []).forEach((b, n) => box(b, hex('#8a97aa'), 'obs', n));
+  (model.equip || []).forEach((q, n) => box(q.box, hex('#b7791f'), 'equip', n));
   for (const u of model.units) {
     const xw = u.box.x0, b = { ...u.box, x0: xw === 0 ? 0 : xw - 0.12, x1: xw === 0 ? 0.12 : xw };
-    box(b, hex(u.failed ? '#c62828' : u.running ? '#0b5cad' : '#b8c2cf'), 'unit', model.units.indexOf(u));
+    box(b, hex(u.failed ? '#7d8693' : u.running ? '#0b5cad' : '#b8c2cf'), 'unit', model.units.indexOf(u));
   }
   model.containment.forEach((b, n) => box(b, null, 'cont', n));
   faces.sort((a, b) => b.d - a.d);

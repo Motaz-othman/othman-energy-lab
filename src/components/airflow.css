@@ -115,7 +115,7 @@ p.af-err{padding-left:10px}
 .k-cont{border:1.5px dashed var(--text)}
 .k-ret{border:1.2px dotted var(--text)}
 .k-fwu{background:#0b5cad;width:6px!important}
-.k-fail{background:#b42318;width:6px!important}
+.k-fail{background:#7d8693;box-shadow:inset 0 0 0 1px #c62828;width:6px!important}
 .k-obs{background:#8a97aa;border:1px solid #3b4a5e}
 .af-3dwrap{padding:0 6px 4px}
 .af-3dbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:0 6px 6px;font-size:12.5px;color:var(--text2)}
@@ -447,3 +447,58 @@ html .af-xl.af-bct td.ty{font-family:ui-monospace,Consolas,Menlo,monospace;font-
 html .af-xl td.v,.af-solgrid dd,.af-runline span{font-family:ui-monospace,Consolas,Menlo,monospace;font-size:11.5px}
 html .af-xl td.v{font-size:12px}
 .af-monsel select{width:auto;flex:0 0 auto;max-width:90px}
+
+/* rack loads and equipment (v2) */
+.af-rlt{margin:2px 0 6px;border:1px solid var(--border);background:var(--bg);padding:6px}
+.af-rlf{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12.5px;color:var(--text2);margin-bottom:6px}
+.af-rlf input{width:64px;min-height:24px;font:inherit;text-align:right;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:0}
+.af-rlwrap{overflow-x:auto}
+.af-rltab{border-collapse:collapse;font-size:12px}
+.af-rltab th{font-weight:600;color:var(--text2);padding:1px 3px;text-align:center}
+.af-rltab td{padding:1px}
+.af-rltab input{width:42px;min-height:22px;font:inherit;font-size:12px;text-align:right;padding:0 3px;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:0}
+.af-rltab input.set{background:#fff4d6;border-color:#b7791f;font-weight:600}
+.af-rltab input:focus{outline:2px solid #0b5cad;outline-offset:-1px}
+.af-eqb{border-left:3px solid #b7791f;padding:2px 0 4px 8px;margin:4px 0 8px}
+.af-eqh{display:flex;align-items:baseline;gap:8px;font-size:13px}
+.af-eqh span{color:var(--text2);font-size:12px;margin-right:auto}
+.af-eqadd{display:flex;gap:6px;margin:4px 0}
+.af-srv{margin-top:10px}
+.af-srvmap{max-width:640px}
+.af-srvmap rect.sv-bad{stroke:#c62828;stroke-width:1}
+.af-srvscale{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text2);margin:2px 0 6px}
+.af-srvscale i{display:inline-block;width:160px;height:8px}
+.af-srvt td,.af-srvt th{font-size:12px;white-space:nowrap;padding-left:4px;padding-right:4px}
+.af-srvmap{max-height:420px}
+.af-zones{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--text2);margin:2px 0 4px;padding:0 8px}
+.af-zones b{color:var(--text);font-variant-numeric:tabular-nums}
+
+/* scenario manager (v2) */
+.af-scn{border:1px solid var(--border);background:var(--bg);padding:6px 8px;margin:0 0 8px}
+.af-scnh{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;margin-bottom:4px}
+.af-scnh span{color:var(--text2);font-size:12px}
+.af-scnt{width:100%;border-collapse:collapse;font-size:12.5px}
+.af-scnt td{padding:2px 4px;border-bottom:1px solid var(--border)}
+.af-scnt tr.on td{background:#e6eef8}
+.af-scnt td.c{width:20px}
+.af-scnt td.ty{color:var(--text2);white-space:nowrap}
+.af-scnt td.st{text-align:right;white-space:nowrap;color:var(--text2);font-variant-numeric:tabular-nums}
+.af-scnt td.st.ok{color:var(--text)}
+.af-scnt td.nm input{width:100%;font:inherit;border:1px solid #0b5cad;padding:0 3px;border-radius:0}
+.af-scnb{background:none;border:0;padding:0;font:inherit;color:var(--text);cursor:pointer;text-align:left}
+.af-scnb[aria-pressed="true"]{font-weight:700;color:#0b5cad}
+.af-scna{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 4px;font-size:12.5px}
+.af-scna select{font:inherit;min-height:26px;border:1px solid var(--border);border-radius:0;background:var(--surface);color:var(--text)}
+.af-scx{margin:4px 0}
+.af-mini{margin-top:6px}
+.af-mini td,.af-mini th{font-size:12px;white-space:nowrap}
+.af-mini tr.hl td{font-weight:700;background:#fdecea}
+.af-cmp{margin-top:12px}
+.af-cmpmaps{display:grid;gap:8px;margin:6px 0}
+.af-cmpmaps figure{margin:0}
+.af-cmpmaps figcaption{font-size:12.5px;font-weight:600;margin-bottom:3px;display:flex;align-items:center;gap:6px}
+.af-cmpmaps figcaption i{display:inline-block;width:12px;height:3px}
+.af-refcap{display:flex;align-items:center;justify-content:center;border:1px dashed var(--border);color:var(--text2)}
+.af-mini-map{background:#1b2332}
+.af-cmpt td,.af-cmpt th{font-size:12.5px;white-space:nowrap}
+.af-cmpchart{max-width:760px}

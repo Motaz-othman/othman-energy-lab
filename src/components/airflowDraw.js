@@ -118,6 +118,13 @@ export function drawView(ctx, w, h, model, rec, o) {
     }
   });
 
+  // equipment heat sources (PDU, CDU, other): amber blocks with the intake face marked
+  for (const q of model.equip || []) {
+    if (o.view !== 'plan' && !hits(q.box, g)) continue;
+    const r = rect(q.box);
+    ctx.fillStyle = '#b7791f'; ctx.fillRect(...r); ctx.strokeStyle = '#f6d58e'; ctx.lineWidth = 1; ctx.strokeRect(...r);
+    if (r[2] > 18 && r[3] > 10) { ctx.fillStyle = '#fff'; ctx.font = '600 10px Barlow, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(q.kind, r[0] + r[2] / 2, r[1] + r[3] / 2 + 3.5); }
+  }
   // obstructions: columns and cable trays (trays drawn as outlines in plan, they are above the racks)
   for (const b of model.obstructions || []) {
     if (o.view !== 'plan' && !hits(b, g)) continue;
@@ -132,6 +139,26 @@ export function drawView(ctx, w, h, model, rec, o) {
   ctx.restore();
 
   if (rec && rec.field && o.vectors > 0) vectors(ctx, rec.field, g, T, o.vectors);
+  // streamlines: plan shows every line projected; section and elevation show the parts within 0.75 m of the cut
+  if (o.lines?.length) {
+    const near = (p) => g.cutAxis === 'z' || Math.abs(p[g.cutAxis === 'x' ? 0 : 1] - g.cut) < 0.75;
+    const ax = { x: 0, y: 1, z: 2 }, hi = ax[g.ha], vi = ax[g.va];
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const pass of [0, 1]) for (const ln of o.lines) {
+      for (let n = 1; n < ln.pts.length; n++) {
+        const a = ln.pts[n - 1], b = ln.pts[n]; if (!near(a) || !near(b)) continue;
+        ctx.beginPath(); ctx.moveTo(X(a[hi]), Y(a[vi])); ctx.lineTo(X(b[hi]), Y(b[vi]));
+        if (pass === 0) { ctx.strokeStyle = 'rgba(8,14,24,.55)'; ctx.lineWidth = 2.6; } else { ctx.strokeStyle = `rgb(${colour(ln.t[n]).join(',')})`; ctx.lineWidth = 1.2; }
+        ctx.stroke();
+        if (pass === 1 && n % 30 === 15) {   // flow direction
+          const ang = Math.atan2(-(b[vi] - a[vi]), b[hi] - a[hi]), cx = X(b[hi]), cy = Y(b[vi]);
+          ctx.beginPath(); ctx.moveTo(cx + 5 * Math.cos(ang), cy + 5 * Math.sin(ang)); ctx.lineTo(cx + 4 * Math.cos(ang + 2.5), cy + 4 * Math.sin(ang + 2.5)); ctx.lineTo(cx + 4 * Math.cos(ang - 2.5), cy + 4 * Math.sin(ang - 2.5)); ctx.closePath();
+          ctx.fillStyle = ctx.strokeStyle; ctx.fill();
+        }
+      }
+    }
+    ctx.restore();
+  }
 
   // fan wall units on the left wall (and the right wall with two fan walls), in plan and in views showing the wall
   if (g.ha === 'x') {
@@ -140,8 +167,9 @@ export function drawView(ctx, w, h, model, rec, o) {
       if (o.view !== 'plan' && !(u.box.y0 <= g.cut && u.box.y1 >= g.cut)) continue;
       const y0 = Y(a1), y1 = Y(a0), right = u.side === 1;
       const bx = right ? X(g.H) + 2 : PAD.l - 9, tx = right ? X(g.H) + 15 : PAD.l - 20;
-      ctx.fillStyle = u.failed ? '#c62828' : u.running ? '#0b5cad' : '#b8c2cf';
+      ctx.fillStyle = u.failed ? '#7d8693' : u.running ? '#0b5cad' : '#b8c2cf';
       ctx.fillRect(bx, y0 + 1, 7, y1 - y0 - 2);
+      if (u.failed) { ctx.save(); ctx.strokeStyle = '#c62828'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(bx, y0 + 1); ctx.lineTo(bx + 7, y1 - 1); ctx.moveTo(bx + 7, y0 + 1); ctx.lineTo(bx, y1 - 1); ctx.stroke(); ctx.restore(); }
       ctx.save(); ctx.translate(tx, (y0 + y1) / 2); ctx.rotate(right ? Math.PI / 2 : -Math.PI / 2);
       ctx.fillStyle = u.failed ? '#c62828' : u.running ? INK : GREY; ctx.textAlign = 'center';
       // longest label that fits the unit as drawn (small units at large halls get the short name, or none)
@@ -203,6 +231,13 @@ export function rackAt(model, T, px, py) {
   const p = pick(T, px, py); if (!p) return null;
   const g = T.g;
   return model.racks.findIndex((r) => lo(r.box, g.ha) <= p[g.ha] && hi(r.box, g.ha) >= p[g.ha] && lo(r.box, g.va) <= p[g.va] && hi(r.box, g.va) >= p[g.va] && (g.cutAxis === 'z' || hits(r.box, g)));
+}
+
+/** Fan wall unit drawn at a canvas point (plan view), or -1. */
+export function unitAt(model, T, px, py) {
+  if (!T || T.g.ha !== 'x' || T.g.cutAxis !== 'z') return -1;
+  const y = (T.oy - py) / T.s, xl = T.ox, xr = T.ox + T.g.H * T.s;
+  return model.units.findIndex((u) => y >= u.box.y0 && y <= u.box.y1 && (u.side === 1 ? px >= xr - 2 && px <= xr + 24 : px >= xl - 24 && px <= xl + 2));
 }
 
 export function pick(T, px, py) {
