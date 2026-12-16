@@ -267,3 +267,4 @@ details:not([open])>.af-shead{margin-bottom:0;border-bottom:0}
 .af-trow>.af-tl{margin-left:6px}
 .af-trow .af-tl{letter-spacing:.05em}
 .af-trow .af-simsel{padding-left:6px;padding-right:18px;font-size:13px}
+@media (min-width:1100px){.af-trow{flex-wrap:nowrap}.af-trow .af-simsel{flex:0 1 auto;min-width:120px;text-overflow:ellipsis}.af-trow .af-seg{flex:0 0 auto}.af-trow .af-tbtn{flex:0 0 auto}}
