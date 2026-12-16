@@ -249,15 +249,14 @@ export default function AirflowSim() {
       <div className="af-mid">
         <div className="af-tool">
           <div className="af-trow">
+            <label className="af-tl" htmlFor="aSim">Simulation type</label>
+            <select id="aSim" className="af-simsel" value={mode} onChange={(e) => setMode(e.target.value)} disabled={!!busy}
+              title={est(mode) ? `${counts[mode] ? counts[mode].toLocaleString('en-US') : '–'} cells, about ${fmtDur(est(mode).typical)} here (at most ${fmtDur(est(mode).most)})` : ''}>
+              {MODES.filter(([m]) => m !== 'fine' || allowFine).map(([m, name]) => <option key={m} value={m}>{`${name} · ${GRID[m].h} m · ${est(m) ? fmtDur(est(m).typical) : "–"}`}</option>)}
+            </select>
             <span className="af-tl" id="tlC">Containment</span>
-            <div className="af-seg" role="group" aria-labelledby="tlC">
+            <div className="af-seg af-seg2" role="group" aria-labelledby="tlC">
               {CONT.map(([c, name]) => <button key={c} type="button" aria-pressed={inp.containment === c} onClick={() => set('containment')(c)} disabled={!!busy}>{name}</button>)}
-            </div>
-            <span className="af-tl" id="tlG">Grid</span>
-            <div className="af-seg af-modes" role="group" aria-labelledby="tlG">
-              {MODES.filter(([m]) => m !== 'fine' || allowFine).map(([m, name]) => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)} disabled={!!busy}
-                title={`${name} grid: ${GRID[m].h} m cells, ${counts[m] ? counts[m].toLocaleString('en-US') : '–'} cells${est(m) ? `, about ${fmtDur(est(m).typical)} here (at most ${fmtDur(est(m).most)})` : ''}`}>
-                <b>{name}</b><small>{est(m) ? fmtDur(est(m).typical) : '–'}</small></button>)}
             </div>
             <div className="af-tbtn">
               {!busy ? <>
