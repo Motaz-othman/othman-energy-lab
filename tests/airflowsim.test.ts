@@ -75,10 +75,10 @@ describe('results metrics', () => {
       .toMatch(/^Fan wall supplies 45 % more air than the racks need: reduce fan speed \(about 57 % fan power saving by the fan laws/);
   });
   it('hints: gaps and blanking panels only when recirculation is the cause', () => {
-    const at = (ar: number, maxInlet: number, rti = 92) => {
+    const at = (ar: number, maxInlet: number, rti = 92, minDP = 2, lowDP: string[] = []) => {
       const flow = { ...flowCheck({ racks: 1, pRackW: 10000, dTserverK: 12, unitsRunning: 1, qUnit: 1, tSupC: 20 }), ar };
       const res = { maxInlet, rti } as any;
-      return hints({ res, flow, containment: 'hot', endDoors: true, farEndHot: false, cls: 'A1', tSup: 20 }).map((x) => x.id);
+      return hints({ res, flow, containment: 'hot', endDoors: true, farEndHot: false, cls: 'A1', tSup: 20, minDP, lowDP, nRacks: 40 }).map((x) => x.id);
     };
     expect(at(1.09, 20.6)).not.toContain('seal');     // default hall: small rise, no hint
     expect(at(1.09, 20.6)).not.toContain('fans');     // ratio within 1.10
@@ -87,6 +87,17 @@ describe('results metrics', () => {
     expect(at(1.3, 23)).toEqual(expect.arrayContaining(['fans', 'seal']));   // two separate causes
     expect(at(1.3, 20.5, 75)).toEqual(['fans', 'hotplenum']);               // bypass from over-supply: fan hint only
     expect(at(1.05, 20.5, 80)).toContain('seal');     // bypass not explained by over-supply
+    // pressure: slowing the fans is only suggested with more than 1 Pa margin cold over hot
+    expect(at(1.3, 20.5, 75, 0.5)).not.toContain('fans');
+    // hot side above cold side: merged into the inlet-rise hint, or its own note when inlets are fine
+    expect(at(1.09, 22.3, 92, -1.7, ['R1-01', 'R1-02'])).toEqual(['seal', 'hotplenum']);
+    expect(at(1.09, 21, 92, -0.3, ['R1-01'])).toEqual(['reach', 'hotplenum']);
+  });
+  it('hints: long rows get a model-confidence note', () => {
+    const flow = flowCheck({ racks: 1, pRackW: 10000, dTserverK: 12, unitsRunning: 1, qUnit: 1, tSupC: 20 });
+    const res = { maxInlet: 21, rti: 92 } as any;
+    expect(hints({ res, flow, containment: 'none', endDoors: true, farEndHot: false, cls: 'A1', tSup: 20, reach: 25 }).map(x => x.id)).toContain('long');
+    expect(hints({ res, flow, containment: 'none', endDoors: true, farEndHot: false, cls: 'A1', tSup: 20, reach: 15 }).map(x => x.id)).not.toContain('long');
   });
 });
 

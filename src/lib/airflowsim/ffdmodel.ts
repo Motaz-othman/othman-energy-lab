@@ -39,10 +39,18 @@ export interface HallInput {
   trays?: boolean;
   /** Building columns (0.6 × 0.6 m) on a square grid of this spacing, m; 0 or absent = none. Kept clear of the rows and aisles. */
   columns?: number;
+  /** Fan walls on one side (default) or on two opposite sides; units running / standby are per side. */
+  fanWalls?: 1 | 2;
+  /** Unit failure scenario on the first fan wall: none, one running unit off with a standby unit started, or off with no standby started. */
+  unitFail?: 'none' | 'standby' | 'nostandby';
+  /** Hall length and width follow the layout (fan wall clearance, rows, aisles, end clearance); L and W are then outputs. */
+  autoSize?: boolean;
+  /** Auto-size clearances, m: from each fan wall to the rows, and at the other row ends and sides. */
+  fwClear?: number; endClear?: number;
 }
 
 export const DEFAULT_INPUT: HallInput = {
-  L: 24, W: 14, H: 4, plenum: true,
+  L: 10.2, W: 13.2, H: 4, plenum: true, autoSize: true, fwClear: 3, endClear: 1.2, fanWalls: 1, unitFail: 'none',
   rows: 4, racksPerRow: 10, rackW: 0.6, rackD: 1.2, rackH: 2.2,
   pRackKW: 10, dT: 12, orientation: 'perpendicular', coldAisle: 1.2, hotAisle: 1.2,
   fanWall: 'x0', unitsRun: 3, unitsStandby: 1, qUnit: 10, tSup: 20, fwBottom: 0.3, fwTop: 3.0, fwWidth: null,
@@ -72,6 +80,8 @@ export interface ModelRack {
   frontId: number; backId: number;
   /** Field indices of the room cells just in front of the rack face, and their face areas (for the area average). */
   cells: number[]; areas: number[];
+  /** Field indices of the room cells just behind the rack back face (hot side), same order and areas as cells. */
+  backCells: number[];
   q: number; v: number; faceArea: number;
   facing: '-x' | '+x' | '-y' | '+y';
   box: Box;
@@ -81,7 +91,7 @@ export interface PortFace { idx: number; comp: 'U' | 'V' | 'W'; sign: 1 | -1; ar
 
 export interface ModelPort { name: string; kind: 'supply' | 'return'; faces: PortFace[]; area: number; box: Box }
 
-export interface ModelUnit { name: string; running: boolean; q: number; v: number; area: number; box: Box; inletId: number }
+export interface ModelUnit { name: string; running: boolean; q: number; v: number; area: number; box: Box; inletId: number; side: 0 | 1; failed?: boolean }
 
 export interface FfdModel {
   input: HallInput;
@@ -104,6 +114,12 @@ export interface FfdModel {
   returnMode: 'hot-aisle ceiling' | 'ceiling over hot aisles';
   /** Rack-internal recirculation fraction (blanking-panel leakage). */
   blankLeak: number;
+  /** Largest distance from a rack to the nearest fan wall, m. */
+  reach: number;
+  /** Number of fan walls (1 or 2). */
+  sides: 1 | 2;
+  /** Running and standby units after the failure scenario (all sides). */
+  running: number; standby: number;
   files: Record<string, string>;
   assumptions: string[];
 }
@@ -145,20 +161,44 @@ const cellRange = (f: number[], c0: number, c1: number): [number, number] => [sn
 interface RowLayout { r: number; b0: number; b1: number; facing: -1 | 1 }
 interface AisleLayout { kind: 'cold' | 'hot'; b0: number; b1: number; rows: number[]; outer: boolean }
 
-/** Row and aisle positions across the rows (b axis) and along them (a axis). */
-export function layout(inp: HallInput) {
-  const Lx = inp.fanWall === 'x0' ? inp.L : inp.W;
-  const Ly = inp.fanWall === 'x0' ? inp.W : inp.L;
-  const alongX = inp.orientation === 'perpendicular';   // rows run along x (away from the fan wall)
-  const aSpan = alongX ? Lx : Ly, bSpan = alongX ? Ly : Lx;
-  const rowLen = inp.racksPerRow * inp.rackW;
+/** Width of the rows and aisles across the rows, m. */
+const segments = (inp: HallInput) => {
   const segs: Array<{ kind: 'cold' | 'hot' | 'row'; w: number; r?: number }> = [{ kind: 'cold', w: inp.coldAisle }];
   for (let r = 0; r < inp.rows; r++) {
     segs.push({ kind: 'row', w: inp.rackD, r });
     segs.push(r % 2 === 0 ? { kind: 'hot', w: inp.hotAisle } : { kind: 'cold', w: inp.coldAisle });
   }
+  return segs;
+};
+const up1 = (v: number) => Math.ceil(v * 10 - 1e-9) / 10;
+
+/** The input with the hall size filled in when it follows the layout (autoSize): the fan wall clearance in
+ *  front of each fan wall, the end clearance at the other row ends and sides. Model frame: x normal to the fan wall. */
+export function resolveInput(inp: HallInput): HallInput {
+  if (!inp.autoSize) return inp;
+  const sides = inp.fanWalls === 2 ? 2 : 1, fc = inp.fwClear ?? 3, ec = inp.endClear ?? 1.2;
+  const rowLen = inp.racksPerRow * inp.rackW, total = segments(inp).reduce((s, g) => s + g.w, 0);
+  const alongX = inp.orientation === 'perpendicular';
+  const xNeed = (alongX ? rowLen : total) + fc + (sides === 2 ? fc : ec);
+  const yNeed = (alongX ? total : rowLen) + 2 * ec;
+  const Lx = up1(xNeed), Ly = up1(yNeed);
+  return { ...inp, L: inp.fanWall === 'x0' ? Lx : Ly, W: inp.fanWall === 'x0' ? Ly : Lx };
+}
+
+/** Row and aisle positions across the rows (b axis) and along them (a axis). */
+export function layout(input: HallInput) {
+  const inp = resolveInput(input);
+  const Lx = inp.fanWall === 'x0' ? inp.L : inp.W;
+  const Ly = inp.fanWall === 'x0' ? inp.W : inp.L;
+  const sides = inp.fanWalls === 2 ? 2 : 1;
+  const alongX = inp.orientation === 'perpendicular';   // rows run along x (away from the fan wall)
+  const aSpan = alongX ? Lx : Ly, bSpan = alongX ? Ly : Lx;
+  const rowLen = inp.racksPerRow * inp.rackW;
+  const segs = segments(inp);
   const total = segs.reduce((s, g) => s + g.w, 0);
-  const b0 = (bSpan - total) / 2, a0 = (aSpan - rowLen) / 2;
+  // auto-sized single-sided halls keep the fan wall clearance in front of the fan wall; otherwise centred
+  const fc = inp.fwClear ?? 3, front = inp.autoSize && sides === 1;
+  const b0 = front && !alongX ? fc : (bSpan - total) / 2, a0 = front && alongX ? fc : (aSpan - rowLen) / 2;
   const rows: RowLayout[] = [], aisles: AisleLayout[] = [];
   let b = b0;
   segs.forEach((g, n) => {
@@ -168,27 +208,34 @@ export function layout(inp: HallInput) {
   });
   // rows on each side of every aisle
   for (const a of aisles) for (const r of rows) if (Math.abs(r.b1 - a.b0) < 1e-9 || Math.abs(r.b0 - a.b1) < 1e-9) a.rows.push(r.r);
-  return { Lx, Ly, alongX, aSpan, bSpan, rowLen, a0, a1: a0 + rowLen, b0, total, rows, aisles };
+  // largest distance from a rack to the nearest fan wall (x = 0, and x = Lx with two fan walls)
+  const x0 = alongX ? a0 : rows.length ? rows[0].b0 : b0, x1 = alongX ? a0 + rowLen : rows.length ? rows[rows.length - 1].b1 : b0 + total;
+  const dist = (x: number) => (sides === 2 ? Math.min(x, Lx - x) : x);
+  const reach = sides === 2 && x0 < Lx / 2 && x1 > Lx / 2 ? Lx / 2 : Math.max(dist(x0), dist(x1));
+  return { Lx, Ly, alongX, aSpan, bSpan, rowLen, a0, a1: a0 + rowLen, b0, total, rows, aisles, sides, reach };
 }
 
 /** Problems that stop the model being built (empty when fine). */
-export function checkInput(inp: HallInput): string[] {
+export function checkInput(input: HallInput): string[] {
+  const inp = resolveInput(input);
   const e: string[] = [];
   const pos = (v: number, name: string) => { if (!(v > 0)) e.push(`${name} must be more than zero.`); };
   pos(inp.L, 'Hall length'); pos(inp.W, 'Hall width'); pos(inp.H, 'Ceiling height');
   pos(inp.rackW, 'Rack width'); pos(inp.rackD, 'Rack depth'); pos(inp.rackH, 'Rack height');
   pos(inp.dT, 'Server ΔT'); pos(inp.qUnit, 'Airflow per unit'); pos(inp.coldAisle, 'Cold aisle width'); pos(inp.hotAisle, 'Hot aisle width');
-  if (!(inp.rows >= 1 && inp.rows <= 20 && Number.isInteger(inp.rows))) e.push('Rows: a whole number from 1 to 20.');
+  if (!(inp.rows >= 1 && inp.rows <= 30 && Number.isInteger(inp.rows))) e.push('Rows: a whole number from 1 to 30.');
   if (!(inp.racksPerRow >= 1 && inp.racksPerRow <= 40 && Number.isInteger(inp.racksPerRow))) e.push('Racks per row: a whole number from 1 to 40.');
   if (!(inp.unitsRun >= 1 && Number.isInteger(inp.unitsRun))) e.push('At least one running fan wall unit.');
+  if ((inp.unitFail ?? 'none') !== 'none' && inp.unitsRun * (inp.fanWalls === 2 ? 2 : 1) < 2) e.push('A unit failure needs at least two running units.');
+  if (inp.autoSize && !((inp.fwClear ?? 3) >= 0.5 && (inp.endClear ?? 1.2) >= 0.6)) e.push('Clearances: at least 0.5 m at the fan wall and 0.6 m at the row ends.');
   if (!(inp.unitsStandby >= 0 && Number.isInteger(inp.unitsStandby))) e.push('Standby units: a whole number, zero or more.');
   if (!(inp.pRackKW >= 0)) e.push('Load per rack must be zero or more.');
   if (inp.rackH >= inp.H - 0.2) e.push('Racks must be at least 0.2 m lower than the ceiling.');
   if (!(inp.fwTop > inp.fwBottom && inp.fwBottom >= 0 && inp.fwTop <= inp.H)) e.push('Fan wall supply band must lie between the floor and the ceiling.');
   if (e.length) return e;
   const g = layout(inp);
-  if (g.b0 < 0) e.push(`The rows and aisles need ${g.total.toFixed(1)} m across the rows; the hall has ${g.bSpan.toFixed(1)} m.`);
-  if (g.a0 < 0.6) e.push(`The rows (${g.rowLen.toFixed(1)} m long) need at least 0.6 m clear at each end; the hall has ${g.aSpan.toFixed(1)} m.`);
+  if (g.b0 < 0) e.push(`The rows and aisles need ${g.total.toFixed(1)} m across the rows; the hall has ${g.bSpan.toFixed(1)} m. Switch on "Size hall to layout" or enlarge the hall.`);
+  if (g.a0 < 0.6) e.push(`The rows (${g.rowLen.toFixed(1)} m long) need at least 0.6 m clear at each end; the hall has ${g.aSpan.toFixed(1)} m. Switch on "Size hall to layout" or enlarge the hall.`);
   return e;
 }
 
@@ -196,14 +243,29 @@ export function checkInput(inp: HallInput): string[] {
 
 const f6 = (v: number) => v.toFixed(6);
 
-export function buildModel(inp: HallInput, mode: GridMode = 'quick'): FfdModel {
-  const errs = checkInput(inp);
+/** Units of one fan wall after the failure scenario (side 0 only): running flags in order along the wall. */
+export function unitStates(inp: HallInput, side: 0 | 1): Array<{ running: boolean; failed: boolean }> {
+  const n = inp.unitsRun + inp.unitsStandby, fail = side === 0 ? inp.unitFail ?? 'none' : 'none';
+  const st = Array.from({ length: n }, (_, u) => ({ running: u < inp.unitsRun, failed: false }));
+  if (fail !== 'none') {
+    const f = Math.floor((inp.unitsRun - 1) / 2);
+    st[f] = { running: false, failed: true };
+    if (fail === 'standby' && inp.unitsStandby > 0) st[inp.unitsRun].running = true;
+  }
+  return st;
+}
+
+export function buildModel(input: HallInput, mode: GridMode = 'quick'): FfdModel {
+  const errs = checkInput(input);
   if (errs.length) throw new Error(errs.join(' '));
+  const inp = resolveInput(input);
   const G = GRID[mode];
   const lay = layout(inp);
-  const { Lx, Ly, alongX } = lay;
+  const { Lx, Ly, alongX, sides } = lay;
   const Lz = inp.H;
-  const flow = flowCheck({ racks: inp.rows * inp.racksPerRow, pRackW: inp.pRackKW * 1000, dTserverK: inp.dT, unitsRunning: inp.unitsRun, qUnit: inp.qUnit, tSupC: inp.tSup, altM: inp.altitude });
+  const states = [unitStates(inp, 0), unitStates(inp, 1)].slice(0, sides);
+  const nRunning = states.flat().filter(u => u.running).length, nStandby = states.flat().filter(u => !u.running && !u.failed).length;
+  const flow = flowCheck({ racks: inp.rows * inp.racksPerRow, pRackW: inp.pRackKW * 1000, dTserverK: inp.dT, unitsRunning: nRunning, qUnit: inp.qUnit, tSupC: inp.tSup, altM: inp.altitude });
   const nUnits = inp.unitsRun + inp.unitsStandby;
   const fwW = Math.min(Ly, inp.fwWidth ?? Ly), fwY0 = (Ly - fwW) / 2;
 
@@ -228,7 +290,7 @@ export function buildModel(inp: HallInput, mode: GridMode = 'quick'): FfdModel {
     const fx0 = alongX ? fa0 : fb0, fx1 = alongX ? fa1 : fb1, fy0 = alongX ? fb0 : fa0, fy1 = alongX ? fb1 : fa1;
     for (let cx = sp; cx < Lx - 0.5; cx += sp) for (let cy = sp; cy < Ly - 0.5; cy += sp) {
       const b = { x0: cx - 0.3, x1: cx + 0.3, y0: cy - 0.3, y1: cy + 0.3 };
-      if (b.x0 < 2) continue;
+      if (b.x0 < 2 || (sides === 2 && b.x1 > Lx - 2)) continue;
       if (b.x1 > fx0 && b.x0 < fx1 && b.y1 > fy0 && b.y0 < fy1) continue;
       colBoxes.push(b); px.push(b.x0, b.x1); py.push(b.y0, b.y1);
     }
@@ -253,24 +315,28 @@ export function buildModel(inp: HallInput, mode: GridMode = 'quick'): FfdModel {
   let inletCount = 0;
   const addInlet = (name: string, line: string) => { inletLines.push(name, line); return inletCount++; };
 
-  /* fan wall units: inlets on the x = 0 boundary; standby units stay wall */
+  /* fan wall units: inlets on the x = 0 boundary (and x = Lx with two fan walls); standby and failed units stay wall */
   const kFw = cellRange(fz, inp.fwBottom, inp.fwTop);
   const units: ModelUnit[] = [];
   const supplyFaces: PortFace[] = [];
-  for (let u = 0; u < nUnits; u++) {
-    const running = u < inp.unitsRun;
+  for (let side = 0 as 0 | 1; side < sides; side = (side + 1) as 0 | 1) for (let u = 0; u < nUnits; u++) {
+    const { running, failed } = states[side][u];
     const jr = cellRange(fy, fwY0 + (u * fwW) / nUnits, fwY0 + ((u + 1) * fwW) / nUnits);
     let area = 0;
     for (let j = jr[0]; j <= jr[1]; j++) for (let k = kFw[0]; k <= kFw[1]; k++) area += dy(j) * dz(k);
     const v = running ? inp.qUnit / area : 0;
-    const name = `FWU-${u + 1}`;
+    const name = sides === 2 ? `FWU-${side === 0 ? 'A' : 'B'}${u + 1}` : `FWU-${u + 1}`;
     let inletId = -1;
     if (running) {
-      inletId = addInlet(name, `1 ${jr[0]} ${kFw[0]} 0 ${jr[1] - jr[0] + 1} ${kFw[1] - kFw[0] + 1} ${f6(inp.tSup)} 0.000000 ${f6(v)} 0.000000 0.000000`);
+      const iB = side === 0 ? 1 : nx + 1;
+      inletId = addInlet(name, `${iB} ${jr[0]} ${kFw[0]} 0 ${jr[1] - jr[0] + 1} ${kFw[1] - kFw[0] + 1} ${f6(inp.tSup)} 0.000000 ${f6(side === 0 ? v : -v)} 0.000000 0.000000`);
       for (let j = jr[0]; j <= jr[1]; j++) for (let k = kFw[0]; k <= kFw[1]; k++)
-        supplyFaces.push({ idx: IX(0, j, k), comp: 'U', sign: 1, area: dy(j) * dz(k), cell: IX(1, j, k) });
+        supplyFaces.push(side === 0
+          ? { idx: IX(0, j, k), comp: 'U', sign: 1, area: dy(j) * dz(k), cell: IX(0, j, k) }
+          : { idx: IX(nx, j, k), comp: 'U', sign: -1, area: dy(j) * dz(k), cell: IX(nx + 1, j, k) });
     }
-    units.push({ name, running, q: running ? inp.qUnit : 0, v, area, inletId, box: { x0: 0, x1: 0, y0: fy[jr[0] - 1], y1: fy[jr[1]], z0: fz[kFw[0] - 1], z1: fz[kFw[1]] } });
+    const xw = side === 0 ? 0 : Lx;
+    units.push({ name, running, failed, side, q: running ? inp.qUnit : 0, v, area, inletId, box: { x0: xw, x1: xw, y0: fy[jr[0] - 1], y1: fy[jr[1]], z0: fz[kFw[0] - 1], z1: fz[kFw[1]] } });
   }
 
   /* racks */
@@ -286,11 +352,13 @@ export function buildModel(inp: HallInput, mode: GridMode = 'quick'): FfdModel {
     for (let p = 0; p < inp.racksPerRow; p++) {
       const ar = aR(lay.a0 + p * inp.rackW, lay.a0 + (p + 1) * inp.rackW);
       let faceArea = 0;
-      const cells: number[] = [], areas: number[] = [];
+      const cells: number[] = [], areas: number[] = [], backCells: number[] = [];
+      const behind = backB - row.facing;                                // room cells behind the rack (hot side)
       for (let a = ar[0]; a <= ar[1]; a++) for (let k = 1; k <= kRack; k++) {
         const A = (alongX ? dx(a) : dy(a)) * dz(k);
         faceArea += A;
         cells.push(alongX ? IX(a, upB, k) : IX(upB, a, k));
+        backCells.push(alongX ? IX(a, behind, k) : IX(behind, a, k));
         for (const bb of [upB, frontB, backB, backB - row.facing]) keep.add(alongX ? IX(a, bb, k) : IX(bb, a, k));
         areas.push(A);
       }
@@ -307,7 +375,7 @@ export function buildModel(inp: HallInput, mode: GridMode = 'quick'): FfdModel {
         for (let a = ar[0]; a <= ar[1]; a++) for (let k = 1; k <= kRack; k++) solid[alongX ? IX(a, bb, k) : IX(bb, a, k)] = 1;
       const ijr = ij(ar, br);
       racks.push({
-        id, row: row.r, pos: p, frontId, backId, cells, areas, q, v: Math.abs(v), faceArea,
+        id, row: row.r, pos: p, frontId, backId, cells, areas, backCells, q, v: Math.abs(v), faceArea,
         facing: (alongX ? (row.facing < 0 ? '-y' : '+y') : (row.facing < 0 ? '-x' : '+x')),
         box: boxOf(ijr.i[0], ijr.i[1], ijr.j[0], ijr.j[1], 1, kRack),
       });
@@ -360,8 +428,8 @@ export function buildModel(inp: HallInput, mode: GridMode = 'quick'): FfdModel {
         lo = Math.min(lo, front); hi = Math.max(hi, front);
       }
       mark(rowA, [ab[0], ab[1]], kRoof, kRoof);                      // roof at rack top
-      // doors: perpendicular rows keep the end facing the fan wall open (it is the supply inlet)
-      if (inp.endDoors && alongX) mark(aOut[1], [lo, hi], 1, kRoof);
+      // doors: perpendicular rows keep the end facing the fan wall open (it is the supply inlet); with two fan walls both ends stay open
+      if (inp.endDoors && alongX && sides === 1) mark(aOut[1], [lo, hi], 1, kRoof);
     }
   }
   // leakage: open a regular share of the containment cells
@@ -382,7 +450,7 @@ export function buildModel(inp: HallInput, mode: GridMode = 'quick'): FfdModel {
   for (const c of contCells) if (cont[c] && !solid[c]) solid[c] = 2;
 
   /* returns */
-  const ports: ModelPort[] = [{ name: 'Fan wall supply', kind: 'supply', faces: supplyFaces, area: supplyFaces.reduce((s, f) => s + f.area, 0), box: { x0: 0, x1: 0, y0: fwY0, y1: fwY0 + fwW, z0: inp.fwBottom, z1: inp.fwTop } }];
+  const ports: ModelPort[] = [{ name: 'Fan wall supply', kind: 'supply', faces: supplyFaces, area: supplyFaces.reduce((s, f) => s + f.area, 0), box: { x0: 0, x1: sides === 2 ? Lx : 0, y0: fwY0, y1: fwY0 + fwW, z0: inp.fwBottom, z1: inp.fwTop } }];
   const addOutlet = (name: string, i0: number, i1: number, j0: number, j1: number, k0: number, k1: number, plane: 'x0' | 'top') => {
     const faces: PortFace[] = [];
     if (plane === 'top') {
@@ -491,12 +559,15 @@ export function buildModel(inp: HallInput, mode: GridMode = 'quick'): FfdModel {
     `Grid: ${mode} (${G.h} m horizontal, ${G.hz} m vertical target), non-uniform, aligned with racks, aisles and the fan wall.`,
     'Rack model after Han et al. (2021): the front face draws the rack airflow, the back face returns it at T_in + ΔT; racks are solid inside.',
     'Temperature advection: conservative first-order upwind scheme on the solver face velocities (replaces the semi-Lagrangian step for temperature only, so the rack heat is conserved); velocities use the solver\'s semi-Lagrangian scheme.',
-    `Fan wall: ${inp.unitsRun} running unit(s) at ${inp.qUnit} m³/s each, uniform velocity over each unit face; standby unit(s) off and treated as wall.`,
+    sides === 2 ? `Fan walls on two opposite sides: ${inp.unitsRun} running and ${inp.unitsStandby} standby unit(s) per side at ${inp.qUnit} m³/s each, uniform velocity over each unit face; standby unit(s) off and treated as wall.`
+      : `Fan wall: ${inp.unitsRun} running unit(s) at ${inp.qUnit} m³/s each, uniform velocity over each unit face; standby unit(s) off and treated as wall.`,
+    (inp.unitFail ?? 'none') === 'none' ? '' : `Unit failure scenario: ${units.find(u => u.failed)?.name} off${inp.unitFail === 'standby' && inp.unitsStandby > 0 ? `, standby unit ${units[inp.unitsRun]?.name ?? ''} started` : ', no standby unit started'}; ${nRunning} unit(s) running.`,
+    inp.autoSize ? `Hall sized to the layout: ${(inp.fwClear ?? 3).toFixed(1)} m clear in front of ${sides === 2 ? 'each fan wall' : 'the fan wall'}, ${(inp.endClear ?? 1.2).toFixed(1)} m at the other row ends and sides (${Lx.toFixed(1)} × ${Ly.toFixed(1)} m).` : '',
     returnMode === 'hot-aisle ceiling' ? 'Return: through the ceiling above each contained hot aisle (to the return plenum or duct).'
       : `Return: ceiling grilles above each hot aisle, over the length of the rows (${inp.plenum ? 'to the return plenum' : 'ducted back to the fan wall'}); never next to the fan wall.`,
     `Blanking-panel leakage (${inp.leakage}): ${Math.round(BLANK_FRACTION[inp.leakage] * 100)} % of the server airflow recirculates inside each rack, raising the server intake by ${(BLANK_FRACTION[inp.leakage] / (1 - BLANK_FRACTION[inp.leakage]) * inp.dT).toFixed(2)} K above the air in front of the rack.`,
     inp.containment === 'none' ? 'No containment.' : `Containment: thin solid panels; ${Math.round(fLeak * 100)} % of the panel area left open for leakage (${inp.leakage}).`,
-    inp.containment === 'cold' ? (alongX ? 'Cold-aisle containment: the aisle end facing the fan wall stays open as the supply inlet.' : 'Cold-aisle containment in the parallel layout: the aisle ends stay open as the supply inlets.') : '',
+    inp.containment === 'cold' ? (alongX ? (sides === 2 ? 'Cold-aisle containment: both aisle ends face a fan wall and stay open as supply inlets.' : 'Cold-aisle containment: the aisle end facing the fan wall stays open as the supply inlet.') : 'Cold-aisle containment in the parallel layout: the aisle ends stay open as the supply inlets.') : '',
     'Walls, floor and ceiling adiabatic; no heat gains other than the racks.',
     obstructions.length ? `Obstructions: ${colBoxes.length ? `${colBoxes.length} column(s) 0.6 × 0.6 m` : ''}${colBoxes.length && inp.trays ? ' and ' : ''}${inp.trays ? 'a cable tray 0.6 m wide over each row, one grid cell thick' : ''} as solid blocks.` : '',
     'Return plenum or duct above the ceiling is outside the model: returns are fixed-pressure openings in the ceiling, so plenum depth does not enter the result.',
@@ -505,6 +576,7 @@ export function buildModel(inp: HallInput, mode: GridMode = 'quick'): FfdModel {
   return {
     input: inp, mode, flow, Lx, Ly, Lz, nx, ny, nz, cells: nx * ny * nz, fx, fy, fz,
     dt: G.dt, maxSteps: G.maxSteps, units, racks, ports, containment, leaks, obstructions, returnMode, blankLeak: BLANK_FRACTION[inp.leakage],
+    reach: lay.reach, sides, running: nRunning, standby: nStandby,
     files: { 'input.ffd': ffd, 'hall.cfd': cfd, 'hall.dat': dat },
     assumptions,
   };

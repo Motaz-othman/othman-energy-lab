@@ -45,7 +45,7 @@ export interface FoamPatch { name: string; kind: 'fwu' | 'return' | 'rackFront' 
 /** Named boundary patches of the case (besides "walls"). */
 export function foamPatches(m: FfdModel): FoamPatch[] {
   const P: FoamPatch[] = [];
-  m.units.filter(u => u.running).forEach((u, n) => P.push({ name: `fwu_${n + 1}`, kind: 'fwu', q: u.q, box: { ...u.box, x0: -eps, x1: eps } }));
+  m.units.filter(u => u.running).forEach((u, n) => P.push({ name: `fwu_${n + 1}`, kind: 'fwu', q: u.q, box: { ...u.box, x0: u.box.x0 - eps, x1: u.box.x0 + eps } }));
   m.ports.filter(p => p.kind === 'return').forEach((p, n) => {
     const top = p.box.z0 >= m.Lz - 1e-6 || p.box.z1 - p.box.z0 < 1e-6 || p.faces[0]?.comp === 'W';
     P.push({ name: `return_${n + 1}`, kind: 'return', q: 0, box: top ? { ...p.box, z0: m.Lz - eps, z1: m.Lz + eps } : { ...p.box, x0: -eps, x1: eps } });
@@ -331,7 +331,7 @@ tool; check it with your OpenFOAM version before relying on it.
 
 ## Hall
 
-- Model frame: x normal to the fan wall (fan wall at x = 0), y along it, z up. Hall ${n6(m.Lx)} x ${n6(m.Ly)} x ${n6(m.Lz)} m.
+- Model frame: x normal to the fan wall (fan wall at x = 0${m.sides === 2 ? ', second fan wall at x = Lx' : ''}), y along it, z up. Hall ${n6(m.Lx)} x ${n6(m.Ly)} x ${n6(m.Lz)} m.
 - ${inp.rows} rows x ${inp.racksPerRow} racks, ${inp.pRackKW} kW each, server ΔT ${inp.dT} K: ${n6(qR)} m³/s per rack.
 - ${nIn} running fan wall unit(s) at ${n6(qF)} m³/s, supply ${inp.tSup} °C (${n6(T0)} K). Containment: ${inp.containment}, leakage ${inp.leakage}.
 - Return: ${m.returnMode}.

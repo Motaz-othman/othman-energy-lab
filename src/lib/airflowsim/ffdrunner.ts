@@ -63,6 +63,8 @@ export interface RunProgress {
 export interface RunResult {
   dims: [number, number, number];
   T: Float64Array; U: Float64Array; V: Float64Array; W: Float64Array;
+  /** Kinematic pressure p/ρ from the projection, m²/s² (multiply by ρ for Pa). */
+  P: Float64Array;
   x: Float64Array; y: Float64Array; z: Float64Array;
   flags: Float64Array;
   rackTin: number[];
@@ -74,8 +76,8 @@ export interface RunResult {
 
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
-/** Field index of FLAGP in the solver's variable table (data_structure.h). */
-const FLAGP = 34;
+/** Field indices in the solver's variable table (data_structure.h). */
+const FLAGP = 34, IP = 12;
 
 export async function runSolver(
   x: FfdExports,
@@ -161,6 +163,7 @@ export async function runSolver(
   return {
     dims,
     T: field(x.ffd_get_T()).slice(), U: field(x.ffd_get_U()).slice(), V: field(x.ffd_get_V()).slice(), W: field(x.ffd_get_W()).slice(),
+    P: field(x.ffd_get_var(IP)).slice(),
     x: field(x.ffd_get_coord(0)).slice(), y: field(x.ffd_get_coord(1)).slice(), z: field(x.ffd_get_coord(2)).slice(),
     flags: field(x.ffd_get_var(FLAGP)).slice(),
     rackTin: racks.length ? rackTin() : [],

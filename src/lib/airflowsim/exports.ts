@@ -48,9 +48,9 @@ export function csv(m: FfdModel, rackTin?: number[]): string {
   const inp = m.input;
   const rows: unknown[][] = [['Data Hall Airflow Simulation', 'oenergylab.com'], ['Screening model – not yet validated. Verify detailed design with full CFD.'], [],
     ['Input', 'Value'], ...Object.entries(inp).map(([k, v]) => [k, v ?? '']), [],
-    ['Frame', 'x normal to the fan wall (fan wall at x = 0), y along it, z up; m'], ['Grid', `${m.mode} ${m.nx} x ${m.ny} x ${m.nz}`], [],
+    ['Frame', `x normal to the fan wall (fan wall at x = 0${m.sides === 2 ? ', second fan wall at x = Lx' : ''}), y along it, z up; m`], ['Grid', `${m.mode} ${m.nx} x ${m.ny} x ${m.nz}`], [],
     ['Boundary', 'Kind', 'x0', 'y0', 'z0', 'x1', 'y1', 'z1', 'Airflow m3/s', 'Temperature C', 'Note']];
-  m.units.forEach(u => rows.push([u.name, u.running ? 'supply' : 'standby (closed)', ...[u.box.x0, u.box.y0, u.box.z0, u.box.x1, u.box.y1, u.box.z1].map(f), f(u.q), u.running ? inp.tSup : '', `velocity ${f(u.v)} m/s`]));
+  m.units.forEach(u => rows.push([u.name, u.running ? 'supply' : u.failed ? 'failed (closed)' : 'standby (closed)', ...[u.box.x0, u.box.y0, u.box.z0, u.box.x1, u.box.y1, u.box.z1].map(f), f(u.q), u.running ? inp.tSup : '', `velocity ${f(u.v)} m/s`]));
   m.ports.filter(p => p.kind === 'return').forEach(p => rows.push([p.name, 'return', ...[p.box.x0, p.box.y0, p.box.z0, p.box.x1, p.box.y1, p.box.z1].map(f), f(m.flow.qSup * p.area / m.ports.filter(q => q.kind === 'return').reduce((s, q) => s + q.area, 0)), '', 'fixed pressure; airflow shown pro rata by area']));
   m.racks.forEach((r, n) => rows.push([r.id, `rack (front ${r.facing})`, ...[r.box.x0, r.box.y0, r.box.z0, r.box.x1, r.box.y1, r.box.z1].map(f), f(r.q), rackTin ? f(rackTin[n]) : '', `${inp.pRackKW} kW; back = inlet + ${inp.dT} K`]));
   m.containment.forEach((b, n) => rows.push([`Containment ${n + 1}`, 'solid panel', ...[b.x0, b.y0, b.z0, b.x1, b.y1, b.z1].map(f), '', '', '']));
@@ -82,8 +82,10 @@ export function readProject(text: string): { input: HallInput; mode: GridMode } 
     if (v === null && k === 'fwWidth') { input[k] = null; continue; }
     if (typeof v === want && (want !== 'number' || Number.isFinite(v))) input[k] = v;
   }
-  const enums: Record<string, string[]> = { orientation: ['perpendicular', 'parallel'], fanWall: ['x0', 'y0'], containment: ['none', 'cold', 'hot'], leakage: ['low', 'medium', 'high'], cls: ['A1', 'A2'], turbulence: ['CHEN', 'CONSTANT'] };
+  const enums: Record<string, string[]> = { orientation: ['perpendicular', 'parallel'], fanWall: ['x0', 'y0'], containment: ['none', 'cold', 'hot'], leakage: ['low', 'medium', 'high'], cls: ['A1', 'A2'], turbulence: ['CHEN', 'CONSTANT'], unitFail: ['none', 'standby', 'nostandby'] };
   for (const [k, ok] of Object.entries(enums)) if (k in input && !ok.includes(input[k])) input[k] = (DEFAULT_INPUT as any)[k] ?? undefined;
+  if (input.fanWalls !== 1 && input.fanWalls !== 2) input.fanWalls = 1;
+  if (!('autoSize' in o.input)) input.autoSize = false;   // files saved before auto-size keep their hall size
   const mode: GridMode = ['quick', 'standard', 'fine'].includes(o.mode) ? o.mode : 'quick';
   return { input, mode };
 }

@@ -66,5 +66,5 @@ async function run(req: FfdRunRequest) {
     return;
   }
   x.ffd_free();
-  post({ type: 'done', ...res }, [res.T.buffer, res.U.buffer, res.V.buffer, res.W.buffer, res.x.buffer, res.y.buffer, res.z.buffer, res.flags.buffer]);
+  post({ type: 'done', ...res }, [res.T.buffer, res.P.buffer, res.U.buffer, res.V.buffer, res.W.buffer, res.x.buffer, res.y.buffer, res.z.buffer, res.flags.buffer]);
 }

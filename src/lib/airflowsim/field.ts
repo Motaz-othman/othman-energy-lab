@@ -103,6 +103,10 @@ export function returnTemp(m: Pick<FfdModel, 'ports'>, r: Pick<RunResult, 'T' | 
 
 export interface Summary {
   racks: RackResult[];
+  /** Pressure difference cold side → hot side at each rack, Pa (area average over the rack face); NaN when not computed. */
+  dP: number[];
+  /** Racks where the cold side is not above the hot side (dP below DP_MIN), with containment only. */
+  lowDP: string[];
   tRet: number;
   res: HallResults;
   hints: Hint[];
@@ -114,10 +118,25 @@ export interface Summary {
   imbalance: number;
 }
 
-/** True when the racks in the far 40 % of the hall (from the fan wall) run more than 1 K hotter than the rest. */
-export function farEndHot(m: Pick<FfdModel, 'Lx' | 'racks'>, tIn: number[]): boolean {
+/** Cold-to-hot pressure difference below which a rack is reported (Pa): the cold side must stay above the hot side. */
+export const DP_MIN = 0;
+
+/** Area-averaged pressure difference, cold side (in front) minus hot side (behind), for each rack, Pa. */
+export function rackDP(m: Pick<FfdModel, 'racks' | 'flow'>, r: Partial<Pick<RunResult, 'P'>>): number[] {
+  if (!r.P) return m.racks.map(() => NaN);
+  const P = r.P;
+  return m.racks.map(k => {
+    let s = 0, a = 0;
+    k.cells.forEach((c, n) => { s += (P[c] - P[k.backCells?.[n] ?? c]) * k.areas[n]; a += k.areas[n]; });
+    return (s / a) * m.flow.rho;
+  });
+}
+
+/** True when the racks in the far 40 % of the hall (from the nearest fan wall) run more than 1 K hotter than the rest. */
+export function farEndHot(m: Pick<FfdModel, 'Lx' | 'racks'> & { sides?: 1 | 2 }, tIn: number[]): boolean {
   const far: number[] = [], near: number[] = [];
-  m.racks.forEach((r, n) => ((r.box.x0 + r.box.x1) / 2 > 0.6 * m.Lx ? far : near).push(tIn[n]));
+  const two = m.sides === 2, lim = two ? 0.3 * m.Lx : 0.6 * m.Lx;
+  m.racks.forEach((r, n) => { const x = (r.box.x0 + r.box.x1) / 2, d = two ? Math.min(x, m.Lx - x) : x; (d > lim ? far : near).push(tIn[n]); });
   if (!far.length || !near.length) return false;
   const avg = (a: number[]) => a.reduce((s, x) => s + x, 0) / a.length;
   return avg(far) > avg(near) + 1;
@@ -130,13 +149,15 @@ export function summarise(m: FfdModel, r: RunResult): Summary {
   const tIn = r.rackTin.map(t => t + rise);
   const racks: RackResult[] = m.racks.map((k, n) => ({ id: k.id, row: k.row, pos: k.pos, tIn: tIn[n] }));
   const tRet = returnTemp(m, r);
-  const res = hallResults({ racks, tRet, tSup: inp.tSup, dTserver: inp.dT, flow: m.flow, cls: inp.cls, standby: inp.unitsStandby,
+  const res = hallResults({ racks, tRet, tSup: inp.tSup, dTserver: inp.dT, flow: m.flow, cls: inp.cls, standby: m.standby ?? inp.unitsStandby,
     tOutAvg: r.rackTin.length ? r.rackTin.reduce((a, x) => a + x, 0) / r.rackTin.length + inp.dT : NaN });
   const far = farEndHot(m, tIn);
-  const h = hints({ res, flow: m.flow, containment: inp.containment, endDoors: inp.endDoors, farEndHot: far, cls: inp.cls, tSup: inp.tSup });
+  const dP = rackDP(m, r);
+  const lowDP = inp.containment === 'none' ? [] : m.racks.filter((_, n) => dP[n] < DP_MIN).map(k => k.id);
+  const h = hints({ res, flow: m.flow, containment: inp.containment, endDoors: inp.endDoors, farEndHot: far, cls: inp.cls, tSup: inp.tSup, lowDP, minDP: inp.containment === 'none' ? NaN : Math.min(...dP), nRacks: m.racks.length, reach: m.reach, sides: m.sides });
   const worstRow = res.worst ? racks.filter(k => k.row === res.worst!.row).sort((a, b) => a.pos - b.pos) : [];
   const last = r.history[r.history.length - 1];
-  return { racks, tRet, res, hints: h, worstRow, farEndHot: far, heat: last?.heat ?? NaN, imbalance: last?.imbalance ?? NaN };
+  return { racks, dP, lowDP, tRet, res, hints: h, worstRow, farEndHot: far, heat: last?.heat ?? NaN, imbalance: last?.imbalance ?? NaN };
 }
 
 export const classLimits = (cls: keyof typeof CLASSES) => CLASSES[cls];

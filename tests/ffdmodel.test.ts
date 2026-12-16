@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { WASI, File, OpenFile, ConsoleStdout, PreopenDirectory } from '@bjorn3/browser_wasi_shim';
-import { buildModel, checkInput, axisFaces, DEFAULT_INPUT, type HallInput } from '../src/lib/airflowsim/ffdmodel';
+import { buildModel, checkInput, axisFaces, resolveInput, layout, DEFAULT_INPUT, type HallInput } from '../src/lib/airflowsim/ffdmodel';
 import { runSolver, modelRunOptions, type FfdExports } from '../src/lib/airflowsim/ffdrunner';
 
 const sum = (a: number[]) => a.reduce((s, v) => s + v, 0);
@@ -16,16 +16,78 @@ describe('grid', () => {
     for (let m = 1; m < f.length; m++) expect(f[m] - f[m - 1]).toBeGreaterThan(0.2);
   });
 
-  it('default hall: about 13k cells on the Quick grid, 50-60k on Standard', () => {
+  it('default hall (sized to the layout, 10.2 × 13.2 m): about 6k cells on Quick, 20-30k on Standard', () => {
     const q = buildModel(DEFAULT_INPUT, 'quick');
-    expect(q.cells).toBeGreaterThan(10000);
-    expect(q.cells).toBeLessThan(16000);
-    expect(q.fx[q.fx.length - 1]).toBe(24);
-    expect(q.fy[q.fy.length - 1]).toBe(14);
+    expect(q.cells).toBeGreaterThan(4000);
+    expect(q.cells).toBeLessThan(9000);
+    expect(q.fx[q.fx.length - 1]).toBeCloseTo(10.2, 9);
+    expect(q.fy[q.fy.length - 1]).toBeCloseTo(13.2, 9);
     expect(q.fz[q.fz.length - 1]).toBe(4);
     const s = buildModel(DEFAULT_INPUT, 'standard');
-    expect(s.cells).toBeGreaterThan(45000);
-    expect(s.cells).toBeLessThan(70000);
+    expect(s.cells).toBeGreaterThan(15000);
+    expect(s.cells).toBeLessThan(40000);
+  });
+});
+
+describe('hall size, limits, fan walls', () => {
+  it('auto size: fan wall clearance + rows + end clearance; across: aisles and rows + 2 × end clearance', () => {
+    // perpendicular rows: 10 racks × 0.6 = 6 m along x; across: 1.2 + 4 × (1.2 + 1.2) = 10.8 m
+    const r = resolveInput(DEFAULT_INPUT);
+    expect(r.L).toBeCloseTo(3 + 6 + 1.2, 9);
+    expect(r.W).toBeCloseTo(10.8 + 2 * 1.2, 9);
+    const g = layout(DEFAULT_INPUT);
+    expect(g.a0).toBeCloseTo(3, 9);                        // rows start 3 m from the fan wall
+    expect(g.reach).toBeCloseTo(9, 9);                     // farthest rack end from the fan wall
+    // grows with the rows and racks, rounded up to 0.1 m
+    const big = resolveInput({ ...DEFAULT_INPUT, rows: 30, racksPerRow: 40 });
+    expect(big.L).toBeCloseTo(3 + 24 + 1.2, 9);
+    expect(big.W).toBeCloseTo(1.2 + 30 * 2.4 + 2.4, 9);
+    expect(checkInput({ ...DEFAULT_INPUT, rows: 30, racksPerRow: 40 })).toEqual([]);
+    expect(checkInput({ ...DEFAULT_INPUT, rows: 31 })[0]).toMatch(/1 to 30/);
+    expect(checkInput({ ...DEFAULT_INPUT, racksPerRow: 41 })[0]).toMatch(/1 to 40/);
+    // parallel rows: across the rows along x from the fan wall
+    const par = resolveInput({ ...DEFAULT_INPUT, orientation: 'parallel' });
+    expect(par.L).toBeCloseTo(3 + 10.8 + 1.2, 9);
+    expect(par.W).toBeCloseTo(6 + 2.4, 9);
+    // manual size is kept
+    expect(resolveInput({ ...DEFAULT_INPUT, autoSize: false, L: 24, W: 14 }).L).toBe(24);
+  });
+
+  it('two fan walls: units on both walls, same airflow per unit, rows centred, reach halved', () => {
+    const inp: HallInput = { ...DEFAULT_INPUT, fanWalls: 2, racksPerRow: 30 };
+    const m = buildModel(inp);
+    expect(m.sides).toBe(2);
+    expect(m.Lx).toBeCloseTo(3 + 18 + 3, 9);
+    const a = m.units.filter(u => u.side === 0), b = m.units.filter(u => u.side === 1);
+    expect(a).toHaveLength(4); expect(b).toHaveLength(4);
+    expect(b.every(u => u.box.x0 === m.Lx)).toBe(true);
+    expect(m.running).toBe(6);
+    expect(m.flow.qSup).toBeCloseTo(60, 9);
+    const supply = m.ports.find(p => p.kind === 'supply')!;
+    const east = supply.faces.filter(f => f.sign === -1);
+    expect(sum(east.map(f => f.area))).toBeCloseTo(sum(b.filter(u => u.running).map(u => u.area)), 9);
+    expect(m.reach).toBeCloseTo(m.Lx / 2, 9);
+    expect(m.files['hall.cfd']).toContain(`${m.nx + 1} `);
+    // cold-aisle containment: both aisle ends stay open (no end doors on the cold aisles)
+    const cold1 = buildModel({ ...DEFAULT_INPUT, containment: 'cold' }), cold2 = buildModel({ ...inp, racksPerRow: 10, containment: 'cold' });
+    expect(cold2.containment.length).toBeLessThan(cold1.containment.length);
+  });
+
+  it('unit failure: one running unit off, with or without the standby unit started', () => {
+    const f1 = buildModel({ ...DEFAULT_INPUT, unitFail: 'standby' });
+    expect(f1.units.filter(u => u.failed)).toHaveLength(1);
+    expect(f1.running).toBe(3); expect(f1.standby).toBe(0);
+    expect(f1.units[1].failed).toBe(true);                 // the middle running unit
+    expect(f1.units[3].running).toBe(true);                // the standby unit started
+    const f2 = buildModel({ ...DEFAULT_INPUT, unitFail: 'nostandby' });
+    expect(f2.running).toBe(2); expect(f2.standby).toBe(1);
+    expect(f2.flow.qSup).toBeCloseTo(20, 9);
+    expect(f2.assumptions.join(' ')).toMatch(/FWU-2 off, no standby unit started/);
+  });
+
+  it('every rack has the hot-side cells behind its back face', () => {
+    const m = buildModel(DEFAULT_INPUT);
+    for (const r of m.racks) { expect(r.backCells).toHaveLength(r.cells.length); expect(r.backCells.some(c => r.cells.includes(c))).toBe(false); }
   });
 });
 
@@ -58,7 +120,7 @@ describe('boundary conditions', () => {
 
   it('SCI file lists every running unit and both faces of every rack as inlets', () => {
     const lines = m.files['hall.cfd'].split('\n');
-    expect(lines[0]).toBe('24.000000 14.000000 4.000000');
+    expect(lines[0]).toBe('10.200000 13.200000 4.000000');
     expect(lines[1]).toBe(`${m.nx} ${m.ny} ${m.nz}`);
     expect(+lines[7]).toBe(3 + 2 * 40);
     expect(m.files['input.ffd']).toContain('prob.tur_model CHEN');
@@ -72,7 +134,7 @@ describe('boundary conditions', () => {
       const mm = buildModel({ ...DEFAULT_INPUT, containment: c, plenum });
       const ret = mm.ports.filter(p => p.kind === 'return');
       expect(ret).toHaveLength(2);
-      for (const p of ret) { expect(p.box.z1).toBeCloseTo(mm.Lz, 9); expect(p.box.x0).toBeGreaterThan(3); }
+      for (const p of ret) { expect(p.box.z1).toBeCloseTo(mm.Lz, 9); expect(p.box.x0).toBeGreaterThanOrEqual(2.5); }
     }
     expect(buildModel({ ...DEFAULT_INPUT, containment: 'cold' }).containment.length).toBeGreaterThan(0);
   });
@@ -83,8 +145,9 @@ describe('boundary conditions', () => {
   });
 
   it('reports layouts that do not fit', () => {
-    expect(checkInput({ ...DEFAULT_INPUT, W: 8 })[0]).toMatch(/across the rows/);
-    expect(checkInput({ ...DEFAULT_INPUT, racksPerRow: 40 })[0]).toMatch(/clear at each end/);
+    expect(checkInput({ ...DEFAULT_INPUT, autoSize: false, W: 8 })[0]).toMatch(/across the rows/);
+    expect(checkInput({ ...DEFAULT_INPUT, autoSize: false, racksPerRow: 40 })[0]).toMatch(/clear at each end/);
+    expect(checkInput({ ...DEFAULT_INPUT, W: 8, racksPerRow: 40 })).toEqual([]);     // sized to the layout: always fits
     expect(() => buildModel({ ...DEFAULT_INPUT, rackH: 3.9 })).toThrow();
   });
   it('turbulence model, cable trays and columns', () => {
@@ -94,7 +157,8 @@ describe('boundary conditions', () => {
     const t = buildModel({ ...DEFAULT_INPUT, trays: true });
     expect(t.obstructions).toHaveLength(DEFAULT_INPUT.rows);
     for (const b of t.obstructions) expect(b.z0).toBeGreaterThanOrEqual(DEFAULT_INPUT.rackH - 1e-9);
-    const c = buildModel({ ...DEFAULT_INPUT, columns: 6 });
+    const c = buildModel({ ...DEFAULT_INPUT, autoSize: false, L: 24, W: 14, columns: 6 });
+    const cb = buildModel({ ...DEFAULT_INPUT, autoSize: false, L: 24, W: 14 });
     expect(c.obstructions.length).toBeGreaterThan(0);
     // columns stay clear of the racks and of the fan wall zone
     for (const b of c.obstructions) {
@@ -102,13 +166,13 @@ describe('boundary conditions', () => {
       for (const r of c.racks) expect(b.x1 <= r.box.x0 || b.x0 >= r.box.x1 || b.y1 <= r.box.y0 || b.y0 >= r.box.y1).toBe(true);
     }
     // obstructions do not change the rack or fan wall flows
-    expect(c.racks.map(r => r.q)).toEqual(base.racks.map(r => r.q));
+    expect(c.racks.map(r => r.q)).toEqual(cb.racks.map(r => r.q));
     expect(c.files['hall.cfd']).toContain('Obstruction');
   });
 });
 
 describe('solver (WASM, small hall)', () => {
-  const small: HallInput = { ...DEFAULT_INPUT, L: 12, W: 9, H: 3.5, rows: 2, racksPerRow: 5, pRackKW: 6, unitsRun: 2, unitsStandby: 1, qUnit: 2.5, fwTop: 2.8 };
+  const small: HallInput = { ...DEFAULT_INPUT, autoSize: false, L: 12, W: 9, H: 3.5, rows: 2, racksPerRow: 5, pRackKW: 6, unitsRun: 2, unitsStandby: 1, qUnit: 2.5, fwTop: 2.8 };
 
   async function solve(inp: HallInput, steps: number) {
     const m = buildModel(inp, 'quick');

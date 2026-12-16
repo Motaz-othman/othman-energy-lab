@@ -105,20 +105,33 @@ export function hallResults(o: { racks: RackResult[]; tRet: number; tSup: number
 export type Containment = 'none' | 'cold' | 'hot';
 export interface Hint { id: string; text: string }
 /** Short, rule-based hints from the results. */
-export function hints(o: { res: HallResults; flow: FlowCheck; containment: Containment; endDoors: boolean; farEndHot: boolean; cls: AshraeClass; tSup?: number }): Hint[] {
+export function hints(o: { res: HallResults; flow: FlowCheck; containment: Containment; endDoors: boolean; farEndHot: boolean; cls: AshraeClass; tSup?: number; lowDP?: string[]; minDP?: number; nRacks?: number; reach?: number; sides?: 1 | 2 }): Hint[] {
   const h: Hint[] = [], c = CLASSES[o.cls];
   if (o.farEndHot && o.res.maxInlet > c.recMax) h.push({ id: 'far', text: o.containment === 'none' ? 'Racks far from the fan wall run hot: add aisle containment or end-of-row doors.' : o.endDoors ? 'Racks far from the fan wall run hot: check containment gaps and the airflow reaching the far end.' : 'Racks far from the fan wall run hot: add end-of-row doors to stop hot air wrapping around the row ends.' });
-  /* One hint per cause. Too much supply air (airflow ratio above 1.10) is a fan speed matter; gaps and
-     missing blanking panels are named only when the fans supply enough air (ratio 1.0 or more) and the
-     rack inlets still rise more than 2 K above supply, or when cold air bypasses the racks (RTI below
-     85 %) without being explained by over-supply. */
+  /* One hint per cause.
+     - Over-supply (airflow ratio above 1.10) is a fan speed matter, but slowing the fans is only suggested
+       when the cold side stays clearly above the hot side (more than 1 Pa at every rack, with containment).
+     - Hot side above cold side at some racks (containment): hot air leaks back; the fix is a little more
+       supply air or fan control on cold-to-hot pressure, plus sealing. It is merged with the inlet-rise hint.
+     - Gaps and blanking panels: inlets more than 2 K above supply at ratio >= 1.0, or RTI below 85 % not
+       explained by over-supply. */
   const rise = o.tSup === undefined ? NaN : o.res.maxInlet - o.tSup;
+  const low = o.lowDP ?? [], nLow = low.length;
+  const where = nLow === (o.nRacks ?? -1) ? `all ${nLow} racks` : nLow > 4 ? `${nLow} racks (${low.slice(0, 3).join(', ')} …)` : low.join(', ');
+  const dpTxt = `the hot side is at higher pressure than the cold side at ${where}${Number.isFinite(o.minDP) ? ` (down to ${o.minDP!.toFixed(1)} Pa)` : ''}`;
+  const pressureOk = o.containment === 'none' || (Number.isFinite(o.minDP) && o.minDP! > 1);
   const overSupply = o.flow.ar > 1.1;
-  if (overSupply) h.push({ id: 'fans', text: `Fan wall supplies ${Math.round((o.flow.ar - 1) * 100)} % more air than the racks need: reduce fan speed (about ${Math.round(fanSaving(o.flow.ar) * 100)} % fan power saving by the fan laws, at an airflow ratio of 1.10).` });
-  if (o.flow.ar >= 1 && rise > 2) h.push({ id: 'seal', text: `Rack inlets reach ${rise.toFixed(1)} K above the supply temperature although the fans supply enough air: hot air is recirculating. ${o.containment === 'none' ? 'Fit blanking panels and seal cable cut-outs; aisle containment stops hot air wrapping over and around the rows.' : 'Seal cable cut-outs, fit blanking panels and close containment gaps.'}` });
+  if (overSupply && pressureOk) h.push({ id: 'fans', text: `Fan wall supplies ${Math.round((o.flow.ar - 1) * 100)} % more air than the racks need: reduce fan speed (about ${Math.round(fanSaving(o.flow.ar) * 100)} % fan power saving by the fan laws, at an airflow ratio of 1.10)${o.containment === 'none' ? '' : ', keeping the cold side above the hot side'}.` });
+  const sealTxt = o.containment === 'none' ? 'Fit blanking panels and seal cable cut-outs; aisle containment stops hot air wrapping over and around the rows.' : 'Seal cable cut-outs, fit blanking panels and close containment gaps.';
+  const moreAir = 'Supply a little more air than the racks draw, or control the fan wall on cold-to-hot pressure (a small positive setpoint of a few pascals)';
+  if (o.flow.ar >= 1 && rise > 2) h.push({ id: 'seal', text: nLow
+    ? `Rack inlets reach ${rise.toFixed(1)} K above the supply temperature: ${dpTxt}, so hot air leaks back. ${moreAir}, and ${sealTxt.charAt(0).toLowerCase() + sealTxt.slice(1)}`
+    : `Rack inlets reach ${rise.toFixed(1)} K above the supply temperature although the fans supply enough air: hot air is recirculating. ${sealTxt}` });
+  else if (nLow && o.flow.ar >= 1) h.push({ id: 'reach', text: `Inlets are fine, but ${dpTxt}: hot air can leak back if the load or the leakage grows. ${moreAir}.` });
   else if (!overSupply && o.flow.ar >= 1 && o.res.rti < 85) h.push({ id: 'seal', text: `RTI ${o.res.rti.toFixed(0)} %: cold air is bypassing the racks through gaps. Seal cable cut-outs and close containment gaps.` });
   if (o.res.rti > 105) h.push({ id: 'recirc', text: `RTI ${o.res.rti.toFixed(0)} %: hot air is recirculating or the airflow is too low. Check the fan wall airflow and containment.` });
   if (o.flow.ar < 1) h.push({ id: 'short', text: `Airflow ratio ${o.flow.ar.toFixed(2)}: the running fan wall units supply less air than the racks draw.` });
+  if ((o.reach ?? 0) > 20) h.push({ id: 'long', text: `Racks up to ${o.reach!.toFixed(0)} m from ${o.sides === 2 ? 'the nearest fan wall' : 'the fan wall'}: beyond about 20 m the screening model is less certain. Confirm with full CFD.` });
   if (o.containment === 'hot') h.push({ id: 'hotplenum', text: 'Hot-aisle containment with a fan wall: the whole room is the cold air plenum, so keep it sealed from the hot side.' });
   return h;
 }

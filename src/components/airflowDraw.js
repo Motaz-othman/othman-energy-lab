@@ -4,7 +4,16 @@
 import { colour, sampleT, sampleVel } from '../lib/airflowsim/field';
 
 const INK = '#0f1b2d', GREY = '#687588', RACK = '#3b4a5e', EMPTY = '#e9edf3';
-const PAD = { l: 34, r: 10, t: 12, b: 24 };
+const PAD0 = { l: 34, r: 10, t: 12, b: 24 };
+/** Margins: room on the right for the second fan wall's labels. */
+const pads = (model) => (model.sides === 2 ? { ...PAD0, r: PAD0.l } : PAD0);
+
+/** Fill of a rack for its cold-to-hot pressure difference (Pa): ink when the cold side is higher, red when not. */
+export function dpFill(dp) {
+  if (!Number.isFinite(dp) || dp >= 0) return RACK;
+  const a = Math.min(1, -dp / 4);
+  return `rgb(${Math.round(59 + (198 - 59) * a)},${Math.round(74 + (40 - 74) * a)},${Math.round(94 + (40 - 94) * a)})`;
+}
 
 /** Plane of the view: the two in-plane axes and how a model box maps to them. */
 export function viewGeom(model, view, cut) {
@@ -18,7 +27,7 @@ export function viewGeom(model, view, cut) {
 
 /** Canvas height for a width, keeping the aspect of the view. */
 export function viewHeight(model, view, width, maxH = 640) {
-  const g = viewGeom(model, view, 0);
+  const g = viewGeom(model, view, 0), PAD = pads(model);
   const s = (width - PAD.l - PAD.r) / g.H;
   return Math.min(maxH, Math.max(160, Math.round(g.V * s + PAD.t + PAD.b)));
 }
@@ -28,7 +37,7 @@ const hits = (b, g) => lo(b, g.cutAxis) <= g.cut + 1e-9 && hi(b, g.cutAxis) >= g
 
 /** Draw a view. rec = { model, result, field, sum } or null (geometry preview). Returns the transform used. */
 export function drawView(ctx, w, h, model, rec, o) {
-  const g = viewGeom(model, o.view, o.cut);
+  const g = viewGeom(model, o.view, o.cut), PAD = pads(model);
   const s = Math.min((w - PAD.l - PAD.r) / g.H, (h - PAD.t - PAD.b) / g.V);
   const ox = PAD.l, oy = PAD.t + g.V * s;           // model (0,0) at bottom-left
   const X = (v) => ox + v * s, Y = (v) => oy - v * s;
@@ -79,7 +88,8 @@ export function drawView(ctx, w, h, model, rec, o) {
     if (o.view !== 'plan' && !hits(r.box, g)) return;
     const [x, y, ww, hh] = rect(r.box);
     const above = o.view === 'plan' && g.cut > r.box.z1;
-    ctx.fillStyle = above ? 'rgba(59,74,94,.25)' : RACK;
+    const dp = o.rackLayer === 'dp' && sum?.dP ? sum.dP[n] : NaN;
+    ctx.fillStyle = above ? 'rgba(59,74,94,.25)' : dpFill(dp);
     ctx.fillRect(x, y, ww, hh);
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 0.8; ctx.strokeRect(x + 0.4, y + 0.4, ww - 0.8, hh - 0.8);
     // front face marker (cold side)
@@ -109,17 +119,18 @@ export function drawView(ctx, w, h, model, rec, o) {
 
   if (rec && rec.field && o.vectors > 0) vectors(ctx, rec.field, g, T, o.vectors);
 
-  // fan wall units on the left wall (plan, and the parallel-row section which shows the fan wall)
+  // fan wall units on the left wall (and the right wall with two fan walls), in plan and in views showing the wall
   if (g.ha === 'x') {
     for (const u of model.units) {
       const a0 = o.view === 'plan' ? u.box.y0 : u.box.z0, a1 = o.view === 'plan' ? u.box.y1 : u.box.z1;
       if (o.view !== 'plan' && !(u.box.y0 <= g.cut && u.box.y1 >= g.cut)) continue;
-      const y0 = Y(a1), y1 = Y(a0);
-      ctx.fillStyle = u.running ? '#0b5cad' : '#b8c2cf';
-      ctx.fillRect(PAD.l - 9, y0 + 1, 7, y1 - y0 - 2);
-      ctx.save(); ctx.translate(PAD.l - 20, (y0 + y1) / 2); ctx.rotate(-Math.PI / 2);
-      ctx.fillStyle = u.running ? INK : GREY; ctx.textAlign = 'center';
-      ctx.fillText(u.running ? u.name : `${u.name} (standby)`, 0, 0);
+      const y0 = Y(a1), y1 = Y(a0), right = u.side === 1;
+      const bx = right ? X(g.H) + 2 : PAD.l - 9, tx = right ? X(g.H) + 15 : PAD.l - 20;
+      ctx.fillStyle = u.failed ? '#c62828' : u.running ? '#0b5cad' : '#b8c2cf';
+      ctx.fillRect(bx, y0 + 1, 7, y1 - y0 - 2);
+      ctx.save(); ctx.translate(tx, (y0 + y1) / 2); ctx.rotate(right ? Math.PI / 2 : -Math.PI / 2);
+      ctx.fillStyle = u.failed ? '#c62828' : u.running ? INK : GREY; ctx.textAlign = 'center';
+      ctx.fillText(u.failed ? `${u.name} (failed)` : u.running ? u.name : `${u.name} (standby)`, 0, 0);
       ctx.restore();
     }
   }
@@ -155,6 +166,13 @@ export function drawView(ctx, w, h, model, rec, o) {
 }
 
 /** Model coordinates (in the view plane) of a canvas point, or null outside the hall. */
+/** Rack under a canvas point (plan and views that cut the rack), or null. */
+export function rackAt(model, T, px, py) {
+  const p = pick(T, px, py); if (!p) return null;
+  const g = T.g;
+  return model.racks.findIndex((r) => lo(r.box, g.ha) <= p[g.ha] && hi(r.box, g.ha) >= p[g.ha] && lo(r.box, g.va) <= p[g.va] && hi(r.box, g.va) >= p[g.va] && (g.cutAxis === 'z' || hits(r.box, g)));
+}
+
 export function pick(T, px, py) {
   const hh = (px - T.ox) / T.s, vv = (T.oy - py) / T.s;
   if (hh < 0 || vv < 0 || hh > T.g.H || vv > T.g.V) return null;
