@@ -451,7 +451,7 @@ function HallMap({ model, rec, view, cut, vec, layer, lim, fT, fL, fV, fP, sys }
     const dpr = window.devicePixelRatio || 1;
     c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
     const ctx = c.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    tr.current = drawView(ctx, w, h, model, rec, { view, cut, vectors: vec, rackLayer: layer, limits: lim, fmtT: (t) => fT(t, 1), scaleBar: sys === 'SI' ? { len: 5, label: '5 m' } : { len: 6.096, label: '20 ft' } });
+    tr.current = drawView(ctx, w, h, model, rec, { view, cut, vectors: vec, rackLayer: layer, limits: lim, fmtT: (t) => fT(t, 1), fmtL: (m) => fL(m, 1), scaleBar: sys === 'SI' ? { len: 5, label: '5 m' } : { len: 6.096, label: '20 ft' } });
   }, [model, rec, view, cut, vec, layer, w, h, lim, sys]);
   const onMove = (e) => {
     if (!rec || !tr.current) return;
@@ -738,7 +738,7 @@ function mapImage(rec, view, cut, sys, vectors = 0) {
   c.width = w * 2; c.height = h * 2;
   const ctx = c.getContext('2d'); ctx.setTransform(2, 0, 0, 2, 0, 0);
   const uT = UNITS[sys].T;
-  drawView(ctx, w, h, rec.model, rec, { view, cut, vectors, limits: CLASSES[rec.inp.cls], fmtT: (t) => `${uT.fromSI(t).toFixed(1)} ${uT.label}`, scaleBar: sys === 'SI' ? { len: 5, label: '5 m' } : { len: 6.096, label: '20 ft' } });
+  drawView(ctx, w, h, rec.model, rec, { view, cut, vectors, limits: CLASSES[rec.inp.cls], fmtL: (m) => `${UNITS[sys].L.fromSI(m).toFixed(1)} ${UNITS[sys].L.label}`, fmtT: (t) => `${uT.fromSI(t).toFixed(1)} ${uT.label}`, scaleBar: sys === 'SI' ? { len: 5, label: '5 m' } : { len: 6.096, label: '20 ft' } });
   return c.toDataURL('image/png');
 }
 

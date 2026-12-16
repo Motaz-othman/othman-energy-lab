@@ -4,9 +4,9 @@
 import { colour, sampleT, sampleVel } from '../lib/airflowsim/field';
 
 const INK = '#0f1b2d', GREY = '#687588', RACK = '#3b4a5e', EMPTY = '#e9edf3';
-const PAD0 = { l: 34, r: 10, t: 12, b: 24 };
-/** Margins: room on the right for the second fan wall's labels. */
-const pads = (model) => (model.sides === 2 ? { ...PAD0, r: PAD0.l } : PAD0);
+const PAD0 = { l: 34, r: 30, t: 24, b: 24 };
+/** Margins: dimension lines on the top and right, and room on the right for the second fan wall's labels. */
+const pads = (model) => (model.sides === 2 ? { ...PAD0, r: PAD0.l + 30 } : PAD0);
 
 /** Fill of a rack for its cold-to-hot pressure difference (Pa): ink when the cold side is higher, red when not. */
 export function dpFill(dp) {
@@ -160,6 +160,20 @@ export function drawView(ctx, w, h, model, rec, o) {
 
   // scale bar and axis note
   ctx.textAlign = 'left'; ctx.fillStyle = GREY; ctx.font = '500 11px Barlow, system-ui, sans-serif';
+  // overall dimensions: across the top and down the right side
+  const fmtL = o.fmtL || ((v) => `${v.toFixed(1)} m`);
+  ctx.strokeStyle = GREY; ctx.fillStyle = GREY; ctx.lineWidth = 1; ctx.textAlign = 'center';
+  const dy = Y(g.V) - 12, dx = X(g.H) + (model.sides === 2 ? 40 : 12);
+  ctx.beginPath();
+  ctx.moveTo(X(0), dy - 4); ctx.lineTo(X(0), dy + 4); ctx.moveTo(X(g.H), dy - 4); ctx.lineTo(X(g.H), dy + 4); ctx.moveTo(X(0), dy); ctx.lineTo(X(g.H), dy);
+  ctx.moveTo(dx - 4, Y(g.V)); ctx.lineTo(dx + 4, Y(g.V)); ctx.moveTo(dx - 4, Y(0)); ctx.lineTo(dx + 4, Y(0)); ctx.moveTo(dx, Y(g.V)); ctx.lineTo(dx, Y(0));
+  ctx.stroke();
+  const lh = fmtL(g.H), lv = fmtL(g.V);
+  const tw = ctx.measureText(lh).width + 8;
+  ctx.clearRect((X(0) + X(g.H)) / 2 - tw / 2, dy - 7, tw, 14); ctx.fillText(lh, (X(0) + X(g.H)) / 2, dy);
+  ctx.save(); ctx.translate(dx, (Y(0) + Y(g.V)) / 2); ctx.rotate(Math.PI / 2);
+  const tv = ctx.measureText(lv).width + 8; ctx.clearRect(-tv / 2, -7, tv, 14); ctx.fillText(lv, 0, 0); ctx.restore();
+  ctx.textAlign = 'left';
   const sb = o.scaleBar || { len: 5, label: '5 m' };
   const sx = X(0), sy = h - 9;
   ctx.strokeStyle = GREY; ctx.lineWidth = 1.5;
