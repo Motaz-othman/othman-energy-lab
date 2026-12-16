@@ -1,6 +1,6 @@
 // Data Hall Airflow Simulation: boundary-condition flows and the results metrics derived from the CFD field.
 // SI inside: m, m³/s, W, °C, K. Air properties reuse the duct calculator (ideal gas, standard atmosphere).
-import { air } from '../ductcalc/air';
+import { air, pressurePa } from '../ductcalc/air';
 
 export const CP_AIR = 1006;   // J/(kg·K), dry air
 
@@ -11,8 +11,19 @@ export const CLASSES = {
 } as const;
 export type AshraeClass = keyof typeof CLASSES;
 
-/** Air density (kg/m³) at the supply temperature (°C) and site altitude (m). */
+/** Air density (kg/m³) at the supply temperature (°C) and site altitude (m), dry air. */
 export const supplyDensity = (tSupC: number, altM = 0): number => air(tSupC, altM).rho;
+
+/** Typical relative humidity of data hall supply air used when none is entered, %. */
+export const RH_DEFAULT = 50;
+/** Saturation vapour pressure over water, Pa (Magnus form, Alduchov and Eskridge 1996). */
+export const pSat = (tC: number): number => 610.94 * Math.exp((17.625 * tC) / (tC + 243.04));
+/** Moist air density (kg/m³) at temperature tC, site altitude altM (standard atmosphere) and relative humidity rh (%):
+ *  ρ = (p − p_v) / (R_d T) + p_v / (R_v T), R_d = 287.058, R_v = 461.495 J/(kg·K). */
+export function moistDensity(tC: number, altM = 0, rh = RH_DEFAULT): number {
+  const T = tC + 273.15, p = pressurePa(altM), pv = Math.min(p, Math.max(0, rh / 100) * pSat(tC));
+  return (p - pv) / (287.058 * T) + pv / (461.495 * T);
+}
 
 /** Airflow drawn by one rack (m³/s): q = P / (ρ · cp · ΔT). */
 export function rackFlow(pRackW: number, dTserverK: number, rho: number, cp = CP_AIR): number {
@@ -29,8 +40,8 @@ export interface FlowCheck {
   rho: number;        // kg/m³
 }
 /** Airflow needed by the racks and supplied by the running fan wall units. */
-export function flowCheck(o: { racks: number; pRackW: number; dTserverK: number; unitsRunning: number; qUnit: number; tSupC: number; altM?: number }): FlowCheck {
-  const rho = supplyDensity(o.tSupC, o.altM ?? 0);
+export function flowCheck(o: { racks: number; pRackW: number; dTserverK: number; unitsRunning: number; qUnit: number; tSupC: number; altM?: number; rh?: number; tRhoC?: number | null }): FlowCheck {
+  const rho = moistDensity(o.tRhoC ?? o.tSupC, o.altM ?? 0, o.rh ?? RH_DEFAULT);
   const qRack = rackFlow(o.pRackW, o.dTserverK, rho), qReq = qRack * o.racks, qSup = o.unitsRunning * o.qUnit;
   return { qRack, qReq, qSup, ar: qReq > 0 ? qSup / qReq : Infinity, rho };
 }

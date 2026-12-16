@@ -82,7 +82,7 @@ export default function AirflowSim() {
   const problems = useMemo(() => checkInput(inp), [inp]);
   const preview = useMemo(() => { try { return buildModel(inp, 'quick'); } catch { return null; } }, [inp]);
   const counts = useMemo(() => Object.fromEntries(MODES.map(([m]) => { try { return [m, buildModel(inp, m).cells]; } catch { return [m, 0]; } })), [inp]);
-  const flow = preview?.flow ?? (() => { try { return flowCheck({ racks: inp.rows * inp.racksPerRow, pRackW: inp.pRackKW * 1000, dTserverK: inp.dT, unitsRunning: inp.unitsRun, qUnit: inp.qUnit, tSupC: inp.tSup, altM: inp.altitude }); } catch { return null; } })();
+  const flow = preview?.flow ?? (() => { try { return flowCheck({ racks: inp.rows * inp.racksPerRow, pRackW: inp.pRackKW * 1000, dTserverK: inp.dT, unitsRunning: inp.unitsRun, qUnit: inp.qUnit, tSupC: inp.tSup, altM: inp.altitude, rh: inp.rh, tRhoC: inp.tRho }); } catch { return null; } })();
   const est = (m) => (counts[m] ? estimate(counts[m], m, GRID[m].maxSteps, speed) : null);
 
   // the run shown: same inputs (this grid mode first, then any), else the latest run marked as out of date
@@ -244,6 +244,9 @@ export default function AirflowSim() {
               <NumR sys={sys} id="aEc" label="Clearance at row ends" q="L" v={inp.endClear ?? 1.2} on={set('endClear')} />
             </>}
             <NumR sys={sys} id="aAlt" label="Site altitude" q="L" v={inp.altitude} on={set('altitude')} />
+            <PlainR id="aRh" label="Relative humidity" unit="%" v={inp.rh ?? null} on={(v) => set('rh')(v)} empty="50" />
+            <NumR sys={sys} id="aTrho" label="Air temperature for density" q="T" v={inp.tRho ?? null} on={(v) => set('tRho')(v)} empty="supply" />
+            {flow && <p className="af-check">Air density used ρ = {fmtN(flow.rho, 3)} kg/m³ (moist air, {fmtN(inp.rh ?? 50, 0)} % RH, {fT(inp.tRho ?? inp.tSup)}, {fL(inp.altitude, 0)})</p>}
             {!inp.unitW && <NumR sys={sys} id="aFwW" label="Supply opening width" q="L" v={inp.fwWidth} on={set('fwWidth')} empty="full" />}
             <SegR label="Rack airflow from" v={flowBasis} on={setFlowBasis} opts={[['dT', 'ΔT'], ['kw', 'Per kW']]} />
             {flowBasis === 'kw' && flow && <PerKW sys={sys} rho={flow.rho} dT={inp.dT} on={set('dT')} />}
@@ -386,6 +389,12 @@ function IntIn({ id, v, on, min = 1, max, aria }) {
 }
 function NumR({ sys, id, label, q, v, on, ro, empty }) {
   return <div className="af-r"><label htmlFor={id}>{label}{ro && <i className="af-auto">auto</i>}</label><NumIn sys={sys} id={id} q={q} v={v} on={on} ro={ro} empty={empty} /><span className="af-u">{UNITS[sys][q].label}</span></div>;
+}
+/** Plain number in its own unit (no SI / I-P conversion), e.g. %. */
+function PlainR({ id, label, unit, v, on, empty }) {
+  const [txt, setTxt] = useState(null);
+  return <div className="af-r"><label htmlFor={id}>{label}</label><input id={id} type="number" inputMode="decimal" step="any" placeholder={empty} value={txt ?? (v == null ? '' : String(v))}
+    onChange={(e) => { setTxt(e.target.value); const x = parseFloat(e.target.value); if (e.target.value.trim() === '') on(null); else if (Number.isFinite(x)) on(x); }} onBlur={() => setTxt(null)} /><span className="af-u">{unit}</span></div>;
 }
 function IntR({ id, label, v, on, max }) {
   return <div className="af-r"><label htmlFor={id}>{label}</label><IntIn id={id} v={v} on={on} max={max} /><span className="af-u">{max ? `≤ ${max}` : ''}</span></div>;

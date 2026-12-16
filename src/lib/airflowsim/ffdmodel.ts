@@ -50,6 +50,10 @@ export interface HallInput {
   /** Width of one fan wall unit, m: the units stand side by side at this width in the middle of the wall, the rest of the
    *  wall is solid. Absent / null (files saved before 2026-12-17): the units share fwWidth (or the whole wall). */
   unitW?: number | null;
+  /** Relative humidity for the air density, % (default 50, typical supply air). */
+  rh?: number;
+  /** Air temperature for the density, °C (default: the supply temperature). */
+  tRho?: number | null;
 }
 
 export const DEFAULT_INPUT: HallInput = {
@@ -235,6 +239,7 @@ export function checkInput(input: HallInput): string[] {
   if (inp.autoSize && !((inp.fwClear ?? 3) >= 0.5 && (inp.endClear ?? 1.2) >= 0.6)) e.push('Clearances: at least 0.5 m at the fan wall and 0.6 m at the row ends.');
   if (!(inp.unitsStandby >= 0 && Number.isInteger(inp.unitsStandby))) e.push('Standby units: a whole number, zero or more.');
   if (!(inp.pRackKW >= 0)) e.push('Load per rack must be zero or more.');
+  if (inp.rh != null && !(inp.rh >= 0 && inp.rh <= 100)) e.push('Relative humidity: 0 to 100 %.');
   if (inp.rackH >= inp.H - 0.2) e.push('Racks must be at least 0.2 m lower than the ceiling.');
   if (!(inp.fwTop > inp.fwBottom && inp.fwBottom >= 0 && inp.fwTop <= inp.H)) e.push('Fan wall unit discharge must lie between the floor and the ceiling.');
   if (inp.unitW != null && !(inp.unitW >= 0.5 && inp.unitW <= 6)) e.push('Unit width: 0.5 to 6 m.');
@@ -276,7 +281,7 @@ export function buildModel(input: HallInput, mode: GridMode = 'quick'): FfdModel
   const Lz = inp.H;
   const states = [unitStates(inp, 0), unitStates(inp, 1)].slice(0, sides);
   const nRunning = states.flat().filter(u => u.running).length, nStandby = states.flat().filter(u => !u.running && !u.failed).length;
-  const flow = flowCheck({ racks: inp.rows * inp.racksPerRow, pRackW: inp.pRackKW * 1000, dTserverK: inp.dT, unitsRunning: nRunning, qUnit: inp.qUnit, tSupC: inp.tSup, altM: inp.altitude });
+  const flow = flowCheck({ racks: inp.rows * inp.racksPerRow, pRackW: inp.pRackKW * 1000, dTserverK: inp.dT, unitsRunning: nRunning, qUnit: inp.qUnit, tSupC: inp.tSup, altM: inp.altitude, rh: inp.rh, tRhoC: inp.tRho });
   const nUnits = inp.unitsRun + inp.unitsStandby;
   // fan wall units at their real width, side by side in the middle of the wall (older files: shared wall width)
   const fwW = inp.unitW ? Math.min(Ly, nUnits * inp.unitW) : Math.min(Ly, inp.fwWidth ?? Ly), fwY0 = (Ly - fwW) / 2;
@@ -581,6 +586,7 @@ export function buildModel(input: HallInput, mode: GridMode = 'quick'): FfdModel
     `Blanking-panel leakage (${inp.leakage}): ${Math.round(BLANK_FRACTION[inp.leakage] * 100)} % of the server airflow recirculates inside each rack, raising the server intake by ${(BLANK_FRACTION[inp.leakage] / (1 - BLANK_FRACTION[inp.leakage]) * inp.dT).toFixed(2)} K above the air in front of the rack.`,
     inp.containment === 'none' ? 'No containment.' : `Containment: thin solid panels; ${Math.round(fLeak * 100)} % of the panel area left open for leakage (${inp.leakage}).`,
     inp.containment === 'cold' ? (alongX ? (sides === 2 ? 'Cold-aisle containment: both aisle ends face a fan wall and stay open as supply inlets.' : 'Cold-aisle containment: the aisle end facing the fan wall stays open as the supply inlet.') : 'Cold-aisle containment in the parallel layout: the aisle ends stay open as the supply inlets.') : '',
+    `Air density ${flow.rho.toFixed(3)} kg/m³: moist air at ${(inp.tRho ?? inp.tSup).toFixed(1)} °C, ${(inp.rh ?? 50).toFixed(0)} % RH and ${inp.altitude.toFixed(0)} m site elevation (standard atmosphere).`,
     'Walls, floor and ceiling adiabatic; no heat gains other than the racks.',
     obstructions.length ? `Obstructions: ${colBoxes.length ? `${colBoxes.length} column(s) 0.6 × 0.6 m` : ''}${colBoxes.length && inp.trays ? ' and ' : ''}${inp.trays ? 'a cable tray 0.6 m wide over each row, one grid cell thick' : ''} as solid blocks.` : '',
     'Return plenum or duct above the ceiling is outside the model: returns are fixed-pressure openings in the ceiling, so plenum depth does not enter the result.',
