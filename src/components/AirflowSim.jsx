@@ -254,9 +254,6 @@ export default function AirflowSim() {
         </div>
         {!inOpen && <div className="af-fold"><span>{summary}</span><button type="button" onClick={() => setInOpen(true)}>Edit</button></div>}
         {inOpen && <div className="af-pbody">
-          <ScenarioBar scen={scen} act={cur.id} setAct={(id) => { setPlacing(null); setAct(id); }} recOf={recOf} cmp={cmp} setCmp={setCmp} onAdd={onAdd} onDup={onDup} onRename={onRename} onDelete={onDelete} onType={onType} busy={busy}>
-            <ScenarioTools key={cur.id} s={cur} scen={scen} rec={recOf(cur)} lim={limitsOf(inp)} fT={fT} busy={busy} onWorst={onWorst} onSearch={onSearch} onBase={onBase} />
-          </ScenarioBar>
           <TreeGroup label="Geometry" />
           <Sec title="Data hall" sum={`${fL(hall.L, 1)} × ${fL(hall.W, 1)} × ${fL(inp.H, 1)}`}>
             <SegR label="Size hall to layout" v={inp.autoSize ? 'y' : 'n'} opts={[['y', 'Auto'], ['n', 'Manual']]}
@@ -333,6 +330,9 @@ export default function AirflowSim() {
               <span>Fine grid (0.2 m) and grid check<small>A Fine run can take several minutes{est('fine') ? ` (about ${fmtDur(est('fine').typical)} for this hall here)` : ''}.</small></span></label>
           </details>
           <div className="af-pfoot">
+            <ScenarioBar scen={scen} act={cur.id} setAct={(id) => { setPlacing(null); setAct(id); }} recOf={recOf} cmp={cmp} setCmp={setCmp} onAdd={onAdd} onDup={onDup} onRename={onRename} onDelete={onDelete} onType={onType} busy={busy}>
+              <ScenarioTools key={cur.id} s={cur} scen={scen} rec={recOf(cur)} lim={limitsOf(inp)} fT={fT} busy={busy} onWorst={onWorst} onSearch={onSearch} onBase={onBase} />
+            </ScenarioBar>
             <ReportMeta meta={meta} setMeta={setMeta} />
             <button type="button" className="af-link" onClick={() => setInp(DEFAULT_INPUT)}>Reset to the worked example</button>
             {rec && <button type="button" className="af-link af-foldb" onClick={() => setInOpen(false)}>Fold inputs</button>}
