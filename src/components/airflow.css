@@ -268,3 +268,30 @@ details:not([open])>.af-shead{margin-bottom:0;border-bottom:0}
 .af-trow .af-tl{letter-spacing:.05em}
 .af-trow .af-simsel{padding-left:6px;padding-right:18px;font-size:13px}
 @media (min-width:1100px){.af-trow{flex-wrap:nowrap}.af-trow .af-simsel{flex:0 1 auto;min-width:120px;text-overflow:ellipsis}.af-trow .af-seg{flex:0 0 auto}.af-trow .af-tbtn{flex:0 0 auto}}
+
+/* 2026-12-17b: navy run toolbar, plain labels, text buttons */
+.af-tool{padding:0;gap:0;border-color:var(--navy)}
+.af-tool>*:not(.af-trow){margin:6px 10px}
+.af-tool .af-trow{background:var(--navy);padding:6px 8px 6px 12px;gap:8px;min-height:46px}
+.af-trow .af-tl{color:#cfd8e3;font-family:inherit;font-size:13px;font-weight:600;letter-spacing:0;text-transform:none;margin-left:10px}
+.af-trow .af-tl:first-child{margin-left:0}
+.af-trow .af-simsel{background:#fff;color:var(--navy);border:0;min-height:32px;font-size:13.5px;font-weight:600}
+.af-seg.af-seg3{border:1px solid rgba(255,255,255,.35);display:flex}
+.af-seg.af-seg3 button{min-height:30px;padding:2px 11px;border:0;border-right:1px solid rgba(255,255,255,.25);background:transparent;color:#e6edf5;font-weight:600;font-size:13px}
+.af-seg.af-seg3 button:last-child{border-right:0}
+.af-seg.af-seg3 button:hover:not(:disabled){background:rgba(255,255,255,.1)}
+.af-seg.af-seg3 button[aria-pressed=true]{background:#fff;color:var(--navy)}
+.af-tb{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:3px 14px;border:1px solid rgba(255,255,255,.55);background:transparent;color:#fff;font-weight:600;font-size:13.5px}
+.af-tb svg{width:12px;height:12px;fill:currentColor}
+.af-tb:hover:not(:disabled){background:rgba(255,255,255,.12)}
+.af-tb.af-run{background:#1f8f5f;border-color:#1f8f5f;padding:3px 18px;min-height:32px;font-size:14px;letter-spacing:.02em}
+.af-tb.af-run:hover:not(:disabled){background:#23a06b;border-color:#23a06b}
+.af-tool .af-runline{border-top:0;padding-top:0}
+.af-tool .af-prog{border-top:0;padding-top:0}
+.af-tool .af-trow{gap:6px;padding:6px 6px 6px 10px}
+.af-trow .af-tl{margin-left:6px;font-size:12.5px}
+.af-trow .af-simsel{width:150px;min-width:0;flex:0 0 150px}
+.af-seg.af-seg3 button{padding:2px 8px;font-size:12.5px}
+.af-tb{padding:3px 10px;font-size:13px}
+.af-tb.af-run{padding:3px 14px}
+.af-trow .af-tbtn{margin-left:auto}

@@ -249,26 +249,25 @@ export default function AirflowSim() {
       <div className="af-mid">
         <div className="af-tool">
           <div className="af-trow">
-            <label className="af-tl" htmlFor="aSim">Simulation type</label>
+            <label className="af-tl" htmlFor="aSim">Simulation</label>
             <select id="aSim" className="af-simsel" value={mode} onChange={(e) => setMode(e.target.value)} disabled={!!busy}
-              title={est(mode) ? `${counts[mode] ? counts[mode].toLocaleString('en-US') : '–'} cells, about ${fmtDur(est(mode).typical)} here (at most ${fmtDur(est(mode).most)})` : ''}>
-              {MODES.filter(([m]) => m !== 'fine' || allowFine).map(([m, name]) => <option key={m} value={m}>{`${name} · ${GRID[m].h} m · ${est(m) ? fmtDur(est(m).typical) : "–"}`}</option>)}
+              title={`${GRID[mode].h} m grid · ${counts[mode] ? counts[mode].toLocaleString('en-US') : '–'} cells${est(mode) ? ` · at most ${fmtDur(est(mode).most)}` : ''}`}>
+              {MODES.filter(([m]) => m !== 'fine' || allowFine).map(([m, name]) => <option key={m} value={m}>{`${name} · about ${est(m) ? fmtDur(est(m).typical) : '–'}`}</option>)}
             </select>
             <span className="af-tl" id="tlC">Containment</span>
-            <div className="af-seg af-seg2" role="group" aria-labelledby="tlC">
+            <div className="af-seg af-seg3" role="group" aria-labelledby="tlC">
               {CONT.map(([c, name]) => <button key={c} type="button" aria-pressed={inp.containment === c} onClick={() => set('containment')(c)} disabled={!!busy}>{name}</button>)}
             </div>
             <div className="af-tbtn">
               {!busy ? <>
-                {allowFine && <button type="button" className="af-btn" onClick={onGrid} disabled={problems.length > 0} title="Runs the Quick and Fine grids and reports the change in rack inlet temperatures">Grid check</button>}
-                <button type="button" className="af-btn" onClick={onCompare} disabled={problems.length > 0} title="Runs no containment, cold-aisle and hot-aisle containment side by side">Compare</button>
-                <button type="button" className="af-ico af-run" onClick={onRun} disabled={problems.length > 0} aria-label="Run simulation" title="Run simulation">
-                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" /></svg></button>
+                {allowFine && <button type="button" className="af-tb" onClick={onGrid} disabled={problems.length > 0} title="Runs the Quick and Fine grids and reports the change in rack inlet temperatures">Grid check</button>}
+                <button type="button" className="af-tb" onClick={onCompare} disabled={problems.length > 0} title="Runs no containment, cold-aisle and hot-aisle containment side by side">Compare</button>
+                <button type="button" className="af-tb af-run" onClick={onRun} disabled={problems.length > 0}>
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" /></svg>Run</button>
               </> : <>
-                <button type="button" className="af-ico af-stop" onClick={onStop} aria-label="Stop and show the result so far" title="Stop and show the result so far">
-                  <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" /></svg></button>
-                <button type="button" className="af-ico af-cancel" onClick={onCancel} aria-label="Cancel the run" title="Cancel the run">
-                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg></button>
+                <button type="button" className="af-tb" onClick={onStop} title="Stop and show the result so far">
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" /></svg>Stop</button>
+                <button type="button" className="af-tb" onClick={onCancel} title="Cancel the run and discard it">Cancel</button>
               </>}
             </div>
           </div>
@@ -424,7 +423,7 @@ function Progress({ busy, speed, fT, fdT }) {
       <span><em>Inlet change</em>{p ? `${fdT(p.dT, 2)} → ${fdT(0.1, 2)}` : '–'}</span>
       <span><em>Energy</em>{p && Number.isFinite(p.heat) ? <>{pct(p.heat, 1)} {Math.abs(p.heat - 1) <= CHECK_TOL ? '✓' : '…'}</> : '–'}</span>
     </div> : <div className="af-chips">{jobs.map((j) => <span key={j.name}><em>{j.name}</em>{j.done ? 'done ✓' : j.prog ? `step ${j.prog.steps} · ${fmtDur(j.left)}` : j.started ? 'starting' : 'waiting'}</span>)}</div>}
-    {left > 180 && <p className="af-pnote">Long run: Stop (■) shows the result so far, marked not converged.</p>}
+    {left > 180 && <p className="af-pnote">Long run: Stop shows the result so far, marked not converged.</p>}
   </div>;
 }
 
