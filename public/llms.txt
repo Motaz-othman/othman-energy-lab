@@ -20,6 +20,7 @@ Every result traces back to a published standard: ASHRAE 90.1-2025, ASHRAE 90.4-
 - [ASHRAE 90.4 MLC explained, with the limits by climate zone](https://www.oenergylab.com/articles/ashrae-90-4-mlc/): What the ASHRAE 90.4 mechanical load component (MLC) is, how to calculate it, the maximum annualized MLC for every climate zone from ASHRAE 90.4-2025 Table 6.5, and typical values for real cooling plants.
 - [Cooling towers vs adiabatic coolers vs dry coolers for data centers in hot climates](https://www.oenergylab.com/articles/cooling-towers-vs-adiabatic-vs-dry-coolers/): How cooling towers, adiabatic coolers, dry coolers and hybrid plants compare for data centers in hot climates: approaches, free cooling, electrical peak, energy, water and carbon, with a 100 MW Dubai example.
 - [NVIDIA GB300 NVL72 liquid cooling: coolant flow, supply temperature and minimum flow](https://www.oenergylab.com/articles/gb300-nvl72-liquid-cooling/): What an NVIDIA GB300 NVL72 rack needs from the liquid cooling system: about 135 kW, 90% to liquid, 25–45 °C supply, 59–177 L/min of coolant, the safe minimum flow and why the CDU response matters.
+- [How the Data Hall Airflow Simulation works](https://www.oenergylab.com/articles/how-the-airflow-simulation-works/): The method behind the free Data Hall Airflow Simulation: the fan wall, rack and containment model, the modified Fast Fluid Dynamics solver, RCI, RTI, bypass and recirculation, the assumptions and limits, and a worked 400 kW example.
 
 ## About
 

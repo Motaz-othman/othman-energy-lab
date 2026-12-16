@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en" class="eng">
+<head>
+<!-- Google tag (gtag.js) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=GTM-WMV8R23W"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-FSNWF5QMP9');
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How the Data Hall Airflow Simulation works · Othman Energy Lab</title>
+<meta name="description" content="The method behind the free Data Hall Airflow Simulation: the fan wall, rack and containment model, the modified Fast Fluid Dynamics solver, RCI, RTI, bypass and recirculation, the assumptions and limits, and a worked 400 kW example.">
+<link rel="icon" href="../../shared/img/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../shared/img/apple-touch-icon.png">
+<meta name="theme-color" content="#0f1b2d">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Othman Energy Lab">
+<meta property="og:title" content="How the Data Hall Airflow Simulation works">
+<meta property="og:description" content="The method behind the free Data Hall Airflow Simulation: the fan wall, rack and containment model, the modified Fast Fluid Dynamics solver, RCI, RTI, bypass and recirculation, the assumptions and limits, and a worked 400 kW example.">
+<meta property="og:url" content="https://www.oenergylab.com/articles/how-the-airflow-simulation-works/">
+<meta property="og:image" content="https://www.oenergylab.com/shared/img/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<link rel="canonical" href="https://www.oenergylab.com/articles/how-the-airflow-simulation-works/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../../shared/css/base.css">
+<link rel="stylesheet" href="../../shared/css/theme-eng.css?v=8">
+<style>
+.art{max-width:76ch;padding:36px 0 24px}
+.art h1{font-size:clamp(26px,3.4vw,38px);line-height:1.15;letter-spacing:-.02em;margin:6px 0 10px}
+.art .meta{font-size:13px;color:var(--muted);margin:0 0 22px}
+.art h2{font-size:21px;margin:28px 0 8px}
+.art p,.art li{font-size:16px;line-height:1.65;color:var(--text2)}
+.art ul{padding-left:20px}
+.art .eq{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14.5px;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px 14px;color:var(--text)}
+.art .tw{overflow-x:auto;margin:10px 0}
+.art table{border-collapse:collapse;width:100%;font-size:14px}
+.art th,.art td{border-bottom:1px solid var(--border);padding:7px 8px;text-align:left;vertical-align:top}
+.art th{background:var(--surface)}
+.art .eqi{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:1px 6px;color:var(--text);overflow-wrap:anywhere}
+.art ol{padding-left:22px}
+.art .cta{margin:28px 0 8px}
+.art a:not(.btn),.alist a{color:var(--brand-ink)}
+.art a:not(.btn):hover{text-decoration-thickness:2px}
+.alist{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;padding:8px 0 40px}
+.artpic{margin:18px 0 10px}.artpic img{display:block;width:100%;max-height:260px;object-fit:cover;border-radius:14px;filter:saturate(.85) brightness(1.03)}.artpic figcaption{font-size:11.5px;color:var(--muted);margin-top:6px}.artpic figcaption a{color:inherit}
+.photo{height:140px;overflow:hidden;background:var(--bg)}.photo img{display:block;width:100%;height:100%;object-fit:cover;filter:saturate(.85) brightness(1.04);transition:transform .4s ease}a:hover>.photo img{transform:scale(1.04)}
+.alist .acard2{padding:0;overflow:hidden;display:flex;flex-direction:column}.alist .acard2 .ab{padding:16px 20px 20px}
+.alist a.acard2:hover{transform:translateY(-3px);border-color:var(--brand)}
+.alist .card{text-decoration:none;display:block}
+.alist h2{font-size:19px;margin:0 0 6px;color:var(--text)}
+.alist p{margin:0;color:var(--text2);font-size:14.5px;line-height:1.55}
+</style>
+<meta name="author" content="Mutaz Othman">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"TechArticle","headline":"How the Data Hall Airflow Simulation works","description":"The method behind the free Data Hall Airflow Simulation: the fan wall, rack and containment model, the modified Fast Fluid Dynamics solver, RCI, RTI, bypass and recirculation, the assumptions and limits, and a worked 400 kW example.","url":"https://www.oenergylab.com/articles/how-the-airflow-simulation-works/","mainEntityOfPage":"https://www.oenergylab.com/articles/how-the-airflow-simulation-works/","datePublished":"2026-12-16","dateModified":"2026-12-16","inLanguage":"en","author":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"publisher":{"@id":"https://www.oenergylab.com/#org"},"image":"https://www.oenergylab.com/shared/img/og-image.png","about":{"@type":"WebApplication","name":"Data Hall Airflow Simulation","url":"https://www.oenergylab.com/data-centers/airflow-simulation/"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Articles","item":"https://www.oenergylab.com/articles/"},{"@type":"ListItem","position":3,"name":"How the Data Hall Airflow Simulation works","item":"https://www.oenergylab.com/articles/how-the-airflow-simulation-works/"}]}]}</script>
+</head>
+<body>
+<header class="sitebar" data-root="../../" data-page="articles"></header>
+<main class="wrap">
+<article class="art">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../../index.html">Home</a> / <a href="../index.html">Articles</a></nav>
+  <h1>How the Data Hall Airflow Simulation works</h1>
+  <p class="meta">By <a href="../../about/index.html#founder">Eng. Mutaz Othman</a> · 16 December 2026</p>
+  <figure class="artpic"><img src="../../shared/img/articles/how-the-airflow-simulation-works.jpg" alt="" loading="lazy" decoding="async"><figcaption>Default hall after a run: hot-aisle containment, racks coloured by inlet temperature</figcaption></figure>
+<p>The <a href="../../data-centers/airflow-simulation/index.html">Data Hall Airflow Simulation</a> builds a 3D model of a fan wall data hall from your inputs and solves the airflow and air temperature with the Fast Fluid Dynamics (FFD) method, an open-source solver for indoor airflow. The C solver is compiled to WebAssembly and runs in a background thread of your browser, so the page stays usable and nothing leaves your computer. This article explains the model, the solver, the results and their limits, with a worked example.</p>
+<h2>The model</h2>
+<p>The fan wall is one wall of the hall, or two opposite walls (units running and standby are then per side, and the cold aisles stay open at both ends; end doors close the hot aisles only). By default the hall sizes itself to the layout: 3 m from the fan wall to the rows and 1.2 m at the other ends, both adjustable under Advanced, and wide enough for the fan wall units. Each unit has its real width and discharge height (the defaults, 2.2 m wide discharging from 0.1 to 3.6 m, are typical of a fan wall unit of about 10 m³/s; larger units are about 3.0 m and 4.0 m wide for up to about 30 and 40 m³/s). The units stand side by side in the middle of the fan wall and the rest of the wall is solid, so the discharge velocity, and with it the air path near the wall, follows the real unit face. Each running unit is a supply opening with uniform velocity (airflow per unit ÷ opening area) at the supply temperature; standby units are closed. Each rack is a solid block: its front face draws the rack airflow, q = P ÷ (ρ · c<sub>p</sub> · ΔT), from the room, and its back face blows the same airflow back at the area-averaged inlet temperature plus ΔT. This rack model follows Han, Tian, VanGilder, Zuo and Faulkner (2021). The air returns through the ceiling above each hot aisle, with or without containment, and never next to the fan wall, so the supply air must pass the racks before it can leave. Containment panels are thin solid walls with a share of their area left open for leakage (2, 5 or 10 %). Leakage through missing blanking panels and cable gaps inside the racks is set by the same level: 2, 5 or 10 % of the rack airflow is exhaust air drawn back to the server intakes, which raises the server intake by about 0.2, 0.6 or 1.3 K above the air in front of the rack. Building columns and overhead cable trays can be added as solid blocks. The unit failure option switches off one running unit on the first fan wall and either starts a standby unit or leaves it off, to check N+1.</p>
+<h2>Pressure</h2>
+<p>For each rack the tool reports the pressure difference from the cold side (in front) to the hot side (behind), averaged over the rack face, and can colour the racks by it. With containment the cold side must stay above the hot side; where it does not, hot air is pushed back through gaps and blanking panels, and the tool says so. Fan walls are usually controlled on this difference with a small positive setpoint of a few pascals. Racks more than about 20 m from the nearest fan wall get a note that the screening model is less certain there; this is a rule of thumb for model confidence, not a design limit for fan wall throw.</p>
+<h2>Solver</h2>
+<p>FFD solves the Navier–Stokes equations step by step with buoyancy (Boussinesq, reference temperature T<sub>sup</sub> + ΔT/2) and a zero-equation turbulence model (Chen; a constant eddy-viscosity model can be chosen for comparison). For this tool the solver is modified: the pressure step is solved to convergence, and the temperature transport is replaced by coupled advection and turbulent diffusion in conservative sub-steps, which closes the energy balance (the original steps lost or created part of the rack heat). Any validation applies to this modified version, not to the original FFD program. The run stops when every rack inlet temperature changes by less than 0.1 K over 200 steps, the supply and return airflows balance within 1 % and the return air carries the IT load within 2 %; otherwise the results are flagged "not converged". Every run shows two automatic checks in the solver panel, each pass/fail at 2 %: the energy balance (rack heat against the supply-to-return enthalpy rise) and the mass balance (supply against return airflow). <b>Grid check</b> runs the Quick and Fine grids side by side and warns if a rack inlet changes by more than 1 K.</p>
+<h2>Results</h2>
+<p>Rack inlet temperature is the area average over each rack front. Return temperature is flow-weighted over the returns. From these come RCI HI and RCI LO (Herrlin), RTI, recirculation per rack, r = (T<sub>in</sub> − T<sub>sup</sub>) ÷ (T<sub>in</sub> + ΔT − T<sub>sup</sub>), and bypass, b = (T<sub>out</sub> − T<sub>ret</sub>) ÷ (T<sub>out</sub> − T<sub>sup</sub>) with T<sub>out</sub> the mean rack exhaust temperature. The verdict compares every inlet with the ASHRAE class you choose.</p>
+<h2>Limits</h2>
+<p>The grid is coarse (0.5 m on Quick), so gaps, cable cut-outs and blanking panels are represented as averaged openings, not drawn one by one. Walls, floor and ceiling are adiabatic and there are no heat sources other than the racks. Results are for concept and schematic design. Screening model – verify detailed design with full CFD.</p>
+<h2>Assumptions</h2>
+<ul>
+  <li>Supply air leaves each running fan wall unit evenly over its face (unit width × discharge height), at the supply temperature, without the individual fan jets or grille; standby units are closed.</li>
+  <li>Every rack draws q = P ÷ (ρ · c<sub>p</sub> · ΔT) and heats it by ΔT; there is no rack-level fan curve or pressure dependence.</li>
+  <li>Returns are ceiling outlets above each hot aisle, never next to the fan wall.</li>
+  <li>Containment leakage: 2, 5 or 10 % of the containment panel area is open (low, medium, high).</li>
+  <li>Blanking-panel leakage: 2, 5 or 10 % of the rack exhaust recirculates inside each rack back to the server intakes (low, medium, high), raising the server intake by about 0.2, 0.6 or 1.3 K at ΔT 12 K.</li>
+  <li>Walls, floor and ceiling are adiabatic; the racks are the only heat source.</li>
+  <li>Rack pressure difference comes from the solver pressure field on a coarse grid; read it as a trend (which racks, which sign), not as a setpoint to within 1 Pa.</li>
+  <li>Air density follows the supply temperature and site altitude; buoyancy uses the Boussinesq approximation.</li>
+</ul>
+
+<h2>Worked example (U.S. units)</h2>
+<p>The default inputs are a 33.5 × 43.3 ft hall (10.2 × 13.2 m, sized to the layout) with a 13.1 ft (4.0 m) ceiling and a return plenum. Four rows of ten racks, 10 kW each (400 kW), run at a server air temperature rise of 21.6 °F (12 K). Three fan wall units run and one is on standby, each supplying 21,190 cfm (10 m³/s) at 68 °F (20 °C). The hot aisles are contained, leakage is medium, and the limits are ASHRAE A1.</p>
+<div class="tw"><table>
+  <thead><tr><th>Step</th><th>Value</th></tr></thead>
+  <tbody>
+    <tr><td>Air density at 68 °F, sea level</td><td>0.0752 lb/ft³ (1.204 kg/m³)</td></tr>
+    <tr><td>Airflow per rack, q = P ÷ (ρ · c<sub>p</sub> · ΔT)</td><td>1,458 cfm (0.688 m³/s)</td></tr>
+    <tr><td>Airflow needed, 40 racks</td><td>58,310 cfm (27.5 m³/s)</td></tr>
+    <tr><td>Airflow supplied, 3 units</td><td>63,570 cfm (30 m³/s)</td></tr>
+    <tr><td>Airflow ratio</td><td>1.09</td></tr>
+  </tbody>
+</table></div>
+  <p class="cta"><a class="btn primary" href="../../data-centers/airflow-simulation/index.html">Open the Data Hall Airflow Simulation →</a></p>
+</article>
+</main>
+<footer class="sitefoot" data-root="../../"></footer>
+<script src="../../shared/js/site.js"></script>
+</body>
+</html>

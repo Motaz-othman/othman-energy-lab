@@ -120,6 +120,45 @@ ${table(['Duct','Friction rate','Velocity'],[
 <p>Smooth (PVC, aluminium, stainless) 0.03 mm · galvanized steel (GI) 0.09 mm · galvanized steel (GI) with 0.76 m (2.5 ft) joints 0.15 mm · rough galvanized steel (GI) 0.21 mm · fibrous glass liner or duct board 0.9 mm · rough concrete 3.0 mm · flexible duct, fully extended 3.0 mm · or your own value.</p>
 <p><i>Screening-level sizing; confirm with the project specification, the duct construction standard and the fitting data you use.</i></p>`},
 
+{slug:'how-the-airflow-simulation-works', date:'2026-12-16', tool:['Data Hall Airflow Simulation','data-centers/airflow-simulation/'],
+ title:'How the Data Hall Airflow Simulation works',
+ desc:'The method behind the free Data Hall Airflow Simulation: the fan wall, rack and containment model, the modified Fast Fluid Dynamics solver, RCI, RTI, bypass and recirculation, the assumptions and limits, and a worked 400 kW example.',
+ caption:'Default hall after a run: hot-aisle containment, racks coloured by inlet temperature',
+ body:`<p>The <a href="../../data-centers/airflow-simulation/index.html">Data Hall Airflow Simulation</a> builds a 3D model of a fan wall data hall from your inputs and solves the airflow and air temperature with the Fast Fluid Dynamics (FFD) method, an open-source solver for indoor airflow. The C solver is compiled to WebAssembly and runs in a background thread of your browser, so the page stays usable and nothing leaves your computer. This article explains the model, the solver, the results and their limits, with a worked example.</p>
+<h2>The model</h2>
+<p>The fan wall is one wall of the hall, or two opposite walls (units running and standby are then per side, and the cold aisles stay open at both ends; end doors close the hot aisles only). By default the hall sizes itself to the layout: 3 m from the fan wall to the rows and 1.2 m at the other ends, both adjustable under Advanced, and wide enough for the fan wall units. Each unit has its real width and discharge height (the defaults, 2.2 m wide discharging from 0.1 to 3.6 m, are typical of a fan wall unit of about 10 m³/s; larger units are about 3.0 m and 4.0 m wide for up to about 30 and 40 m³/s). The units stand side by side in the middle of the fan wall and the rest of the wall is solid, so the discharge velocity, and with it the air path near the wall, follows the real unit face. Each running unit is a supply opening with uniform velocity (airflow per unit ÷ opening area) at the supply temperature; standby units are closed. Each rack is a solid block: its front face draws the rack airflow, q = P ÷ (ρ · c<sub>p</sub> · ΔT), from the room, and its back face blows the same airflow back at the area-averaged inlet temperature plus ΔT. This rack model follows Han, Tian, VanGilder, Zuo and Faulkner (2021). The air returns through the ceiling above each hot aisle, with or without containment, and never next to the fan wall, so the supply air must pass the racks before it can leave. Containment panels are thin solid walls with a share of their area left open for leakage (2, 5 or 10 %). Leakage through missing blanking panels and cable gaps inside the racks is set by the same level: 2, 5 or 10 % of the rack airflow is exhaust air drawn back to the server intakes, which raises the server intake by about 0.2, 0.6 or 1.3 K above the air in front of the rack. Building columns and overhead cable trays can be added as solid blocks. The unit failure option switches off one running unit on the first fan wall and either starts a standby unit or leaves it off, to check N+1.</p>
+<h2>Pressure</h2>
+<p>For each rack the tool reports the pressure difference from the cold side (in front) to the hot side (behind), averaged over the rack face, and can colour the racks by it. With containment the cold side must stay above the hot side; where it does not, hot air is pushed back through gaps and blanking panels, and the tool says so. Fan walls are usually controlled on this difference with a small positive setpoint of a few pascals. Racks more than about 20 m from the nearest fan wall get a note that the screening model is less certain there; this is a rule of thumb for model confidence, not a design limit for fan wall throw.</p>
+<h2>Solver</h2>
+<p>FFD solves the Navier–Stokes equations step by step with buoyancy (Boussinesq, reference temperature T<sub>sup</sub> + ΔT/2) and a zero-equation turbulence model (Chen; a constant eddy-viscosity model can be chosen for comparison). For this tool the solver is modified: the pressure step is solved to convergence, and the temperature transport is replaced by coupled advection and turbulent diffusion in conservative sub-steps, which closes the energy balance (the original steps lost or created part of the rack heat). Any validation applies to this modified version, not to the original FFD program. The run stops when every rack inlet temperature changes by less than 0.1 K over 200 steps, the supply and return airflows balance within 1 % and the return air carries the IT load within 2 %; otherwise the results are flagged "not converged". Every run shows two automatic checks in the solver panel, each pass/fail at 2 %: the energy balance (rack heat against the supply-to-return enthalpy rise) and the mass balance (supply against return airflow). <b>Grid check</b> runs the Quick and Fine grids side by side and warns if a rack inlet changes by more than 1 K.</p>
+<h2>Results</h2>
+<p>Rack inlet temperature is the area average over each rack front. Return temperature is flow-weighted over the returns. From these come RCI HI and RCI LO (Herrlin), RTI, recirculation per rack, r = (T<sub>in</sub> − T<sub>sup</sub>) ÷ (T<sub>in</sub> + ΔT − T<sub>sup</sub>), and bypass, b = (T<sub>out</sub> − T<sub>ret</sub>) ÷ (T<sub>out</sub> − T<sub>sup</sub>) with T<sub>out</sub> the mean rack exhaust temperature. The verdict compares every inlet with the ASHRAE class you choose.</p>
+<h2>Limits</h2>
+<p>The grid is coarse (0.5 m on Quick), so gaps, cable cut-outs and blanking panels are represented as averaged openings, not drawn one by one. Walls, floor and ceiling are adiabatic and there are no heat sources other than the racks. Results are for concept and schematic design. Screening model – verify detailed design with full CFD.</p>
+<h2>Assumptions</h2>
+<ul>
+  <li>Supply air leaves each running fan wall unit evenly over its face (unit width × discharge height), at the supply temperature, without the individual fan jets or grille; standby units are closed.</li>
+  <li>Every rack draws q = P ÷ (ρ · c<sub>p</sub> · ΔT) and heats it by ΔT; there is no rack-level fan curve or pressure dependence.</li>
+  <li>Returns are ceiling outlets above each hot aisle, never next to the fan wall.</li>
+  <li>Containment leakage: 2, 5 or 10 % of the containment panel area is open (low, medium, high).</li>
+  <li>Blanking-panel leakage: 2, 5 or 10 % of the rack exhaust recirculates inside each rack back to the server intakes (low, medium, high), raising the server intake by about 0.2, 0.6 or 1.3 K at ΔT 12 K.</li>
+  <li>Walls, floor and ceiling are adiabatic; the racks are the only heat source.</li>
+  <li>Rack pressure difference comes from the solver pressure field on a coarse grid; read it as a trend (which racks, which sign), not as a setpoint to within 1 Pa.</li>
+  <li>Air density follows the supply temperature and site altitude; buoyancy uses the Boussinesq approximation.</li>
+</ul>
+
+<h2>Worked example (U.S. units)</h2>
+<p>The default inputs are a 33.5 × 43.3 ft hall (10.2 × 13.2 m, sized to the layout) with a 13.1 ft (4.0 m) ceiling and a return plenum. Four rows of ten racks, 10 kW each (400 kW), run at a server air temperature rise of 21.6 °F (12 K). Three fan wall units run and one is on standby, each supplying 21,190 cfm (10 m³/s) at 68 °F (20 °C). The hot aisles are contained, leakage is medium, and the limits are ASHRAE A1.</p>
+<div class="tw"><table>
+  <thead><tr><th>Step</th><th>Value</th></tr></thead>
+  <tbody>
+    <tr><td>Air density at 68 °F, sea level</td><td>0.0752 lb/ft³ (1.204 kg/m³)</td></tr>
+    <tr><td>Airflow per rack, q = P ÷ (ρ · c<sub>p</sub> · ΔT)</td><td>1,458 cfm (0.688 m³/s)</td></tr>
+    <tr><td>Airflow needed, 40 racks</td><td>58,310 cfm (27.5 m³/s)</td></tr>
+    <tr><td>Airflow supplied, 3 units</td><td>63,570 cfm (30 m³/s)</td></tr>
+    <tr><td>Airflow ratio</td><td>1.09</td></tr>
+  </tbody>
+</table></div>`},
 {slug:'ride-through-tank-sizing', date:'2026-11-22', tool:['Ride-Through Tank','data-centers/ride-through-tank/'],
  title:'How to size a chilled-water ride-through tank for a data center',
  desc:'How to size a chilled-water tank that keeps a data center cooled while the generators start and the chillers restart: the equation, a worked 20 MW example, recommended ride-through times and what must be on UPS.',
