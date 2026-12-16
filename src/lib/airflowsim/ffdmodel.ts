@@ -47,13 +47,16 @@ export interface HallInput {
   autoSize?: boolean;
   /** Auto-size clearances, m: from each fan wall to the rows, and at the other row ends and sides. */
   fwClear?: number; endClear?: number;
+  /** Width of one fan wall unit, m: the units stand side by side at this width in the middle of the wall, the rest of the
+   *  wall is solid. Absent / null (files saved before 2026-12-17): the units share fwWidth (or the whole wall). */
+  unitW?: number | null;
 }
 
 export const DEFAULT_INPUT: HallInput = {
-  L: 10.2, W: 13.2, H: 4, plenum: true, autoSize: true, fwClear: 3, endClear: 1.2, fanWalls: 1, unitFail: 'none',
+  L: 10.2, W: 13.2, H: 4, plenum: true, autoSize: true, fwClear: 3, endClear: 1.2, fanWalls: 1, unitFail: 'none', unitW: 2.2,
   rows: 4, racksPerRow: 10, rackW: 0.6, rackD: 1.2, rackH: 2.2,
   pRackKW: 10, dT: 12, orientation: 'perpendicular', coldAisle: 1.2, hotAisle: 1.2,
-  fanWall: 'x0', unitsRun: 3, unitsStandby: 1, qUnit: 10, tSup: 20, fwBottom: 0.3, fwTop: 3.0, fwWidth: null,
+  fanWall: 'x0', unitsRun: 3, unitsStandby: 1, qUnit: 10, tSup: 20, fwBottom: 0.1, fwTop: 3.6, fwWidth: null,
   containment: 'hot', leakage: 'medium', endDoors: true, cls: 'A1', altitude: 0,
 };
 
@@ -181,7 +184,9 @@ export function resolveInput(inp: HallInput): HallInput {
   const alongX = inp.orientation === 'perpendicular';
   const xNeed = (alongX ? rowLen : total) + fc + (sides === 2 ? fc : ec);
   const yNeed = (alongX ? total : rowLen) + 2 * ec;
-  const Lx = up1(xNeed), Ly = up1(yNeed);
+  // the wall must also hold the units side by side, with at least 0.5 m of solid wall at each end
+  const wallNeed = inp.unitW ? (inp.unitsRun + inp.unitsStandby) * inp.unitW + 1 : 0;
+  const Lx = up1(xNeed), Ly = up1(Math.max(yNeed, wallNeed));
   return { ...inp, L: inp.fanWall === 'x0' ? Lx : Ly, W: inp.fanWall === 'x0' ? Ly : Lx };
 }
 
@@ -231,7 +236,13 @@ export function checkInput(input: HallInput): string[] {
   if (!(inp.unitsStandby >= 0 && Number.isInteger(inp.unitsStandby))) e.push('Standby units: a whole number, zero or more.');
   if (!(inp.pRackKW >= 0)) e.push('Load per rack must be zero or more.');
   if (inp.rackH >= inp.H - 0.2) e.push('Racks must be at least 0.2 m lower than the ceiling.');
-  if (!(inp.fwTop > inp.fwBottom && inp.fwBottom >= 0 && inp.fwTop <= inp.H)) e.push('Fan wall supply band must lie between the floor and the ceiling.');
+  if (!(inp.fwTop > inp.fwBottom && inp.fwBottom >= 0 && inp.fwTop <= inp.H)) e.push('Fan wall unit discharge must lie between the floor and the ceiling.');
+  if (inp.unitW != null && !(inp.unitW >= 0.5 && inp.unitW <= 6)) e.push('Unit width: 0.5 to 6 m.');
+  if (e.length) return e;
+  if (inp.unitW) {
+    const n = inp.unitsRun + inp.unitsStandby, wall = inp.fanWall === 'x0' ? inp.W : inp.L;
+    if (n * inp.unitW > wall) e.push(`The ${n} fan wall units (${n} × ${inp.unitW.toFixed(2)} m = ${(n * inp.unitW).toFixed(1)} m) do not fit the ${wall.toFixed(1)} m fan wall. Use fewer, narrower units or a wider hall.`);
+  }
   if (e.length) return e;
   const g = layout(inp);
   if (g.b0 < 0) e.push(`The rows and aisles need ${g.total.toFixed(1)} m across the rows; the hall has ${g.bSpan.toFixed(1)} m. Switch on "Size hall to layout" or enlarge the hall.`);
@@ -267,7 +278,8 @@ export function buildModel(input: HallInput, mode: GridMode = 'quick'): FfdModel
   const nRunning = states.flat().filter(u => u.running).length, nStandby = states.flat().filter(u => !u.running && !u.failed).length;
   const flow = flowCheck({ racks: inp.rows * inp.racksPerRow, pRackW: inp.pRackKW * 1000, dTserverK: inp.dT, unitsRunning: nRunning, qUnit: inp.qUnit, tSupC: inp.tSup, altM: inp.altitude });
   const nUnits = inp.unitsRun + inp.unitsStandby;
-  const fwW = Math.min(Ly, inp.fwWidth ?? Ly), fwY0 = (Ly - fwW) / 2;
+  // fan wall units at their real width, side by side in the middle of the wall (older files: shared wall width)
+  const fwW = inp.unitW ? Math.min(Ly, nUnits * inp.unitW) : Math.min(Ly, inp.fwWidth ?? Ly), fwY0 = (Ly - fwW) / 2;
 
   // return arrangement
   // returns always in the ceiling above the hot aisles (contained or not), never next to the fan wall, so supply air
@@ -561,6 +573,7 @@ export function buildModel(input: HallInput, mode: GridMode = 'quick'): FfdModel
     'Temperature advection: conservative first-order upwind scheme on the solver face velocities (replaces the semi-Lagrangian step for temperature only, so the rack heat is conserved); velocities use the solver\'s semi-Lagrangian scheme.',
     sides === 2 ? `Fan walls on two opposite sides: ${inp.unitsRun} running and ${inp.unitsStandby} standby unit(s) per side at ${inp.qUnit} m³/s each, uniform velocity over each unit face; standby unit(s) off and treated as wall.`
       : `Fan wall: ${inp.unitsRun} running unit(s) at ${inp.qUnit} m³/s each, uniform velocity over each unit face; standby unit(s) off and treated as wall.`,
+    inp.unitW ? `Fan wall unit size: ${inp.unitW} m wide, discharging from ${inp.fwBottom} to ${inp.fwTop} m above the floor (${(units.find(u => u.running)?.v ?? 0).toFixed(2)} m/s at the unit face); units side by side in the middle of the wall, the rest of the wall solid.` : 'Fan wall units share the supply opening width (project saved before unit sizes were added).',
     (inp.unitFail ?? 'none') === 'none' ? '' : `Unit failure scenario: ${units.find(u => u.failed)?.name} off${inp.unitFail === 'standby' && inp.unitsStandby > 0 ? `, standby unit ${units[inp.unitsRun]?.name ?? ''} started` : ', no standby unit started'}; ${nRunning} unit(s) running.`,
     inp.autoSize ? `Hall sized to the layout: ${(inp.fwClear ?? 3).toFixed(1)} m clear in front of ${sides === 2 ? 'each fan wall' : 'the fan wall'}, ${(inp.endClear ?? 1.2).toFixed(1)} m at the other row ends and sides (${Lx.toFixed(1)} × ${Ly.toFixed(1)} m).` : '',
     returnMode === 'hot-aisle ceiling' ? 'Return: through the ceiling above each contained hot aisle (to the return plenum or duct).'

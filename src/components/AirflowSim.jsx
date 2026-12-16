@@ -208,6 +208,9 @@ export default function AirflowSim() {
             <SegR label="Position" v={inp.fanWall} on={set('fanWall')} opts={[['x0', 'End wall'], ['y0', 'Side wall']]} />
             <MultiInt label={inp.fanWalls === 2 ? 'Run / standby per side' : 'Running / standby'} sep="/" items={[['aUr', inp.unitsRun, set('unitsRun'), 'Running units', 1], ['aUs', inp.unitsStandby, set('unitsStandby'), 'Standby units', 0]]} />
             <NumR sys={sys} id="aQu" label="Airflow per unit" q="Q" v={inp.qUnit} on={set('qUnit')} />
+            <NumR sys={sys} id="aUw" label="Unit width" q="L" v={inp.unitW ?? null} on={(v) => set('unitW')(v || null)} empty="shared" />
+            <MultiR sys={sys} label="Discharge from / to" q="L" sep="–" items={[['aFb', inp.fwBottom, set('fwBottom'), 'Unit discharge from (above floor)'], ['aFt', inp.fwTop, set('fwTop'), 'Unit discharge to (above floor)']]} />
+            {inp.unitW > 0 && inp.fwTop > inp.fwBottom && <p className="af-check">Unit face {fL(inp.unitW, sys === 'SI' ? 2 : 1)} × {fL(inp.fwTop - inp.fwBottom, sys === 'SI' ? 2 : 1)} · discharge {fV(inp.qUnit / (inp.unitW * (inp.fwTop - inp.fwBottom)))}</p>}
             <NumR sys={sys} id="aTs" label="Supply air" q="T" v={inp.tSup} on={set('tSup')} />
             <SelR id="aFail" label="Unit failure" v={inp.unitFail ?? 'none'} on={set('unitFail')} opts={Object.entries(FAIL)} />
             {flow && <p className={`af-check${flow.ar < 1 ? ' bad' : ''}`}>Need {fQ(flow.qReq)} · supply {fQ(flow.qSup)} · ratio <b>{fmtN(flow.ar, 2)}</b> {flow.ar < 1 ? '▲ less air than the racks draw' : '✓'}</p>}
@@ -225,8 +228,7 @@ export default function AirflowSim() {
               <NumR sys={sys} id="aEc" label="Clearance at row ends" q="L" v={inp.endClear ?? 1.2} on={set('endClear')} />
             </>}
             <NumR sys={sys} id="aAlt" label="Site altitude" q="L" v={inp.altitude} on={set('altitude')} />
-            <MultiR sys={sys} label="Supply band from / to" q="L" sep="–" items={[['aFb', inp.fwBottom, set('fwBottom'), 'Supply opening from'], ['aFt', inp.fwTop, set('fwTop'), 'Supply opening to']]} />
-            <NumR sys={sys} id="aFwW" label="Supply opening width" q="L" v={inp.fwWidth} on={set('fwWidth')} empty="full" />
+            {!inp.unitW && <NumR sys={sys} id="aFwW" label="Supply opening width" q="L" v={inp.fwWidth} on={set('fwWidth')} empty="full" />}
             <SegR label="Rack airflow from" v={flowBasis} on={setFlowBasis} opts={[['dT', 'ΔT'], ['kw', 'Per kW']]} />
             {flowBasis === 'kw' && flow && <PerKW sys={sys} rho={flow.rho} dT={inp.dT} on={set('dT')} />}
             <SegR label="Cable trays over rows" v={inp.trays ? 'y' : 'n'} on={(v) => set('trays')(v === 'y')} opts={[['n', 'No'], ['y', 'Yes']]} />
@@ -247,23 +249,27 @@ export default function AirflowSim() {
       <div className="af-mid">
         <div className="af-tool">
           <div className="af-trow">
-            <div className="af-tgrp"><span className="af-tl">Containment</span>
-              <div className="af-seg" role="group" aria-label="Containment">
-                {CONT.map(([c, name]) => <button key={c} type="button" aria-pressed={inp.containment === c} onClick={() => set('containment')(c)} disabled={!!busy}>{name}</button>)}
-              </div></div>
-            <div className="af-tgrp af-tgrid"><span className="af-tl">Grid</span>
-              <div className="af-seg af-modes" role="group" aria-label="Grid">
-                {MODES.filter(([m]) => m !== 'fine' || allowFine).map(([m, name]) => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)} disabled={!!busy}>
-                  {name}<small>{GRID[m].h} m · {counts[m] ? `${Math.max(1, Math.round(counts[m] / 1000))}k cells` : '–'}</small><small className="af-est">{est(m) ? `about ${fmtDur(est(m).typical)}` : ''}</small></button>)}
-              </div></div>
+            <span className="af-tl" id="tlC">Containment</span>
+            <div className="af-seg" role="group" aria-labelledby="tlC">
+              {CONT.map(([c, name]) => <button key={c} type="button" aria-pressed={inp.containment === c} onClick={() => set('containment')(c)} disabled={!!busy}>{name}</button>)}
+            </div>
+            <span className="af-tl" id="tlG">Grid</span>
+            <div className="af-seg af-modes" role="group" aria-labelledby="tlG">
+              {MODES.filter(([m]) => m !== 'fine' || allowFine).map(([m, name]) => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)} disabled={!!busy}
+                title={`${name} grid: ${GRID[m].h} m cells, ${counts[m] ? counts[m].toLocaleString('en-US') : '–'} cells${est(m) ? `, about ${fmtDur(est(m).typical)} here (at most ${fmtDur(est(m).most)})` : ''}`}>
+                <b>{name}</b><small>{est(m) ? fmtDur(est(m).typical) : '–'}</small></button>)}
+            </div>
             <div className="af-tbtn">
               {!busy ? <>
-                <button type="button" className="af-run" onClick={onRun} disabled={problems.length > 0}>Run</button>
-                <button type="button" className="af-btn" onClick={onCompare} disabled={problems.length > 0}>Compare</button>
                 {allowFine && <button type="button" className="af-btn" onClick={onGrid} disabled={problems.length > 0} title="Runs the Quick and Fine grids and reports the change in rack inlet temperatures">Grid check</button>}
+                <button type="button" className="af-btn" onClick={onCompare} disabled={problems.length > 0} title="Runs no containment, cold-aisle and hot-aisle containment side by side">Compare</button>
+                <button type="button" className="af-ico af-run" onClick={onRun} disabled={problems.length > 0} aria-label="Run simulation" title="Run simulation">
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" /></svg></button>
               </> : <>
-                <button type="button" className="af-btn" onClick={onStop}>Stop and show</button>
-                <button type="button" className="af-btn" onClick={onCancel}>Cancel</button>
+                <button type="button" className="af-ico af-stop" onClick={onStop} aria-label="Stop and show the result so far" title="Stop and show the result so far">
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" /></svg></button>
+                <button type="button" className="af-ico af-cancel" onClick={onCancel} aria-label="Cancel the run" title="Cancel the run">
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg></button>
               </>}
             </div>
           </div>
@@ -419,7 +425,7 @@ function Progress({ busy, speed, fT, fdT }) {
       <span><em>Inlet change</em>{p ? `${fdT(p.dT, 2)} → ${fdT(0.1, 2)}` : '–'}</span>
       <span><em>Energy</em>{p && Number.isFinite(p.heat) ? <>{pct(p.heat, 1)} {Math.abs(p.heat - 1) <= CHECK_TOL ? '✓' : '…'}</> : '–'}</span>
     </div> : <div className="af-chips">{jobs.map((j) => <span key={j.name}><em>{j.name}</em>{j.done ? 'done ✓' : j.prog ? `step ${j.prog.steps} · ${fmtDur(j.left)}` : j.started ? 'starting' : 'waiting'}</span>)}</div>}
-    {left > 180 && <p className="af-pnote">Long run: “Stop and show” gives the result so far, marked not converged.</p>}
+    {left > 180 && <p className="af-pnote">Long run: Stop (■) shows the result so far, marked not converged.</p>}
   </div>;
 }
 
@@ -691,7 +697,7 @@ function inputTable(inp0, sys) {
     ['Fan wall position', inp.fanWall === 'x0' ? 'end wall' : 'side wall', ''], [inp.fanWalls === 2 ? 'Running units per side' : 'Running units', inp.unitsRun, ''], [inp.fanWalls === 2 ? 'Standby units per side' : 'Standby units', inp.unitsStandby, ''],
     ['Unit failure', FAIL[inp.unitFail ?? 'none'], ''],
     ['Airflow per unit', v('Q', inp.qUnit), u('Q').label], ['Supply air temperature', v('T', inp.tSup), u('T').label],
-    ['Fan wall supply band', `${v('L', inp.fwBottom)}–${v('L', inp.fwTop)}`, u('L').label], ['Fan wall width', v('L', inp.fwWidth), inp.fwWidth == null ? '' : u('L').label],
+    ['Unit width', inp.unitW ? v('L', inp.unitW) : 'shared wall width', inp.unitW ? u('L').label : ''], ['Unit discharge, above floor', `${v('L', inp.fwBottom)}–${v('L', inp.fwTop)}`, u('L').label], ...(inp.unitW ? [] : [['Fan wall width', v('L', inp.fwWidth), inp.fwWidth == null ? '' : u('L').label]]),
     ['Containment', CONT_SHORT[inp.containment], ''], ['Leakage', inp.leakage, ''], ['End-of-row doors', inp.endDoors ? 'yes' : 'no', ''], ['ASHRAE class', inp.cls, ''],
   ];
 }

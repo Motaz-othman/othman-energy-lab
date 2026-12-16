@@ -130,7 +130,10 @@ export function drawView(ctx, w, h, model, rec, o) {
       ctx.fillRect(bx, y0 + 1, 7, y1 - y0 - 2);
       ctx.save(); ctx.translate(tx, (y0 + y1) / 2); ctx.rotate(right ? Math.PI / 2 : -Math.PI / 2);
       ctx.fillStyle = u.failed ? '#c62828' : u.running ? INK : GREY; ctx.textAlign = 'center';
-      ctx.fillText(u.failed ? `${u.name} (failed)` : u.running ? u.name : `${u.name} (standby)`, 0, 0);
+      // longest label that fits the unit as drawn (small units at large halls get the short name, or none)
+      const room = y1 - y0 - 4, full = u.failed ? `${u.name} (failed)` : u.running ? u.name : `${u.name} (standby)`;
+      const lab = [full, u.name, u.name.replace('FWU-', '')].find((t) => ctx.measureText(t).width <= room);
+      if (lab) ctx.fillText(lab, 0, 0);
       ctx.restore();
     }
   }

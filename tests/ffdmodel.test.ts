@@ -48,7 +48,7 @@ describe('hall size, limits, fan walls', () => {
     // parallel rows: across the rows along x from the fan wall
     const par = resolveInput({ ...DEFAULT_INPUT, orientation: 'parallel' });
     expect(par.L).toBeCloseTo(3 + 10.8 + 1.2, 9);
-    expect(par.W).toBeCloseTo(6 + 2.4, 9);
+    expect(par.W).toBeCloseTo(4 * 2.2 + 1, 9);           // rows need 6 + 2.4 m; the 4 units of 2.2 m + 0.5 m each end need more
     // manual size is kept
     expect(resolveInput({ ...DEFAULT_INPUT, autoSize: false, L: 24, W: 14 }).L).toBe(24);
   });
@@ -144,8 +144,28 @@ describe('boundary conditions', () => {
     expect(high.leaks.length).toBeGreaterThan(low.leaks.length);
   });
 
+  it('fan wall units at their real size, side by side in the middle of the wall', () => {
+    const m = buildModel(DEFAULT_INPUT);
+    const w = m.units.map(u => u.box.y1 - u.box.y0);
+    for (const x of w) expect(x).toBeGreaterThan(1.9);            // about 2.2 m on the grid (cells snap)
+    for (const x of w) expect(x).toBeLessThan(2.6);
+    const y0 = m.units[0].box.y0, y1 = m.units[m.units.length - 1].box.y1;
+    expect((y0 + y1) / 2).toBeCloseTo(m.Ly / 2, 0);                // centred on the wall
+    expect(y0).toBeGreaterThan(1);                                  // solid wall beside the units
+    const run = m.units.find(u => u.running)!;
+    expect(run.v * run.area).toBeCloseTo(10, 6);                    // airflow kept
+    expect(run.box.z0).toBeCloseTo(0, 0); expect(run.box.z1).toBeGreaterThan(3.3);
+    // wide halls no longer stretch the units: same width at 30 rows
+    const big = buildModel({ ...DEFAULT_INPUT, rows: 30 }, 'quick');
+    expect(big.units[0].box.y1 - big.units[0].box.y0).toBeLessThan(2.6);
+    // older files (no unit width) keep the shared wall width
+    const old = buildModel({ ...DEFAULT_INPUT, unitW: null }, 'quick');
+    expect(old.units[0].box.y1 - old.units[0].box.y0).toBeGreaterThan(3);
+    expect(buildModel(DEFAULT_INPUT).assumptions.join(' ')).toMatch(/2.2 m wide, discharging from 0.1 to 3.6 m/);
+  });
   it('reports layouts that do not fit', () => {
-    expect(checkInput({ ...DEFAULT_INPUT, autoSize: false, W: 8 })[0]).toMatch(/across the rows/);
+    expect(checkInput({ ...DEFAULT_INPUT, autoSize: false, W: 9 })[0]).toMatch(/across the rows/);
+    expect(checkInput({ ...DEFAULT_INPUT, autoSize: false, W: 8 })[0]).toMatch(/fan wall units .* do not fit/);
     expect(checkInput({ ...DEFAULT_INPUT, autoSize: false, racksPerRow: 40 })[0]).toMatch(/clear at each end/);
     expect(checkInput({ ...DEFAULT_INPUT, W: 8, racksPerRow: 40 })).toEqual([]);     // sized to the layout: always fits
     expect(() => buildModel({ ...DEFAULT_INPUT, rackH: 3.9 })).toThrow();
