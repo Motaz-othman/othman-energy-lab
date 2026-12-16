@@ -275,7 +275,7 @@ export default function AirflowSim() {
             <MultiR2 label="Servers per rack / U each" items={[<IntIn key="s" id="aSrv" v={inp.servers ?? 10} on={set('servers')} max={60} aria="Servers per rack" />, <input key="u" id="aRu" type="number" min="1" max="42" step="1" placeholder="–" aria-label="Rack units per server (optional, 42 U rack)" value={inp.ruPerServer ?? ''} onChange={(e) => set('ruPerServer')(e.target.value === '' ? null : +e.target.value)} />]} unit={`= ${serverCount(inp)}`} />
             <RackLoads inp={inp} setInp={setInp} open={rlOpen} setOpen={setRlOpen} />
             <PlainR id="aAir" label="Air-cooled share" unit="%" v={inp.airPct ?? null} on={(v) => set('airPct')(v)} empty="100" />
-            {(inp.airPct ?? 100) < 100 && <p className="af-check">Liquid share {fmtN(100 - inp.airPct, 0)} % ({fmtN(((100 - inp.airPct) / 100) * (preview ? preview.racks.reduce((a, r) => a + r.kW, 0) : 0), 0)} kW) goes to liquid cooling and is not in the room air. Size it with the <a href="/data-centers/rack-cooling/">Liquid Rack Cooling</a> tool.</p>}
+            {(inp.airPct ?? 100) < 100 && <p className="af-check">Liquid share {fmtN(100 - inp.airPct, 0)} % ({fmtN(((100 - inp.airPct) / 100) * (preview ? preview.racks.reduce((a, r) => a + r.kW, 0) : 0), 0)} kW) → <a href="/data-centers/rack-cooling/">Liquid Rack Cooling</a> tool.</p>}
             <SegR label="Rows to fan wall" v={inp.orientation} on={set('orientation')} opts={[['perpendicular', 'Perpendicular'], ['parallel', 'Parallel']]} />
             <MultiR sys={sys} label="Cold / hot aisle" q="L" sep="/" items={[['aCa', inp.coldAisle, set('coldAisle'), 'Cold aisle width'], ['aHa', inp.hotAisle, set('hotAisle'), 'Hot aisle width']]} />
           </Sec>
@@ -295,9 +295,7 @@ export default function AirflowSim() {
             {inp.unitW > 0 && inp.fwTop > inp.fwBottom && <p className="af-check">Unit face {fL(inp.unitW, sys === 'SI' ? 2 : 1)} × {fL(inp.fwTop - inp.fwBottom, sys === 'SI' ? 2 : 1)} · discharge {fV((preview?.qEach ?? inp.qUnit) / (inp.unitW * (inp.fwTop - inp.fwBottom)))}</p>}
             <NumR sys={sys} id="aTs" label="Supply air" q="T" v={inp.tSup} on={set('tSup')} />
             {(inp.unitsOff ?? []).length === 0 && <SelR id="aFail" label="Unit failure" v={inp.unitFail ?? 'none'} on={set('unitFail')} opts={Object.entries(FAIL)} />}
-            <p className="af-check">{(inp.unitsOff ?? []).length
-              ? <>Units off: <b>{(preview?.units ?? []).filter((u) => u.failed).map((u) => u.name).join(', ')}</b> <button type="button" className="af-link" onClick={() => set('unitsOff')([])}>Clear</button></>
-              : 'Click a unit on the plan to switch it off (failed).'}</p>
+            {(inp.unitsOff ?? []).length > 0 && <p className="af-check"><>Units off: <b>{(preview?.units ?? []).filter((u) => u.failed).map((u) => u.name).join(', ')}</b> <button type="button" className="af-link" onClick={() => set('unitsOff')([])}>Clear</button></></p>}
             {preview && <p className="af-check">Each running unit {fQ(preview.qEach)} · {preview.units.filter((u) => u.running).length} running{inp.capKW ? ` · capacity ${fmtN(preview.units.filter((u) => u.running).length * inp.capKW, 0)} kW` : ''}</p>}
             {(preview?.warnings ?? []).map((w) => <p key={w} className="af-check bad">▲ {w}</p>)}
             {flow && <p className={`af-check${flow.ar < 1 ? ' bad' : ''}`}>Need {fQ(flow.qReq)} · supply {fQ(flow.qSup)} · ratio <b>{fmtN(flow.ar, 2)}</b> {flow.ar < 1 ? '▲ less air than the racks draw' : '✓'}</p>}
@@ -333,7 +331,6 @@ export default function AirflowSim() {
             <SelR id="aTu" label="Turbulence model" v={inp.turbulence ?? 'CHEN'} on={set('turbulence')} opts={[['CHEN', 'Chen (default)'], ['CONSTANT', 'Constant νt']]} />
             <label className="af-chk"><input type="checkbox" checked={allowFine} onChange={(e) => { setAllowFine(e.target.checked); if (!e.target.checked && mode === 'fine') setMode('quick'); }} />
               <span>Fine grid (0.2 m) and grid check<small>A Fine run can take several minutes{est('fine') ? ` (about ${fmtDur(est('fine').typical)} for this hall here)` : ''}.</small></span></label>
-            <p className="af-note">Columns 0.6 × 0.6 m on the grid entered, kept clear of the rows and aisles. The return plenum above the ceiling is outside the model.</p>
           </details>
           <div className="af-pfoot">
             <ReportMeta meta={meta} setMeta={setMeta} />
@@ -415,9 +412,6 @@ export default function AirflowSim() {
             {model?.units?.some((u) => u.failed) && <span className="af-key"><i className="k-fail" />Failed unit</span>}
             {model?.obstructions?.length > 0 && <span className="af-key"><i className="k-obs" />Column / tray</span>}
           </div>
-          <p className="af-note af-pad">{view === 'plan' ? `Plan at ${fL(zCut, 1)} above the floor; fan wall${model?.sides === 2 ? 's left and right' : ' on the left'}. Contour lines at the colour-scale steps.` : view === 'section' ? `Section across the rows at ${fL(cut, 1)} from the ${model?.input.orientation === 'perpendicular' ? 'fan wall' : 'hall end'}.` : view === 'elevation' ? `Elevation along the rows at ${fL(cut, 1)}, in the aisle in front of the ${rec && !stale ? 'hottest' : 'middle'} rack by default.` : `Racks coloured by inlet temperature, slice at ${fL(zCut, 1)}.`}
-            {stale && ' The map shows the hall for the current inputs; run the simulation to see its temperatures.'}
-            {!rec && ' Run the simulation to see the temperatures.'}</p>
         </div>
 
         <SolverPanel busy={busy} rec={rec && !stale ? rec : null} fT={fT} fdT={fdT} fQ={fQ} fV={fV} />
@@ -441,8 +435,7 @@ export default function AirflowSim() {
       <section className="af-res" aria-label="Results">
         {!rec ? <div className="af-sheet af-empty">
           <div className="af-shead"><h3>Results</h3></div>
-          <p>Run the simulation to see rack inlet temperatures, RCI, RTI, bypass, recirculation and the cold-to-hot pressure at each rack.</p>
-          <p className="af-note">{est(mode) ? `This hall on the ${mode} grid: about ${fmtDur(est(mode).typical)} here (at most ${fmtDur(est(mode).most)}).` : ''} Everything runs in your browser.</p>
+          <p className="af-note">{est(mode) ? `This hall on the ${mode} grid: about ${fmtDur(est(mode).typical)} here (at most ${fmtDur(est(mode).most)}).` : ''}</p>
           <p className="af-foot">{DISCLAIMER}</p>
         </div> : <Results rec={rec} stale={stale} sys={sys} fT={fT} fdT={fdT} fQ={fQ} fP={fP} onX={exportXlsx} onP={exportPdf} />}
       </section>
@@ -502,12 +495,12 @@ function RackLoads({ inp, setInp, open, setOpen }) {
   const fillAll = () => x >= 0 && setInp((o) => ({ ...o, pRackKW: x, rackKW: {} }));
   const total = Array.from({ length: inp.rows }, (_, r) => Array.from({ length: inp.racksPerRow }, (_, p) => own[rackId(r, p)] ?? inp.pRackKW)).flat().reduce((a, k) => a + k, 0);
   return <div className="af-rl">
-    <p className="af-check">{n ? <>{n} rack(s) with their own load · total <b>{fmtN(total, 0)} kW</b></> : 'All racks at the load per rack.'}{' '}
+    <p className="af-check">{n ? <>{n} rack(s) with their own load · total <b>{fmtN(total, 0)} kW</b></> : null}{' '}
       <button type="button" className="af-link" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Hide' : 'Edit'} rack loads</button>
       {n > 0 && <> · <button type="button" className="af-link" onClick={() => setInp((o) => ({ ...o, rackKW: {} }))}>Reset</button></>}</p>
     {open && <div className="af-rlt">
       <div className="af-rlf"><label>Fill value <input type="number" min="0" step="any" value={fill} onChange={(e) => setFill(e.target.value)} placeholder={String(inp.pRackKW)} /> kW</label>
-        <button type="button" className="af-link" onClick={fillAll} disabled={!(x >= 0)}>Fill all</button><span>Click a rack on the plan to edit it.</span></div>
+        <button type="button" className="af-link" onClick={fillAll} disabled={!(x >= 0)}>Fill all</button></div>
       <div className="af-rlwrap"><table className="af-rltab"><thead><tr><th>kW</th>{Array.from({ length: inp.racksPerRow }, (_, p) => <th key={p}>{p + 1}</th>)}<th /></tr></thead>
         <tbody>{Array.from({ length: inp.rows }, (_, r) => <tr key={r}><th>R{r + 1}</th>
           {Array.from({ length: inp.racksPerRow }, (_, p) => { const id = rackId(r, p); return <td key={id}><KwCell id={`rk-${id}`} v={own[id] ?? null} ph={String(inp.pRackKW)} on={(v) => setK(id, v)} /></td>; })}
@@ -533,7 +526,6 @@ function EquipList({ sys, inp, setInp, placing, setPlacing }) {
       <NumR sys={sys} id={`eT${n}`} label="Air ΔT through it" q="dT" v={e.dT ?? 10} on={upd(n, 'dT')} />
       <SegR label="Air intake" v={e.facing ?? '-x'} on={upd(n, 'facing')} opts={[['-x', 'Toward fan wall'], ['+x', 'Away']]} />
     </div>; })}
-    <p className="af-check">{eq.length ? 'x is the distance from the fan wall, y the position along it (lower-left corner).' : 'No equipment in the room. Add PDUs, CDUs or other heat sources; each is a fan-cooled block like a rack.'}</p>
     <div className="af-eqadd">{['PDU', 'CDU', 'Other'].map((k) => <button key={k} type="button" className="af-btn" onClick={() => add(k)}>+ {k}</button>)}</div>
   </div>;
 }
@@ -1020,7 +1012,6 @@ function ServerView({ rec, c, fT, fQ }) {
     <p className="af-srvscale"><span>{fT(lo, 0)}</span><i style={{ background: cssScale(0) }} /><span>{fT(hi, 0)}</span></p>
     <table className="af-xl af-srvt"><thead><tr><th>No.</th><th>Rack</th><th>Server</th><th>Height</th><th>Inlet</th><th>Load</th><th>Airflow</th><th>Status</th></tr></thead>
       <tbody>{hot.map((x, i) => <tr key={`${x.rack}#${x.n}`}><td className="no">{i + 1}</td><td>{x.rack}</td><td>{x.n} / {N}</td><td>{x.z0.toFixed(2)}–{x.z1.toFixed(2)} m</td><td className="v">{fT(x.tIn)}</td><td className="v">{fmtN(x.kW, 2)} kW</td><td className="v">{fQ(x.q)}</td><td className={`st x-${st(x.tIn).toLowerCase()}`}>{st(x.tIn)}</td></tr>)}</tbody></table>
-    <p className="af-check">Each server draws its share of the rack airflow (rack air-cooled load ÷ {N} at the server ΔT); its inlet is the air in front of the rack averaged over the server's height, plus the blanking-panel leak.</p>
   </div>;
 }
 

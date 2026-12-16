@@ -43,10 +43,8 @@ export function ScenarioTools({ s, scen, rec, lim, fT, busy, onWorst, onSearch, 
   const hottest = rec?.sum?.res?.worst?.id;
   const [rack, setRack] = useState(s.rack ?? hottest ?? ids[0]);
   useEffect(() => { if (!ids.includes(rack)) setRack(ids[0]); }, [ids.length]);
-  if (s.type === 'normal') return <p className="af-check">Every fan wall unit that is not off runs and the rack airflow is shared between them (reduced fan speed).</p>;
-  if (s.type === 'load') return <p className="af-check">Set the load of single racks in IT racks → Edit rack loads, or click racks on the plan.</p>;
+  if (s.type === 'normal' || s.type === 'load') return null;
   if (s.type === 'failure') return <div className="af-scx">
-    <p className="af-check">Click units on the plan to switch them off; the units left running take up the airflow up to their maximum.</p>
     <button type="button" className="af-btn" onClick={onWorst} disabled={!!busy}>Find worst case</button>
     {s.worst && <table className="af-xl af-mini"><thead><tr><th>Unit off</th><th>Max server inlet</th></tr></thead>
       <tbody>{s.worst.map((w) => <tr key={w.unit} className={w.unit === s.worst.reduce((a, x) => (x.tMax > a.tMax ? x : a)).unit ? 'hl' : ''}><td>{w.name}</td><td className="v">{fT(w.tMax)}</td></tr>)}</tbody></table>}
@@ -55,8 +53,7 @@ export function ScenarioTools({ s, scen, rec, lim, fT, busy, onWorst, onSearch, 
     const r = s.search;
     return <div className="af-scx">
       <div className="af-r af-segr"><label htmlFor="aDsR">Rack to load</label><select id="aDsR" value={rack} onChange={(e) => setRack(e.target.value)}>{ids.map((id) => <option key={id} value={id}>{id}{id === hottest ? ' (hottest)' : ''}</option>)}</select></div>
-      <p className="af-check">Raises this rack's load (doubling, then bisection to 1 kW) until the hottest server inlet reaches {fT(lim.recMax, 1)}.</p>
-      <button type="button" className="af-btn" onClick={() => onSearch(rack)} disabled={!!busy}>Search max density</button>
+      <button type="button" className="af-btn" onClick={() => onSearch(rack)} disabled={!!busy}>Search max density (≤ {fT(lim.recMax, 0)})</button>
       {r && <><p className="af-check"><b>{r.status === 'fails-low' ? `${r.rack} fails even at low load` : r.status === 'cap' ? `${r.rack}: passes up to the ${r.kW} kW cap` : `${r.rack}: max ${fmtN(r.kW, 1)} kW`}</b> · {r.runs} runs · limit {fT(r.limit, 1)}</p>
         <table className="af-xl af-mini"><thead><tr><th>Run</th><th>Rack load</th><th>Max server inlet</th><th>Status</th></tr></thead>
           <tbody>{r.history.map((h, n) => <tr key={n}><td className="no">{n + 1}</td><td className="v">{fmtN(h.kW, 1)} kW</td><td className="v">{fT(h.tMax)}</td><td className={`st x-${h.pass ? 'ok' : 'fail'}`}>{h.pass ? 'PASS' : 'FAIL'}</td></tr>)}</tbody></table></>}
@@ -65,7 +62,6 @@ export function ScenarioTools({ s, scen, rec, lim, fT, busy, onWorst, onSearch, 
   if (s.type === 'mitigation') return <div className="af-scx">
     <div className="af-r af-segr"><label htmlFor="aMB">Base scenario</label><select id="aMB" value={s.baseId ?? ''} onChange={(e) => onBase(+e.target.value)}>
       {scen.filter((x) => x.id !== s.id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
-    <p className="af-check">Change something in this scenario (containment, units, loads, blanking…), run both and compare: ΔT difference map and KPI changes appear under Results.</p>
   </div>;
   return null;
 }
