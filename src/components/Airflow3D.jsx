@@ -25,7 +25,9 @@ function sliceTexture(model, rec, z) {
 
 export function buildScene(model, rec, z) {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#f3f5f8');
+  { const c = document.createElement('canvas'); c.width = 2; c.height = 256; const g2 = c.getContext('2d'), gr = g2.createLinearGradient(0, 0, 0, 256);
+    gr.addColorStop(0, '#c5cedb'); gr.addColorStop(1, '#f4f6f9'); g2.fillStyle = gr; g2.fillRect(0, 0, 2, 256);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; scene.background = t; }   // ParaView-style gradient
   scene.add(new THREE.AmbientLight(0xffffff, 1.6));
   const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(model.Lx * 0.3, -model.Ly, model.Lz * 6); scene.add(sun);
   const add = (geo, mat, x, y, zz) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, zz); scene.add(m); return m; };

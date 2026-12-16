@@ -29,7 +29,7 @@ export function drawIso(ctx, w, h, model, rec, o) {
   const ox = w / 2 - ((minX + maxX) / 2) * s, oy = h / 2 - ((minY + maxY) / 2) * s;
   const S = (p) => [ox + p.sx * s, oy + p.sy * s];
   ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = '#f3f5f8'; ctx.fillRect(0, 0, w, h);
+  { const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#c5cedb'); g.addColorStop(1, '#f4f6f9'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h); }   // ParaView-style gradient
   ctx.lineJoin = 'round';
 
   const poly = (pts, fill, stroke, lw = 1, dash) => {

@@ -1,7 +1,7 @@
 // Data Hall Airflow Simulation: React island. Inputs (left), run bar + views (centre), results datasheet (right).
 // Every result comes from the FFD simulation (src/lib/airflowsim), run in a Web Worker; SI inside, I-P at the edges.
 import { Component, Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { DEFAULT_INPUT, GRID, buildModel, checkInput, resolveInput } from '../lib/airflowsim/ffdmodel';
+import { DEFAULT_INPUT, GRID, LEAK_FRACTION, buildModel, checkInput, resolveInput } from '../lib/airflowsim/ffdmodel';
 import { modelRunOptions } from '../lib/airflowsim/ffdrunner';
 import { runFfd, FfdCancelled } from '../lib/airflowsim/ffdclient';
 import { makeField, summarise, CSS_GRADIENT, T_LO, T_HI, sampleT, sampleVel } from '../lib/airflowsim/field';
@@ -296,7 +296,7 @@ export default function AirflowSim() {
             : view === '3d' ? <View3D model={model} rec={rec && !stale ? rec : null} z={zCut} lim={lim} fT={fT} />
               : <HallMap model={model} rec={rec && !stale ? rec : null} view={view} cut={cut} vec={vec} layer={layer} lim={lim} fT={fT} fL={fL} fV={fV} fP={fP} sys={sys} />}
           <div className="af-legend">
-            <span>{fT(T_LO, 0)}</span><i style={{ background: CSS_GRADIENT }} aria-hidden="true" /><span>{fT(T_HI, 0)}</span>
+            <ColorBar fT={fT} />
             <span className="af-key"><i className="k-rack" />Rack (front light)</span>
             {layer === 'dp' && view !== '3d' && <span className="af-key"><i className="k-dp" />Hot side above cold side</span>}
             <span className="af-key"><i className="k-cont" />Containment</span>
@@ -310,7 +310,7 @@ export default function AirflowSim() {
             {!rec && ' Run the simulation to see the temperatures.'}</p>
         </div>
 
-        <SolverPanel busy={busy} rec={rec && !stale ? rec : null} fdT={fdT} />
+        <SolverPanel busy={busy} rec={rec && !stale ? rec : null} fT={fT} fdT={fdT} fQ={fQ} fV={fV} />
         {gridChk && <GridCheck g={gridChk} fT={fT} fdT={fdT} stale={gridChk.inp !== JSON.stringify(inp)} />}
         {compare && <CompareTable compare={compare} fT={fT} onShow={(c) => set('containment')(c)} current={inp} />}
 
@@ -534,7 +534,7 @@ function SimpleHall3D({ model, rec, z }) {
 
 /* ---------------------------------------------------------------- solver panel */
 
-function SolverPanel({ busy, rec, fdT }) {
+function SolverPanel({ busy, rec, fT, fdT, fQ, fV }) {
   const job = busy ? busy.jobs.find((j) => !j.done) || busy.jobs[busy.jobs.length - 1] : null;
   const hist = busy ? job.hist : rec ? rec.result.history : null;
   const m = busy ? job.model : rec?.model;
@@ -555,7 +555,74 @@ function SolverPanel({ busy, rec, fdT }) {
       </dl>
       <ConvPlot hist={hist} />
     </div>
+    <BoundaryTable m={m} fT={fT} fdT={fdT} fQ={fQ} fV={fV} />
+    <SolverLog m={m} hist={hist} res={res} fT={fT} />
   </details>;
+}
+
+/* OpenFOAM-style patch list: what each surface of the model does */
+function BoundaryTable({ m, fT, fdT, fQ, fV }) {
+  const inp = m.input, names = (l) => l.length > 3 ? `${l[0].name} … ${l[l.length - 1].name}` : l.map((u) => u.name).join(', ');
+  const run = m.units.filter((u) => u.running), off = m.units.filter((u) => !u.running);
+  const rq = m.racks[0]?.q ?? 0, rets = m.ports.filter((p) => p.kind === 'return');
+  const rows = [
+    [`${names(run)} (${run.length} running)`, 'velocity inlet, fixedValue', `U = ${fV(run[0]?.v ?? 0)} normal · T = ${fT(inp.tSup)} · Q = ${fQ(run.reduce((s, u) => s + u.q, 0))}`],
+    off.length > 0 && [`${names(off)} (${off.some((u) => u.failed) ? 'failed / standby' : 'standby'})`, 'wall (closed)', 'U = 0'],
+    [`Rack fronts (${m.racks.length})`, 'outlet, fixed flow', `q = ${fQ(rq)} each · ${fQ(rq * m.racks.length)} total`],
+    [`Rack backs (${m.racks.length})`, 'inlet, fixed flow', `q = ${fQ(rq)} each · T = T front + ${fdT(inp.dT, 0)}`],
+    [`Returns (${rets.length}) · ${m.returnMode}`, 'outlet, zeroGradient', `A = ${fmtN(rets.reduce((s, p) => s + p.area, 0), 1)} m² · Q = ${fQ(m.flow.qSup)}`],
+    inp.containment !== 'none' && ['Containment panels', 'baffle (wall)', `${fmtN(LEAK_FRACTION[inp.leakage] * 100, 0)} % open area (leakage ${inp.leakage})`],
+    m.obstructions.length > 0 && [`Columns / trays (${m.obstructions.length})`, 'wall, blocked cells', '–'],
+    ['Walls, floor, ceiling', 'wall, noSlip', 'T: zeroGradient (adiabatic)'],
+  ].filter(Boolean);
+  const models = [
+    ['Turbulence', (inp.turbulence ?? 'CHEN') === 'CHEN' ? 'Chen zero-equation (mixing length)' : 'constant eddy viscosity'],
+    ['Buoyancy', `Boussinesq, T ref = ${fT(inp.tSup + inp.dT / 2)}`],
+    ['Pressure', 'projection, solved to convergence each step'],
+    ['Energy', 'conservative advection and turbulent diffusion, sub-stepped'],
+  ];
+  return <div className="af-bc">
+    <h4>Boundary conditions</h4>
+    <table className="af-xl af-bct"><colgroup><col /><col className="c-ty" /><col /></colgroup>
+      <thead><tr><th>Patch</th><th>Type</th><th>Value</th></tr></thead>
+      <tbody>{rows.map(([p, t, v]) => <tr key={p}><td>{p}</td><td className="ty">{t}</td><td>{v}</td></tr>)}</tbody>
+      <tbody><tr className="xg"><td colSpan={3}>Models and schemes</td></tr>{models.map(([k, v]) => <tr key={k}><td>{k}</td><td colSpan={2}>{v}</td></tr>)}</tbody>
+    </table>
+  </div>;
+}
+
+/* OpenFOAM-style solver log, built from the run history */
+function SolverLog({ m, hist, res, fT }) {
+  const box = useRef(null);
+  const e = (v) => (Number.isFinite(v) ? v.toExponential(2) : 'n/a');
+  const pick = hist.length <= 8 ? hist : [...Array.from({ length: 7 }, (_, k) => hist[Math.floor(k * (hist.length - 1) / 7)]), hist[hist.length - 1]];
+  const L = [
+    '/*---------------------------------------------------------------------------*\\',
+    '  FFD solver · WebAssembly · OpenFOAM-style log',
+    `  Mesh     : ${m.nx} x ${m.ny} x ${m.nz} = ${m.cells.toLocaleString('en-US')} cells (${m.mode})`,
+    `  deltaT   : ${m.dt} s        maxSteps : ${m.maxSteps}`,
+    '\\*---------------------------------------------------------------------------*/',
+  ];
+  for (const p of pick) {
+    L.push('', `Time = ${fmtN(p.time, 0)} s   (step ${p.steps})`,
+      `  T          : max rack inlet change = ${e(p.dT)} K   (tol 1.00e-01)`,
+      `  continuity : |Qsup - Qret| / Qsup  = ${e(p.imbalance)}   (tol 1.00e-02)`,
+      `  energy     : Qreturn / Q_IT        = ${Number.isFinite(p.heat) ? p.heat.toFixed(4) : 'n/a'}`,
+      `  max rack inlet = ${fT(p.maxInlet)}   ExecutionTime = ${fmtN(p.ms / 1000, 1)} s`);
+  }
+  if (res) L.push('', res.converged ? `Solution converged in ${res.steps} steps` : res.stopped ? `Stopped by user at step ${res.steps} (not converged)` : `Not converged after ${res.steps} steps`, 'End');
+  useEffect(() => { const b = box.current; if (b) b.scrollTop = b.scrollHeight; }, [hist.length, res]);
+  return <div className="af-bc"><h4>Solver log</h4><pre className="af-log" ref={box}>{L.join('\n')}</pre></div>;
+}
+
+/* ParaView-style colour legend: title, bar and ticks */
+function ColorBar({ fT }) {
+  const n = 5, unit = fT(T_LO, 0).replace(/^\S+\s*/, '');
+  const ticks = Array.from({ length: n }, (_, k) => T_LO + (T_HI - T_LO) * k / (n - 1));
+  return <span className="af-cbar" role="img" aria-label={`Temperature colour scale ${fT(T_LO, 0)} to ${fT(T_HI, 0)}`}>
+    <b>T [{unit}]</b>
+    <span className="af-cb"><i style={{ background: CSS_GRADIENT }} /><span className="af-cbt">{ticks.map((t) => <span key={t}>{fT(t, 0).replace(/\s.*$/, '')}</span>)}</span></span>
+  </span>;
 }
 
 function ConvPlot({ hist }) {
@@ -566,13 +633,14 @@ function ConvPlot({ hist }) {
   const lg = (v) => Math.log10(Math.max(1e-4, Math.min(100, v)));   // 1e-4 … 1e2 decades
   const y = (v) => top + (H - top - B) * (1 - (lg(v) + 4) / 6);
   const line = (f) => hist.map((p, n) => `${n ? 'L' : 'M'}${x(p.steps).toFixed(1)} ${y(f(p)).toFixed(1)}`).join('');
-  return <svg className="af-conv" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Convergence: rack inlet change and mass imbalance per step">
+  return <svg className="af-conv" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Residuals: rack inlet change, mass and energy imbalance per step">
     {[-4, -2, 0, 2].map((e) => <g key={e}><line x1={L} x2={W - R} y1={y(10 ** e)} y2={y(10 ** e)} className="grid" /><text x={L - 4} y={y(10 ** e) + 3} textAnchor="end">{e === 0 ? '1' : `1e${e}`}</text></g>)}
     <line x1={L} x2={W - R} y1={y(0.1)} y2={y(0.1)} className="tol" />
-    <path d={line((p) => p.dT)} className="c-dt" /><path d={line((p) => p.imbalance * 100)} className="c-imb" />
+    <path d={line((p) => p.dT)} className="c-dt" /><path d={line((p) => p.imbalance * 100)} className="c-imb" />{hist.some((p) => Number.isFinite(p.heat)) && <path d={line((p) => Math.abs((Number.isFinite(p.heat) ? p.heat : 1) - 1) * 100)} className="c-en" />}
     <text x={L} y={H - 4}>0</text><text x={W - R} y={H - 4} textAnchor="end">{maxS} steps</text>
-    <g className="leg"><line x1={L + 6} x2={L + 20} y1={top + 6} y2={top + 6} className="c-dt" /><text x={L + 24} y={top + 9}>inlet change, K / 200 steps</text>
-      <line x1={L + 6} x2={L + 20} y1={top + 18} y2={top + 18} className="c-imb" /><text x={L + 24} y={top + 21}>mass imbalance, %</text></g>
+    <g className="leg"><line x1={L + 6} x2={L + 20} y1={top + 6} y2={top + 6} className="c-dt" /><text x={L + 24} y={top + 9}>T (inlet change), K / 200 steps</text>
+      <line x1={L + 6} x2={L + 20} y1={top + 18} y2={top + 18} className="c-imb" /><text x={L + 24} y={top + 21}>continuity (mass imbalance), %</text>
+      <line x1={L + 6} x2={L + 20} y1={top + 30} y2={top + 30} className="c-en" /><text x={L + 24} y={top + 33}>energy imbalance, %</text></g>
   </svg>;
 }
 
