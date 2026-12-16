@@ -599,7 +599,8 @@ function SolverPanel({ busy, rec, fT, fdT, fQ, fV }) {
 }
 
 /* OpenFOAM-style patch list: what each surface of the model does */
-function BoundaryTable({ m, fT, fdT, fQ, fV }) {
+/** Patch list and models of a model (shared by the solver panel and the report). */
+function bcRows(m, { fT, fdT, fQ, fV }) {
   const inp = m.input, names = (l) => l.length > 3 ? `${l[0].name} … ${l[l.length - 1].name}` : l.map((u) => u.name).join(', ');
   const run = m.units.filter((u) => u.running), off = m.units.filter((u) => !u.running);
   const rq = m.racks[0]?.q ?? 0, rets = m.ports.filter((p) => p.kind === 'return');
@@ -619,6 +620,11 @@ function BoundaryTable({ m, fT, fdT, fQ, fV }) {
     ['Pressure', 'projection, solved to convergence each step'],
     ['Energy', 'conservative advection and turbulent diffusion, sub-stepped'],
   ];
+  return { rows, models };
+}
+
+function BoundaryTable({ m, fT, fdT, fQ, fV }) {
+  const { rows, models } = bcRows(m, { fT, fdT, fQ, fV });
   return <div className="af-bc">
     <h4>Boundary conditions</h4>
     <table className="af-xl af-bct"><colgroup><col /><col className="c-ty" /><col /></colgroup>
@@ -918,12 +924,13 @@ function sheets(rec, sys) {
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-function mapImage(rec, view, cut, sys, vectors = 0) {
+function mapImage(rec, view, cut, sys, vectors = 0, kind = null) {
   const w = 900, h = viewHeight(rec.model, view, w, 700), c = document.createElement('canvas');
   c.width = w * 2; c.height = h * 2;
   const ctx = c.getContext('2d'); ctx.setTransform(2, 0, 0, 2, 0, 0);
   const uT = UNITS[sys].T;
-  drawView(ctx, w, h, rec.model, rec, { view, cut, vectors, limits: CLASSES[rec.inp.cls], fmtL: (m) => `${UNITS[sys].L.fromSI(m).toFixed(1)} ${UNITS[sys].L.label}`, fmtT: (t) => `${uT.fromSI(t).toFixed(1)} ${uT.label}`, scaleBar: sys === 'SI' ? { len: 5, label: '5 m' } : { len: 6.096, label: '20 ft' } });
+  drawView(ctx, w, h, rec.model, rec, { view, cut, vectors, limits: CLASSES[rec.inp.cls], fmtL: (m) => `${UNITS[sys].L.fromSI(m).toFixed(1)} ${UNITS[sys].L.label}`, fmtT: (t) => `${uT.fromSI(t).toFixed(1)} ${uT.label}`, scaleBar: sys === 'SI' ? { len: 5, label: '5 m' } : { len: 6.096, label: '20 ft' },
+    scalar: kind ? (() => { const [lo, hi] = autoRange(kind, rec.field, rec.model); return { kind, at: scalarAt(kind, rec.field, rec.model), lo, hi, bands: 0 }; })() : undefined, triad: true });
   return c.toDataURL('image/png');
 }
 
@@ -940,33 +947,61 @@ async function openReport(rec, sys) {
   const sec = worst ? (worst.box[ax + '0'] + worst.box[ax + '1']) / 2 : (ax === 'x' ? m.Lx : m.Ly) / 2;
   const f = worst?.facing, wb = worst?.box;
   const el = worst ? (f === '-y' ? wb.y0 - 0.3 : f === '+y' ? wb.y1 + 0.3 : f === '-x' ? wb.x0 - 0.3 : wb.x1 + 0.3) : (ax === 'x' ? m.Ly : m.Lx) / 2;
-  const R = rec.result, hl = R.history[R.history.length - 1];
-  const mesh = [['Cells', `${m.nx} × ${m.ny} × ${m.nz} = ${m.cells}`], ['Target cell size', `${GRID[m.mode].h} m plan, ${GRID[m.mode].hz} m vertical`], ['Time step', `${m.dt} s`],
+  const R = rec.result, hl = R.history[R.history.length - 1], q = meshStats(m);
+  const L = (v, d = 2) => `${fmtN(UNITS[sys].L.fromSI(v), d)} ${UNITS[sys].L.label}`;
+  const F = { fT: (c, d = 1) => `${fmtN(uT.fromSI(c), d)} ${uT.label}`, fdT: (k, d = 1) => `${fmtN(UNITS[sys].dT.fromSI(k), d)} ${UNITS[sys].dT.label}`,
+    fQ: (v) => `${fmtN(UNITS[sys].Q.fromSI(v), DEC[sys].Q)} ${UNITS[sys].Q.label}`, fV: (v) => `${fmtN(UNITS[sys].V.fromSI(v), sys === 'SI' ? 2 : 0)} ${UNITS[sys].V.label}` };
+  const bc = bcRows(m, F);
+  const mesh = [['Mesh', `structured, non-uniform: ${m.nx} × ${m.ny} × ${m.nz} = ${m.cells.toLocaleString('en-US')} cells (${rec.mode} grid)`],
+    ['Target cell size', `${GRID[m.mode].h} m plan, ${GRID[m.mode].hz} m vertical`],
+    ['Cell size, min / max', `${L(q.min)} / ${L(q.max)}`], ['Max aspect ratio', fmtN(q.aspect, 1)],
+    ['Resolution', `${Number.isFinite(q.aisle) ? `${q.aisle} cells across the aisle between rows 1 and 2, ` : ''}${q.rackFace} cells up the rack face`]];
+  const solver = [['Method', 'Fast Fluid Dynamics (semi-Lagrangian advection, projection), transient to steady state'], ...bc.models,
+    ['Time step', `${m.dt} s, up to ${m.maxSteps} steps`], ['Criteria', 'rack inlet change < 0.1 K over 200 steps, mass imbalance < 1 %, energy balance within 2 %'],
     ['Steps / air time', `${R.steps} / ${R.time.toFixed(0)} s`], ['Run time in the browser', `${(rec.wall / 1000).toFixed(0)} s`],
     ['Convergence', R.converged ? 'converged' : 'NOT converged'], ['Last inlet change over 200 steps', hl ? `${hl.dT.toFixed(3)} K` : '–'],
-    ...checks(hl).map((c) => [c.name, `${c.ok ? 'PASS' : 'FAIL'}: ${c.text} (limit 2 %)`]),
-    ['Criteria', 'inlet change < 0.1 K over 200 steps, mass imbalance < 1 %, energy balance within 2 %']];
+    ...checks(hl).map((c) => [c.name, `${c.ok ? 'PASS' : 'FAIL'}: ${c.text} (limit 2 %)`])];
+  const res = (() => {   // residual history as an inline SVG (log scale)
+    const W = 640, H = 200, Lp = 44, B = 24, top = 10, h = R.history, maxS = Math.max(200, h.length ? h[h.length - 1].steps : 200);
+    const x = (s) => Lp + (W - Lp - 10) * (s / maxS), lg = (v) => Math.log10(Math.max(1e-4, Math.min(100, v))), y = (v) => top + (H - top - B) * (1 - (lg(v) + 4) / 6);
+    const path = (fn) => h.map((p, n) => `${n ? 'L' : 'M'}${x(p.steps).toFixed(1)} ${y(fn(p)).toFixed(1)}`).join('');
+    const grid = [-4, -2, 0, 2].map((e) => `<line x1="${Lp}" x2="${W - 10}" y1="${y(10 ** e)}" y2="${y(10 ** e)}" stroke="#d6dce4"/><text x="${Lp - 6}" y="${y(10 ** e) + 4}" text-anchor="end">${e === 0 ? '1' : `1e${e}`}</text>`).join('');
+    return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;font:11px Barlow,sans-serif">${grid}<line x1="${Lp}" x2="${W - 10}" y1="${y(0.1)}" y2="${y(0.1)}" stroke="#0f1b2d" stroke-dasharray="3 3"/>
+<path d="${path((p) => p.dT)}" fill="none" stroke="#0f1b2d" stroke-width="1.6"/><path d="${path((p) => p.imbalance * 100)}" fill="none" stroke="#687588" stroke-width="1.4" stroke-dasharray="4 2"/>
+<path d="${path((p) => Math.abs((Number.isFinite(p.heat) ? p.heat : 1) - 1) * 100)}" fill="none" stroke="#c0392b" stroke-width="1.4" stroke-dasharray="1.5 2"/>
+<text x="${Lp}" y="${H - 6}">0</text><text x="${W - 10}" y="${H - 6}" text-anchor="end">${maxS} steps</text>
+<text x="${Lp + 8}" y="${top + 12}">— T (inlet change, K)   - - continuity (%)   ··· energy (%)   - - - tolerance 0.1 K</text></svg>`;
+  })();
+  const fig = (n, t, src) => `<figure><img alt="${esc(t)}" src="${src}"><figcaption>Figure ${n}. ${esc(t)}</figcaption></figure>`;
   const date = new Date().toISOString().slice(0, 10);
   const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>airflow-simulation-report-${date}</title><style>
 body{font:13px/1.45 Barlow,system-ui,sans-serif;color:#0f1b2d;margin:0;background:#f3f5f8}.bar{position:sticky;top:0;background:#0f1b2d;color:#fff;padding:8px 16px;display:flex;gap:12px;align-items:center}
 .bar button{font:inherit;font-weight:700;padding:6px 14px;border:0;background:#0b5cad;color:#fff;cursor:pointer}.doc{max-width:900px;margin:0 auto;background:#fff;padding:28px 34px}
-h1{font-size:22px;margin:0 0 4px}h2{font-size:15px;margin:22px 0 8px;border-bottom:1.5px solid #0f1b2d;padding-bottom:3px;text-transform:uppercase;letter-spacing:.04em}table{border-collapse:collapse;width:100%;margin:6px 0}
-th,td{border-bottom:1px solid #d6dce4;padding:3px 7px;text-align:left}thead th{border-bottom:1.5px solid #0f1b2d}img{width:100%;border:1px solid #d6dce4}.disc{border:1px solid #0f1b2d;padding:6px 10px;margin:10px 0}
-.sub{color:#3b4a5e}.leg{height:10px;background:${CSS_GRADIENT};margin:4px 0 2px}.legt{display:flex;justify-content:space-between;color:#3b4a5e;font-size:11px}
-@media print{.bar{display:none}body{background:#fff}.doc{padding:0}h2{break-after:avoid}img{break-inside:avoid}}</style></head><body>
+h1{font-size:22px;margin:0 0 4px}h2{font-size:15px;margin:24px 0 8px;border-bottom:1.5px solid #0f1b2d;padding-bottom:3px;text-transform:uppercase;letter-spacing:.04em}h3{font-size:13px;margin:14px 0 4px}
+table{border-collapse:collapse;width:100%;margin:6px 0}th,td{border:1px solid #bfbfbf;padding:3px 7px;text-align:left;vertical-align:top}thead th{background:#f2f2f2}
+td.mono,.mono td:nth-child(2){font-family:Consolas,monospace;font-size:12px}img{width:100%;border:1px solid #d6dce4}figure{margin:8px 0 12px;break-inside:avoid}figcaption{font-size:11.5px;color:#3b4a5e;margin-top:3px}
+.disc{border:1px solid #0f1b2d;padding:6px 10px;margin:10px 0}.sub{color:#3b4a5e}.leg{height:10px;background:${CSS_GRADIENT};margin:4px 0 2px;border:1px solid #444}.legt{display:flex;justify-content:space-between;color:#3b4a5e;font-size:11px}
+.toc{columns:2;font-size:12.5px;margin:6px 0 0;padding-left:18px}
+@media print{.bar{display:none}body{background:#fff}.doc{padding:0}h2{break-after:avoid}}</style></head><body>
 <div class="bar"><button onclick="print()">Save as PDF / Print</button><span>In the print dialog choose “Save as PDF”.</span></div><div class="doc">
-<h1>Data Hall Airflow Simulation</h1><div class="sub">${date} · ${esc(CONT_SHORT[rec.inp.containment])} containment · ${esc(rec.mode)} grid · oenergylab.com</div>
-<div class="disc"><b>${esc(REPORT_NOTE)}</b> ${rec.result.converged ? `Converged in ${rec.result.steps} steps.` : `<b>Not converged</b> after ${rec.result.steps} steps.`}</div>
-<h2>Results</h2>${tb(resultTable(rec, sys), ['Result', 'Value', 'Unit'])}
-${rec.sum.hints.length ? `<h2>Recommendations</h2><ol>${rec.sum.hints.map((h) => `<li>${esc(h.text)}</li>`).join('')}</ol>` : ''}
-<h2>Plan at 1.2 m</h2><img alt="Plan temperature map" src="${mapImage(rec, 'plan', 1.2, sys, 1)}"><div class="leg"></div><div class="legt"><span>${uT.fromSI(T_LO).toFixed(0)} ${uT.label}</span><span>${uT.fromSI(T_HI).toFixed(0)} ${uT.label}</span></div>
-<h2>Section across the rows</h2><img alt="Section temperature map" src="${mapImage(rec, 'section', sec, sys, 0.5)}">
-<h2>Elevation along the hottest row</h2><img alt="Elevation temperature map" src="${mapImage(rec, 'elevation', el, sys, 0.5)}">
-${img3d ? `<h2>3D view</h2><img alt="3D view" src="${img3d}">` : ''}
-<h2>Mesh and convergence</h2>${tb(mesh, ['Item', 'Value'])}
-<h2>Racks</h2>${tb(rec.sum.racks.map((r, n) => [r.id, r.row + 1, r.pos + 1, `${uT.fromSI(r.tIn).toFixed(1)} ${uT.label}`, fPa(sys, rec.sum.dP[n])]), ['Rack', 'Row', 'Position', 'Inlet', 'Cold-to-hot pressure'])}
-<h2>Inputs</h2>${tb(inputTable(rec.inp, sys), ['Input', 'Value', 'Unit'])}
-<h2>Model and assumptions</h2><ul>${m.assumptions.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>
+<h1>Data Hall Airflow Simulation – CFD report</h1><div class="sub">${date} · ${esc(CONT_SHORT[rec.inp.containment])} containment · ${esc(rec.mode)} grid · oenergylab.com</div>
+<div class="disc"><b>${esc(REPORT_NOTE)}</b> ${R.converged ? `Converged in ${R.steps} steps.` : `<b>Not converged</b> after ${R.steps} steps.`}</div>
+<ol class="toc"><li>Case summary</li><li>Geometry and inputs</li><li>Mesh</li><li>Boundary conditions</li><li>Solver and convergence</li><li>Results</li><li>Limitations and assumptions</li></ol>
+<h2>1. Case summary</h2>${tb(resultTable(rec, sys), ['Result', 'Value', 'Unit'])}
+${rec.sum.hints.length ? `<h3>Recommendations</h3><ol>${rec.sum.hints.map((h) => `<li>${esc(h.text)}</li>`).join('')}</ol>` : ''}
+<h2>2. Geometry and inputs</h2>${tb(inputTable(rec.inp, sys), ['Input', 'Value', 'Unit'])}
+${img3d ? fig(1, 'Model geometry: fan wall units, racks coloured by inlet temperature, containment and the temperature slice at 1.2 m', img3d) : ''}
+<h2>3. Mesh</h2>${tb(mesh, ['Item', 'Value'])}
+<h2>4. Boundary conditions</h2>${tb(bc.rows, ['Patch', 'Type', 'Value'])}
+<h2>5. Solver and convergence</h2>${tb(solver, ['Item', 'Value'])}<h3>Residuals</h3>${res}
+<h2>6. Results</h2>
+${fig(2, `Temperature, plan at 1.2 m (${uT.fromSI(T_LO).toFixed(0)}–${uT.fromSI(T_HI).toFixed(0)} ${uT.label})`, mapImage(rec, 'plan', 1.2, sys, 1))}<div class="leg"></div><div class="legt"><span>${uT.fromSI(T_LO).toFixed(0)} ${uT.label}</span><span>${uT.fromSI(T_HI).toFixed(0)} ${uT.label}</span></div>
+${fig(3, 'Velocity magnitude, plan at 1.2 m (blue low, red high; 1st–99th percentile range)', mapImage(rec, 'plan', 1.2, sys, 0, 'U'))}
+${fig(4, 'Static pressure, plan at 1.2 m (gauge, relative to the room mean; blue low, red high)', mapImage(rec, 'plan', 1.2, sys, 0, 'p'))}
+${fig(5, 'Temperature, section across the rows through the hottest rack', mapImage(rec, 'section', sec, sys, 0.5))}
+${fig(6, 'Temperature, elevation along the hottest row', mapImage(rec, 'elevation', el, sys, 0.5))}
+<h3>Rack inlets and cold-to-hot pressure</h3>${tb(rec.sum.racks.map((r, n) => [r.id, r.row + 1, r.pos + 1, `${uT.fromSI(r.tIn).toFixed(1)} ${uT.label}`, fPa(sys, rec.sum.dP[n])]), ['Rack', 'Row', 'Position', 'Inlet', 'Cold-to-hot pressure'])}
+<h2>7. Limitations and assumptions</h2><ul>${m.assumptions.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>
 <p class="sub">Solver based on the open-source Fast Fluid Dynamics program (Purdue University / University of Miami), distributed with the LBNL Modelica Buildings Library.</p>
 </div><script>addEventListener('load',()=>setTimeout(()=>print(),400));<\/script></body></html>`;
   wnd.document.open(); wnd.document.write(html); wnd.document.close();
