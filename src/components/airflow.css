@@ -470,3 +470,5 @@ html .af-xl td.v{font-size:12px}
 .af-srvscale i{display:inline-block;width:160px;height:8px}
 .af-srvt td,.af-srvt th{font-size:12px;white-space:nowrap;padding-left:4px;padding-right:4px}
 .af-srvmap{max-height:420px}
+.af-zones{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--text2);margin:2px 0 4px;padding:0 8px}
+.af-zones b{color:var(--text);font-variant-numeric:tabular-nums}

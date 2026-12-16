@@ -26,9 +26,9 @@ export function sampleCell(f: Field, A: ArrayLike<number>, x: number, y: number,
 }
 
 /** Values of every air cell for one scalar (for ranges and statistics). */
-function airValues(kind: ScalarKind, f: Field, m: Pick<FfdModel, 'flow' | 'input'>): number[] {
+function airValues(kind: ScalarKind, f: Field, m: Pick<FfdModel, 'flow' | 'input'>, pOff = 0): number[] {
   const IM = f.nx + 2, IJ = IM * (f.ny + 2), out: number[] = [];
-  const pRef = kind === 'p' ? meanP(f) : 0;
+  const pRef = kind === 'p' ? meanP(f) + pOff / m.flow.rho : 0;
   for (let k = 1; k <= f.nz; k++) for (let j = 1; j <= f.ny; j++) for (let i = 1; i <= f.nx; i++) {
     const idx = i + IM * j + IJ * k;
     if (f.flags[idx] === SOLID) continue;
@@ -57,12 +57,30 @@ function meanP(f: Field): number {
 const ri = (t: number, m: Pick<FfdModel, 'input'>) => (100 * (t - m.input.tSup)) / m.input.dT;
 
 /** Point sampler of a scalar (SI). */
-export function scalarAt(kind: ScalarKind, f: Field, m: Pick<FfdModel, 'flow' | 'input'>): (x: number, y: number, z: number) => number {
+export type PRef = 'room' | 'cold' | 'hot' | 'ceiling';
+type ZoneModel = Pick<FfdModel, 'flow' | 'input'> & Partial<Pick<FfdModel, 'racks'>>;
+/** Mean static pressure (Pa) of the zones relative to the room mean: cold side (in front of every rack face), hot side
+ *  (behind every rack), ceiling (top cell layer). */
+export function pressureZones(f: Field, m: ZoneModel): Record<PRef, number> {
+  const out: Record<PRef, number> = { room: 0, cold: NaN, hot: NaN, ceiling: NaN };
+  if (!f.P) return out;
+  const P = f.P, ref = meanP(f), rho = m.flow.rho;
+  const avg = (cells: number[], w: number[]) => { let s = 0, a = 0; cells.forEach((c, n) => { s += P[c] * w[n]; a += w[n]; }); return a > 0 ? rho * (s / a - ref) : NaN; };
+  const racks = m.racks ?? [];
+  if (racks.length) { out.cold = avg(racks.flatMap((r) => r.cells), racks.flatMap((r) => r.areas)); out.hot = avg(racks.flatMap((r) => r.backCells), racks.flatMap((r) => r.areas)); }
+  const IM = f.nx + 2, IJ = IM * (f.ny + 2), top: number[] = [];
+  for (let j = 1; j <= f.ny; j++) for (let i = 1; i <= f.nx; i++) { const idx = i + IM * j + IJ * f.nz; if (f.flags[idx] !== SOLID) top.push(idx); }
+  out.ceiling = avg(top, top.map(() => 1));
+  return out;
+}
+const pOffset = (f: Field, m: ZoneModel, ref: PRef = 'room') => (ref === 'room' ? 0 : pressureZones(f, m)[ref] || 0);
+
+export function scalarAt(kind: ScalarKind, f: Field, m: ZoneModel, pref: PRef = 'room'): (x: number, y: number, z: number) => number {
   if (kind === 'T') return (x, y, z) => sampleCell(f, f.T, x, y, z);
   if (kind === 'RI') return (x, y, z) => ri(sampleCell(f, f.T, x, y, z), m);
   if (kind === 'p') {
     if (!f.P) return () => NaN;
-    const ref = meanP(f), P = f.P;
+    const ref = meanP(f) + pOffset(f, m, pref) / m.flow.rho, P = f.P;
     return (x, y, z) => m.flow.rho * (sampleCell(f, P, x, y, z) - ref);
   }
   return (x, y, z) => { const u = sampleVel(f, x, y, z); return u ? Math.hypot(u[0], u[1], u[2]) : NaN; };
@@ -76,11 +94,11 @@ function nice(lo: number, hi: number): [number, number] {
 }
 
 /** Default colour range of a scalar: the fixed 18–38 °C scale for temperature, else the 1st–99th percentile of the air cells. */
-export function autoRange(kind: ScalarKind, f: Field | null, m: Pick<FfdModel, 'flow' | 'input'> | null): [number, number] {
+export function autoRange(kind: ScalarKind, f: Field | null, m: ZoneModel | null, pref: PRef = 'room'): [number, number] {
   if (kind === 'T') return [T_LO, T_HI];
   if (kind === 'RI') return [0, 100];
   if (!f || !m) return kind === 'U' ? [0, 2] : [-5, 5];
-  const v = airValues(kind, f, m);
+  const v = airValues(kind, f, m, kind === 'p' ? pOffset(f, m, pref) : 0);
   if (!v.length) return kind === 'U' ? [0, 2] : [-5, 5];
   if (kind === 'U') return nice(0, Math.max(0.1, pct(v, 0.99)));
   return nice(pct(v, 0.01), pct(v, 0.99));
@@ -117,17 +135,30 @@ export function levels(lo: number, hi: number, bands = 0): number[] {
 export interface Streamline { pts: Array<[number, number, number]>; t: number[] }
 
 /** Streamlines from the running fan wall unit faces (RK2, fixed step in m), stopped at solids, outlets or slow air. */
-export function streamlines(f: Field, m: Pick<FfdModel, 'units' | 'Lx' | 'Ly' | 'Lz'>, o: { perUnit?: number; step?: number; maxLen?: number } = {}): Streamline[] {
-  const per = o.perUnit ?? 12, h = o.step ?? 0.12, maxN = Math.round((o.maxLen ?? 80) / h);
+export function streamlines(f: Field, m: Pick<FfdModel, 'units' | 'Lx' | 'Ly' | 'Lz'> & Partial<Pick<FfdModel, 'racks'>>, o: { perUnit?: number; perRack?: number; from?: 'units' | 'racks' | 'both'; step?: number; maxLen?: number } = {}): Streamline[] {
+  const per = o.perUnit ?? 12, h = o.step ?? 0.12, maxN = Math.round((o.maxLen ?? 80) / h), from = o.from ?? 'units';
   const out: Streamline[] = [];
   const vel = (p: number[]) => sampleVel(f, p[0], p[1], p[2]);
   const inside = (p: number[]) => p[0] > 0.02 && p[1] > 0.02 && p[2] > 0.02 && p[0] < m.Lx - 0.02 && p[1] < m.Ly - 0.02 && p[2] < m.Lz - 0.02;
-  for (const u of m.units) {
+  const seeds: number[][] = [];
+  if (from !== 'racks') for (const u of m.units) {
     if (!u.running) continue;
     const b = u.box, cols = Math.max(2, Math.round(Math.sqrt(per * (b.y1 - b.y0) / Math.max(0.1, b.z1 - b.z0)))), rows = Math.max(2, Math.ceil(per / cols));
     const x0 = u.side === 1 ? b.x0 - 0.06 : b.x0 + 0.06;
-    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-      let p = [x0, b.y0 + ((c + 0.5) / cols) * (b.y1 - b.y0), b.z0 + ((r + 0.5) / rows) * (b.z1 - b.z0)];
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) seeds.push([x0, b.y0 + ((c + 0.5) / cols) * (b.y1 - b.y0), b.z0 + ((r + 0.5) / rows) * (b.z1 - b.z0)]);
+  }
+  // rack exhausts: points just behind the back face (the hot side), spread over the face
+  if (from !== 'units') for (const r of m.racks ?? []) {
+    if (!(r.q > 0)) continue;
+    const n = Math.max(1, o.perRack ?? 2), b = r.box, ax = r.facing === '-x' || r.facing === '+x' ? 'x' : 'y', back = r.facing.startsWith('-') ? 1 : -1;
+    for (let q = 0; q < n; q++) {
+      const s = (q + 0.5) / n, z = b.z0 + (0.25 + 0.5 * s) * (b.z1 - b.z0);
+      seeds.push(ax === 'x' ? [back > 0 ? b.x1 + 0.06 : b.x0 - 0.06, b.y0 + s * (b.y1 - b.y0), z] : [b.x0 + s * (b.x1 - b.x0), back > 0 ? b.y1 + 0.06 : b.y0 - 0.06, z]);
+    }
+  }
+  for (const seed of seeds) {
+    {
+      let p = seed.slice();
       const pts: Array<[number, number, number]> = [[p[0], p[1], p[2]]], t: number[] = [sampleCell(f, f.T, p[0], p[1], p[2])];
       for (let n = 0; n < maxN; n++) {
         const v1 = vel(p); if (!v1) break;

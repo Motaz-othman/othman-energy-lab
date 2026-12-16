@@ -10,7 +10,7 @@ import { UNITS } from '../lib/airflowsim/units';
 import { VALIDATION } from '../lib/airflowsim/validation';
 import { stl, csv, projectJson, readProject } from '../lib/airflowsim/exports';
 import { openFoamCase } from '../lib/airflowsim/openfoam';
-import { SCALARS, scalarAt, autoRange, cssScale, colourOf, streamlines, meshStats } from '../lib/airflowsim/scalars';
+import { SCALARS, scalarAt, autoRange, cssScale, colourOf, streamlines, meshStats, pressureZones } from '../lib/airflowsim/scalars';
 import { estimate, remainingSteps, stepMs, calibrate, fmtDur, machineFactor } from '../lib/airflowsim/estimate';
 import { drawView, viewHeight, viewGeom, pick, rackAt, unitAt } from './airflowDraw.js';
 import { drawIso, isoImage, pickFace } from './airflowIso.js';
@@ -59,7 +59,7 @@ export default function AirflowSim() {
   const [rng, setRng] = useState(null);            // fixed colour range [lo, hi] in SI, or null = auto
   const [bands, setBands] = useState(0);           // 0 = smooth, else banded colour scale
   const [mesh, setMesh] = useState(false);
-  const [stream, setStream] = useState(false);         // racks in the maps: 't' plain, 'dp' cold-to-hot pressure
+  const [stream, setStream] = useState(false), [sFrom, setSFrom] = useState('both'), [sDen, setSDen] = useState(1), [pref, setPref] = useState('room');         // racks in the maps: 't' plain, 'dp' cold-to-hot pressure
   const [gridChk, setGridChk] = useState(null);
   const [allowFine, setAllowFine] = useState(false);
   const [flowBasis, setFlowBasis] = useState('dT');   // rack airflow from the server ΔT, or entered per kW
@@ -102,10 +102,11 @@ export default function AirflowSim() {
   const model = rec && !stale ? rec.model : preview || rec?.model;
   const lim = limitsOf(rec?.inp || inp);
   const live = rec && !stale ? rec : null;
-  const auto = useMemo(() => autoRange(fld, live?.field ?? null, live?.model ?? null), [fld, live]);
-  const scalar = useMemo(() => (live ? { kind: fld, at: scalarAt(fld, live.field, live.model), lo: (rng ?? auto)[0], hi: (rng ?? auto)[1], bands } : null), [live, fld, rng, auto, bands]);
-  const lines = useMemo(() => (live && stream ? streamlines(live.field, live.model) : null), [live, stream]);
-  useEffect(() => { setRng(null); }, [fld]);
+  const auto = useMemo(() => autoRange(fld, live?.field ?? null, live?.model ?? null, pref), [fld, live, pref]);
+  const scalar = useMemo(() => (live ? { kind: fld, at: scalarAt(fld, live.field, live.model, pref), lo: (rng ?? auto)[0], hi: (rng ?? auto)[1], bands } : null), [live, fld, rng, auto, bands, pref]);
+  const lines = useMemo(() => (live && stream ? streamlines(live.field, live.model, { from: sFrom, perUnit: [6, 12, 24][sDen], perRack: [1, 2, 4][sDen] }) : null), [live, stream, sFrom, sDen]);
+  const zones = useMemo(() => (live && fld === 'p' ? pressureZones(live.field, live.model) : null), [live, fld]);
+  useEffect(() => { setRng(null); }, [fld, pref]);
   const fmtS = (k, v, d) => (k === 'T' ? fT(v, d) : k === 'U' ? fV(v) : k === 'p' ? fP(v) : `${fmtN(v, d ?? 0)} %`);
   const convS = (k) => (k === 'T' ? U('T') : k === 'U' ? U('V') : k === 'p' ? (sys === 'SI' ? { label: 'Pa', fromSI: (x) => x, toSI: (x) => x } : { label: 'in. w.g.', fromSI: (x) => x / 249.089, toSI: (x) => x * 249.089 }) : { label: '%', fromSI: (x) => x, toSI: (x) => x });
 
@@ -347,11 +348,15 @@ export default function AirflowSim() {
             <RangeCtl conv={convS(fld)} auto={auto} rng={rng} setRng={setRng} />
             <label className="af-slide">Colours <select value={bands} onChange={(e) => setBands(+e.target.value)} aria-label="Colour bands"><option value="0">Smooth</option><option value="10">10 bands</option><option value="20">20 bands</option></select></label>
             {view !== '3d' && <label className="af-chk2"><input type="checkbox" checked={mesh} onChange={(e) => setMesh(e.target.checked)} />Mesh</label>}
-            {view === '3d' && <label className="af-chk2"><input type="checkbox" checked={stream} onChange={(e) => setStream(e.target.checked)} disabled={!live} />Streamlines</label>}
+            {fld === 'p' && <label className="af-slide">Reference <select value={pref} onChange={(e) => setPref(e.target.value)} aria-label="Pressure reference"><option value="room">Room mean</option><option value="cold">Cold side</option><option value="hot">Hot side</option><option value="ceiling">Ceiling</option></select></label>}
+            <label className="af-chk2"><input type="checkbox" checked={stream} onChange={(e) => setStream(e.target.checked)} disabled={!live} />Streamlines</label>
+            {stream && live && <><label className="af-slide">From <select value={sFrom} onChange={(e) => setSFrom(e.target.value)} aria-label="Streamline seeds"><option value="both">Units + racks</option><option value="units">Fan wall units</option><option value="racks">Rack exhausts</option></select></label>
+              <label className="af-slide">Density <select value={sDen} onChange={(e) => setSDen(+e.target.value)} aria-label="Streamline density"><option value="0">Low</option><option value="1">Medium</option><option value="2">High</option></select></label></>}
           </div>
+          {zones && <p className="af-zones">Static pressure vs {pref === 'room' ? 'room mean' : pref === 'cold' ? 'cold side' : pref === 'hot' ? 'hot side' : 'ceiling'}: {['cold', 'hot', 'ceiling', 'room'].map((k) => <span key={k}>{k === 'cold' ? 'Cold side' : k === 'hot' ? 'Hot side' : k === 'ceiling' ? 'Ceiling' : 'Room mean'} <b>{Number.isFinite(zones[k]) ? fP(zones[k] - (zones[pref] || 0)) : '–'}</b></span>)}</p>}
           {!model ? <p className="af-note af-pad">Fix the inputs to see the hall.</p>
             : view === '3d' ? <View3D model={model} rec={rec && !stale ? rec : null} z={zCut} lim={lim} fT={fT} scalar={scalar} lines={lines} labelOf={(t) => partLabel(model, live, t, fT, fP)} />
-              : <HallMap onPick={view === 'plan' && !busy ? onPick : null} placing={placing != null} model={model} rec={rec && !stale ? rec : null} view={view} cut={cut} vec={vec} layer={layer} lim={lim} fT={fT} fL={fL} fV={fV} fP={fP} sys={sys} scalar={scalar} mesh={mesh} />}
+              : <HallMap lines={lines} onPick={view === 'plan' && !busy ? onPick : null} placing={placing != null} model={model} rec={rec && !stale ? rec : null} view={view} cut={cut} vec={vec} layer={layer} lim={lim} fT={fT} fL={fL} fV={fV} fP={fP} sys={sys} scalar={scalar} mesh={mesh} />}
           <div className="af-legend">
             <ColorBar kind={fld} conv={convS(fld)} lo={(rng ?? auto)[0]} hi={(rng ?? auto)[1]} bands={bands} />
             <span className="af-key"><i className="k-rack" />Rack (front light)</span>
@@ -551,7 +556,7 @@ function RunLine({ rec }) {
 
 /* ---------------------------------------------------------------- map */
 
-function HallMap({ onPick, placing, model, rec, view, cut, vec, layer, lim, fT, fL, fV, fP, sys, scalar, mesh }) {
+function HallMap({ lines, onPick, placing, model, rec, view, cut, vec, layer, lim, fT, fL, fV, fP, sys, scalar, mesh }) {
   const box = useRef(null), cv = useRef(null), tr = useRef(null);
   const [w, setW] = useState(720);
   const [probe, setProbe] = useState(null);
@@ -566,8 +571,8 @@ function HallMap({ onPick, placing, model, rec, view, cut, vec, layer, lim, fT, 
     const dpr = window.devicePixelRatio || 1;
     c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
     const ctx = c.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    tr.current = drawView(ctx, w, h, model, rec, { view, cut, vectors: vec, rackLayer: layer, limits: lim, fmtT: (t) => fT(t, 1), fmtL: (m) => fL(m, 1), scaleBar: sys === 'SI' ? { len: 5, label: '5 m' } : { len: 6.096, label: '20 ft' }, scalar, mesh, theme: 'dark' });
-  }, [model, rec, view, cut, vec, layer, w, h, lim, sys, scalar, mesh]);
+    tr.current = drawView(ctx, w, h, model, rec, { view, cut, vectors: vec, rackLayer: layer, limits: lim, fmtT: (t) => fT(t, 1), fmtL: (m) => fL(m, 1), scaleBar: sys === 'SI' ? { len: 5, label: '5 m' } : { len: 6.096, label: '20 ft' }, scalar, mesh, theme: 'dark', lines });
+  }, [model, rec, view, cut, vec, layer, w, h, lim, sys, scalar, mesh, lines]);
   const [over, setOver] = useState(false);
   const onClick = (e) => {
     if (!onPick || !tr.current) return;

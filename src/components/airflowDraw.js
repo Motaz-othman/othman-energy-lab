@@ -139,6 +139,26 @@ export function drawView(ctx, w, h, model, rec, o) {
   ctx.restore();
 
   if (rec && rec.field && o.vectors > 0) vectors(ctx, rec.field, g, T, o.vectors);
+  // streamlines: plan shows every line projected; section and elevation show the parts within 0.75 m of the cut
+  if (o.lines?.length) {
+    const near = (p) => g.cutAxis === 'z' || Math.abs(p[g.cutAxis === 'x' ? 0 : 1] - g.cut) < 0.75;
+    const ax = { x: 0, y: 1, z: 2 }, hi = ax[g.ha], vi = ax[g.va];
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const pass of [0, 1]) for (const ln of o.lines) {
+      for (let n = 1; n < ln.pts.length; n++) {
+        const a = ln.pts[n - 1], b = ln.pts[n]; if (!near(a) || !near(b)) continue;
+        ctx.beginPath(); ctx.moveTo(X(a[hi]), Y(a[vi])); ctx.lineTo(X(b[hi]), Y(b[vi]));
+        if (pass === 0) { ctx.strokeStyle = 'rgba(8,14,24,.55)'; ctx.lineWidth = 2.6; } else { ctx.strokeStyle = `rgb(${colour(ln.t[n]).join(',')})`; ctx.lineWidth = 1.2; }
+        ctx.stroke();
+        if (pass === 1 && n % 30 === 15) {   // flow direction
+          const ang = Math.atan2(-(b[vi] - a[vi]), b[hi] - a[hi]), cx = X(b[hi]), cy = Y(b[vi]);
+          ctx.beginPath(); ctx.moveTo(cx + 5 * Math.cos(ang), cy + 5 * Math.sin(ang)); ctx.lineTo(cx + 4 * Math.cos(ang + 2.5), cy + 4 * Math.sin(ang + 2.5)); ctx.lineTo(cx + 4 * Math.cos(ang - 2.5), cy + 4 * Math.sin(ang - 2.5)); ctx.closePath();
+          ctx.fillStyle = ctx.strokeStyle; ctx.fill();
+        }
+      }
+    }
+    ctx.restore();
+  }
 
   // fan wall units on the left wall (and the right wall with two fan walls), in plan and in views showing the wall
   if (g.ha === 'x') {
