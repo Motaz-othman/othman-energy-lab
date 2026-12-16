@@ -605,22 +605,26 @@ function Results({ rec, stale, sys, fT, fdT, fQ, fP, onX, onP }) {
   const dpOk = inp.containment === 'none' ? null : sum.lowDP.length === 0;
   const minDP = Math.min(...sum.dP), maxDP = Math.max(...sum.dP);
   const ok = 'OK', warn = 'CHECK', bad = 'FAIL';
-  const pair = (a, b) => { const i = a.lastIndexOf(' '), j = b.lastIndexOf(' '); return i > 0 && j > 0 && a.slice(i) === b.slice(j) ? `${a.slice(0, i)} / ${b}` : `${a} / ${b}`; };
+  // split "20.6 °C" -> ["20.6", "°C"]; pairs share one unit
+  const U = (x) => { const m = /^(\S+)\s+(\D.*)$/.exec(x); return m ? [m[1], m[2]] : [x, '–']; };
+  const P = (x, y) => { const [a1, u1] = U(x), [b1, u2] = U(y); return u1 === u2 ? [`${a1} / ${b1}`, u1] : [`${x} / ${y}`, '–']; };
+  const band = VALIDATION ? ` ± ${U(fdT(VALIDATION.band))[0]}` : '';
+  const tMax = U(fT(r.maxInlet));
   const groups = [
     ['Rack inlet', [
-      ['Max inlet temperature', <>{fT(r.maxInlet)}{VALIDATION ? <small> ± {fdT(VALIDATION.band)}</small> : null}<small className="af-at">at {r.worst?.id}</small></>, `≤ ${fT(c.recMax, 0)} rec · ${fT(c.allMax, 0)} allow`, r.maxInlet > c.allMax ? bad : r.maxInlet > c.recMax ? warn : ok],
-      ['Min inlet temperature', fT(minIn), `≥ ${fT(c.recMin, 0)} rec`, minIn < c.allMin ? bad : minIn < c.recMin ? warn : ok],
-      ['RCI HI / LO', `${fmtN(Math.max(0, r.rciHi), 0)} / ${fmtN(Math.max(0, r.rciLo), 0)} %`, '≥ 96 % good', r.rciHi < 91 ? bad : r.rciHi < 96 ? warn : ok],
-      ['RTI', `${fmtN(r.rti, 0)} %`, '100 % balanced', r.rti < 85 || r.rti > 105 ? warn : ''],
+      [`Max inlet temp. (${r.worst?.id ?? '–'})`, [tMax[0] + band, tMax[1]], `≤ ${fT(c.recMax, 0)} rec · ${fT(c.allMax, 0)} allow`, r.maxInlet > c.allMax ? bad : r.maxInlet > c.recMax ? warn : ok],
+      ['Min inlet temp.', U(fT(minIn)), `≥ ${fT(c.recMin, 0)} rec`, minIn < c.allMin ? bad : minIn < c.recMin ? warn : ok],
+      ['RCI HI / LO', [`${fmtN(Math.max(0, r.rciHi), 0)} / ${fmtN(Math.max(0, r.rciLo), 0)}`, '%'], '≥ 96 % good', r.rciHi < 91 ? bad : r.rciHi < 96 ? warn : ok],
+      ['RTI', [fmtN(r.rti, 0), '%'], '100 % balanced', r.rti < 85 || r.rti > 105 ? warn : ''],
     ]],
     ['Air management', [
-      ['Bypass', pct(r.bypass), 'of supply air', ''],
-      ['Recirculation avg / worst', pair(pct(r.recircAvg), pct(r.recircWorst)), '≤ 20 % worst', r.recircWorst > 0.2 ? warn : ok],
+      ['Bypass', U(pct(r.bypass)), 'of supply air', ''],
+      ['Recirculation avg / worst', P(pct(r.recircAvg), pct(r.recircWorst)), '≤ 20 % worst', r.recircWorst > 0.2 ? warn : ok],
     ]],
     ['Pressure and airflow', [
-      ['Cold-to-hot ΔP min / max', pair(fP(minDP), fP(maxDP)), inp.containment === 'none' ? 'no containment' : `≥ 0 every rack${dpOk ? '' : ` · ${sum.lowDP.length} below`}`, dpOk === null ? '' : dpOk ? ok : warn],
-      ['Airflow ratio', fmtN(flow.ar, 2), `${fQ(flow.qSup)} / ${fQ(flow.qReq)}`, flow.ar < 1 ? bad : ok],
-      ['Return air', fT(sum.tRet), model.returnMode, ''],
+      ['Cold-to-hot ΔP min / max', P(fP(minDP), fP(maxDP)), inp.containment === 'none' ? 'no containment' : `≥ 0 every rack${dpOk ? '' : ` · ${sum.lowDP.length} below`}`, dpOk === null ? '' : dpOk ? ok : warn],
+      ['Airflow ratio', [fmtN(flow.ar, 2), '–'], `${fQ(flow.qSup)} / ${fQ(flow.qReq)}`, flow.ar < 1 ? bad : ok],
+      ['Return air', U(fT(sum.tRet)), model.returnMode, ''],
     ]],
   ];
   return <div className="af-sheet af-results">
@@ -628,11 +632,12 @@ function Results({ rec, stale, sys, fT, fdT, fQ, fP, onX, onP }) {
       <span className="af-xp"><button type="button" id="xport" onClick={onX} disabled={stale}>Excel</button><button type="button" id="xpdf" onClick={onP} disabled={stale}>PDF</button></span></div>
     {stale && <p className="af-stale" role="status">Inputs changed since this run. Run again to update the results.</p>}
     <div className="af-verdict"><span className={`af-stamp s-${r.verdict}`}>{VERDICT[r.verdict]}</span><span>{vtext}</span></div>
-    <table className="af-dt af-ds">
-      <thead><tr><th className="no">No.</th><th>Parameter</th><th className="v">Value</th><th>Criterion</th><th className="st">Status</th></tr></thead>
-      {groups.map(([g, rows], gi) => <tbody key={g}><tr className="af-grp"><th colSpan={5} scope="colgroup">{gi + 1}  {g}</th></tr>
-        {rows.map(([k, v, l, st], i) => <tr key={k} className={st === bad ? 'is-bad' : st === warn ? 'is-warn' : ''}><td className="no">{gi + 1}.{i + 1}</td><th scope="row">{k}</th><td className="v">{v}</td><td className="cr">{l}</td>
-          <td className="st">{st ? <span className={`af-tag t-${st.toLowerCase()}`}>{st}</span> : <span className="af-tag t-info">INFO</span>}</td></tr>)}</tbody>)}
+    <table className="af-xl">
+      <colgroup><col className="c-no" /><col /><col className="c-v" /><col className="c-u" /><col className="c-cr" /><col className="c-st" /></colgroup>
+      <thead><tr><th>No.</th><th>Parameter</th><th>Value</th><th>Unit</th><th>Criterion</th><th>Status</th></tr></thead>
+      {groups.map(([g, rows], gi) => <tbody key={g}><tr className="xg"><td>{gi + 1}</td><td colSpan={5}>{g}</td></tr>
+        {rows.map(([k, [v, u], l, st], i) => <tr key={k}><td className="no">{gi + 1}.{i + 1}</td><td>{k}</td><td className="v">{v}</td><td className="u">{u}</td><td className="cr">{l}</td>
+          <td className={`st x-${(st || 'info').toLowerCase()}`}>{st || '–'}</td></tr>)}</tbody>)}
     </table>
     <div className="af-chartbar"><b>Hottest row (row {sum.worstRow[0] ? sum.worstRow[0].row + 1 : '–'})</b>
       <span className="af-tog af-tog-sm" role="group" aria-label="Chart">{[['t', 'Inlet'], ['dp', 'Pressure']].map(([k, t]) => <button key={k} type="button" aria-pressed={chart === k} onClick={() => setChart(k)}>{t}</button>)}</span></div>

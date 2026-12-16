@@ -350,3 +350,35 @@ details:not([open])>.af-shead{margin-bottom:0;border-bottom:0}
 .af-results .af-ds thead th:nth-child(4){padding-left:4px}
 .af-ds tbody tr:not(.af-grp)>th,.af-ds tbody tr:not(.af-grp)>td{background:var(--surface)}
 html .af-ds tbody tr:not(.af-grp)>th,html .af-ds tbody tr:not(.af-grp)>td{background:var(--surface)}
+
+/* 2026-12-17f: results as a plain spreadsheet grid (gridlines, grey header, conditional fills) */
+html .af-xl{width:100%;table-layout:fixed;border-collapse:collapse;margin-top:6px;font-size:12px;font-variant-numeric:tabular-nums;color:#000;background:#fff}
+html .af-xl th,html .af-xl td{border:1px solid #bfbfbf;padding:3px 4px;text-align:left;vertical-align:middle;white-space:normal;overflow-wrap:normal;line-height:1.25;background:#fff;font-size:12px;color:#000;text-transform:none;letter-spacing:0}
+html .af-xl thead th{background:#f2f2f2;font-weight:700;border-bottom:1.5px solid #808080;text-align:center}
+html .af-xl col.c-no{width:28px}
+html .af-xl col.c-v{width:22%}
+html .af-xl col.c-u{width:34px}
+html .af-xl col.c-cr{width:25%}
+html .af-xl col.c-st{width:46px}
+html .af-xl tr.xg td{background:#d9e1f2;font-weight:700}
+html .af-xl tr.xg td:first-child{text-align:center}
+html .af-xl td.no{text-align:center;color:#595959}
+html .af-xl td.v{text-align:right;font-weight:600}
+html .af-xl td.u{text-align:center;color:#404040}
+html .af-xl td.cr{color:#404040;font-size:11.5px}
+html .af-xl td.st{text-align:center;font-weight:700;font-size:11px}
+html .af-xl td.x-ok{background:#c6efce;color:#006100}
+html .af-xl td.x-check{background:#ffeb9c;color:#9c5700}
+html .af-xl td.x-fail{background:#ffc7ce;color:#9c0006}
+html .af-xl td.x-info{color:#808080}
+html .af-xl tbody tr:nth-child(n) td{background:#fff}
+html .af-xl tbody tr.xg:nth-child(n) td{background:#d9e1f2}
+html .af-xl tbody tr:nth-child(n) td.x-ok{background:#c6efce}
+html .af-xl tbody tr:nth-child(n) td.x-check{background:#ffeb9c}
+html .af-xl tbody tr:nth-child(n) td.x-fail{background:#ffc7ce}
+html .af-xl col.c-no{width:26px}
+html .af-xl col.c-v{width:17%}
+html .af-xl col.c-u{width:30px}
+html .af-xl col.c-cr{width:25%}
+html .af-xl col.c-st{width:46px}
+html .af-xl td,html .af-xl th{padding:3px 3px}
