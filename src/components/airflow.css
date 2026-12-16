@@ -295,3 +295,18 @@ details:not([open])>.af-shead{margin-bottom:0;border-bottom:0}
 .af-tb{padding:3px 10px;font-size:13px}
 .af-tb.af-run{padding:3px 14px}
 .af-trow .af-tbtn{margin-left:auto}
+
+/* 2026-12-17c: input panel - one steel-blue toggle style, banded sections */
+.af-in{--af-st:#2b5c8a;--af-stl:color-mix(in srgb,var(--af-st) 12%,var(--surface));background:color-mix(in srgb,var(--af-st) 5%,var(--bg))}
+.af-in .af-pbody{padding:4px 8px 10px}
+.af-in .af-sec{background:var(--surface);border:1px solid color-mix(in srgb,var(--af-st) 22%,var(--border));border-left:3px solid var(--af-st);margin:8px 0 0;padding:0 8px 6px}
+.af-in .af-sec h2{margin:0 -8px 4px;padding:5px 8px;color:var(--af-st);background:linear-gradient(90deg,color-mix(in srgb,var(--af-st) 16%,var(--surface)),var(--surface))}
+.af-in .af-r input:not(.ro),.af-in .af-r select{border-color:color-mix(in srgb,var(--af-st) 35%,var(--border));color:var(--af-st)}
+.af-in .af-r input:focus,.af-in .af-r select:focus{outline:2px solid color-mix(in srgb,var(--af-st) 45%,transparent);outline-offset:0}
+.af-in .af-tog{border:1px solid color-mix(in srgb,var(--af-st) 40%,var(--border));background:var(--surface)}
+.af-in .af-tog button{min-height:28px;border:0;padding:2px 10px;font-size:13px;color:var(--text2);background:transparent;border-right:1px solid color-mix(in srgb,var(--af-st) 25%,var(--border))}
+.af-in .af-tog button:last-child{border-right:0}
+.af-in .af-tog button:hover:not(:disabled):not([aria-pressed=true]){background:var(--af-stl);color:var(--af-st)}
+.af-in .af-tog button[aria-pressed=true]{background:var(--af-st);color:#fff}
+.af-in .af-tog button[aria-pressed=true] small{color:#dbe6f1}
+.af-in .af-fold button{border-color:var(--af-st);color:var(--af-st)}
