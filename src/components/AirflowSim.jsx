@@ -673,7 +673,7 @@ export default function AirflowSim() {
               {lay.res ? <aside className="ws-res" aria-label="Results">
                 <div className="ws-ph"><h2>Results</h2><span className="ws-phs">{rec ? `S${scen.indexOf(cur) + 1} ${cur.name}` : ''}</span>
                   <button type="button" className="ws-ib" onClick={() => setLay((l) => ({ ...l, res: false }))} title="Collapse the results panel" aria-label="Collapse the results panel"><svg viewBox="0 0 16 16"><path d="M6 3l5 5-5 5" /></svg></button></div>
-                <WsResults pre={{ itKW, nRacks: inp.rows * inp.racksPerRow, flow, cells: counts[mode], h: GRID[mode].h, modeName: MODES.find(([m]) => m === mode)[1], warn: preview?.warnings ?? [] }} rec={rec} stale={stale} busy={busy} fT={fT} fdT={fdT} fP={fP} fQ={fQ} locate={locate} sel={sel} onExport={() => setMenu('export')} est={est(mode)} mode={mode} problems={problems} />
+                <WsResults onShowDp={() => { setLayer('dp'); setView('plan'); setSel(null); }} pre={{ itKW, nRacks: inp.rows * inp.racksPerRow, flow, cells: counts[mode], h: GRID[mode].h, modeName: MODES.find(([m]) => m === mode)[1], warn: preview?.warnings ?? [] }} rec={rec} stale={stale} busy={busy} fT={fT} fdT={fdT} fP={fP} fQ={fQ} locate={locate} sel={sel} onExport={() => setMenu('export')} est={est(mode)} mode={mode} problems={problems} />
               </aside> : <button type="button" className="ws-rail r" onClick={() => setLay((l) => ({ ...l, res: true }))} title="Show the results panel"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5" /></svg><span>Results</span></button>}
             </div>
             <div className="ws-split h" onPointerDown={drag('con')} onDoubleClick={() => setLay((l) => ({ ...l, conH: null, con: 'compact' }))} role="separator" aria-orientation="horizontal" aria-label="Resize the diagnostics console" />
@@ -1021,7 +1021,7 @@ function WsLegend({ kind, conv, lo, hi, bands, auto, rng, setRng, lock, setLock,
 
 /** Results panel: before a run a design summary (preliminary checks); after a run the conclusion, essential temperatures and indicators.
  *  Detail goes into expandable sections; the export button stays at the bottom of the panel. */
-function WsResults({ pre, rec, stale, busy, fT, fdT, fP, fQ, locate, sel, onExport, est, mode, problems }) {
+function WsResults({ pre, rec, stale, busy, fT, fdT, fP, fQ, locate, sel, onExport, est, mode, problems, onShowDp }) {
   const foot = <div className="ws-resf"><button type="button" className="ws-expb" onClick={onExport} disabled={!rec || stale}>Export report<svg className="ws-dd" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" /></svg></button></div>;
   if (!rec) {
     const f = pre.flow;
@@ -1033,8 +1033,9 @@ function WsResults({ pre, rec, stale, busy, fT, fdT, fP, fQ, locate, sel, onExpo
         {f && <><tr><th>Required airflow</th><td>{fQ(f.qReq)}</td></tr>
           <tr><th>Available airflow</th><td>{fQ(f.qSup)}</td></tr>
           <tr><th>Airflow ratio</th><td className={f.ar < 1 ? 's-bad' : ''}>{fmtN(f.ar, 2)}</td></tr></>}
-        <tr><th>Grid</th><td>{pre.modeName} · {pre.h} m{pre.cells ? ` · ${pre.cells.toLocaleString('en-US')} cells` : ''}</td></tr>
-        <tr><th>Estimated run time</th><td>{est ? `${fmtDur(est.typical)}` : '–'}</td></tr>
+        <tr><th>Grid</th><td>{pre.modeName} · {pre.h} m</td></tr>
+        {pre.cells ? <tr><th>Mesh cells</th><td>{pre.cells.toLocaleString('en-US')}</td></tr> : null}
+        <tr><th>Est. run time</th><td>{est ? `${fmtDur(est.typical)}` : '–'}</td></tr>
       </tbody></table>
       <h3 className="ws-rh">Readiness</h3>
       {busy ? <p className="ws-ready">Simulation running…</p>
@@ -1063,6 +1064,10 @@ function WsResults({ pre, rec, stale, busy, fT, fdT, fP, fQ, locate, sel, onExpo
     return { c: 'ok', h: 'All inlets within the recommended range', t: `${cn} ${fT(c.recMin, 0)}–${fT(c.recMax, 0)}` };
   })();
   const hl = result.history[result.history.length - 1], ck = checks(hl), ckOk = ck.every((x) => x.ok);
+  const lowList = inp.containment === 'none' ? [] : sum.lowDP.map((id) => ({ id, dp: sum.dP[model.racks.findIndex((k) => k.id === id)] })).sort((a, b) => a.dp - b.dp);
+  const lowN = lowList.length, worstDp = lowList[0]?.id, dpHint = sum.hints.find((x) => x.id === 'reach');
+  const obsList = sum.hints.filter((x) => x.id !== 'reach');
+  const CAT = { thermal: 'Thermal', pressure: 'Pressure', airflow: 'Airflow', model: 'Model' };
   const minDP = sum.dP?.length ? Math.min(...sum.dP) : NaN, maxDP = sum.dP?.length ? Math.max(...sum.dP) : NaN;
   const hotR = sum.racks.map((k, n) => ({ id: model.racks[n].id, t: k.tIn })).sort((p, q) => q.t - p.t).slice(0, 5);
   const hotSv = [...S].sort((p, q) => q.tIn - p.tIn).slice(0, 5);
@@ -1073,9 +1078,21 @@ function WsResults({ pre, rec, stale, busy, fT, fdT, fP, fQ, locate, sel, onExpo
   return <><div className={`ws-resb${stale ? ' stale' : ''}`}>
     {stale && <div className="ws-outd" role="status"><b>Results outdated — rerun required</b><span>Inputs changed after this run.</span></div>}
     <div className={`ws-find c-${find.c}`} role={find.c === 'bad' ? 'alert' : undefined}>
-      <b>{find.h}</b><span>{find.t}</span>
+      <em>Thermal</em><b>{find.h}</b><span>{find.t}</span>
       {find.go && !stale && <button type="button" onClick={() => locate(find.go)}>{find.gl} →</button>}
     </div>
+    {lowN > 0 && <div className="ws-find c-warn">
+      <em>Pressure</em><b>Negative cold-to-hot pressure differential</b><span>{lowN} of {model.racks.length} racks · minimum {fP(minDP)}</span>
+      {!stale && <span className="ws-fbtn"><button type="button" onClick={onShowDp}>Show on plan →</button>{worstDp && <button type="button" onClick={() => locate({ kind: 'rack', id: worstDp })}>Locate {worstDp} →</button>}</span>}
+      <details className="ws-guide2"><summary>Affected racks and engineering guidance</summary>
+        <div className="ws-dprk">{lowList.map((x) => <button key={x.id} type="button" onClick={() => locate({ kind: 'rack', id: x.id })} disabled={stale}>{x.id} <small>{fP(x.dp)}</small></button>)}</div>
+        {dpHint && <dl className="ws-ora"><dt>Risk</dt><dd>{dpHint.risk}</dd><dt>Action</dt><dd>{dpHint.act}</dd></dl>}
+      </details>
+    </div>}
+    {(!result.converged || !ckOk) && <div className="ws-find c-warn">
+      <em>Numerical</em><b>{!result.converged ? 'Convergence criteria not met' : 'Balance check outside 2 %'}</b>
+      <span>{!result.converged ? `${result.steps} steps · inlet change ${fdT(hl?.dT ?? NaN, 2)} (limit ${fdT(0.1, 1)}); treat the results as indicative` : ck.filter((x) => !x.ok).map((x) => `${x.name} ${pct(x.v, 2)}`).join(' · ')}</span>
+    </div>}
     <h3 className="ws-rh">Inlet temperatures<Tip k="Inlet temperatures" t={`${lims} Server inlet: air in front of each server layer. Rack inlet: average over the rack face. The overall verdict is the worse of the two.`} /></h3>
     <table className="ws-kv"><tbody>
       {hotS && <Row k="Peak server inlet" sub={`${hotS.rack} · #${hotS.n}`} v={fT(hotS.tIn)} t={hotS.tIn} />}
@@ -1088,8 +1105,10 @@ function WsResults({ pre, rec, stale, busy, fT, fdT, fP, fQ, locate, sel, onExpo
       <tr><th>RTI</th><td>{fmtN(r.rti, 0)} %</td>{flag(false, r.rti < 85 || r.rti > 105, r.rti < 85 ? 'BYPASS' : 'RECIRC.')}</tr>
       <tr><th>Airflow ratio</th><td>{fmtN(flow.ar, 2)}</td>{flag(flow.ar < 1, false, 'LOW')}</tr>
     </tbody></table>
-    {(!result.converged || !ckOk) && <p className="s-warn ws-pw">{!result.converged ? `Not converged (${result.steps} steps): treat the results with care.` : 'Energy or mass balance outside 2 %: see Checks.'}</p>}
-    {sum.hints.length > 0 && <div className="ws-warns"><h3 className="ws-rh">Warnings</h3><ol>{sum.hints.map((x) => <li key={x.id}>{x.text}</li>)}</ol></div>}
+    {obsList.length > 0 && <div className="ws-warns"><h3 className="ws-rh">Engineering observations</h3><ol>{obsList.map((x) => <li key={x.id}>
+      {x.cat && <em>{CAT[x.cat]}</em>}<span>{x.obs ?? x.text}</span>
+      {(x.risk || x.act) && <details><summary>Risk and action</summary><dl className="ws-ora">{x.risk && <><dt>Risk</dt><dd>{x.risk}</dd></>}{x.act && <><dt>Action</dt><dd>{x.act}</dd></>}</dl></details>}
+    </li>)}</ol></div>}
     <details className="ws-more"><summary>Calculation details</summary>
       <table className="ws-kv"><tbody>
         <tr><th>Rack inlets</th><td className={`s-${V[sum.rackVerdict ?? r.verdict][1]}`}>{V[sum.rackVerdict ?? r.verdict][0]}</td></tr>
@@ -1137,7 +1156,7 @@ function WsConsole({ tab, setTab, state, setState, busy, rec, model, problems, w
     </div>
     {state !== 'collapsed' && <div className="ws-cb">
       {tab === 'conv' && (!hist ? <p className="ws-muted">Run the simulation to see the residuals and the solver checks.</p> : <div className={`ws-conv${state === 'expanded' ? ' x' : ''}`}>
-        <figure className="ws-cv1"><figcaption>Residuals against solver step (log scale) · dashed: 0.1 K acceptance threshold · {last?.steps ?? 0} of {m.maxSteps} steps</figcaption><ConvPlot hist={hist} /></figure>
+        <figure className="ws-cv1"><figcaption>Residuals (log) · dashed: 0.1 K threshold{state === 'expanded' ? ` · ${last?.steps ?? 0} of ${m.maxSteps} steps` : ''}</figcaption><ConvPlot hist={hist} legend={false} /><p className="ws-cvk"><i className="k-dt" />T inlet change, K/200 steps<i className="k-imb" />mass imbalance, %<i className="k-en" />energy imbalance, %</p></figure>
         <div className="ws-cv2"><h4>Verification</h4><dl className="ws-dl">
           {ck.map((x) => <Fragment key={x.name}><dt>{x.name}</dt><dd className={x.ok ? '' : 's-bad'}>{pct(x.v, x.name === 'Mass balance' ? 2 : 1)} {x.ok ? '✓' : '✕'}</dd></Fragment>)}
           <dt>Temperature stability</dt><dd className={last && last.dT < 0.1 ? '' : 's-warn'} title="Largest rack inlet change over the last 200 steps (limit 0.1 K)">{last ? fdT(last.dT, 2) : '–'}</dd>
@@ -1646,8 +1665,8 @@ function CaseStrip({ problems, model, rec, stale, busy, gridChk, allowFine }) {
   return <ol className="af-case af-flow" aria-label="Workflow">{st.map(([k, c, v], n) => <li key={k} className={`c-${c}`}><b>{n + 1} {k}</b><span>{v}</span></li>)}</ol>;
 }
 
-function ConvPlot({ hist }) {
-  const W = 300, H = 130, L = 34, B = 18, R = 8, top = 8;
+function ConvPlot({ hist, legend = true }) {
+  const W = 300, H = legend ? 164 : 92, L = 34, B = 18, R = 8, top = legend ? 42 : 8, lt = 4;
   if (hist.length < 1) return <div className="af-conv" />;
   const maxS = Math.max(200, hist[hist.length - 1].steps);
   const x = (s) => L + (W - L - R) * (s / maxS);
@@ -1659,9 +1678,9 @@ function ConvPlot({ hist }) {
     <line x1={L} x2={W - R} y1={y(0.1)} y2={y(0.1)} className="tol" />
     <path d={line((p) => p.dT)} className="c-dt" /><path d={line((p) => p.imbalance * 100)} className="c-imb" />{hist.some((p) => Number.isFinite(p.heat)) && <path d={line((p) => Math.abs((Number.isFinite(p.heat) ? p.heat : 1) - 1) * 100)} className="c-en" />}
     <text x={L} y={H - 4}>0</text><text x={W - R} y={H - 4} textAnchor="end">{maxS} steps</text>
-    <g className="leg"><line x1={L + 6} x2={L + 20} y1={top + 6} y2={top + 6} className="c-dt" /><text x={L + 24} y={top + 9}>T (inlet change), K / 200 steps</text>
-      <line x1={L + 6} x2={L + 20} y1={top + 18} y2={top + 18} className="c-imb" /><text x={L + 24} y={top + 21}>continuity (mass imbalance), %</text>
-      <line x1={L + 6} x2={L + 20} y1={top + 30} y2={top + 30} className="c-en" /><text x={L + 24} y={top + 33}>energy imbalance, %</text></g>
+    {legend && <g className="leg"><line x1={L + 6} x2={L + 20} y1={lt + 6} y2={lt + 6} className="c-dt" /><text x={L + 24} y={lt + 9}>T (inlet change), K / 200 steps</text>
+      <line x1={L + 6} x2={L + 20} y1={lt + 18} y2={lt + 18} className="c-imb" /><text x={L + 24} y={lt + 21}>continuity (mass imbalance), %</text>
+      <line x1={L + 6} x2={L + 20} y1={lt + 30} y2={lt + 30} className="c-en" /><text x={L + 24} y={lt + 33}>energy imbalance, %</text></g>}
   </svg>;
 }
 
@@ -1752,7 +1771,7 @@ function Results({ rec, stale, sys, fT, fdT, fQ, fP, exportPanel }) {
       <tbody>{shown.map(([k, [v, u], l, st]) => <tr key={k}><td>{k}</td><td className="v">{v}</td><td className="u">{u}</td><td className="cr">{l}</td>
         <td className={`st x-${(st || 'info').toLowerCase()}`}>{st || '–'}</td></tr>)}</tbody>
     </table>
-    {sum.hints.length > 0 && <div className="af-recs"><b>Warnings</b><ol>{sum.hints.map((h) => <li key={h.id}>{h.text}</li>)}</ol></div>}
+    {sum.hints.length > 0 && <div className="af-recs"><b>Engineering observations</b><ol>{sum.hints.map((h) => <li key={h.id}>{h.text}</li>)}</ol></div>}
     {exportPanel}
     <p className="af-foot">{DISCLAIMER}</p>
   </div>;
@@ -2087,7 +2106,7 @@ ${cmpL.slice(1).map((y) => fig(++fn, `ΔT = ${y.s.name} − ${ref.s.name}, plan 
   const findHtml = `<div class="disc find"><h3>Summary of findings</h3><ul>${findings}</ul></div>`;
   const bodyHtml0 = `<h2>1. Design basis and assumptions</h2>${tb(basisRows(rec, sys), ['Item', 'Basis'])}<p class="sub">Detailed model assumptions in Appendix B; every input of each scenario in its section and in Appendix A.</p>
 <h2>2. Scenarios</h2>${list.length > 1 ? tbv(kpiRows(list, sys), ['Parameter', ...list.map((x, n) => `S${n + 1} ${x.s.name}`)]) : `<p>One scenario: ${esc(list[0].s.name)}.</p>`}
-${rec.sum.hints.length ? `<h3>Recommendations (${esc(active.s.name)})</h3><ol>${rec.sum.hints.map((h) => `<li>${esc(h.text)}</li>`).join('')}</ol>` : ''}
+${rec.sum.hints.length ? `<h3>Engineering observations and recommended actions (${esc(active.s.name)})</h3><ol>${rec.sum.hints.map((h) => `<li>${esc(h.text)}</li>`).join('')}</ol>` : ''}
 ${scenHtml}${full ? cmpHtml + contHtml : ''}`;
   const toc = full ? `<h3>Contents</h3><ol class="toc" style="list-style:none">${[...bodyHtml0.matchAll(/<h2[^>]*>([^<]*)<\/h2>/g)].map((mm) => `<li>${mm[1]}</li>`).join('')}<li>Appendix A. CFD case details</li><li>Appendix B. Model assumptions</li></ol>` : '';
   const bodyHtml = findHtml + toc + bodyHtml0;
