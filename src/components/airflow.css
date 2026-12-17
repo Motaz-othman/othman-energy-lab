@@ -518,7 +518,7 @@ html .af-xl td.v{font-size:12px}
 .af-tip>button{width:15px;height:15px;padding:0;border:0;border-radius:50%;background:none;color:#5b6b80;font-size:12.5px;line-height:15px;cursor:help}
 .af-tip>button:hover,.af-tip>button:focus-visible{color:#0b5cad}
 .af-tipb{display:none;position:absolute;z-index:40;left:-8px;top:20px;width:230px;padding:6px 8px;background:#0f1b2d;color:#fff;font:400 12.5px/1.4 Barlow,system-ui,sans-serif;letter-spacing:0;text-transform:none;white-space:normal;box-shadow:0 4px 14px rgba(0,0,0,.25)}
-.af-tip:hover .af-tipb,.af-tip:focus-within .af-tipb{display:block}
+.af-tip:hover .af-tipb,.af-tip.on .af-tipb{display:block}
 .af-pfoot{display:flex;justify-content:space-between;gap:8px;margin-top:8px}
 .af-in .af-meta{margin-top:8px}
 .af-sec .af-scn{border:0;padding:0;background:none;margin:0}
@@ -536,3 +536,30 @@ html .af-xl td.v{font-size:12px}
 .af-expg b{width:100%;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--text2)}
 .af-expg button,.af-expg .af-open{font-size:13px}
 .af-res{display:grid;gap:12px}
+
+/* ---------- phones and small tablets: intro card, step-by-step inputs, bottom dock, map zoom ---------- */
+.af-intro{grid-column:1/-1;background:var(--navy);color:#fff;padding:14px 14px 12px;border-left:4px solid var(--brand)}
+.af-intro b{display:block;font-family:var(--cond);font-size:18px;line-height:1.25}
+.af-intro ul{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:10px 0 12px;padding:0}
+.af-intro li{border:1px solid rgba(255,255,255,.4);padding:2px 8px;font-size:12.5px}
+.af-intro div{display:flex;flex-wrap:wrap;align-items:center;gap:14px}
+.af-intro .af-go{min-height:44px;padding:0 20px;background:#fff;color:var(--navy);border:0;font-weight:700;font-size:15px}
+.af-intro .af-link{color:#fff}
+.af-next{display:block;margin:10px 0 2px auto;min-height:40px;padding:0 18px;border:1px solid var(--navy);background:var(--navy);color:#fff;font-weight:700}
+.af-dock{display:none}
+@media (max-width:900px){
+  body:has(.af) .fab{display:none}
+  .af-dock{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));box-sizing:border-box;width:100%;position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--navy);border-top:1px solid rgba(255,255,255,.25);padding:6px 8px calc(6px + env(safe-area-inset-bottom));gap:6px}
+  .af-dock button{min-height:44px;border:1px solid rgba(255,255,255,.35);background:transparent;color:#fff;font-weight:700;font-size:14px;letter-spacing:.03em}
+  .af-dock button.on{background:#1f8a4c;border-color:#1f8a4c}
+  .af-sec>summary{min-height:44px}
+  .af-tip button{min-width:28px;min-height:28px}
+  .af-tip:hover .af-tipb{display:none}.af-tip.on .af-tipb{display:block}
+  .af-tipb{position:fixed;left:10px;right:10px;top:auto;bottom:calc(68px + env(safe-area-inset-bottom));width:auto;font-size:14px;padding:10px 12px}
+}
+.af-zreset{position:absolute;right:10px;top:8px;z-index:3;min-height:32px;padding:0 10px;border:1px solid rgba(255,255,255,.5);background:rgba(15,27,45,.85);color:#fff;font-size:12.5px;font-weight:600}
+@media (max-width:600px){
+  .af-flow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .af-trow .af-tbtn{flex-wrap:wrap;margin-left:0;width:100%}
+  .af-trow .af-tbtn .af-simsel{flex:1 1 140px;min-width:0}
+}

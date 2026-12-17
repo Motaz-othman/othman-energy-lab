@@ -86,9 +86,11 @@ const TIPS = {
 };
 /** ⓘ: shows on hover or keyboard focus (desktop) and on tap (focus) on touch screens. */
 function Tip({ k, t }) {
-  const text = t ?? TIPS[k];
+  const text = t ?? TIPS[k], [on, setOn] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => { if (!on) return; const off = (e) => { if (!ref.current?.contains(e.target)) setOn(false); }; document.addEventListener('pointerdown', off); return () => document.removeEventListener('pointerdown', off); }, [on]);
   if (!text) return null;
-  return <span className="af-tip"><button type="button" aria-label={`About ${k}`} onClick={(e) => { e.preventDefault(); e.currentTarget.focus(); }}>ⓘ</button><span role="tooltip" className="af-tipb">{text}</span></span>;
+  return <span ref={ref} className={`af-tip${on ? ' on' : ''}`}><button type="button" aria-label={`About ${k}`} aria-expanded={on} onClick={(e) => { e.preventDefault(); setOn(!on); }} onBlur={() => setOn(false)}>ⓘ</button><span role="tooltip" className="af-tipb">{text}</span></span>;
 }
 const FAIL = { none: 'None', standby: 'One unit failed, standby starts', nostandby: 'One unit failed, no standby' };
 const DEC = { SI: { L: 2, T: 1, dT: 1, Q: 2, V: 2, P: 1 }, IP: { L: 1, T: 1, dT: 1, Q: 0, V: 0, P: 1 } };
@@ -99,6 +101,14 @@ const pct = (v, d = 0) => (Number.isFinite(v) ? `${fmtN(v * 100, d)} %` : '–')
 const fPa = (sys, pa) => (sys === 'SI' ? `${fmtN(pa, 1)} Pa` : `${fmtN(pa / 249.089, 3)} in. w.g.`);
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* blocked */ } } };
 
+/* Phones and small tablets: one column, step-by-step inputs, bottom dock */
+const NARROW = '(max-width: 900px)';
+function useNarrow() {
+  const [n, setN] = useState(false);
+  useEffect(() => { const q = window.matchMedia(NARROW), f = () => setN(q.matches); f(); q.addEventListener('change', f); return () => q.removeEventListener('change', f); }, []);
+  return n;
+}
+const goTo = (sel) => document.querySelector(sel)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 function wasmUrl() { return new URL('../../airflow/ffd.wasm', location.href).href; }
 
 export default function AirflowSim() {
@@ -133,7 +143,9 @@ export default function AirflowSim() {
   const [err, setErr] = useState('');
   const [inOpen, setInOpen] = useState(true);
   const [lvl, setLvl] = useState('quick');         // input detail: quick, detailed, advanced (display only; hidden inputs keep their values)
-  const at = (l) => LV[lvl] >= LV[l];       // inputs folded to a summary on narrow screens after a run
+  const at = (l) => LV[lvl] >= LV[l];
+  const narrow = useNarrow(), [started, setStarted] = useState(false);
+  const start = () => { setStarted(true); setInOpen(true); setTimeout(() => goTo('.af-in'), 50); };       // inputs folded to a summary on narrow screens after a run
   const [speed, setSpeed] = useState(1);            // machine factor for the estimates
   const handle = useRef(null), stopAll = useRef(false);
   useEffect(() => { setSpeed(machineFactor()); }, []);
@@ -306,6 +318,19 @@ export default function AirflowSim() {
 
   return (
     <div className="af">
+      {narrow && !started && !rec && !busy && <div className="af-intro">
+        <b>3D airflow and temperature screening of a fan wall data hall</b>
+        <ul><li>{Number.isFinite(est('quick')?.typical) ? `Quick grid ≈ ${fmtDur(est('quick').typical)}` : 'Quick grid in seconds'}</li><li>Runs on this device</li><li>PDF / Excel report</li></ul>
+        <div><button type="button" className="af-btn af-go" onClick={start}>Start simulation</button>
+          <button type="button" className="af-link" onClick={() => { setStarted(true); onRun(); setTimeout(() => goTo('.af-mapcard'), 50); }} disabled={problems.length > 0}>Run the worked example</button></div>
+      </div>}
+      {narrow && <nav className="af-dock" aria-label="Simulation steps">
+        <button type="button" onClick={() => { setInOpen(true); goTo('.af-in'); }}>Inputs</button>
+        {busy ? <button type="button" className="on" onClick={onStop}>Stop</button>
+          : <button type="button" className="on" onClick={() => { setStarted(true); onRun(); goTo('.af-tool'); }} disabled={problems.length > 0}>Run</button>}
+        <button type="button" onClick={() => goTo('.af-mapcard')}>View</button>
+        <button type="button" onClick={() => goTo('.af-res')}>Report</button>
+      </nav>}
       {/* ---------------- inputs ---------------- */}
       <div className={`af-in${inOpen ? '' : ' folded'}`}>
         <div className="af-ptitle"><b>Inputs</b>
@@ -530,7 +555,10 @@ export default function AirflowSim() {
 /* ---------------------------------------------------------------- inputs: one line per value */
 
 function Sec({ n, title, sum, children, open = true }) {
-  return <details className="af-sec af-node" open={open}><summary><h2>{n ? <i className="af-secn">{n}</i> : null}{title}</h2>{sum && <span className="af-nsum">{sum}</span>}</summary><div className="af-nbody">{children}</div></details>;
+  const narrow = useNarrow();
+  const onToggle = (e) => { if (!narrow || !e.currentTarget.open) return; e.currentTarget.parentElement.querySelectorAll(':scope > details.af-sec[open]').forEach((d) => { if (d !== e.currentTarget) d.open = false; }); };
+  const next = (e) => { const d = e.currentTarget.closest('details'); let x = d.nextElementSibling; while (x && !x.matches('details.af-sec')) x = x.nextElementSibling; d.open = false; if (x) { x.open = true; x.scrollIntoView({ behavior: 'smooth', block: 'start' }); } else d.scrollIntoView({ block: 'nearest' }); };
+  return <details className="af-sec af-node" open={narrow ? n === 1 : open} onToggle={onToggle}><summary><h2>{n ? <i className="af-secn">{n}</i> : null}{title}</h2>{sum && <span className="af-nsum">{sum}</span>}</summary><div className="af-nbody">{children}{narrow && n ? <button type="button" className="af-next" onClick={next}>Next ›</button> : null}</div></details>;
 }
 const TreeGroup = ({ label }) => <div className="af-tgrp">{label}</div>;
 /** Number box in display units; ro = calculated (read only). */
@@ -699,6 +727,21 @@ function HallMap({ lines, onPick, placing, model, rec, view, cut, vec, layer, li
   const box = useRef(null), cv = useRef(null), tr = useRef(null);
   const [w, setW] = useState(720);
   const [probe, setProbe] = useState(null);
+  // touch: two fingers pinch-zoom, one finger pans when zoomed, double tap resets
+  const [zm, setZm] = useState({ s: 1, x: 0, y: 0 }), pts = useRef(new Map()), g0 = useRef(null), tap = useRef(0);
+  useEffect(() => { setZm({ s: 1, x: 0, y: 0 }); }, [view, model]);
+  const clampZ = (z) => { const s2 = Math.min(5, Math.max(1, z.s)); return { s: s2, x: Math.min(0, Math.max(w - w * s2, z.x)), y: Math.min(0, Math.max(h - h * s2, z.y)) }; };
+  const loc = (ev) => { const r = box.current.getBoundingClientRect(); return [ev.clientX - r.left - cv.current.offsetLeft, ev.clientY - r.top - cv.current.offsetTop]; };
+  const tDown = (ev) => { if (ev.pointerType !== 'touch') return; pts.current.set(ev.pointerId, loc(ev));
+    const p = [...pts.current.values()];
+    if (p.length === 2) g0.current = { d: Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]), m: [(p[0][0] + p[1][0]) / 2, (p[0][1] + p[1][1]) / 2], z: zm };
+    else if (p.length === 1) { const now = Date.now(); if (now - tap.current < 300) setZm({ s: 1, x: 0, y: 0 }); tap.current = now; g0.current = { m: p[0], z: zm }; } };
+  const tMove = (ev) => { if (ev.pointerType !== 'touch' || !pts.current.has(ev.pointerId) || !g0.current) return; pts.current.set(ev.pointerId, loc(ev));
+    const p = [...pts.current.values()], g = g0.current;
+    if (p.length >= 2 && g.d) { const d = Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]), m = [(p[0][0] + p[1][0]) / 2, (p[0][1] + p[1][1]) / 2], s2 = Math.min(5, Math.max(1, g.z.s * d / g.d)), k = s2 / g.z.s;
+      setZm(clampZ({ s: s2, x: m[0] - (g.m[0] - g.z.x) * k, y: m[1] - (g.m[1] - g.z.y) * k })); }
+    else if (p.length === 1 && g.z.s > 1) setZm(clampZ({ s: g.z.s, x: g.z.x + p[0][0] - g.m[0], y: g.z.y + p[0][1] - g.m[1] })); };
+  const tUp = (ev) => { pts.current.delete(ev.pointerId); const p = [...pts.current.values()]; g0.current = p.length === 1 ? { m: p[0], z: zm } : null; };
   useEffect(() => {
     const el = box.current; if (!el) return;
     const ro = new ResizeObserver(() => setW(Math.max(280, Math.floor(el.clientWidth))));
@@ -715,29 +758,29 @@ function HallMap({ lines, onPick, placing, model, rec, view, cut, vec, layer, li
   const [over, setOver] = useState(false);
   const onClick = (e) => {
     if (!onPick || !tr.current) return;
-    const r = cv.current.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    const r = cv.current.getBoundingClientRect(), x = (e.clientX - r.left) / zm.s, y = (e.clientY - r.top) / zm.s;
     if (placing) { const p = pick(tr.current, x, y); onPick({ at: p }); return; }
     const k = unitAt(model, tr.current, x, y); if (k >= 0) { onPick({ unit: k }); return; }
     const n = rackAt(model, tr.current, x, y); if (n >= 0) onPick({ rack: model.racks[n].id });
   };
   const onMove = (e) => {
     if (!tr.current) return;
-    const r = cv.current.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    const r = cv.current.getBoundingClientRect(), x = (e.clientX - r.left) / zm.s, y = (e.clientY - r.top) / zm.s;
     if (onPick) setOver(placing ? 'crosshair' : unitAt(model, tr.current, x, y) >= 0 || rackAt(model, tr.current, x, y) >= 0 ? 'pointer' : false);
     if (!rec) return;
     const n = rackAt(model, tr.current, x, y);
-    if (n >= 0) { setProbe({ x, y, rack: model.racks[n].id, t: rec.sum.racks[n].tIn, dp: rec.sum.dP?.[n] }); return; }
+    if (n >= 0) { setProbe({ x: x * zm.s + zm.x, y: y * zm.s + zm.y, rack: model.racks[n].id, t: rec.sum.racks[n].tIn, dp: rec.sum.dP?.[n] }); return; }
     const p = pick(tr.current, x, y);
     if (!p) { setProbe(null); return; }
     const u = sampleVel(rec.field, p.x, p.y, p.z), g = tr.current.g;
     const a = u ? { x: u[0], y: u[1], z: u[2] } : null;
     const pa = scalarAt('p', rec.field, rec.model)(p.x, p.y, p.z), t = sampleT(rec.field, p.x, p.y, p.z);
-    setProbe({ x, y, t, sp: u ? Math.hypot(...u) : NaN, pa, ri: (100 * (t - rec.model.input.tSup)) / rec.model.input.dT, at: p,
+    setProbe({ x: x * zm.s + zm.x, y: y * zm.s + zm.y, t, sp: u ? Math.hypot(...u) : NaN, pa, ri: (100 * (t - rec.model.input.tSup)) / rec.model.input.dT, at: p,
       ang: a ? Math.atan2(-a[g.va], a[g.ha]) : 0, inPlane: a ? Math.hypot(a[g.ha], a[g.va]) : 0 });
   };
   const label = view === 'plan' ? `Plan of the data hall at ${fL(cut, 1)}` : view === 'section' ? 'Section across the rows' : 'Elevation along the rows';
-  return <div className="af-map af-dark" ref={box}>
-    <canvas ref={cv} onClick={onClick} style={{ width: `${w}px`, height: `${h}px`, cursor: over || undefined }} role="img" aria-label={`${label}${rec ? ', coloured by air temperature' : ''}`}
+  return <div className="af-map af-dark" ref={box} onPointerDown={tDown} onPointerMove={tMove} onPointerUp={tUp} onPointerCancel={tUp} style={{ touchAction: zm.s > 1 ? 'none' : 'pan-y', overflow: 'hidden' }}>
+    <canvas ref={cv} onClick={onClick} style={{ width: `${w}px`, height: `${h}px`, cursor: over || undefined, transform: zm.s > 1 ? `translate(${zm.x}px, ${zm.y}px) scale(${zm.s})` : undefined, transformOrigin: '0 0' }} role="img" aria-label={`${label}${rec ? ', coloured by air temperature' : ''}`}
       onPointerMove={onMove} onPointerLeave={() => setProbe(null)} />
     {probe && <span className="af-probe" style={{ left: Math.min(probe.x + 12, w - 220), top: Math.max(0, probe.y - (probe.rack ? 34 : 96)) }}>
       {probe.rack ? <>{probe.rack} · inlet {fT(probe.t)}{Number.isFinite(probe.dp) ? ` · Δp ${fP(probe.dp)}` : ''}</>
@@ -747,6 +790,7 @@ function HallMap({ lines, onPick, placing, model, rec, view, cut, vec, layer, li
           <span>|U|</span><b>{fV(probe.sp)}{probe.inPlane > 0.02 && <i className="af-dir" style={{ transform: `rotate(${probe.ang}rad)` }} aria-hidden="true">→</i>}</b>
           <span>p</span><b>{Number.isFinite(probe.pa) ? fP(probe.pa) : '–'}</b>
           <span>RI</span><b>{fmtN(probe.ri, 0)} %</b></span>}</span>}
+    {zm.s > 1 && <button type="button" className="af-zreset" onClick={() => setZm({ s: 1, x: 0, y: 0 })}>{`${zm.s.toFixed(1)}× · reset`}</button>}
   </div>;
 }
 
@@ -1389,10 +1433,15 @@ ${full && r.sum.worstRow?.length ? `<h3>Rack inlets, hottest row (row ${r.sum.wo
 ${same ? `<h3>Rack inlet temperature, all racks</h3>${inletChartSvg(cmpL.map((y) => ({ name: y.s.name, vals: y.rec.sum.racks.map((k) => k.tIn) })), ids, limitsOf(ref.rec.inp), sys)}` : ''}
 ${cmpL.slice(1).map((y) => fig(++fn, `ΔT = ${y.s.name} − ${ref.s.name}, plan at 1.2 m (blue cooler, red warmer, ±4 K)`, mapImage(y.rec, 'plan', 1.2, sys, 0, null, { kind: 'dT', at: (a, b2, c) => sampleT(y.rec.field, a, b2, c) - sampleT(ref.rec.field, a, b2, c), lo: -4, hi: 4, bands: 16 }))).join('')}`; })() : '';
   const contHtml = opts.compare ? `<h2>${sn++}. Containment comparison</h2><p class="sub">${esc(opts.compare.mode)} grid; same hall, loads and airflow.</p>${tbv(opts.compare.rows.map(({ cont, rec: c }) => [CONT_SHORT[cont], tF(c.sum.res.maxInlet), `${fmtN(Math.max(0, c.sum.res.rciHi), 0)} %`, `${fmtN(c.sum.res.rti, 0)} %`, `${fmtN(c.sum.res.recircAvg * 100, 0)} %`, VERDICT[c.sum.res.verdict], c.result.converged ? 'yes' : 'no']), ['Containment', 'Max inlet', 'RCI HI', 'RTI', 'Recirculation', 'Verdict', 'Converged'])}` : '';
-  const bodyHtml = `<h2>1. Design basis and assumptions</h2>${tb(basisRows(rec, sys), ['Item', 'Basis'])}<p class="sub">Detailed model assumptions in Appendix B; every input of each scenario in its section and in Appendix A.</p>
+  const findings = list.map((x, n) => { const r = x.rec, k = kpis(r), lim = limitsOf(r.inp), low = r.sum.lowDP?.length ?? 0;
+    return `<li><b>S${n + 1} ${esc(x.s.name)}: ${VERDICT[r.sum.res.verdict]}</b> · max server inlet ${tF(k.maxServer)} (limit ${tF(lim.recMax)} recommended, ${tF(lim.allMax)} allowable) · hottest rack ${esc(r.sum.res.worst?.id ?? '–')} · RCI HI ${fmtN(Math.max(0, k.rciHi), 0)} % · airflow ratio ${fmtN(k.ar, 2)}${low ? ` · ${low} rack${low > 1 ? 's' : ''} with the hot side above the cold side` : ''}${r.result.converged ? '' : ' · <b>not converged</b>'}</li>`; }).join('');
+  const findHtml = `<div class="disc find"><h3>Summary of findings</h3><ul>${findings}</ul></div>`;
+  const bodyHtml0 = `<h2>1. Design basis and assumptions</h2>${tb(basisRows(rec, sys), ['Item', 'Basis'])}<p class="sub">Detailed model assumptions in Appendix B; every input of each scenario in its section and in Appendix A.</p>
 <h2>2. Scenarios</h2>${list.length > 1 ? tbv(kpiRows(list, sys), ['Parameter', ...list.map((x, n) => `S${n + 1} ${x.s.name}`)]) : `<p>One scenario: ${esc(list[0].s.name)}.</p>`}
 ${rec.sum.hints.length ? `<h3>Recommendations (${esc(active.s.name)})</h3><ol>${rec.sum.hints.map((h) => `<li>${esc(h.text)}</li>`).join('')}</ol>` : ''}
 ${scenHtml}${full ? cmpHtml + contHtml : ''}`;
+  const toc = full ? `<h3>Contents</h3><ol class="toc" style="list-style:none">${[...bodyHtml0.matchAll(/<h2[^>]*>([^<]*)<\/h2>/g)].map((mm) => `<li>${mm[1]}</li>`).join('')}<li>Appendix A. CFD case details</li><li>Appendix B. Model assumptions</li></ol>` : '';
+  const bodyHtml = findHtml + toc + bodyHtml0;
   const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${esc(meta.docNo || 'airflow-simulation-report')}${meta.rev ? ` rev ${esc(meta.rev)}` : ''} ${date}</title><style>
 body{font:13px/1.45 Barlow,system-ui,sans-serif;color:#0f1b2d;margin:0;background:#f3f5f8}.bar{position:sticky;top:0;background:#0f1b2d;color:#fff;padding:8px 16px;display:flex;gap:12px;align-items:center}
 .bar button{font:inherit;font-weight:700;padding:6px 14px;border:0;background:#0b5cad;color:#fff;cursor:pointer}.doc{max-width:900px;margin:0 auto;background:#fff;padding:28px 34px}
@@ -1400,7 +1449,7 @@ h1{font-size:22px;margin:0 0 4px}h2{font-size:15px;margin:24px 0 8px;border-bott
 table{border-collapse:collapse;width:100%;margin:6px 0}th,td{border:1px solid #bfbfbf;padding:3px 7px;text-align:left;vertical-align:top}thead th{background:#f2f2f2}
 td.mono,.mono td:nth-child(2){font-family:Consolas,monospace;font-size:12px}img{width:100%;border:1px solid #d6dce4}figure{margin:8px 0 12px;break-inside:avoid}figcaption{font-size:11.5px;color:#3b4a5e;margin-top:3px}
 .disc{border:1px solid #0f1b2d;padding:6px 10px;margin:10px 0}.sub{color:#3b4a5e}.leg{height:10px;background:${CSS_GRADIENT};margin:4px 0 2px;border:1px solid #444}.legt{display:flex;justify-content:space-between;color:#3b4a5e;font-size:11px}
-.toc{columns:2;font-size:12.5px;margin:6px 0 0;padding-left:18px}
+.find ul{margin:4px 0 2px;padding-left:18px}.find li{margin:2px 0}.find h3{margin:2px 0 4px}.toc{columns:2;font-size:12.5px;margin:6px 0 0;padding-left:18px}
 .cover{min-height:900px;display:flex;flex-direction:column}.cover h1{font-size:28px;margin:80px 0 6px}.cover .kv{width:60%;margin:30px 0}.cover .kv td:first-child{width:38%;background:#f2f2f2;font-weight:600}.cover .rh{margin-top:auto}
 .foot{display:none}.pg{width:100%;border:0;margin:0}.pg>tbody>tr>td,.pg>tfoot>tr>td{border:0;padding:0}
 td.v{text-align:right;font-variant-numeric:tabular-nums}.pass{background:#c6efce}.warn{background:#ffeb9c}.fail{background:#ffc7ce}
