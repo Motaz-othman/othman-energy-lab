@@ -2,7 +2,7 @@
 // results summary (all KPIs, verdict and hints come from here, i.e. from the simulation).
 import { serverCount, type FfdModel } from './ffdmodel';
 import type { RunResult } from './ffdrunner';
-import { CLASSES, limitsOf, hallResults, hints, type HallResults, type Hint, type RackResult } from './metrics';
+import { CLASSES, limitsOf, hallResults, hints, verdict, type HallResults, type Hint, type RackResult, type Verdict } from './metrics';
 
 /** Colour scale of all maps, °C. */
 export const T_LO = 18, T_HI = 38;
@@ -122,6 +122,9 @@ export interface Summary {
   /** Heat carried out by the returns / IT load at the end of the run. */
   heat: number;
   imbalance: number;
+  /** Rack-level and server-level assessments; res.verdict is the worse of the two. */
+  rackVerdict?: Verdict;
+  serverVerdict?: Verdict;
   /** Server inlets: every rack split into equal-height servers (n = 1 at the bottom). */
   servers: ServerResult[];
 }
@@ -200,7 +203,13 @@ export function summarise(m: FfdModel, r: RunResult): Summary {
   const h = hints({ res, flow: m.flow, containment: inp.containment, endDoors: inp.endDoors, farEndHot: far, cls: limitsOf(inp), tSup: inp.tSup, lowDP, minDP: inp.containment === 'none' ? NaN : Math.min(...dP), nRacks: m.racks.length, reach: m.reach, sides: m.sides });
   const worstRow = res.worst ? racks.filter(k => k.row === res.worst!.row).sort((a, b) => a.pos - b.pos) : [];
   const last = r.history[r.history.length - 1];
-  return { racks, dP, lowDP, tRet, res, hints: h, worstRow, farEndHot: far, heat: last?.heat ?? NaN, imbalance: last?.imbalance ?? NaN, servers: r.T ? serverInlets(m, r.T) : [] };
+  const servers = r.T ? serverInlets(m, r.T) : [];
+  // overall status: the worse of the rack-level and the server-level assessment (same limits, same airflow rule)
+  const rackVerdict = res.verdict, standby = m.standby ?? inp.unitsStandby;
+  const serverVerdict = servers.length ? verdict(servers.map(x => x.tIn), limitsOf(inp), m.flow.ar, standby) : rackVerdict;
+  const rank: Record<Verdict, number> = { pass: 0, warning: 1, fail: 2 };
+  const overall = rank[serverVerdict] > rank[rackVerdict] ? serverVerdict : rackVerdict;
+  return { racks, dP, lowDP, tRet, res: { ...res, verdict: overall }, hints: h, worstRow, farEndHot: far, heat: last?.heat ?? NaN, imbalance: last?.imbalance ?? NaN, servers, rackVerdict, serverVerdict };
 }
 
 export const classLimits = (cls: keyof typeof CLASSES) => CLASSES[cls];

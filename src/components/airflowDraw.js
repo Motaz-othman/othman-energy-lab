@@ -8,9 +8,16 @@ const RACK = '#3b4a5e';
 const LIGHT = { ink: '#0f1b2d', grey: '#687588', empty: '#e9edf3', mesh: 'rgba(15,27,45,.22)' };
 /** Dark viewport (ParaView / CFD style): the canvas is transparent over a dark background set in CSS. */
 const DARK = { ink: '#dfe6ee', grey: '#a3b3c6', empty: '#2a3544', mesh: 'rgba(223,230,238,.18)' };
-const PAD0 = { l: 34, r: 30, t: 24, b: 24 };
+const PAD0 = { l: 34, r: 36, t: 32, b: 24 };
 /** Margins: dimension lines on the top and right, and room on the right for the second fan wall's labels. */
 const pads = (model) => (model.sides === 2 ? { ...PAD0, r: PAD0.l + 30 } : PAD0);
+
+/** Canvas size (CSS px) that fits a view into W × H without distortion: the hall as large as the box allows. */
+export function fitSize(model, view, W, H) {
+  const g = viewGeom(model, view, 0), P = pads(model);
+  const s = Math.max(0.1, Math.min((W - P.l - P.r) / g.H, (H - P.t - P.b) / g.V));
+  return { w: Math.max(120, Math.floor(g.H * s + P.l + P.r)), h: Math.max(120, Math.floor(g.V * s + P.t + P.b)) };
+}
 
 /** Fill of a rack for its cold-to-hot pressure difference (Pa): ink when the cold side is higher, red when not. */
 export function dpFill(dp) {
@@ -48,7 +55,8 @@ export function drawView(ctx, w, h, model, rec, o) {
   const T = { s, ox, oy, X, Y, g };
   const C = o.theme === 'dark' ? DARK : LIGHT, INK = C.ink, GREY = C.grey, EMPTY = C.empty;
   ctx.clearRect(0, 0, w, h);
-  ctx.font = '600 11px Barlow, system-ui, sans-serif';
+  const FONT = o.font || 'Barlow, system-ui, sans-serif';
+  ctx.font = `600 11px ${FONT}`;
   ctx.textBaseline = 'middle';
 
   // temperature field (one sample per CSS pixel, bilinear within the plane)
@@ -138,6 +146,17 @@ export function drawView(ctx, w, h, model, rec, o) {
   for (const b of model.containment) if (o.view === 'plan' ? b.z0 <= Math.max(g.cut, model.input.rackH) : hits(b, g)) ctx.strokeRect(...rect(b));
   ctx.restore();
 
+  // rack identifiers (option): small labels inside the racks when they fit
+  if (o.rackIds) {
+    ctx.save(); ctx.fillStyle = '#eef3f8'; ctx.strokeStyle = 'rgba(27,34,44,.85)'; ctx.lineWidth = 2.5; ctx.lineJoin = 'round'; ctx.textAlign = 'center'; ctx.font = `500 9.5px ${FONT}`;
+    model.racks.forEach((r) => {
+      if (o.view !== 'plan' && !hits(r.box, g)) return;
+      const [x, y, ww, hh] = rect(r.box), full = r.id.replace(/^R/, ''), id = ctx.measureText(full).width + 6 <= Math.max(ww, hh) ? full : full.split('-').pop();
+      if (ctx.measureText(id).width + 6 <= ww && hh >= 11) { ctx.strokeText(id, x + ww / 2, y + hh / 2 + 0.5); ctx.fillText(id, x + ww / 2, y + hh / 2 + 0.5); }
+      else if (hh > ww && hh >= ctx.measureText(id).width + 6 && ww >= 11) { ctx.save(); ctx.translate(x + ww / 2, y + hh / 2); ctx.rotate(-Math.PI / 2); ctx.strokeText(id, 0, 0.5); ctx.fillText(id, 0, 0.5); ctx.restore(); }
+    });
+    ctx.restore();
+  }
   if (rec && rec.field && o.vectors > 0) vectors(ctx, rec.field, g, T, o.vectors);
   // streamlines: plan shows every line projected; section and elevation show the parts within 0.75 m of the cut
   if (o.lines?.length) {
@@ -184,11 +203,12 @@ export function drawView(ctx, w, h, model, rec, o) {
   ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.strokeRect(X(0), Y(g.V), g.H * s, g.V * s);
 
   // hot-spot labels: racks above the recommended maximum
-  if (sum && lim) {
+  const hl = o.hotLabels ?? 'all';
+  if (sum && lim && hl !== 'none') {
     ctx.textAlign = 'center';
     model.racks.forEach((r, n) => {
       const t = sum.racks[n].tIn;
-      if (!(t > lim.recMax)) return;
+      if (!(t > (hl === 'allow' ? lim.allMax : lim.recMax))) return;
       if (o.view !== 'plan' && !hits(r.box, g)) return;
       const [x, y, ww, hh] = rect(r.box);
       const txt = o.fmtT(t);
@@ -202,19 +222,24 @@ export function drawView(ctx, w, h, model, rec, o) {
 
   // scale bar and axis note
   ctx.textAlign = 'left'; ctx.fillStyle = GREY; ctx.font = '500 11px Barlow, system-ui, sans-serif';
-  // overall dimensions: across the top and down the right side
+  // overall dimensions (option): extension lines, arrowheads, text clear of the line
   const fmtL = o.fmtL || ((v) => `${v.toFixed(1)} m`);
-  ctx.strokeStyle = GREY; ctx.fillStyle = GREY; ctx.lineWidth = 1; ctx.textAlign = 'center';
-  const dy = Y(g.V) - 12, dx = X(g.H) + (model.sides === 2 ? 40 : 12);
-  ctx.beginPath();
-  ctx.moveTo(X(0), dy - 4); ctx.lineTo(X(0), dy + 4); ctx.moveTo(X(g.H), dy - 4); ctx.lineTo(X(g.H), dy + 4); ctx.moveTo(X(0), dy); ctx.lineTo(X(g.H), dy);
-  ctx.moveTo(dx - 4, Y(g.V)); ctx.lineTo(dx + 4, Y(g.V)); ctx.moveTo(dx - 4, Y(0)); ctx.lineTo(dx + 4, Y(0)); ctx.moveTo(dx, Y(g.V)); ctx.lineTo(dx, Y(0));
-  ctx.stroke();
-  const lh = fmtL(g.H), lv = fmtL(g.V);
-  const tw = ctx.measureText(lh).width + 8;
-  ctx.clearRect((X(0) + X(g.H)) / 2 - tw / 2, dy - 7, tw, 14); ctx.fillText(lh, (X(0) + X(g.H)) / 2, dy);
-  ctx.save(); ctx.translate(dx, (Y(0) + Y(g.V)) / 2); ctx.rotate(Math.PI / 2);
-  const tv = ctx.measureText(lv).width + 8; ctx.clearRect(-tv / 2, -7, tv, 14); ctx.fillText(lv, 0, 0); ctx.restore();
+  if (o.dims !== false) {
+    ctx.save(); ctx.strokeStyle = GREY; ctx.fillStyle = GREY; ctx.lineWidth = 1; ctx.font = `500 11.5px ${FONT}`;
+    const dy = Y(g.V) - 14, dx = X(g.H) + (model.sides === 2 ? 40 : 16), A = 5;
+    const arrow = (x, y, ang) => { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - A * Math.cos(ang - 0.38), y - A * Math.sin(ang - 0.38)); ctx.lineTo(x - A * Math.cos(ang + 0.38), y - A * Math.sin(ang + 0.38)); ctx.closePath(); ctx.fill(); };
+    ctx.beginPath();
+    ctx.moveTo(X(0), Y(g.V) - 3); ctx.lineTo(X(0), dy - 4); ctx.moveTo(X(g.H), Y(g.V) - 3); ctx.lineTo(X(g.H), dy - 4);   // extension lines
+    ctx.moveTo(X(g.H) + 3, Y(g.V)); ctx.lineTo(dx + 4, Y(g.V)); ctx.moveTo(X(g.H) + 3, Y(0)); ctx.lineTo(dx + 4, Y(0));
+    ctx.moveTo(X(0), dy); ctx.lineTo(X(g.H), dy); ctx.moveTo(dx, Y(g.V)); ctx.lineTo(dx, Y(0));
+    ctx.stroke();
+    arrow(X(0), dy, Math.PI); arrow(X(g.H), dy, 0); arrow(dx, Y(g.V), -Math.PI / 2); arrow(dx, Y(0), Math.PI / 2);
+    const lh = fmtL(g.H), lv = fmtL(g.V);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    ctx.fillText(lh, (X(0) + X(g.H)) / 2, dy - 4);
+    ctx.save(); ctx.translate(dx + 4, (Y(0) + Y(g.V)) / 2); ctx.rotate(Math.PI / 2); ctx.fillText(lv, 0, -2); ctx.restore();
+    ctx.restore(); ctx.textBaseline = 'middle';
+  }
   ctx.textAlign = 'left';
   const sb = o.scaleBar || { len: 5, label: '5 m' };
   const sx = X(0), sy = h - 9;
