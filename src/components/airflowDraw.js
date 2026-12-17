@@ -147,10 +147,12 @@ export function drawView(ctx, w, h, model, rec, o) {
   ctx.restore();
 
   // rack identifiers (option): small labels inside the racks when they fit
-  if (o.rackIds) {
-    ctx.save(); ctx.fillStyle = '#eef3f8'; ctx.strokeStyle = 'rgba(27,34,44,.85)'; ctx.lineWidth = 2.5; ctx.lineJoin = 'round'; ctx.textAlign = 'center'; ctx.font = `500 9.5px ${FONT}`;
+  if (o.rackIds && (!Array.isArray(o.rackIds) || o.rackIds.length)) {
+    ctx.save(); ctx.fillStyle = '#eef3f8'; ctx.strokeStyle = 'rgba(27,34,44,.85)'; ctx.lineWidth = 2.5; ctx.lineJoin = 'round'; ctx.textAlign = 'center'; ctx.font = `600 10px ${FONT}`;
+    const only = Array.isArray(o.rackIds) ? new Set(o.rackIds) : null;
     model.racks.forEach((r) => {
       if (o.view !== 'plan' && !hits(r.box, g)) return;
+      if (only && !only.has(r.id)) return;
       const [x, y, ww, hh] = rect(r.box), full = r.id.replace(/^R/, ''), id = ctx.measureText(full).width + 6 <= Math.max(ww, hh) ? full : full.split('-').pop();
       if (ctx.measureText(id).width + 6 <= ww && hh >= 11) { ctx.strokeText(id, x + ww / 2, y + hh / 2 + 0.5); ctx.fillText(id, x + ww / 2, y + hh / 2 + 0.5); }
       else if (hh > ww && hh >= ctx.measureText(id).width + 6 && ww >= 11) { ctx.save(); ctx.translate(x + ww / 2, y + hh / 2); ctx.rotate(-Math.PI / 2); ctx.strokeText(id, 0, 0.5); ctx.fillText(id, 0, 0.5); ctx.restore(); }
@@ -225,7 +227,7 @@ export function drawView(ctx, w, h, model, rec, o) {
   // overall dimensions (option): extension lines, arrowheads, text clear of the line
   const fmtL = o.fmtL || ((v) => `${v.toFixed(1)} m`);
   if (o.dims !== false) {
-    ctx.save(); ctx.strokeStyle = GREY; ctx.fillStyle = GREY; ctx.lineWidth = 1; ctx.font = `500 11.5px ${FONT}`;
+    ctx.save(); ctx.strokeStyle = GREY; ctx.fillStyle = GREY; ctx.lineWidth = 1; ctx.font = `500 12.5px ${FONT}`;
     const dy = Y(g.V) - 14, dx = X(g.H) + (model.sides === 2 ? 40 : 16), A = 5;
     const arrow = (x, y, ang) => { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - A * Math.cos(ang - 0.38), y - A * Math.sin(ang - 0.38)); ctx.lineTo(x - A * Math.cos(ang + 0.38), y - A * Math.sin(ang + 0.38)); ctx.closePath(); ctx.fill(); };
     ctx.beginPath();
