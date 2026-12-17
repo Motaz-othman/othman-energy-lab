@@ -73,7 +73,7 @@ describe('results metrics', () => {
     const h = hints({ res: r, flow: f, containment: 'none', endDoors: false, farEndHot: true, cls: 'A1', tSup: 20 }).map((x) => x.id);
     expect(h).toEqual(expect.arrayContaining(['far', 'fans', 'seal']));
     expect(hints({ res: r, flow: f, containment: 'none', endDoors: false, farEndHot: false, cls: 'A1', tSup: 20 }).find((x) => x.id === 'fans')?.text)
-      .toMatch(/^Fan wall supplies 45 % more air than the racks need: reduce fan speed \(about 57 % fan power saving by the fan laws/);
+      .toMatch(/^Supply airflow exceeds the rack demand by 45 % .*approximately 57 % fan power reduction by the fan affinity laws/);
   });
   it('hints: gaps and blanking panels only when recirculation is the cause', () => {
     const at = (ar: number, maxInlet: number, rti = 92, minDP = 2, lowDP: string[] = []) => {
@@ -90,8 +90,8 @@ describe('results metrics', () => {
     expect(at(1.05, 20.5, 80)).toContain('seal');     // bypass not explained by over-supply
     // pressure: slowing the fans is only suggested with more than 1 Pa margin cold over hot
     expect(at(1.3, 20.5, 75, 0.5)).not.toContain('fans');
-    // hot side above cold side: merged into the inlet-rise hint, or its own note when inlets are fine
-    expect(at(1.09, 22.3, 92, -1.7, ['R1-01', 'R1-02'])).toEqual(['seal', 'hotplenum']);
+    // hot side above cold side: a pressure observation of its own, next to the inlet-rise (thermal) one
+    expect(at(1.09, 22.3, 92, -1.7, ['R1-01', 'R1-02'])).toEqual(['seal', 'reach', 'hotplenum']);
     expect(at(1.09, 21, 92, -0.3, ['R1-01'])).toEqual(['reach', 'hotplenum']);
   });
   it('hints: long rows get a model-confidence note', () => {
