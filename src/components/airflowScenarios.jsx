@@ -10,7 +10,7 @@ const TYPE = Object.fromEntries(SCEN_TYPES);
 const fmtN = (v, d) => (Number.isFinite(v) ? v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
 export const SERIES = ['#0b5cad', '#c2410c', '#15803d'];
 
-export function ScenarioBar({ scen, act, setAct, recOf, cmp, setCmp, onAdd, onDup, onRename, onDelete, onType, busy, children }) {
+export function ScenarioBar({ scen, act, setAct, recOf, cmp, setCmp, onAdd, onDup, onRename, onDelete, onType, busy, onRunMissing, children }) {
   const [edit, setEdit] = useState(null), [txt, setTxt] = useState(''), [newType, setNewType] = useState('failure');
   const toggleCmp = (id) => setCmp((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id].slice(-3)));
   const cur = scen.find((s) => s.id === act) ?? scen[0];
@@ -24,6 +24,8 @@ export function ScenarioBar({ scen, act, setAct, recOf, cmp, setCmp, onAdd, onDu
       <td className="ty">{TYPE[s.type]}</td>
       <td className={`st ${r ? 'ok' : ''}`}>{r ? `${fmtN(kpis(r).maxServer, 1)}°` : 'not run'}</td>
     </tr>; })}</tbody></table>
+    {(() => { const miss = cmp.filter((id) => { const x = scen.find((y) => y.id === id); return x && !recOf(x); }).length;
+      return cmp.length > 1 && miss > 0 && onRunMissing ? <div className="af-scna"><span>{cmp.length} selected for the report comparison</span><button type="button" className="af-btn" onClick={onRunMissing} disabled={!!busy}>Run {miss} not run</button></div> : null; })()}
     <div className="af-scna">
       <select value={newType} onChange={(e) => setNewType(e.target.value)} aria-label="New scenario type">{SCEN_TYPES.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>
       <button type="button" className="af-btn" onClick={() => onAdd(newType)} disabled={!!busy}>+ Add</button>
