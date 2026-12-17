@@ -196,7 +196,7 @@ export default function AirflowSim() {
   const [conTab, setConTab] = useState('conv'), [cancelled, setCancelled] = useState(false), [lockRng, setLockRng] = useState(false);
   const [disp, setDisp] = useState({ dims: true, rackIds: false, hotLabels: 'allow', contours: true });
   const [conTouched, setConTouched] = useState(false);
-  const [zm, setZm] = useState({ s: 1, x: 0, y: 0 });
+  const [zm, setZm] = useState({ s: 1, x: 0, y: 0 }), zmKeep = useRef(null);
   const [lay, setLay] = useState(LAY0), layLoaded = useRef(false);
   const savedRef = useRef(JSON.stringify([DEFAULT_INPUT]));
   useEffect(() => { try { const v = JSON.parse(store.get('af-ws') || 'null'); if (v) setLay({ ...LAY0, ...v, max: false }); } catch { /* ignore */ } layLoaded.current = true; }, []);
@@ -483,13 +483,15 @@ export default function AirflowSim() {
   const exitWs = (e) => { if (dirty && !window.confirm('Leave the workspace? Unsaved project changes will be lost.')) e.preventDefault(); else dirtyRef.current = false; };
   const rackIdx = (id) => model?.racks.findIndex((r) => r.id === id) ?? -1;
   const elCutFor = (id) => { const w = model?.racks.find((r) => r.id === id); if (!w) return null; const b = w.box, f = w.facing; const v = f === '-y' ? b.y0 - 0.3 : f === '+y' ? b.y1 + 0.3 : f === '-x' ? b.x0 - 0.3 : b.x1 + 0.3; return Math.max(0.1, Math.min(elRange - 0.1, v)); };
-  const locate = (s) => {
+  // ctx 'dp': opened from the pressure finding (pressure field, racks coloured by cold-to-hot dp); otherwise thermal
+  const locate = (s, ctx = 'T') => {
     if (!s) return;
-    setPrevView({ view, sCut, eCut, zCut });
+    setPrevView((pv) => pv ?? { view, sCut, eCut, zCut, fld, layer, zm });
     if (s.kind === 'server') { setView('elevation'); setECut(elCutFor(s.rack)); } else setView('plan');
-    setLay((l) => ({ ...l, max: false })); setSel(s);
+    if (ctx === 'dp') { setFld('p'); setLayer('dp'); } else if (fld === 'p' && layer === 'dp') { setFld('T'); setLayer('t'); }
+    setLay((l) => ({ ...l, max: false })); setSel({ ...s, ctx });
   };
-  const backView = () => { if (!prevView) return; setView(prevView.view); setSCut(prevView.sCut); setECut(prevView.eCut); setZCut(prevView.zCut); setPrevView(null); };
+  const backView = () => { if (!prevView) return; setView(prevView.view); setSCut(prevView.sCut); setECut(prevView.eCut); setZCut(prevView.zCut); setFld(prevView.fld); setLayer(prevView.layer); zmKeep.current = prevView.view !== view ? prevView.zm : null; setZm(prevView.zm); setPrevView(null); setSel(null); };
   const lim2 = live ? limitsOf(live.inp) : lim;
   const selInfo = (() => {
     if (!sel || !live || !model) return null;
@@ -501,6 +503,11 @@ export default function AirflowSim() {
     }
     const n = rackIdx(sel.id); if (n < 0) return null;
     const k = live.sum.racks[n], dp = live.sum.dP?.[n], hot = (live.sum.servers ?? []).filter((v) => v.rack === sel.id).sort((p, q) => q.tIn - p.tIn)[0];
+    const ctx = sel.ctx ?? (layer === 'dp' ? 'dp' : 'T');
+    if (ctx === 'dp' && Number.isFinite(dp) && live.inp.containment !== 'none') {
+      const low = live.sum.lowDP.includes(sel.id), tc = crit(k.tIn);
+      return { head: `${sel.id} · Cold-to-hot Δp`, val: fP(dp), crit: low ? { c: 'bad', t: 'Negative · recirculation risk' } : { c: 'ok', t: 'Positive · cold side above hot side' }, rows: [`Rack inlet ${fT(k.tIn)} · ${tc.c === 'ok' ? 'thermal OK' : tc.t.toLowerCase()}`, `Rack load ${fmtN(model.racks[n].kW, 1)} kW`, ...(hot ? [`Hottest server #${hot.n} ${fT(hot.tIn)}`] : []), 'Criterion Δp ≥ 0 Pa (contained)'], hotSrv: hot };
+    }
     return { head: `${sel.id} · Rack inlet`, val: fT(k.tIn), crit: crit(k.tIn), rows: [`Rack load ${fmtN(model.racks[n].kW, 1)} kW`, ...(Number.isFinite(dp) ? [`Cold-to-hot Δp ${fP(dp)}`] : []), ...(hot ? [`Hottest server #${hot.n} ${fT(hot.tIn)}`] : []), limRow], hotSrv: hot };
   })();
   const status = (() => {
@@ -661,7 +668,7 @@ export default function AirflowSim() {
                   {!model ? <p className="ws-empty">Fix the input errors to show the hall.</p>
                     : view === '3d' ? <View3D model={model} rec={live} z={zCut} lim={lim} fT={fT} scalar={scalar} lines={lines} labelOf={(t) => partLabel(model, live, t, fT, fP)} />
                       : <WsMap model={model} rec={live} view={view} cut={cut} vec={vec} layer={layer} lim={lim} fT={fT} fL={fL} fV={fV} fP={fP} sys={sys} scalar={scalar} mesh={mesh} lines={lines} disp={disp}
-                        zm={zm} setZm={setZm} sel={sel} selInfo={selInfo} onSelect={(s) => { setSel(s); setPrevView(null); }} placing={placing != null} onPick={!busy ? onPick : null}
+                        zm={zm} setZm={setZm} zmKeep={zmKeep} sel={sel} selInfo={selInfo} onSelect={(s) => { setSel(s); setPrevView(null); }} placing={placing != null} onPick={!busy ? onPick : null}
                         onBack={prevView ? backView : null} onEdit={(id) => { setLvl((l) => (l === 'quick' ? 'detailed' : l)); gotoSec(2); setTimeout(() => focusRack(id), 60); }} onLocateServer={(s) => locate(s)} onMax={() => setLay((l) => ({ ...l, max: !l.max }))} max={lay.max} />}
                   {model && <WsLegend kind={fld} conv={convS(fld)} lo={(rng ?? auto)[0]} hi={(rng ?? auto)[1]} bands={bands} auto={auto} rng={rng} setRng={setRng} lock={lockRng} setLock={setLockRng} live={!!live} />}
                   {zones && <div className="ws-zones">Static pressure vs {pref === 'room' ? 'room mean' : pref}: {['cold', 'hot', 'ceiling', 'room'].map((k) => <span key={k}>{k === 'cold' ? 'cold side' : k === 'hot' ? 'hot side' : k} <b>{Number.isFinite(zones[k]) ? fP(zones[k] - (zones[pref] || 0)) : '–'}</b></span>)}</div>}
@@ -673,7 +680,7 @@ export default function AirflowSim() {
               {lay.res ? <aside className="ws-res" aria-label="Results">
                 <div className="ws-ph"><h2>Results</h2><span className="ws-phs">{rec ? `S${scen.indexOf(cur) + 1} ${cur.name}` : ''}</span>
                   <button type="button" className="ws-ib" onClick={() => setLay((l) => ({ ...l, res: false }))} title="Collapse the results panel" aria-label="Collapse the results panel"><svg viewBox="0 0 16 16"><path d="M6 3l5 5-5 5" /></svg></button></div>
-                <WsResults onShowDp={() => { setLayer('dp'); setView('plan'); setSel(null); }} pre={{ itKW, nRacks: inp.rows * inp.racksPerRow, flow, cells: counts[mode], h: GRID[mode].h, modeName: MODES.find(([m]) => m === mode)[1], warn: preview?.warnings ?? [] }} rec={rec} stale={stale} busy={busy} fT={fT} fdT={fdT} fP={fP} fQ={fQ} locate={locate} sel={sel} onExport={() => setMenu('export')} est={est(mode)} mode={mode} problems={problems} />
+                <WsResults onShowDp={() => { setPrevView((pv) => pv ?? { view, sCut, eCut, zCut, fld, layer, zm }); setFld('p'); setLayer('dp'); setView('plan'); setSel(null); }} pre={{ itKW, nRacks: inp.rows * inp.racksPerRow, flow, cells: counts[mode], h: GRID[mode].h, modeName: MODES.find(([m]) => m === mode)[1], warn: preview?.warnings ?? [] }} rec={rec} stale={stale} busy={busy} fT={fT} fdT={fdT} fP={fP} fQ={fQ} locate={locate} sel={sel} onExport={() => setMenu('export')} est={est(mode)} mode={mode} problems={problems} />
               </aside> : <button type="button" className="ws-rail r" onClick={() => setLay((l) => ({ ...l, res: true }))} title="Show the results panel"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5" /></svg><span>Results</span></button>}
             </div>
             <div className="ws-split h" onPointerDown={drag('con')} onDoubleClick={() => setLay((l) => ({ ...l, conH: null, con: 'compact' }))} role="separator" aria-orientation="horizontal" aria-label="Resize the diagnostics console" />
@@ -857,7 +864,7 @@ function WsMenu({ id, label, menu, setMenu, children, right, cls = '', disabled 
 }
 
 /** Fill a box with the view: centred, undistorted; mouse wheel zoom, drag to pan, click to select, double-click to fit. */
-function WsMap({ model, rec, view, cut, vec, layer, lim, fT, fL, fV, fP, sys, scalar, mesh, lines, disp, zm, setZm, sel, selInfo, onSelect, placing, onPick, onBack, onEdit, onLocateServer, onMax, max }) {
+function WsMap({ model, rec, view, cut, vec, layer, lim, fT, fL, fV, fP, sys, scalar, mesh, lines, disp, zm, setZm, zmKeep, sel, selInfo, onSelect, placing, onPick, onBack, onEdit, onLocateServer, onMax, max }) {
   const box = useRef(null), cv = useRef(null), tr = useRef(null), drag = useRef(null);
   const [bx, setBx] = useState({ W: 800, H: 500 });
   const [probe, setProbe] = useState(null), [over, setOver] = useState(false), [fontOk, setFontOk] = useState(0);
@@ -877,7 +884,7 @@ function WsMap({ model, rec, view, cut, vec, layer, lim, fT, fL, fV, fP, sys, sc
     const ro = new ResizeObserver(() => setBx({ W: Math.max(200, el.clientWidth), H: Math.max(160, el.clientHeight) }));
     ro.observe(el); return () => ro.disconnect();
   }, []);
-  useEffect(() => { setZm({ s: 1, x: 0, y: 0 }); }, [view]);
+  useEffect(() => { if (zmKeep?.current) { setZm(zmKeep.current); zmKeep.current = null; } else setZm({ s: 1, x: 0, y: 0 }); }, [view]);
   const { w, h } = fitSize(model, view, bx.W - 16, bx.H - 16);
   const left = Math.round((bx.W - w) / 2), top = Math.round((bx.H - h) / 2);
   const rq = zm.s > 2.2 ? 3 : zm.s > 1.2 ? 2 : 1;                // backing resolution follows the zoom (sharp lines and text)
@@ -1083,9 +1090,9 @@ function WsResults({ pre, rec, stale, busy, fT, fdT, fP, fQ, locate, sel, onExpo
     </div>
     {lowN > 0 && <div className="ws-find c-warn">
       <em>Pressure</em><b>Negative cold-to-hot pressure differential</b><span>{lowN} of {model.racks.length} racks · minimum {fP(minDP)}</span>
-      {!stale && <span className="ws-fbtn"><button type="button" onClick={onShowDp}>Show on plan →</button>{worstDp && <button type="button" onClick={() => locate({ kind: 'rack', id: worstDp })}>Locate {worstDp} →</button>}</span>}
+      {!stale && <span className="ws-fbtn"><button type="button" onClick={onShowDp}>Show on plan →</button>{worstDp && <button type="button" onClick={() => locate({ kind: 'rack', id: worstDp }, 'dp')}>Locate {worstDp} →</button>}</span>}
       <details className="ws-guide2"><summary>Affected racks and engineering guidance</summary>
-        <div className="ws-dprk">{lowList.map((x) => <button key={x.id} type="button" onClick={() => locate({ kind: 'rack', id: x.id })} disabled={stale}>{x.id} <small>{fP(x.dp)}</small></button>)}</div>
+        <div className="ws-dprk">{lowList.map((x) => <button key={x.id} type="button" onClick={() => locate({ kind: 'rack', id: x.id }, 'dp')} disabled={stale}>{x.id} <small>{fP(x.dp)}</small></button>)}</div>
         {dpHint && <dl className="ws-ora"><dt>Risk</dt><dd>{dpHint.risk}</dd><dt>Action</dt><dd>{dpHint.act}</dd></dl>}
       </details>
     </div>}

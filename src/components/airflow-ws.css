@@ -507,3 +507,5 @@ body.ws-dragging, body.ws-dragging * { user-select: none !important; }
 .ws-cvk .k-imb { border-top: 1.5px dashed #8a94a3; }
 .ws-cvk .k-en { border-top: 1.5px dotted #c0392b; }
 .ws-con.st-compact .ws-conv .ws-cv1 .af-conv { max-height: calc(var(--conh) - 31px - 16px - 22px - 18px); }
+.ws-conv .ws-cv1 .af-conv { max-width: 340px; }
+.ws-con.st-expanded .ws-conv .ws-cv1 .af-conv { max-width: 760px; }
