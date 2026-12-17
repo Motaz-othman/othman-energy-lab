@@ -39,35 +39,35 @@ const LEVELS = [['quick', 'Quick'], ['detailed', 'Detailed'], ['advanced', 'Adva
 const LV = { quick: 0, detailed: 1, advanced: 2 };
 /** Contextual help (ⓘ) by input label: short, engineering-focused. */
 const TIPS = {
-  'Size hall to layout': 'Auto sizes the hall to the rows, aisles and clearances. Manual keeps the length and width entered.',
-  'Hall length': 'Dimension normal to the fan wall (model x).',
-  'Hall width': 'Dimension along the fan wall (model y).',
-  'Ceiling height': 'Floor to ceiling. Returns are in the ceiling above the hot aisles.',
+  'Hall sizing': 'Auto sizes the hall to the rows, aisles and clearances. Manual keeps the length and width entered.',
+  'Length': 'Dimension normal to the fan wall (model x).',
+  'Width': 'Dimension along the fan wall (model y).',
+  'Height': 'Floor to ceiling. Returns are in the ceiling above the hot aisles.',
   'Return plenum': 'Ceiling return plenum above the hall; the plenum itself is outside the model.',
   'Rows to fan wall': 'Perpendicular: aisles open toward the fan wall. Parallel: rows run along the fan wall.',
   'Cold / hot aisle': 'Clear aisle widths between rack fronts (cold) and rack backs (hot).',
-  'Clearance at fan wall': 'Free distance from the fan wall to the first rack (auto-sized hall).',
-  'Clearance at row ends': 'Free distance at the far ends of the rows (auto-sized hall).',
+  'Fan wall clearance': 'Free distance from the fan wall to the first rack (auto-sized hall).',
+  'Row end clearance': 'Free distance at the far ends of the rows (auto-sized hall).',
   'Cable trays over rows': 'One solid layer 0.3 m above each row; blocks part of the return path.',
   'Column grid': 'Building columns 0.6 × 0.6 m on this grid, kept clear of rows and aisles.',
   'Rows': 'Number of rack rows. Rows are paired face to face around cold aisles.',
   'Racks per row': 'Racks in each row.',
-  'Load per rack': 'IT load of each rack. Single racks can differ (Detailed → rack loads).',
+  'Rack load': 'IT load of each rack. Single racks can differ (Detailed → rack loads).',
   'Rack W×D×H': 'Rack footprint and height. The rack is solid; front and back faces carry the airflow.',
   'Server air ΔT': 'Air temperature rise through the servers. Rack airflow q = P / (ρ · cp · ΔT).',
-  'Servers per rack / U each': 'Servers per rack, or rack units per server (42 U rack). Each server inlet is the air averaged over its height.',
+  'Servers / U each': 'Servers per rack, or rack units per server (42 U rack). Each server inlet is the air averaged over its height.',
   'Air-cooled share': 'Share of the rack load removed by air. The rest goes to liquid cooling and is not in the room.',
   'Other heat sources': 'PDUs, CDUs or other equipment: fan-cooled blocks with intake and exhaust faces, like a rack.',
   'Rack airflow from': 'Rack airflow from the server ΔT, or entered per kW (converted to the equivalent ΔT).',
   'Fan walls': 'Fan wall on one side, or on two opposite sides (units per side).',
   'Running / standby': 'Units running and on standby. Standby units are closed (wall) in fixed control.',
   'Run / standby per side': 'Units running and on standby on each fan wall.',
-  'Airflow per unit': 'Supply airflow of each running unit (fixed control).',
+  'Unit airflow': 'Supply airflow of each running unit (fixed control).',
   'Airflow margin': 'Supply / rack airflow in Match demand control; 1.0 = supply equals the rack demand.',
   'Position': 'Fan wall on the end wall or on the side wall of the hall.',
   'Airflow control': 'Fixed: each running unit at the airflow entered. Match demand: every unit that is on shares the rack airflow × margin.',
-  'Max airflow per unit': 'Upper limit of one unit; a warning shows when the demand needs more.',
-  'Cooling capacity per unit': 'Sensible capacity of one unit; a warning shows when the load exceeds the running units.',
+  'Unit max airflow': 'Upper limit of one unit; a warning shows when the demand needs more.',
+  'Unit capacity': 'Sensible capacity of one unit; a warning shows when the load exceeds the running units.',
   'Unit width': 'Width of one unit face; units sit side by side in the middle of the wall.',
   'Discharge from / to': 'Height of the unit discharge face above the floor.',
   'Supply opening width': 'Older projects: one shared supply opening along the wall.',
@@ -81,9 +81,9 @@ const TIPS = {
   'Unit failure': 'One running unit off on the first fan wall, with or without the standby unit starting. Or click units on the plan.',
   'Site altitude': 'Sets the air pressure, and so the air density.',
   'Relative humidity': 'For the moist-air density (default 50 %).',
-  'Air temperature for density': 'Temperature for the air density (default: the supply air).',
+  'Density temperature': 'Temperature for the air density (default: the supply air).',
   'Turbulence model': 'Chen zero-equation (default) or constant eddy viscosity, for comparison.',
-  'Fine grid and grid check': 'Adds the 0.2 m Fine grid and a Quick vs Fine comparison of the rack inlets. Fine runs take minutes.',
+  'Fine grid': 'Adds the 0.2 m Fine grid and a Quick vs Fine comparison of the rack inlets. Fine runs take minutes.',
 };
 /** ⓘ: shows on hover or keyboard focus (desktop) and on tap (focus) on touch screens. */
 function Tip({ k, t }) {
@@ -194,7 +194,8 @@ export default function AirflowSim() {
   const wide = useWide();
   const [menu, setMenu] = useState(null), [dlg, setDlg] = useState(null), [sel, setSel] = useState(null), [prevView, setPrevView] = useState(null);
   const [conTab, setConTab] = useState('conv'), [cancelled, setCancelled] = useState(false), [lockRng, setLockRng] = useState(false);
-  const [disp, setDisp] = useState({ dims: true, rackIds: true, hotLabels: 'allow', contours: true });
+  const [disp, setDisp] = useState({ dims: true, rackIds: false, hotLabels: 'allow', contours: true });
+  const [conTouched, setConTouched] = useState(false);
   const [zm, setZm] = useState({ s: 1, x: 0, y: 0 });
   const [lay, setLay] = useState(LAY0), layLoaded = useRef(false);
   const savedRef = useRef(JSON.stringify([DEFAULT_INPUT]));
@@ -203,6 +204,7 @@ export default function AirflowSim() {
   useEffect(() => { setCancelled(false); }, [inp]);
   useEffect(() => { if (err) { setConTab('log'); setLay((l) => ({ ...l, con: l.con === 'collapsed' ? 'compact' : l.con })); } }, [err]);
   useEffect(() => { setSel(null); }, [act]);
+  const conTab0 = useRef(conTab); useEffect(() => { if (conTab !== conTab0.current) setConTouched(true); }, [conTab]);
   const dirtyRef = useRef(false);
   useEffect(() => { const f = (e) => { if (dirtyRef.current) { e.preventDefault(); e.returnValue = ''; } }; window.addEventListener('beforeunload', f); return () => window.removeEventListener('beforeunload', f); }, []);
   useEffect(() => {
@@ -361,18 +363,18 @@ export default function AirflowSim() {
   const secErr = useMemo(() => { const o = {}; problems.forEach((p) => { const n = secOfProblem(p); o[n] = (o[n] || 0) + 1; }); return o; }, [problems]);
   const inputSecs = (<>
       <Sec n={1} title="Hall geometry" err={secErr[1]} sum={`${fmtN(U('L').fromSI(hall.L), 1)} × ${fmtN(U('L').fromSI(hall.W), 1)} × ${fL(inp.H, 1)}`}>
-        <SegR label="Size hall to layout" v={inp.autoSize ? 'y' : 'n'} opts={[['y', 'Auto'], ['n', 'Manual']]}
+        <SegR label="Hall sizing" v={inp.autoSize ? 'y' : 'n'} opts={[['y', 'Auto'], ['n', 'Manual']]}
           on={(v) => setInp((o) => (v === 'y' ? { ...o, autoSize: true } : { ...o, ...resolveInput(o), autoSize: false }))} />
-        <NumR sys={sys} id="aL" label="Hall length" q="L" v={hall.L} on={set('L')} ro={inp.autoSize} />
-        <NumR sys={sys} id="aW" label="Hall width" q="L" v={hall.W} on={set('W')} ro={inp.autoSize} />
-        <NumR sys={sys} id="aH" label="Ceiling height" q="L" v={inp.H} on={set('H')} />
+        <NumR sys={sys} id="aL" label="Length" q="L" v={hall.L} on={set('L')} ro={inp.autoSize} />
+        <NumR sys={sys} id="aW" label="Width" q="L" v={hall.W} on={set('W')} ro={inp.autoSize} />
+        <NumR sys={sys} id="aH" label="Height" q="L" v={inp.H} on={set('H')} />
         {at('detailed') && <>
           <SegR label="Return plenum" v={inp.plenum ? 'y' : 'n'} on={(v) => set('plenum')(v === 'y')} opts={[['y', 'Yes'], ['n', 'No']]} />
           <SegR label="Rows to fan wall" v={inp.orientation} on={set('orientation')} opts={[['perpendicular', 'Perpendicular'], ['parallel', 'Parallel']]} />
           <MultiR sys={sys} label="Cold / hot aisle" q="L" sep="/" items={[['aCa', inp.coldAisle, set('coldAisle'), 'Cold aisle width'], ['aHa', inp.hotAisle, set('hotAisle'), 'Hot aisle width']]} />
           {inp.autoSize && <>
-            <NumR sys={sys} id="aFc" label="Clearance at fan wall" q="L" v={inp.fwClear ?? 3} on={set('fwClear')} />
-            <NumR sys={sys} id="aEc" label="Clearance at row ends" q="L" v={inp.endClear ?? 1.2} on={set('endClear')} />
+            <NumR sys={sys} id="aFc" label="Fan wall clearance" q="L" v={inp.fwClear ?? 3} on={set('fwClear')} />
+            <NumR sys={sys} id="aEc" label="Row end clearance" q="L" v={inp.endClear ?? 1.2} on={set('endClear')} />
           </>}
         </>}
         {at('advanced') && <>
@@ -384,13 +386,13 @@ export default function AirflowSim() {
       <Sec n={2} title="IT racks" err={secErr[2]} sum={`${inp.rows * inp.racksPerRow} racks · ${fmtN(itKW, 0)} kW`}>
         <IntR id="aRows" label="Rows" v={inp.rows} on={set('rows')} max={30} />
         <IntR id="aRpr" label="Racks per row" v={inp.racksPerRow} on={set('racksPerRow')} max={40} />
-        <NumR sys={sys} id="aP" label="Load per rack" q="P" v={inp.pRackKW} on={set('pRackKW')} />
+        <NumR sys={sys} id="aP" label="Rack load" q="P" v={inp.pRackKW} on={set('pRackKW')} />
         <CalcR label="Total IT load" value={fmtN(itKW, 0)} unit="kW" />
         {preview && Math.abs(preview.heatKW - itKW) > 0.05 && <CalcR label="Heat to room air" value={fmtN(preview.heatKW, 0)} unit="kW" />}
         {at('detailed') && <>
           <MultiR sys={sys} label="Rack W×D×H" q="L" sep="×" items={[['aRw', inp.rackW, set('rackW'), 'Rack width'], ['aRd', inp.rackD, set('rackD'), 'Rack depth'], ['aRh', inp.rackH, set('rackH'), 'Rack height']]} />
           <NumR sys={sys} id="aDT" label="Server air ΔT" q="dT" v={inp.dT} on={set('dT')} />
-          <MultiR2 label="Servers per rack / U each" items={[<IntIn key="s" id="aSrv" v={inp.servers ?? 10} on={set('servers')} max={60} aria="Servers per rack" />, <input key="u" id="aRu" type="number" min="1" max="42" step="1" placeholder="–" aria-label="Rack units per server (optional, 42 U rack)" value={inp.ruPerServer ?? ''} onChange={(e) => set('ruPerServer')(e.target.value === '' ? null : +e.target.value)} />]} unit={`= ${serverCount(inp)}`} />
+          <MultiR2 label="Servers / U each" items={[<IntIn key="s" id="aSrv" v={inp.servers ?? 10} on={set('servers')} max={60} aria="Servers per rack" />, <input key="u" id="aRu" type="number" min="1" max="42" step="1" placeholder="–" aria-label="Rack units per server (optional, 42 U rack)" value={inp.ruPerServer ?? ''} onChange={(e) => set('ruPerServer')(e.target.value === '' ? null : +e.target.value)} />]} unit={`= ${serverCount(inp)}`} />
           <RackLoads inp={inp} setInp={setInp} open={rlOpen} setOpen={setRlOpen} />
           <PlainR id="aAir" label="Air-cooled share" unit="%" v={inp.airPct ?? null} on={(v) => set('airPct')(v)} empty="100" />
           <div className="af-sub"><span className="af-lbl">Other heat sources<Tip k="Other heat sources" /></span></div>
@@ -408,13 +410,13 @@ export default function AirflowSim() {
         <SegR label="Fan walls" v={String(inp.fanWalls ?? 1)} on={(v) => set('fanWalls')(+v)} opts={[['1', 'One side'], ['2', 'Two sides']]} />
         <MultiInt label={inp.fanWalls === 2 ? 'Run / standby per side' : 'Running / standby'} sep="/" items={[['aUr', inp.unitsRun, set('unitsRun'), 'Running units', 1], ['aUs', inp.unitsStandby, set('unitsStandby'), 'Standby units', 0]]} />
         {(inp.fanControl ?? 'fixed') === 'fixed'
-          ? <NumR sys={sys} id="aQu" label="Airflow per unit" q="Q" v={inp.qUnit} on={set('qUnit')} />
+          ? <NumR sys={sys} id="aQu" label="Unit airflow" q="Q" v={inp.qUnit} on={set('qUnit')} />
           : <PlainR id="aMg" label="Airflow margin" unit="×" v={inp.margin ?? null} on={(v) => set('margin')(v)} empty="1.0" />}
         {at('detailed') && <>
           <SegR label="Position" v={inp.fanWall} on={set('fanWall')} opts={[['x0', 'End wall'], ['y0', 'Side wall']]} />
           <SegR label="Airflow control" v={inp.fanControl ?? 'fixed'} on={set('fanControl')} opts={[['fixed', 'Fixed per unit'], ['demand', 'Match demand']]} />
-          <NumR sys={sys} id="aQm" label="Max airflow per unit" q="Q" v={inp.qMax ?? null} on={(v) => set('qMax')(v || null)} empty="no cap" />
-          <PlainR id="aCk" label="Cooling capacity per unit" unit="kW" v={inp.capKW ?? null} on={(v) => set('capKW')(v || null)} empty="not checked" />
+          <NumR sys={sys} id="aQm" label="Unit max airflow" q="Q" v={inp.qMax ?? null} on={(v) => set('qMax')(v || null)} empty="no cap" />
+          <PlainR id="aCk" label="Unit capacity" unit="kW" v={inp.capKW ?? null} on={(v) => set('capKW')(v || null)} empty="not checked" />
           <NumR sys={sys} id="aUw" label="Unit width" q="L" v={inp.unitW ?? null} on={(v) => set('unitW')(v || null)} empty="shared" />
           <MultiR sys={sys} label="Discharge from / to" q="L" sep="–" items={[['aFb', inp.fwBottom, set('fwBottom'), 'Unit discharge from (above floor)'], ['aFt', inp.fwTop, set('fwTop'), 'Unit discharge to (above floor)']]} />
           {inp.unitW > 0 && inp.fwTop > inp.fwBottom && <p className="af-check">Unit face {fL(inp.unitW, sys === 'SI' ? 2 : 1)} × {fL(inp.fwTop - inp.fwBottom, sys === 'SI' ? 2 : 1)} · discharge {fV((preview?.qEach ?? inp.qUnit) / (inp.unitW * (inp.fwTop - inp.fwBottom)))}</p>}
@@ -445,7 +447,7 @@ export default function AirflowSim() {
         {at('detailed') && <NumR sys={sys} id="aAlt" label="Site altitude" q="L" v={inp.altitude} on={set('altitude')} />}
         {at('advanced') && <>
           <PlainR id="aRh" label="Relative humidity" unit="%" v={inp.rh ?? null} on={(v) => set('rh')(v)} empty="50" />
-          <NumR sys={sys} id="aTrho" label="Air temperature for density" q="T" v={inp.tRho ?? null} on={(v) => set('tRho')(v)} empty="supply" />
+          <NumR sys={sys} id="aTrho" label="Density temperature" q="T" v={inp.tRho ?? null} on={(v) => set('tRho')(v)} empty="supply" />
         </>}
         {at('detailed') && flow && <p className="af-check">ρ = {fmtN(flow.rho, 3)} kg/m³ (moist air, {fmtN(inp.rh ?? 50, 0)} % RH, {fT(inp.tRho ?? inp.tSup)}, {fL(inp.altitude, 0)})</p>}
       </Sec>
@@ -456,8 +458,8 @@ export default function AirflowSim() {
         <CalcR label="Convergence" value="ΔT < 0.1 K / 200 steps" unit="" tip="Converged when every rack inlet changes less than 0.1 K over 200 steps, the mass imbalance is below 1 % and the energy balance is within 2 %. Fixed criteria (read-only)." />
         {at('advanced') && <>
           <SelR id="aTu" label="Turbulence model" v={inp.turbulence ?? 'CHEN'} on={set('turbulence')} opts={[['CHEN', 'Chen (default)'], ['CONSTANT', 'Constant νt']]} />
-          <div className="af-r af-segr"><span className="af-lbl">Fine grid and grid check<Tip k="Fine grid and grid check" /></span>
-            <span className="af-tog" role="group" aria-label="Fine grid and grid check">{[[false, 'Off'], [true, 'On']].map(([k, t]) => <button key={t} type="button" aria-pressed={allowFine === k} onClick={() => { setAllowFine(k); if (!k && mode === 'fine') setMode('quick'); }}>{t}</button>)}</span></div>
+          <div className="af-r af-segr"><span className="af-lbl">Fine grid and grid check<Tip k="Fine grid" /></span>
+            <span className="af-tog" role="group" aria-label="Fine grid">{[[false, 'Off'], [true, 'On']].map(([k, t]) => <button key={t} type="button" aria-pressed={allowFine === k} onClick={() => { setAllowFine(k); if (!k && mode === 'fine') setMode('quick'); }}>{t}</button>)}</span></div>
           {allowFine && est('fine') && <p className="af-check">Fine grid: about {fmtDur(est('fine').typical)} for this hall here</p>}
         </>}
       </Sec>
@@ -491,14 +493,15 @@ export default function AirflowSim() {
   const lim2 = live ? limitsOf(live.inp) : lim;
   const selInfo = (() => {
     if (!sel || !live || !model) return null;
-    const lm = lim2, crit = (t) => (t > lm.allMax ? { c: 'bad', t: `above allowable ${fT(lm.allMax, 1)} by ${fdT(t - lm.allMax)}` } : t > lm.recMax ? { c: 'warn', t: `above recommended ${fT(lm.recMax, 1)} by ${fdT(t - lm.recMax)}` } : t < lm.recMin ? { c: 'warn', t: `below recommended ${fT(lm.recMin, 1)}` } : { c: 'ok', t: `within recommended ${fT(lm.recMin, 0)}–${fT(lm.recMax, 0)}` });
+    const lm = lim2, crit = (t) => (t > lm.allMax ? { c: 'bad', t: `Above allowable by ${fdT(t - lm.allMax)}` } : t > lm.recMax ? { c: 'warn', t: `Above recommended by ${fdT(t - lm.recMax)}` } : t < lm.recMin ? { c: 'warn', t: 'Below recommended range' } : { c: 'ok', t: 'Within recommended range' });
+    const limRow = `Limits: rec. ${fT(lm.recMin, 0)}–${fT(lm.recMax, 0)} · allow. ≤ ${fT(lm.allMax, 0)}`;
     if (sel.kind === 'server') {
       const x = live.sum.servers.find((v) => v.rack === sel.rack && v.n === sel.n); if (!x) return null;
-      return { head: `${x.rack} · Server #${x.n}`, val: fT(x.tIn), crit: crit(x.tIn), rows: [`Height ${fmtN(U('L').fromSI(x.z0), 2)}–${fL(x.z1, 2)}`, `Server load ${fmtN(x.kW, 2)} kW`], z0: x.z0, z1: x.z1 };
+      return { head: `${x.rack} · Server #${x.n}`, val: fT(x.tIn), crit: crit(x.tIn), rows: [`Height ${fmtN(U('L').fromSI(x.z0), 2)}–${fL(x.z1, 2)}`, `Server load ${fmtN(x.kW, 2)} kW`, limRow], z0: x.z0, z1: x.z1 };
     }
     const n = rackIdx(sel.id); if (n < 0) return null;
     const k = live.sum.racks[n], dp = live.sum.dP?.[n], hot = (live.sum.servers ?? []).filter((v) => v.rack === sel.id).sort((p, q) => q.tIn - p.tIn)[0];
-    return { head: `${sel.id} · Rack inlet`, val: fT(k.tIn), crit: crit(k.tIn), rows: [`Rack load ${fmtN(model.racks[n].kW, 1)} kW`, ...(Number.isFinite(dp) ? [`Cold-to-hot Δp ${fP(dp)}`] : []), ...(hot ? [`Hottest server #${hot.n} ${fT(hot.tIn)}`] : [])], hotSrv: hot };
+    return { head: `${sel.id} · Rack inlet`, val: fT(k.tIn), crit: crit(k.tIn), rows: [`Rack load ${fmtN(model.racks[n].kW, 1)} kW`, ...(Number.isFinite(dp) ? [`Cold-to-hot Δp ${fP(dp)}`] : []), ...(hot ? [`Hottest server #${hot.n} ${fT(hot.tIn)}`] : []), limRow], hotSrv: hot };
   })();
   const status = (() => {
     if (busy) { const j = busy.jobs.find((x) => !x.done) ?? busy.jobs[busy.jobs.length - 1]; return { k: 'run', t: busy.jobs.length > 1 ? `${busy.label} · ${Math.min(busy.jobs.length, busy.jobs.filter((x) => x.done).length + 1)} of ${busy.jobs.length}` : 'Running', d: `step ${j?.prog?.steps ?? 0} / ${j?.maxSteps ?? '–'}`, frac: (j?.prog?.steps ?? 0) / (j?.maxSteps || 1) }; }
@@ -526,12 +529,13 @@ export default function AirflowSim() {
     document.body.classList.add('ws-dragging');
     window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
   };
-  const conHpx = lay.con === 'collapsed' ? 31 : lay.con === 'expanded' ? 'calc(55vh)' : (lay.conH ? `${lay.conH}px` : 'clamp(150px, 21vh, 260px)');
+  const conEff = !rec && !busy && !err && !conTouched ? 'collapsed' : lay.con;
+  const conHpx = conEff === 'collapsed' ? 31 : conEff === 'expanded' ? 'calc(55vh)' : (lay.conH ? `${lay.conH}px` : 'clamp(150px, 21vh, 260px)');
 
   if (wide) return (
     <WsCtx.Provider value={true}>
       <div className={`af-ws${lay.max ? ' max' : ''}${lay.cfg ? '' : ' nocfg'}${lay.res ? '' : ' nores'}`}
-        style={{ '--cfgw': lay.cfgW ? `${lay.cfgW}px` : 'clamp(280px, 22vw, 420px)', '--resw': lay.resW ? `${lay.resW}px` : 'clamp(280px, 22vw, 420px)', '--conh': typeof conHpx === 'number' ? `${conHpx}px` : conHpx }}>
+        style={{ '--cfgw': lay.cfgW ? `${lay.cfgW}px` : 'clamp(300px, 22vw, 420px)', '--resw': lay.resW ? `${lay.resW}px` : 'clamp(290px, 22vw, 420px)', '--conh': typeof conHpx === 'number' ? `${conHpx}px` : conHpx }}>
         {/* 1 · application header */}
         <header className="ws-head">
           <div className="ws-brand"><a href="/">Othman Energy Lab</a><i aria-hidden="true" /><span>Airflow Simulation</span></div>
@@ -635,7 +639,7 @@ export default function AirflowSim() {
                   <WsMenu id="display" label="Display" menu={menu} setMenu={setMenu} right keep cls="ws-vm">
                     <div className="ws-disp">
                       <label><input type="checkbox" checked={disp.dims} onChange={(e) => setDisp((d) => ({ ...d, dims: e.target.checked }))} />Dimensions</label>
-                      <label><input type="checkbox" checked={disp.rackIds} onChange={(e) => setDisp((d) => ({ ...d, rackIds: e.target.checked }))} />Rack labels</label>
+                      <label><input type="checkbox" checked={disp.rackIds} onChange={(e) => setDisp((d) => ({ ...d, rackIds: e.target.checked }))} />Show rack IDs</label>
                       <label><input type="checkbox" checked={disp.contours} onChange={(e) => setDisp((d) => ({ ...d, contours: e.target.checked }))} />Contour lines</label>
                       <label><input type="checkbox" checked={mesh} onChange={(e) => setMesh(e.target.checked)} />Mesh</label>
                       <label className="ws-dsel">Rack inlet annotations<select value={disp.hotLabels} onChange={(e) => setDisp((d) => ({ ...d, hotLabels: e.target.value }))}><option value="none">Off</option><option value="allow">Above allowable</option><option value="all">Above recommended</option></select></label>
@@ -649,7 +653,7 @@ export default function AirflowSim() {
                       <div className="ws-key"><span><i className="k-rack" />Rack (front light)</span><span><i className="k-cont" />Containment</span><span><i className="k-ret" />Return</span><span><i className="k-fwu" />Fan wall unit</span>{model?.units?.some((u) => u.failed) && <span><i className="k-fail" />Failed unit</span>}{model?.obstructions?.length > 0 && <span><i className="k-obs" />Column / tray</span>}{layer === 'dp' && <span><i className="k-dp" />Hot side above cold side</span>}</div>
                     </div>
                   </WsMenu>
-                  <button type="button" className="ws-tbtn" onClick={() => setZm({ s: 1, x: 0, y: 0 })} title="Fit the model to the viewport (double-click the view)" disabled={view === '3d'}>{zm.s === 1 ? 'Fit' : `${Math.round(zm.s * 100)} %`}</button>
+                  
                   <button type="button" className="ws-ib" onClick={() => setLay((l) => ({ ...l, max: !l.max }))} title={lay.max ? 'Restore the panels (Esc)' : 'Maximize the visualization'} aria-label={lay.max ? 'Restore the panels' : 'Maximize the visualization'} aria-pressed={lay.max}>
                     <svg viewBox="0 0 16 16">{lay.max ? <path d="M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4" /> : <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" />}</svg></button>
                 </div>
@@ -669,12 +673,12 @@ export default function AirflowSim() {
               {lay.res ? <aside className="ws-res" aria-label="Results">
                 <div className="ws-ph"><h2>Results</h2><span className="ws-phs">{rec ? `S${scen.indexOf(cur) + 1} ${cur.name}` : ''}</span>
                   <button type="button" className="ws-ib" onClick={() => setLay((l) => ({ ...l, res: false }))} title="Collapse the results panel" aria-label="Collapse the results panel"><svg viewBox="0 0 16 16"><path d="M6 3l5 5-5 5" /></svg></button></div>
-                <WsResults rec={rec} stale={stale} busy={busy} fT={fT} fdT={fdT} fP={fP} fQ={fQ} locate={locate} sel={sel} onExport={() => setMenu('export')} est={est(mode)} mode={mode} problems={problems} />
+                <WsResults pre={{ itKW, nRacks: inp.rows * inp.racksPerRow, flow, cells: counts[mode], h: GRID[mode].h, modeName: MODES.find(([m]) => m === mode)[1], warn: preview?.warnings ?? [] }} rec={rec} stale={stale} busy={busy} fT={fT} fdT={fdT} fP={fP} fQ={fQ} locate={locate} sel={sel} onExport={() => setMenu('export')} est={est(mode)} mode={mode} problems={problems} />
               </aside> : <button type="button" className="ws-rail r" onClick={() => setLay((l) => ({ ...l, res: true }))} title="Show the results panel"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5" /></svg><span>Results</span></button>}
             </div>
             <div className="ws-split h" onPointerDown={drag('con')} onDoubleClick={() => setLay((l) => ({ ...l, conH: null, con: 'compact' }))} role="separator" aria-orientation="horizontal" aria-label="Resize the diagnostics console" />
             {/* 6 · console */}
-            <WsConsole tab={conTab} setTab={(t) => { setConTab(t); setLay((l) => ({ ...l, con: l.con === 'collapsed' ? 'compact' : l.con })); }} state={lay.con} setState={(c) => setLay((l) => ({ ...l, con: c }))}
+            <WsConsole tab={conTab} setTab={(t) => { setConTab(t); setConTouched(true); setLay((l) => ({ ...l, con: l.con === 'collapsed' ? 'compact' : l.con })); }} state={conEff} setState={(c) => { setConTouched(true); setLay((l) => ({ ...l, con: c })); }}
               busy={busy} rec={live} model={model} problems={problems} warn={preview?.warnings ?? []} flow={flow} err={err} compare={compare} gridChk={gridChk} curInp={inp} speed={speed}
               fT={fT} fdT={fdT} fQ={fQ} fV={fV} onShowCont={(c) => set('containment')(c)} />
           </div>
@@ -857,7 +861,16 @@ function WsMap({ model, rec, view, cut, vec, layer, lim, fT, fL, fV, fP, sys, sc
   const box = useRef(null), cv = useRef(null), tr = useRef(null), drag = useRef(null);
   const [bx, setBx] = useState({ W: 800, H: 500 });
   const [probe, setProbe] = useState(null), [over, setOver] = useState(false), [fontOk, setFontOk] = useState(0);
-  const [, setDrawn] = useState(0);
+  const [, setDrawn] = useState(0), [det, setDet] = useState(false), [panMode, setPanMode] = useState(false);
+  useEffect(() => { setDet(false); }, [sel]);
+  // rack IDs: all when chosen, else only the racks that need attention (and the selected one)
+  const ids = useMemo(() => {
+    if (disp.rackIds) return true;
+    const set = new Set(); const sm = rec?.sum;
+    if (sm && lim) { sm.racks.forEach((k, n) => { if (k.tIn > lim.recMax) set.add(model.racks[n]?.id); }); (sm.servers ?? []).forEach((v) => { if (v.tIn > lim.allMax) set.add(v.rack); }); }
+    if (sel) set.add(sel.kind === 'server' ? sel.rack : sel.id);
+    return [...set].filter(Boolean);
+  }, [disp.rackIds, rec, lim, sel, model]);
   useEffect(() => { document.fonts?.ready?.then(() => setFontOk((n) => n + 1)); }, []);
   useEffect(() => {
     const el = box.current; if (!el) return;
@@ -874,9 +887,9 @@ function WsMap({ model, rec, view, cut, vec, layer, lim, fT, fL, fV, fP, sys, sc
     c.width = Math.round(w * r); c.height = Math.round(h * r);
     const ctx = c.getContext('2d'); ctx.setTransform(r, 0, 0, r, 0, 0);
     tr.current = drawView(ctx, w, h, model, rec, { view, cut, vectors: vec, rackLayer: layer, limits: lim, fmtT: (t) => fT(t, 1), fmtL: (m) => fL(m, 1), scaleBar: sys === 'SI' ? { len: 5, label: '5 m' } : { len: 6.096, label: '20 ft' }, scalar, mesh, theme: 'dark', lines,
-      font: '"IBM Plex Sans", "Segoe UI", system-ui, sans-serif', dims: disp.dims, rackIds: disp.rackIds, hotLabels: disp.hotLabels, contours: disp.contours });
+      font: '"IBM Plex Sans", "Segoe UI", system-ui, sans-serif', dims: disp.dims, rackIds: ids, hotLabels: disp.hotLabels, contours: disp.contours });
     setDrawn((n) => n + 1);           // the selection note reads the new transform
-  }, [model, rec, view, cut, vec, layer, w, h, lim, sys, scalar, mesh, lines, disp, rq, fontOk]);
+  }, [model, rec, view, cut, vec, layer, w, h, lim, sys, scalar, mesh, lines, disp, rq, fontOk, ids]);
   const clampZ = (z) => { const s2 = Math.min(8, Math.max(1, z.s)); if (s2 === 1) return { s: 1, x: 0, y: 0 }; return { s: s2, x: Math.min(w * 0.5, Math.max(w * 0.5 - w * s2, z.x)), y: Math.min(h * 0.5, Math.max(h * 0.5 - h * s2, z.y)) }; };
   // wheel zoom about the pointer (non-passive so the page does not scroll)
   useEffect(() => {
@@ -902,13 +915,13 @@ function WsMap({ model, rec, view, cut, vec, layer, lim, fT, fL, fV, fP, sys, sc
     if (view !== 'plan' && rec?.sum?.servers?.length) { const sv = rec.sum.servers.find((v) => v.rack === id && p.z >= v.z0 && p.z <= v.z1); if (sv) return { rack: id, n, server: sv.n, at: p }; }
     return { rack: id, n, at: p };
   };
-  const down = (e) => { if (e.button !== 0) return; drag.current = { x: e.clientX, y: e.clientY, z: zm, moved: false }; e.currentTarget.setPointerCapture?.(e.pointerId); };
+  const down = (e) => { if (e.button !== 0) return; drag.current = { x: e.clientX, y: e.clientY, z: zm, moved: panMode }; e.currentTarget.setPointerCapture?.(e.pointerId); };
   const move = (e) => {
     const d = drag.current;
     if (d) { const dx = e.clientX - d.x, dy = e.clientY - d.y; if (Math.abs(dx) + Math.abs(dy) > 3) d.moved = true; if (d.moved) { setProbe(null); setZm(clampZ({ s: d.z.s === 1 ? 1.0001 : d.z.s, x: d.z.x + dx, y: d.z.y + dy })); } return; }
     if (!tr.current || !cv.current) return;
     const [x, y] = toModel(e), hit = hitAt(x, y), r = box.current.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
-    setOver(placing ? 'crosshair' : hit && (hit.unit != null || hit.rack) ? 'pointer' : zm.s > 1 ? 'grab' : false);
+    setOver(panMode ? 'grab' : placing ? 'crosshair' : hit && (hit.unit != null || hit.rack) ? 'pointer' : zm.s > 1 ? 'grab' : false);
     if (!rec || !hit) { setProbe(null); return; }
     if (hit.rack) { const v = hit.server ? rec.sum.servers.find((q) => q.rack === hit.rack && q.n === hit.server) : null;
       setProbe({ px, py, text: v ? `${hit.rack} · server #${v.n} · inlet ${fT(v.tIn)}` : `${hit.rack} · rack inlet ${fT(rec.sum.racks[hit.n].tIn)}${Number.isFinite(rec.sum.dP?.[hit.n]) ? ` · Δp ${fP(rec.sum.dP[hit.n])}` : ''}` }); return; }
@@ -932,7 +945,7 @@ function WsMap({ model, rec, view, cut, vec, layer, lim, fT, fL, fV, fP, sys, sc
     const sx = (v) => left + zm.x + T.X(v) * zm.s, sy = (v) => top + zm.y + T.Y(v) * zm.s;
     const R = { x: sx(b[g.ha + '0']), y: sy(z1), w: (b[g.ha + '1'] - b[g.ha + '0']) * T.s * zm.s, h: (z1 - z0) * T.s * zm.s };
     const rack = sel.kind === 'server' && g.va === 'z' ? { x: R.x, y: sy(b.z1), w: R.w, h: b.z1 * T.s * zm.s } : null;
-    const ax = R.x + R.w, ay = R.y + R.h / 2, LW = 236, LH = 30 + selInfo.rows.length * 18 + 22;
+    const ax = R.x + R.w, ay = R.y + R.h / 2, LW = det ? 256 : 196, LH = det ? 92 + selInfo.rows.length * 18 + 30 : 88;
     let lx = ax + 44, ly = ay - LH - 28;
     if (lx + LW > bx.W - 8) lx = R.x - 44 - LW;
     if (lx < 6) lx = Math.max(6, Math.min(bx.W - 8 - LW, ax + 44));
@@ -956,21 +969,23 @@ function WsMap({ model, rec, view, cut, vec, layer, lim, fT, fL, fV, fP, sys, sc
     {anno && <div className="ws-anno" style={{ left: anno.lx, top: anno.ly, width: anno.LW }} role="status">
       <div className="ws-anh"><b>{selInfo.head}</b><button type="button" onClick={() => onSelect(null)} aria-label="Close the note">×</button></div>
       <div className={`ws-anv c-${selInfo.crit.c}`}><b>{selInfo.val}</b><span>{selInfo.crit.t}</span></div>
-      {selInfo.rows.map((t) => <div key={t} className="ws-anr">{t}</div>)}
-      <div className="ws-ana">
-        {sel.kind === 'rack' && selInfo.hotSrv && <button type="button" onClick={() => onLocateServer({ kind: 'server', rack: sel.id, n: selInfo.hotSrv.n })}>Server elevation</button>}
-        {sel.kind === 'rack' && <button type="button" onClick={() => onEdit(sel.id)}>Edit rack load</button>}
-        {onBack && <button type="button" onClick={onBack}>← Previous view</button>}
-      </div>
+      {!det ? <button type="button" className="ws-andet" onClick={() => setDet(true)}>View details →</button> : <>
+        {selInfo.rows.map((t) => <div key={t} className="ws-anr">{t}</div>)}
+        <div className="ws-ana">
+          {sel.kind === 'rack' && selInfo.hotSrv && <button type="button" onClick={() => onLocateServer({ kind: 'server', rack: sel.id, n: selInfo.hotSrv.n })}>Server elevation</button>}
+          {sel.kind === 'rack' && <button type="button" onClick={() => onEdit(sel.id)}>Edit rack load</button>}
+          {onBack && <button type="button" onClick={onBack}>← Previous view</button>}
+          <button type="button" onClick={() => setDet(false)}>Less</button>
+        </div></>}
     </div>}
     {probe && !drag.current && <span className="ws-probe" style={{ left: Math.min(probe.px + 14, bx.W - 230), top: Math.max(4, probe.py - (probe.grid ? 108 : 34)) }}>
       {probe.grid ? <span className="ws-pg">{probe.grid.map(([k, v]) => <Fragment key={k}><span>{k}</span><b>{v}</b></Fragment>)}</span> : probe.text}</span>}
     <div className="ws-nav" role="toolbar" aria-label="View navigation">
+      <button type="button" onClick={() => setPanMode(!panMode)} aria-pressed={panMode} title="Pan: drag the view (also works without this, any time)" aria-label="Pan"><svg viewBox="0 0 16 16"><path d="M8 1.5v13M1.5 8h13M8 1.5 6.2 3.3M8 1.5l1.8 1.8M8 14.5l-1.8-1.8M8 14.5l1.8-1.8M1.5 8l1.8-1.8M1.5 8l1.8 1.8M14.5 8l-1.8-1.8M14.5 8l-1.8 1.8" /></svg></button>
       <button type="button" onClick={() => zoomBy(1.4)} title="Zoom in (mouse wheel)" aria-label="Zoom in"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" /></svg></button>
       <button type="button" onClick={() => zoomBy(1 / 1.4)} title="Zoom out (mouse wheel)" aria-label="Zoom out" disabled={zm.s <= 1}><svg viewBox="0 0 16 16"><path d="M3 8h10" /></svg></button>
       <button type="button" onClick={() => setZm({ s: 1, x: 0, y: 0 })} title="Fit to view (double-click)" aria-label="Fit to view"><svg viewBox="0 0 16 16"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" /><rect x="5.5" y="5.5" width="5" height="5" /></svg></button>
-      <span className="ws-navt" title="Drag to pan when zoomed in">{zm.s > 1.001 ? `${Math.round(zm.s * 100)} %` : 'Fit'}</span>
-      <button type="button" onClick={onMax} title={max ? 'Restore panels (Esc)' : 'Maximize the view'} aria-label={max ? 'Restore panels' : 'Maximize the view'}><svg viewBox="0 0 16 16">{max ? <path d="M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4" /> : <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" />}</svg></button>
+      <span className="ws-navt">{zm.s > 1.001 ? `${Math.round(zm.s * 100)} %` : '100 %'}</span>
       {onBack && <button type="button" className="ws-navb" onClick={onBack}>← Previous view</button>}
     </div>
   </div>;
@@ -1004,77 +1019,100 @@ function WsLegend({ kind, conv, lo, hi, bands, auto, rng, setRng, lock, setLock,
   </div>;
 }
 
-/** Results panel: critical finding, inlet temperatures, performance, hot spots, assessment, warnings, export. */
-function WsResults({ rec, stale, busy, fT, fdT, fP, fQ, locate, sel, onExport, est, mode, problems }) {
-  if (!rec) return <div className="ws-resb ws-none">
-    <p>{busy ? 'Simulation running…' : problems.length ? 'Fix the input errors, then run the simulation.' : 'No results yet. Press Run to simulate this configuration.'}</p>
-    {!busy && est && <p className="ws-muted">{MODES.find(([m]) => m === mode)[1]} grid: about {fmtDur(est.typical)} (at most {fmtDur(est.most)}).</p>}
-    <p className="ws-lim">{REPORT_NOTE}</p>
-  </div>;
+/** Results panel: before a run a design summary (preliminary checks); after a run the conclusion, essential temperatures and indicators.
+ *  Detail goes into expandable sections; the export button stays at the bottom of the panel. */
+function WsResults({ pre, rec, stale, busy, fT, fdT, fP, fQ, locate, sel, onExport, est, mode, problems }) {
+  const foot = <div className="ws-resf"><button type="button" className="ws-expb" onClick={onExport} disabled={!rec || stale}>Export report<svg className="ws-dd" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" /></svg></button></div>;
+  if (!rec) {
+    const f = pre.flow;
+    return <><div className="ws-resb">
+      <h3 className="ws-rh">Design summary<Tip k="Design summary" t="Calculated from the inputs before the simulation: a preliminary check only. The simulated results replace this summary after the run." /></h3>
+      <table className="ws-kv ws-pre"><tbody>
+        <tr><th>Total IT load</th><td>{fmtN(pre.itKW, 0)} kW</td></tr>
+        <tr><th>Racks</th><td>{pre.nRacks}</td></tr>
+        {f && <><tr><th>Required airflow</th><td>{fQ(f.qReq)}</td></tr>
+          <tr><th>Available airflow</th><td>{fQ(f.qSup)}</td></tr>
+          <tr><th>Airflow ratio</th><td className={f.ar < 1 ? 's-bad' : ''}>{fmtN(f.ar, 2)}</td></tr></>}
+        <tr><th>Grid</th><td>{pre.modeName} · {pre.h} m{pre.cells ? ` · ${pre.cells.toLocaleString('en-US')} cells` : ''}</td></tr>
+        <tr><th>Estimated run time</th><td>{est ? `${fmtDur(est.typical)}` : '–'}</td></tr>
+      </tbody></table>
+      <h3 className="ws-rh">Readiness</h3>
+      {busy ? <p className="ws-ready">Simulation running…</p>
+        : problems.length ? <ul className="ws-plist">{problems.map((x) => <li key={x} className="s-bad">{x}</li>)}</ul>
+          : <p className="ws-ready ok">Configuration valid · ready to run</p>}
+      {f && f.ar < 1 && <p className="s-bad ws-pw">Supply airflow is below the rack demand.</p>}
+      {pre.warn.map((w) => <p key={w} className="s-warn ws-pw">{w}</p>)}
+      <p className="ws-lim">Preliminary checks from the inputs, not simulated results. {REPORT_NOTE}</p>
+    </div>{foot}</>;
+  }
   const { sum, result, model, inp } = rec, r = sum.res, c = limitsOf(inp), flow = model.flow;
   const S = sum.servers ?? [], hotS = S.reduce((a, x) => (!a || x.tIn > a.tIn ? x : a), null);
   const minIn = sum.racks.reduce((a, k, n) => (!a || k.tIn < a.t ? { t: k.tIn, id: model.racks[n].id } : a), null);
   const sAllow = S.filter((x) => x.tIn > c.allMax), sRec = S.filter((x) => x.tIn > c.recMax);
   const kAllow = sum.racks.filter((k) => k.tIn > c.allMax), kRec = sum.racks.filter((k) => k.tIn > c.recMax);
   const custom = inp.cls === 'Custom', cn = custom ? 'custom criterion' : `ASHRAE ${inp.cls}`;
-  const st = (t) => (t > c.allMax ? ['FAIL', 'bad'] : t > c.recMax ? ['ABOVE REC.', 'warn'] : t < c.recMin ? ['BELOW REC.', 'warn'] : ['OK', 'ok']);
+  const lims = custom ? `Custom criterion: maximum server inlet ${fT(c.allMax, 1)}${c.band ? `, recommended up to ${fT(c.recMax, 1)}` : ''}.` : `${cn}: recommended ${fT(c.recMin, 0)}–${fT(c.recMax, 0)}, allowable ${fT(c.allMin, 0)}–${fT(c.allMax, 0)}.`;
+  // status text only when a value is outside the recommended range
+  const st = (t) => (t > c.allMax ? ['FAIL', 'bad'] : t > c.recMax ? ['ABOVE REC.', 'warn'] : t < c.recMin ? ['BELOW REC.', 'warn'] : ['', 'ok']);
   const find = (() => {
-    if (sAllow.length) { const w = [...sAllow].sort((p, q) => q.tIn - p.tIn)[0]; return { c: 'bad', h: 'Server inlet limit exceeded', t: `${sAllow.length} server inlet${sAllow.length > 1 ? 's' : ''} above allowable ${fT(c.allMax, 1)} (${cn})`, go: { kind: 'server', rack: w.rack, n: w.n }, gl: `Locate ${w.rack} #${w.n}` }; }
+    if (sAllow.length) { const w = [...sAllow].sort((p, q) => q.tIn - p.tIn)[0]; return { c: 'bad', h: 'Server inlet limit exceeded', t: `${sAllow.length} server inlet${sAllow.length > 1 ? 's' : ''} above allowable ${fT(c.allMax, 1)}`, go: { kind: 'server', rack: w.rack, n: w.n }, gl: `Locate ${w.rack} #${w.n}` }; }
     if (kAllow.length) { const w = r.worst; return { c: 'bad', h: 'Rack inlet limit exceeded', t: `${kAllow.length} rack inlet${kAllow.length > 1 ? 's' : ''} above allowable ${fT(c.allMax, 1)}`, go: w && { kind: 'rack', id: w.id }, gl: w && `Locate ${w.id}` }; }
     if (flow.ar < 1 && model.standby === 0) return { c: 'bad', h: 'Supply airflow below rack demand', t: `Airflow ratio ${fmtN(flow.ar, 2)} with no standby unit` };
     if (sRec.length || kRec.length) { const w = hotS && sRec.length ? { kind: 'server', rack: hotS.rack, n: hotS.n } : r.worst && { kind: 'rack', id: r.worst.id };
-      return { c: 'warn', h: 'Above recommended range', t: `${sRec.length} server inlet${sRec.length === 1 ? '' : 's'} and ${kRec.length} rack inlet${kRec.length === 1 ? '' : 's'} above recommended ${fT(c.recMax, 1)}, all within allowable ${fT(c.allMax, 1)}`, go: w, gl: w && `Locate ${w.kind === 'server' ? `${w.rack} #${w.n}` : w.id}` }; }
-    return { c: 'ok', h: 'All inlets within the recommended range', t: `Every rack and server inlet within ${cn} ${fT(c.recMin, 0)}–${fT(c.recMax, 0)}` };
+      return { c: 'warn', h: 'Above the recommended range', t: `${sRec.length} server and ${kRec.length} rack inlet${kRec.length === 1 ? '' : 's'} above ${fT(c.recMax, 1)}; all within allowable`, go: w, gl: w && `Locate ${w.kind === 'server' ? `${w.rack} #${w.n}` : w.id}` }; }
+    return { c: 'ok', h: 'All inlets within the recommended range', t: `${cn} ${fT(c.recMin, 0)}–${fT(c.recMax, 0)}` };
   })();
-  const hl = result.history[result.history.length - 1], ck = checks(hl);
+  const hl = result.history[result.history.length - 1], ck = checks(hl), ckOk = ck.every((x) => x.ok);
   const minDP = sum.dP?.length ? Math.min(...sum.dP) : NaN, maxDP = sum.dP?.length ? Math.max(...sum.dP) : NaN;
   const hotR = sum.racks.map((k, n) => ({ id: model.racks[n].id, t: k.tIn })).sort((p, q) => q.t - p.t).slice(0, 5);
   const hotSv = [...S].sort((p, q) => q.tIn - p.tIn).slice(0, 5);
-  const V = { pass: ['PASS', 'ok'], warning: ['ABOVE RECOMMENDED', 'warn'], fail: ['FAIL', 'bad'] };
+  const V = { pass: ['Pass', 'ok'], warning: ['Above recommended', 'warn'], fail: ['Fail', 'bad'] };
   const isSel = (x) => sel && (x.kind === 'rack' ? sel.kind === 'rack' && sel.id === x.id : sel.kind === 'server' && sel.rack === x.rack && sel.n === x.n);
-  return <div className={`ws-resb${stale ? ' stale' : ''}`}>
-    {stale && <div className="ws-outd" role="status"><b>Results outdated — rerun required</b><span>The inputs changed after this run. Values below belong to the previous configuration.</span></div>}
+  const Row = ({ k, sub, v, t }) => { const [a, cl] = st(t); return <tr><th>{k}{sub && <small>{sub}</small>}</th><td className={cl === 'ok' ? '' : `s-${cl}`}>{v}</td><td className={`ws-st s-${cl}`}>{a}</td></tr>; };
+  const flag = (bad, warn, txt) => (bad ? <td className="ws-st s-bad">{txt}</td> : warn ? <td className="ws-st s-warn">{txt}</td> : <td className="ws-st" />);
+  return <><div className={`ws-resb${stale ? ' stale' : ''}`}>
+    {stale && <div className="ws-outd" role="status"><b>Results outdated — rerun required</b><span>Inputs changed after this run.</span></div>}
     <div className={`ws-find c-${find.c}`} role={find.c === 'bad' ? 'alert' : undefined}>
       <b>{find.h}</b><span>{find.t}</span>
       {find.go && !stale && <button type="button" onClick={() => locate(find.go)}>{find.gl} →</button>}
     </div>
-    <h3 className="ws-rh">Inlet temperatures <span>{custom ? `custom: max ${fT(c.allMax, 1)}` : `${inp.cls}: rec. ${fT(c.recMin, 0)}–${fT(c.recMax, 0)} · allow. ${fT(c.allMin, 0)}–${fT(c.allMax, 0)}`}</span></h3>
+    <h3 className="ws-rh">Inlet temperatures<Tip k="Inlet temperatures" t={`${lims} Server inlet: air in front of each server layer. Rack inlet: average over the rack face. The overall verdict is the worse of the two.`} /></h3>
     <table className="ws-kv"><tbody>
-      {hotS && <tr><th>Peak server inlet<small>{hotS.rack} · #{hotS.n}</small></th><td>{fT(hotS.tIn)}</td><td className={`s-${st(hotS.tIn)[1]}`}>{st(hotS.tIn)[0]}</td></tr>}
-      <tr><th>Peak rack inlet<small>{r.worst?.id ?? '–'}</small></th><td>{fT(r.maxInlet)}</td><td className={`s-${st(r.maxInlet)[1]}`}>{st(r.maxInlet)[0]}</td></tr>
-      <tr><th>Minimum rack inlet<small>{minIn?.id}</small></th><td>{fT(minIn.t)}</td><td className={`s-${st(minIn.t)[1]}`}>{st(minIn.t)[0]}</td></tr>
+      {hotS && <Row k="Peak server inlet" sub={`${hotS.rack} · #${hotS.n}`} v={fT(hotS.tIn)} t={hotS.tIn} />}
+      <Row k="Peak rack inlet" sub={r.worst?.id} v={fT(r.maxInlet)} t={r.maxInlet} />
+      <Row k="Minimum rack inlet" sub={minIn?.id} v={fT(minIn.t)} t={minIn.t} />
     </tbody></table>
-    <h3 className="ws-rh">Performance</h3>
+    <h3 className="ws-rh">Performance<Tip k="Performance" t="RCI HI / LO: share of the allowable band not used above / below the recommended range; 100 % = no rack outside, 96 % or more is good. RTI: return air rise / server air rise; 100 % balanced, below = bypass, above = recirculation. Airflow ratio: supply / rack airflow." /></h3>
     <table className="ws-kv"><tbody>
-      <tr><th>RCI HI / LO<small>≥ 96 % good</small></th><td>{fmtN(Math.max(0, r.rciHi), 0)} / {fmtN(Math.max(0, r.rciLo), 0)} %</td><td className={r.rciHi < 91 ? 's-bad' : r.rciHi < 96 ? 's-warn' : 's-ok'}>{r.rciHi < 91 ? 'POOR' : r.rciHi < 96 ? 'CHECK' : 'GOOD'}</td></tr>
-      <tr><th>RTI<small>100 % balanced</small></th><td>{fmtN(r.rti, 0)} %</td><td className={r.rti < 85 || r.rti > 105 ? 's-warn' : 's-ok'}>{r.rti < 85 ? 'BYPASS' : r.rti > 105 ? 'RECIRC.' : 'OK'}</td></tr>
-      <tr><th>Airflow ratio<small>{fQ(flow.qSup)} / {fQ(flow.qReq)}</small></th><td>{fmtN(flow.ar, 2)}</td><td className={flow.ar < 1 ? 's-bad' : 's-ok'}>{flow.ar < 1 ? 'LOW' : 'OK'}</td></tr>
+      <tr><th>RCI HI / LO</th><td>{fmtN(Math.max(0, r.rciHi), 0)} / {fmtN(Math.max(0, r.rciLo), 0)} %</td>{flag(r.rciHi < 91, r.rciHi < 96, r.rciHi < 91 ? 'POOR' : 'CHECK')}</tr>
+      <tr><th>RTI</th><td>{fmtN(r.rti, 0)} %</td>{flag(false, r.rti < 85 || r.rti > 105, r.rti < 85 ? 'BYPASS' : 'RECIRC.')}</tr>
+      <tr><th>Airflow ratio</th><td>{fmtN(flow.ar, 2)}</td>{flag(flow.ar < 1, false, 'LOW')}</tr>
     </tbody></table>
-    <details className="ws-more"><summary>More indicators</summary>
-      <table className="ws-kv"><tbody>
-        <tr><th>Recirculation avg / worst<small>≤ 20 % worst</small></th><td>{pct(r.recircAvg)} / {pct(r.recircWorst)}</td><td className={r.recircWorst > 0.2 ? 's-warn' : 's-ok'}>{r.recircWorst > 0.2 ? 'CHECK' : 'OK'}</td></tr>
-        <tr><th>Bypass<small>from return temperature</small></th><td>{pct(r.bypass)}</td><td /></tr>
-        <tr><th>Return air temperature</th><td>{fT(sum.tRet)}</td><td /></tr>
-        {inp.containment !== 'none' && <tr><th>Cold-to-hot Δp min / max<small>≥ 0 every rack</small></th><td>{fP(minDP)} / {fP(maxDP)}</td><td className={sum.lowDP.length ? 's-warn' : 's-ok'}>{sum.lowDP.length ? `${sum.lowDP.length} LOW` : 'OK'}</td></tr>}
-      </tbody></table></details>
-    <h3 className="ws-rh">Rack hot spots <span>rack inlet, select to locate</span></h3>
-    <ol className="ws-hot">{hotR.map((x) => <li key={x.id}><button type="button" aria-pressed={isSel({ kind: 'rack', id: x.id })} onClick={() => locate({ kind: 'rack', id: x.id })} disabled={stale}>
-      <span className="id">{x.id}</span><span className="v">{fT(x.t)}</span><span className={`s-${st(x.t)[1]}`}>{st(x.t)[0]}</span></button></li>)}</ol>
-    {hotSv.length > 0 && <><h3 className="ws-rh">Server hot spots <span>server inlet, opens the elevation</span></h3>
-      <ol className="ws-hot">{hotSv.map((x) => <li key={`${x.rack}#${x.n}`}><button type="button" aria-pressed={isSel({ kind: 'server', rack: x.rack, n: x.n })} onClick={() => locate({ kind: 'server', rack: x.rack, n: x.n })} disabled={stale}>
-        <span className="id">{x.rack} <small>#{x.n}</small></span><span className="v">{fT(x.tIn)}</span><span className={`s-${st(x.tIn)[1]}`}>{st(x.tIn)[0]}</span></button></li>)}</ol></>}
-    <h3 className="ws-rh">Assessment</h3>
-    <table className="ws-kv ws-as"><tbody>
-      <tr><th>Rack inlets</th><td className={`s-${V[sum.rackVerdict ?? r.verdict][1]}`}>{V[sum.rackVerdict ?? r.verdict][0]}</td></tr>
-      {S.length > 0 && <tr><th>Server inlets</th><td className={`s-${V[sum.serverVerdict ?? r.verdict][1]}`}>{V[sum.serverVerdict ?? r.verdict][0]}</td></tr>}
-      <tr><th>Overall<small>worse of rack and server</small></th><td className={`s-${V[r.verdict][1]}`}>{V[r.verdict][0]}</td></tr>
-      <tr><th>Convergence</th><td className={result.converged ? 's-ok' : 's-warn'}>{result.converged ? `Converged · ${result.steps} steps` : result.stopped ? `Stopped at ${result.steps} steps` : `Not converged · ${result.steps} steps`}</td></tr>
-      <tr><th>Verification</th><td className={ck.every((x) => x.ok) ? 's-ok' : 's-bad'}>{ck.map((x) => `${x.name.replace(' balance', '')} ${pct(x.v, x.name === 'Mass balance' ? 2 : 1)}`).join(' · ')} {ck.every((x) => x.ok) ? '(within 2 %)' : '(outside 2 %)'}</td></tr>
-    </tbody></table>
+    {(!result.converged || !ckOk) && <p className="s-warn ws-pw">{!result.converged ? `Not converged (${result.steps} steps): treat the results with care.` : 'Energy or mass balance outside 2 %: see Checks.'}</p>}
     {sum.hints.length > 0 && <div className="ws-warns"><h3 className="ws-rh">Warnings</h3><ol>{sum.hints.map((x) => <li key={x.id}>{x.text}</li>)}</ol></div>}
+    <details className="ws-more"><summary>Calculation details</summary>
+      <table className="ws-kv"><tbody>
+        <tr><th>Rack inlets</th><td className={`s-${V[sum.rackVerdict ?? r.verdict][1]}`}>{V[sum.rackVerdict ?? r.verdict][0]}</td></tr>
+        {S.length > 0 && <tr><th>Server inlets</th><td className={`s-${V[sum.serverVerdict ?? r.verdict][1]}`}>{V[sum.serverVerdict ?? r.verdict][0]}</td></tr>}
+        <tr><th>Supply / required airflow</th><td>{fQ(flow.qSup)} / {fQ(flow.qReq)}</td></tr>
+        <tr><th>Solution</th><td>{result.converged ? `converged · ${result.steps} steps` : `not converged · ${result.steps} steps`}</td></tr>
+        <tr><th>Energy · mass balance</th><td>{ck.map((x) => pct(x.v, x.name === 'Mass balance' ? 2 : 1)).join(' · ')}</td></tr>
+      </tbody></table></details>
+    <details className="ws-more"><summary>Additional indicators</summary>
+      <table className="ws-kv"><tbody>
+        <tr><th>Recirculation avg / worst</th><td>{pct(r.recircAvg)} / {pct(r.recircWorst)}</td></tr>
+        <tr><th>Bypass</th><td>{pct(r.bypass)}</td></tr>
+        <tr><th>Return air temperature</th><td>{fT(sum.tRet)}</td></tr>
+        {inp.containment !== 'none' && <tr><th>Cold-to-hot Δp min / max</th><td>{fP(minDP)} / {fP(maxDP)}</td></tr>}
+      </tbody></table></details>
+    <details className="ws-more"><summary>Hot spots</summary>
+      <ol className="ws-hot">{hotR.map((x) => <li key={x.id}><button type="button" aria-pressed={isSel({ kind: 'rack', id: x.id })} onClick={() => locate({ kind: 'rack', id: x.id })} disabled={stale}>
+        <span className="id">{x.id} <small>rack</small></span><span className="v">{fT(x.t)}</span><span className={`s-${st(x.t)[1]}`}>{st(x.t)[0]}</span></button></li>)}
+        {hotSv.map((x) => <li key={`${x.rack}#${x.n}`}><button type="button" aria-pressed={isSel({ kind: 'server', rack: x.rack, n: x.n })} onClick={() => locate({ kind: 'server', rack: x.rack, n: x.n })} disabled={stale}>
+          <span className="id">{x.rack} <small>server #{x.n}</small></span><span className="v">{fT(x.tIn)}</span><span className={`s-${st(x.tIn)[1]}`}>{st(x.tIn)[0]}</span></button></li>)}</ol>
+      <p className="ws-muted">Every rack and server is listed in the full engineering report.</p></details>
     <p className="ws-lim">{REPORT_NOTE}</p>
-    <button type="button" className="ws-expb" onClick={onExport} disabled={stale}>Export report<svg className="ws-dd" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" /></svg></button>
-  </div>;
+  </div>{foot}</>;
 }
 
 /** Bottom console: convergence, checks, mesh, boundaries, log, assumptions and analysis tables. */
@@ -1098,17 +1136,21 @@ function WsConsole({ tab, setTab, state, setState, busy, rec, model, problems, w
       </span>
     </div>
     {state !== 'collapsed' && <div className="ws-cb">
-      {tab === 'conv' && (!hist ? <p className="ws-muted">Run the simulation to see the residuals and monitor points.</p> : <div className="ws-conv">
-        <figure><figcaption>Residuals (log scale) against solver step · dashed: 0.1 K tolerance</figcaption><ConvPlot hist={hist} /></figure>
-        <figure><figcaption>Monitor points: rack inlet temperature against solver step</figcaption><MonitorPlot hist={hist} m={m} fT={fT} /></figure>
-        <dl className="ws-dl">
-          <dt>State</dt><dd>{busy ? `${busy.label} · running` : rec.result.converged ? 'Converged' : rec.result.stopped ? 'Stopped, not converged' : 'Not converged'}</dd>
-          <dt>Steps</dt><dd>{last?.steps ?? 0} of {m.maxSteps} · {fmtN(last?.time ?? 0, 0)} s air time</dd>
-          <dt>Inlet change</dt><dd>{last ? `${fdT(last.dT, 2)} over 200 steps (limit ${fdT(0.1, 2)})` : '–'}</dd>
-          {ck.map((x) => <Fragment key={x.name}><dt>{x.name}</dt><dd className={x.ok ? '' : 's-bad'}>{x.text} {x.ok ? '· pass' : '· fail'}</dd></Fragment>)}
-          <dt>Run time</dt><dd>{last ? fmtDur(last.ms / 1000).replace('about ', '') : '–'}</dd>
-        </dl>
-        {busy && <Progress busy={busy} speed={speed} fT={fT} fdT={fdT} />}
+      {tab === 'conv' && (!hist ? <p className="ws-muted">Run the simulation to see the residuals and the solver checks.</p> : <div className={`ws-conv${state === 'expanded' ? ' x' : ''}`}>
+        <figure className="ws-cv1"><figcaption>Residuals against solver step (log scale) · dashed: 0.1 K acceptance threshold · {last?.steps ?? 0} of {m.maxSteps} steps</figcaption><ConvPlot hist={hist} /></figure>
+        <div className="ws-cv2"><h4>Verification</h4><dl className="ws-dl">
+          {ck.map((x) => <Fragment key={x.name}><dt>{x.name}</dt><dd className={x.ok ? '' : 's-bad'}>{pct(x.v, x.name === 'Mass balance' ? 2 : 1)} {x.ok ? '✓' : '✕'}</dd></Fragment>)}
+          <dt>Temperature stability</dt><dd className={last && last.dT < 0.1 ? '' : 's-warn'} title="Largest rack inlet change over the last 200 steps (limit 0.1 K)">{last ? fdT(last.dT, 2) : '–'}</dd>
+          <dt>Solver status</dt><dd>{busy ? 'running' : rec.result.converged ? 'converged' : rec.result.stopped ? 'stopped' : 'not converged'}</dd>
+        </dl></div>
+        <div className="ws-cv3"><h4>Mesh and solver</h4><dl className="ws-dl">
+          <dt>Mesh cells</dt><dd>{m.cells.toLocaleString('en-US')}</dd>
+          <dt>Cell size</dt><dd title="horizontal (plan) / vertical target cell size">{GRID[m.mode].h} / {GRID[m.mode].hz} m</dd>
+          <dt>Turbulence</dt><dd>{(m.input.turbulence ?? 'CHEN') === 'CHEN' ? 'Chen (0-eq.)' : 'constant νt'}</dd>
+          <dt>Time step</dt><dd>{m.dt} s</dd>
+        </dl></div>
+        {state === 'expanded' && <figure className="ws-cv4"><figcaption>Monitor points: rack inlet temperature against solver step</figcaption><MonitorPlot hist={hist} m={m} fT={fT} /></figure>}
+        {busy && state === 'expanded' && <div className="ws-cv5"><Progress busy={busy} speed={speed} fT={fT} fdT={fdT} /></div>}
       </div>)}
       {tab === 'checks' && <div className="ws-checks">
         {err && <p className="s-bad">Solver failure: {err}</p>}
