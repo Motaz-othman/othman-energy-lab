@@ -125,7 +125,7 @@ export default function Hall3D({ model, rec, z, scalar, lines, theme, labelOf })
     s.draw = () => { if (s.scene) renderer.render(s.scene, cam); };
     ctl.addEventListener('change', s.draw);
     const fit = () => {
-      const w = box.current.clientWidth, h = Math.round(Math.min(560, Math.max(260, w * 0.6)));
+      const w = box.current.clientWidth, fillH = box.current.closest('.ws-canvas') ? box.current.clientHeight : 0, h = fillH > 120 ? fillH : Math.round(Math.min(560, Math.max(260, w * 0.6)));
       renderer.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); s.draw();
     };
     const ro = new ResizeObserver(fit); ro.observe(box.current);
