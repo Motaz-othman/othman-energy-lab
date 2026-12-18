@@ -448,6 +448,22 @@ The rack model is the one used in the browser (after Han, Tian, VanGilder, Zuo a
 Energy and Buildings 230, 110599): solid rack, front face draws the rack airflow, back face returns it
 at the front average temperature + ΔT.
 
+## Rack gaps: difference from the browser model
+
+This case does **not** reproduce the rack gaps. Every rack face keeps its fixed airflow; there is no flow through
+gaps between the cold and hot side.
+${m.gap ? `
+**This project uses pressure-driven rack gaps** (open area ${(m.gap.share * 100).toFixed(1)} % of each rack face). In the
+browser, the flow through the gaps of the bottom, middle and top third of each rack follows the local cold-to-hot
+pressure difference (bypass or recirculation), and the server intakes mix in the recirculated air. None of this is
+in the OpenFOAM case, so its rack inlet temperatures and pressure differences correspond to a browser run with
+**no** rack-gap flow, not to the pressure-driven result. Compare like with like, or add the gap flow in OpenFOAM
+yourself (for example as flow-rate patches driven by the sampled pressure difference).
+` : `
+The browser model adds the fixed rack-internal recirculation (${Math.round((m.blankLeak ?? 0) * 100)} % of the server airflow) to
+the server intake after the solve: server intake = air in front of the rack + ${((m.blankLeak ?? 0) / (1 - (m.blankLeak ?? 0)) * inp.dT).toFixed(2)} K.
+Apply the same rise to the OpenFOAM front temperatures when comparing server inlets.
+`}
 ## Assumptions (from the browser model)
 
 ${m.assumptions.map(a => `- ${a}`).join('\n')}

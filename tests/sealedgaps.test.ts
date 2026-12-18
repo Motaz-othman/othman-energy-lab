@@ -66,8 +66,8 @@ describe('sealed containment', () => {
     expect(buildModel({ ...inp, blanking: 'high' }, 'quick').blankLeak).toBe(BLANK_FRACTION.high);
   });
 
-  it('a fully enclosed sealed hot aisle is refused (room pressure undetermined with fixed rack airflow)', () => {
-    expect(checkInput({ ...DEFAULT_INPUT, leakage: 'sealed' }).join(' ')).toMatch(/encloses the hot aisles completely/);
+  it('a fully sealed hot aisle with closed end doors is not yet supported (pressure divergence guard)', () => {
+    expect(checkInput({ ...DEFAULT_INPUT, leakage: 'sealed' }).join(' ')).toMatch(/not yet supported by this solver/);
     expect(checkInput({ ...DEFAULT_INPUT, leakage: 'sealed', endDoors: false })).toHaveLength(0);
     expect(checkInput({ ...DEFAULT_INPUT, containment: 'cold', leakage: 'sealed' })).toHaveLength(0);
   });
@@ -127,4 +127,18 @@ describe('pressure-driven rack gaps', () => {
     const s = summarise(m, res);
     s.racks.forEach((k, n) => expect(k.tIn).toBeGreaterThanOrEqual(res.rackTin[n] - 1e-9));
   }, 300000);
+});
+
+describe('OpenFOAM export and rack gaps', () => {
+  it('the case does not reproduce rack gaps and says so; sealed panels are removed from the mesh', async () => {
+    const { openFoamCase } = await import('../src/lib/airflowsim/openfoam');
+    const fixed = openFoamCase(buildModel(DEFAULT_INPUT, 'quick'))['README.md'];
+    expect(fixed).toMatch(/does \*\*not\*\* reproduce the rack gaps/);
+    expect(fixed).toMatch(/Apply the same rise/);
+    const gaps = openFoamCase(buildModel({ ...DEFAULT_INPUT, rackGaps: 'pressure' }, 'quick'))['README.md'];
+    expect(gaps).toMatch(/This project uses pressure-driven rack gaps/);
+    expect(gaps).toMatch(/\*\*no\*\* rack-gap flow/);
+    const sealed = openFoamCase(buildModel({ ...DEFAULT_INPUT, containment: 'cold', leakage: 'sealed' }, 'quick'));
+    expect(sealed['system/topoSetDict.solids']).toMatch(/\/\/ sealed containment/);
+  });
 });

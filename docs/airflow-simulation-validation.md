@@ -11,7 +11,7 @@ below is done and its errors are published here. The page keeps its screening di
 | OpenFOAM execution of the exported case | **pending**: export checked by automated tests only, never run (no OpenFOAM installation) |
 | Experimental validation | **pending**: no comparison with measurements yet (cases listed below) |
 | Pressure-driven rack gaps | implemented as an option, off by default: conservation verified, strong time-step sensitivity (see section) |
-| Sealed containment | available; a fully enclosed sealed hot aisle is refused (room pressure undetermined) |
+| Sealed containment | available; fully sealed hot aisles with closed end doors are not yet supported by the solver (future item) |
 
 ## What has been checked
 
@@ -52,6 +52,18 @@ and global balances only, and (4) a large Quick → Fine spread. This section re
 changes (solver details in `ffd/README.md`, "Numerical corrections of 2026-12-18") and the repeated studies.
 All runs: default hall (10.2 × 13.2 × 4 m, 40 racks × 10 kW, hot-aisle containment, medium leakage, airflow
 ratio 1.09). Scripts: `tests/numerics.test.ts` (regression) and the diagnostic runs described below.
+
+**How to read the numbers.** Two different kinds of number are reported and must not be confused:
+
+- *Successive-grid (or successive-step) differences*: observed differences between two runs that differ only in
+  cell size (or time step). They show how much the result still moves. They are not an error bound.
+- *Estimated discretisation uncertainty*: an estimate of the distance between a run and the exact solution of the
+  same model equations. Where the observed order of convergence is reliable, it comes from Richardson
+  extrapolation. Where it is not, it is a Grid Convergence Index (Roache): U = F_s · |difference| / (r^p − 1),
+  with safety factor F_s = 3, refinement ratio r and an assumed first order p = 1. It is an estimate, not a bound.
+
+Neither shows mesh independence, and neither is a validation: they say nothing about how well the model equations
+(turbulence model, rack and leakage models) represent a real hall. The tool remains a screening model.
 
 ### Root causes
 
@@ -99,8 +111,8 @@ patch alone leaves the temperatures unchanged (Quick 20.645 °C before and after
     Excel scenario sheet (all racks).
 11. (Additional review) No default unit maximum airflow or capacity; requested and delivered airflow shown when an
     entered limit applies ("Fan wall unit limits").
-12. (Additional review) Sealed containment level: impermeable panels; fully enclosed sealed hot aisle refused
-    ("Sealed containment").
+12. (Additional review) Sealed containment level: impermeable panels; fully sealed hot aisles with closed end
+    doors not yet supported by the solver ("Sealed containment").
 13. (Additional review) Pressure-driven, bidirectional rack gaps as an option, off by default ("Pressure-driven
     rack gaps").
 
@@ -155,7 +167,7 @@ the Courant number C = u dt/Δx (≈ u Δx (1 − C)/2 for C < 1): a spatial dis
 not a time-integration error. It shrinks with the grid; the tool's grids keep C roughly constant (Quick 1.0 s
 at 0.5 m, Standard 0.5 s at 0.3 m, Fine 0.3 s at 0.2 m). No correction factor is applied.
 
-#### Pressure uncertainty: production settings versus small time steps
+#### Rack pressure: production-setting differences versus small-step uncertainty
 
 The two sensitivities are different and are reported separately.
 
@@ -225,18 +237,32 @@ All four quantities now change monotonically with refinement, always in the same
 more negative Δp. The rack Δp settles: the last change is a third (minimum) and a quarter (mean) of the one
 before, for a smaller refinement step. The rack maximum inlet change falls from 0.15 to 0.10 K. The server maximum does not settle yet: +0.29 K for
 0.2 → 0.15 m against +0.34 K for 0.3 → 0.2 m. The hottest server sits where the vertical temperature profile in
-front of the rack is steepest, and that profile is still being resolved. No extrapolated grid-independent value
-is claimed. Two reasons: the refinement ratio is not constant, and at a constant 0.3 s the Courant number rises
-with refinement, which mixes the time-step error into the comparison. Read the remaining grid uncertainty at
-0.3 s, from the last change, as about ±0.1 K for the rack inlet, at least 0.3 K for the server maximum (which
-still rises with refinement), and about ±0.1 Pa for the rack Δp. The time-step error (about 2.4 Pa between
-0.3 s and the dt → 0 estimate on Quick) is much larger than this grid error for Δp.
+front of the rack is steepest, and that profile is still being resolved. Mesh independence is not shown, and no
+extrapolated grid-independent value is claimed. Two reasons: the refinement ratio is not constant, and at a
+constant 0.3 s the Courant number rises with refinement, which mixes the time-step error into the comparison.
+
+The table above gives *successive-grid differences*. The *estimated discretisation uncertainty* of the
+extra-fine result is the GCI from the last pair (r = 0.20/0.15 = 1.33, F_s = 3, p = 1 assumed, because the
+observed order is not reliable here):
+
+| Quantity (extra-fine, 0.3 s) | Value | Last successive-grid difference | Estimated grid uncertainty (GCI) |
+|---|---|---|---|
+| Rack max inlet | 21.60 °C | +0.10 K | ±0.9 K |
+| Server max inlet | 22.27 °C | +0.29 K | ±2.6 K |
+| Min rack Δp | −4.06 Pa | −0.09 Pa | ±0.8 Pa |
+| Mean rack Δp | −2.65 Pa | −0.07 Pa | ±0.6 Pa |
+
+These estimates are deliberately conservative (the safety factor 3 is for an order that is not verified). They
+are several times the observed differences, and that gap is the point of the distinction. The time-step part is
+separate and, for Δp, larger. At 0.3 s the minimum Δp on Quick is about 2.4 Pa from the dt → 0 estimate. That
+estimate (Richardson, observed order 0.72) is itself uncertain by about ±0.3 Pa.
 
 ### Comparison at the production settings (Quick 1.0 s, Standard 0.5 s, Fine 0.3 s)
 
 The default step of each grid, as a user runs it. Each run used the default step cap and stopped when all four
-groups had converged (server monitor per server, final-review version). These are the numbers a user sees, so
-this spread is the relevant grid-plus-step uncertainty of a single run.
+groups had converged (server monitor per server, final-review version). These are the numbers a user sees. The
+spread between them is a *difference between production settings* (grid and step change together), not an
+estimated discretisation uncertainty.
 
 | Grid, default step | Cells | Cells across cold / hot aisle | Steps / air time at convergence | Rack max | Server max | Min Δp | Mean Δp | Racks with Δp < 0 | Largest server change over the window |
 |---|---|---|---|---|---|---|---|---|---|
@@ -273,11 +299,12 @@ change of 0.060 K. A run whose server or pressure monitors return NaN or Infinit
 - Semi-Lagrangian advection keeps a Courant-number dependent numerical diffusion. At production settings the
   minimum rack Δp moves by up to 4.7 Pa with the step (Quick 1.0 s against 0.05 s) and by 3.4 Pa between the
   grids. The error makes Δp less negative, so it understates the recirculation risk. Rack Δp is a trend
-  indicator (see "Pressure uncertainty").
+  indicator (see "Rack pressure: production-setting differences versus small-step uncertainty").
 - Rack gaps (missing blanking panels, cable openings) are by default a fixed recirculation share, not driven by
   the local pressure difference. The pressure-driven, bidirectional option (below) inherits the rack-Δp
   sensitivity: its recirculation changes by a factor of about 4 between the Quick default step and 0.1 s.
-- A fully enclosed sealed hot aisle cannot be solved with fixed rack airflow and is refused by the input check.
+- Fully sealed hot aisles with closed end doors are not yet supported by the solver; the input check stops such a
+  run before the pressure diverges (future item below).
 - Panels are porous zones one cell thick: momentum diffusion across a panel is not suppressed (only heat
   diffusion is), and the leakage is spread uniformly over each panel rather than at real gaps (door edges,
   cable cut-outs).
@@ -314,27 +341,40 @@ Mass conservation and feasibility, verified on the default hall (Quick, default 
 | Cold aisle, low leakage (2 %) | yes, 350 steps | 0.000 % | 1.9e-7 | 99.98 % | 28.56 °C | −18.8 Pa |
 | Hot aisle without end doors, sealed | yes, 400 steps | 0.000 % | 2.9e-8 | 100.00 % | 30.45 °C | −2.6 Pa |
 | Hot aisle without end doors, low leakage | yes, 400 steps | 0.000 % | 2.1e-8 | 99.99 % | 29.85 °C | −2.5 Pa |
-| Hot aisle with end doors, sealed | refused by the input check (below) | | | | | |
+| Hot aisle with end doors, sealed | not yet supported; stopped by the input check (below) | | | | | |
 
 Sealed and low leakage give close results, as they should. The high cold-aisle temperatures are the known
 cold-containment issue ("Known issue to resolve before validation"); sealing does not cause them.
 
-**Enclosed hot aisle (end doors) with sealed containment: refused.** The hot aisles are then closed on every
-side, and the returns are inside them. The only path out of the room is through the racks, and the racks draw a
-fixed airflow. This raises two problems:
+**Fully sealed hot aisles with closed end doors: not yet supported by the solver.** The configuration is
+physically valid and exists in practice. In a real hall the room pressure settles where the flows balance: the
+leakage through the racks (gaps, cable openings) and the server fans' response to back pressure. In this
+model the hot aisles are then closed on every side, with the returns inside them, and the racks draw a fixed
+airflow. The solver has no coupling that lets the rack leakage set the room pressure, so:
 
-1. Steady flow needs the supply to equal the rack airflow exactly. With the default oversupply (ratio 1.09)
-   there is nowhere for the extra air to go.
-2. Even with the supply matched ("Match demand" at margin 1.00), nothing in the model fixes the room pressure.
-   It is undetermined. Verified: with fixed rack gaps the cold-side pressure drifted without bound (to about
-   −7·10¹¹ Pa in 800 steps), and with pressure-driven gaps the explicit coupling could not hold it and the
-   solver failed.
+1. the supply has to equal the rack airflow exactly (with the default oversupply, ratio 1.09, the extra air
+   has no path in the model), and
+2. even with the supply matched ("Match demand" at margin 1.00), the room pressure is not fixed by anything the
+   solver solves. Verified: with fixed rack gaps the cold-side pressure drifted without bound (to about
+   −7·10¹¹ Pa in 800 steps). With pressure-driven gaps, which are coupled explicitly between pressure solves,
+   the coupling could not hold it and the solver failed.
 
-In a real hall the room pressure would settle where leakage through the racks (and the server fans' response
-to back pressure) balances the flows. Resolving that needs the gap flow inside the pressure solve, which this
-screening model does not do. The input check therefore refuses this combination with an explanation. Low
-leakage (2 %) is the closest solvable case, and an aisle without end doors stays open. No artificial leak is
-added to make the case run.
+The input check stops this combination before the pressure can diverge (a numerical safeguard, kept). The
+message says the configuration is not yet supported by the solver, and offers low leakage (closest to sealed) or
+an aisle without end doors. No artificial leak is added to make the case run.
+
+**Future numerical development: rack-gap leakage coupled with the pressure solution.** To support sealed
+hot aisles, the rack-gap flow has to enter the pressure and mass balance inside each projection, not only between
+projections. The plan to investigate:
+
+- Linearise the orifice law around the current Δp of each band, Q = Q* + G (Δp − Δp*) with conductance
+  G = dQ/dΔp (finite through the linear branch below 0.05 Pa).
+- Add it to the pressure equation as a conductance between the front cell and the back cell of each band: an
+  off-diagonal link across the solid rack, which keeps the matrix symmetric.
+- Solve pressure and gap flow together in each projection. The rack leakage then sets the room pressure
+  level, mass is conserved through the rack, and no artificial leakage is needed.
+- Verify as for the explicit option: zero-area identity, orifice law per band, mass and energy balance,
+  no oscillation, and time-step and grid study.
 
 ### Pressure-driven rack gaps (implemented as an option, off by default)
 
@@ -451,8 +491,13 @@ depends on the step by a factor of about 4. The option therefore stays off by de
 together with the step and grid, preferably on Standard or Fine.
 
 **Still open.** A comparison with published measurements of blanking-panel effects, when a suitable data set with
-documented gap areas and pressure readings is found. Gap flow inside the pressure solve (implicit), which would
-also allow a fully enclosed sealed hot aisle.
+documented gap areas and pressure readings is found. Gap flow inside the pressure solve (see "Future numerical
+development" under "Sealed containment"); it may also reduce the time-step sensitivity of the explicit coupling.
+
+**OpenFOAM export.** The exported case does not reproduce the rack gaps: every rack face keeps its fixed airflow.
+With pressure-driven gaps selected, the tool warns before exporting, and the case README states that its results
+correspond to a run without rack-gap flow. With the fixed share, the README gives the intake rise to add when
+comparing server inlets.
 
 **Limits of the method.** The vertical resolution is limited by the cells across the rack height (Quick has about 6
 cells over 2.2 m). Jets through individual gaps and leakage inside the rack between servers are not resolved,

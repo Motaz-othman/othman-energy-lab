@@ -78,7 +78,7 @@ const TIPS = {
   'Containment': 'None, cold-aisle or hot-aisle containment (also in the toolbar).',
   'Leakage': 'Open share of the containment panels, roofs and doors (0 = sealed, low 2 %, medium 5 %, high 10 %), modelled as a pressure loss through the panels; the open area is the same on every grid. Sealed: impermeable panels. Rack gaps are set separately under Advanced.',
   'Blanking gaps': 'Missing blanking panels and cable gaps in the racks. Fixed share: that share of the server airflow recirculates inside each rack (low 2 %, medium 5 %, high 10 % of the airflow). Pressure-driven: the open area of each rack face (low 0.5 %, medium 2 %, high 5 % of the face area). Independent of the containment leakage.',
-  'Rack gaps': 'Fixed: a constant recirculation share raises every server intake. Pressure-driven: the flow through the gap area follows the local cold-to-hot pressure difference at the bottom, middle and top of each rack, either way (bypass or recirculation); replaces the fixed share. Screening option, not yet validated.',
+  'Rack gaps': 'Fixed: a constant recirculation share raises every server intake. Pressure-driven: the flow through the gap area follows the local cold-to-hot pressure difference at the bottom, middle and top of each rack, either way (bypass or recirculation); replaces the fixed share. Screening option, not yet validated: the predicted bypass and recirculation are sensitive to the time step (about a factor of 4 between the Quick default step and 0.1 s).',
   'End-of-row doors': 'Doors at the ends of contained aisles.',
   'Supply air': 'Air temperature leaving the fan wall units.',
   'Pass criterion': 'ASHRAE A1 / A2 inlet ranges, or a custom maximum server inlet with an optional recommended band.',
@@ -397,6 +397,7 @@ export default function AirflowSim() {
   const cadModel = () => (rec && !stale ? rec.model : preview);
   const exportFoam = async () => {
     const m = cadModel(); if (!m) return;
+    if (m.gap && !window.confirm('This project uses pressure-driven rack gaps. The OpenFOAM case does not reproduce them: every rack keeps its fixed airflow with no gap flow, so its results correspond to a run without rack-gap flow (see README.md in the case). Export anyway?')) return;
     const JSZip = (await import('jszip')).default, zip = new JSZip(), dir = zip.folder('airflow-simulation-openfoam');
     for (const [n, t] of Object.entries(openFoamCase(m))) dir.file(n, t, n.startsWith('Allr') || n === 'Allclean' ? { unixPermissions: '755' } : undefined);
     dir.file('constant/triSurface/hall.stl', stl(m));
@@ -489,6 +490,7 @@ export default function AirflowSim() {
           <SegR label="Blanking gaps" v={blankingOf(inp)} on={set('blanking')} opts={[['low', 'Low'], ['medium', 'Med'], ['high', 'High']]} />
           <SegR label="Rack gaps" v={inp.rackGaps ?? 'fixed'} on={set('rackGaps')} opts={[['fixed', 'Fixed'], ['pressure', 'Pressure']]} />
         </>}
+        {inp.rackGaps === 'pressure' && <p className="af-check bad">▲ Pressure-driven rack gaps: bypass and recirculation are sensitive to the time step. Read them as a trend; not reproduced by the OpenFOAM export.</p>}
       </Sec>
 
       <Sec n={5} title="Operating conditions" err={secErr[5]} sum={`${fT(inp.tSup, 0)} · ${inp.cls === 'Custom' ? `max ${fT(inp.customMax ?? 27, 0)}` : inp.cls}${(inp.unitsOff ?? []).length || (inp.unitFail ?? 'none') !== 'none' ? ' · failure' : ''}`}>
@@ -1298,7 +1300,7 @@ function WsResults({ pre, rec, stale, busy, fT, fdT, fP, fQ, locate, sel, onExpo
         {grpRows.map(([k, v]) => <tr key={k}><th>Convergence, {k.toLowerCase()}</th><td className={v === 'met' ? '' : 's-warn'}>{v}</td></tr>)}
         <tr><th>Cells across aisles</th><td className={na.resolved ? '' : 's-warn'}>{aisleText(na)}</td></tr>
         {model.capped && <tr><th>Airflow per unit</th><td>requested {fQ(model.qWant)} · delivered {fQ(model.qEach)}</td></tr>}
-        {gapRows(rec).map(([k, v, u]) => <tr key={k}><th>{k}</th><td>{v} {u.replace(/ \(pressure-driven\)$/, '')}</td></tr>)}
+        {gapRows(rec).map(([k, v, u]) => <tr key={k}><th>{k}</th><td className={v === 'trend only' ? 's-warn' : ''}>{v === 'trend only' ? 'trend only: time-step sensitive' : `${v} ${u.replace(/ \(pressure-driven\)$/, '')}`}</td></tr>)}
       </tbody></table></details>
     {pbRows.length > 0 && <details className="ws-more"><summary>Rack static pressures</summary>
       <table className="ws-kv ws-pbt"><tbody>
@@ -1873,7 +1875,8 @@ function gapRows(rec) {
   return [['Rack gaps, opening area', +(g.openShare * 100).toFixed(1), '% of rack face (pressure-driven)'],
     ['Rack gaps, bypass cold → hot', +(g.bypassShare * 100).toFixed(2), '% of rack airflow'],
     ['Rack gaps, recirculation hot → cold', +(g.recircShare * 100).toFixed(2), '% of rack airflow'],
-    ['Rack gaps, largest recirculation', g.worst.id ? +(g.worst.pct * 100).toFixed(2) : 0, g.worst.id ? `% (${g.worst.id})` : '%']];
+    ['Rack gaps, largest recirculation', g.worst.id ? +(g.worst.pct * 100).toFixed(2) : 0, g.worst.id ? `% (${g.worst.id})` : '%'],
+    ['Rack gaps, reliability', 'trend only', 'bypass and recirculation are sensitive to the time step']];
 }
 
 /** Design basis of the report: the general engineering assumptions behind every scenario. */

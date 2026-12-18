@@ -348,8 +348,9 @@ export function checkInput(input: HallInput): string[] {
   // sealed hot-aisle containment with end doors encloses the hot aisles completely: the room's only outlet is then
   // through the racks, which draw a fixed airflow, so (1) the supply would have to equal the rack airflow exactly and
   // (2) the room pressure is set by nothing in the model (it is undetermined: verified, it drifts without bound).
-  // Not solvable in this screening model; open paths remain with open end doors or cold-aisle containment.
-  if (inp.containment === 'hot' && inp.leakage === 'sealed' && inp.endDoors) e.push('Sealed hot-aisle containment with end doors encloses the hot aisles completely. The racks draw a fixed airflow, so the room pressure would be set only by leakage through the racks, which this screening model cannot resolve. Choose a containment leakage level (Low is closest to sealed), or model the aisle without end doors.');
+  // Not yet supported by this solver (future item: gap flow coupled into the pressure solve); open paths remain with
+  // open end doors or cold-aisle containment.
+  if (inp.containment === 'hot' && inp.leakage === 'sealed' && inp.endDoors) e.push('Fully sealed hot aisles with closed end doors are not yet supported by this solver. The configuration is valid in practice, but the room pressure then depends on leakage through the racks, and the solver cannot yet couple that leakage with the pressure solution. Choose a low containment leakage level (closest to sealed), or model the aisle without end doors.');
   return e;
 }
 
