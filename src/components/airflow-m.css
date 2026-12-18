@@ -25,6 +25,10 @@
 .m-ib svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
 .m-head .m-menu { margin-left: auto; color: #d5dce5; }
 .m-menu2 { display: none; }
+.m-tbrun { padding: 0 4px; font-size: 15px; font-weight: 600; white-space: nowrap; color: var(--ws-ink); }
+.m-bl { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.08; }
+.m-bl b { font-weight: 600; }
+.m-bl small { font-size: 11px; font-weight: 500; opacity: .75; }
 
 /* simulation toolbar */
 .m-tb { display: flex; align-items: center; gap: 8px; padding: 0 10px; background: #fff; border-bottom: 1px solid var(--ws-sep); min-width: 0; }
@@ -113,12 +117,24 @@
 .af-m .m-canvas .af-3dbar span { display: none; }
 .af-m .m-canvas .af-3dbar { justify-content: flex-end; }
 .af-m .m-canvas .af-3dbar .af-btn { height: 36px; font-size: 14px; }
-.af-m .ws-nav { left: 8px; bottom: 8px; padding: 3px; }
+.af-m .ws-nav { left: 8px; bottom: 5px; padding: 2px; background: #243244; }      /* sits in its own strip under the drawing */
+.af-m .m-canvas::after { content: ""; position: absolute; left: 0; right: 0; bottom: 52px; border-top: 1px solid #2c3542; pointer-events: none; z-index: 3; }
+.af-m .m-canvas .af-3dwrap ~ .m-vexit, .af-m .m-canvas:has(.af-3dwrap)::after { display: none; }
 .af-m .ws-nav button { min-width: 40px; height: 40px; font-size: 13.5px; }
 .af-m .ws-nav svg { width: 17px; height: 17px; }
 .af-m .ws-nav button[aria-label=Pan] { display: none; }        /* one finger always pans on touch */
 .af-m .ws-navt { font-size: 13px; padding: 0 4px; }
 .af-m .ws-anno { font-size: 14px; max-width: calc(100% - 12px); }
+/* compact inspection panel at the bottom of the visualization (no leader line; the rack stays highlighted) */
+.af-m .ws-anno.m-insp { left: 8px; right: 8px; width: auto; max-width: none; max-height: 48%; overflow: auto; padding: 8px 10px 8px 12px; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: center; }
+.af-m .m-insp .ws-anh { grid-column: 1 / -1; display: flex; align-items: center; margin: 0; }
+.af-m .m-insp .ws-anh b { font-size: 14.5px; }
+.af-m .m-insp .ws-anh button { margin-left: auto; min-width: 36px; min-height: 30px; }
+.af-m .m-insp .ws-anv { grid-column: 1; display: flex; flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 8px; margin: 2px 0 0; }
+.af-m .m-insp .ws-anv b { font-size: 18px; }
+.af-m .m-insp .ws-anv span { font-size: 13.5px; }
+.af-m .m-insp .ws-andet { grid-column: 2; grid-row: 2; margin: 0; white-space: nowrap; }
+.af-m .m-insp .ws-anr, .af-m .m-insp .ws-ana { grid-column: 1 / -1; }
 .af-m .ws-anno button { min-height: 36px; font-size: 14px; }
 .af-m .ws-anh button { min-width: 36px; }
 .m-zones { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12.5px; color: #c9d2dd; }
@@ -213,12 +229,19 @@
 .af-m .ws-dlgb .af-r { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .af-m .ws-dlgb .af-r input { height: 44px; font-size: 16px; }
 
+/* View workspace: the header folds away (menu button moves into the toolbar; "Keep the header in View" in the menu) */
+.af-ws.af-m.inview { grid-template-rows: 0 52px 28px minmax(0, 1fr) calc(var(--m-nav) + env(safe-area-inset-bottom)); }
+.af-ws.af-m.stq { grid-template-rows: 0 52px 0 minmax(0, 1fr) calc(var(--m-nav) + env(safe-area-inset-bottom)); }
+.af-m.inview .m-head, .af-m.stq .m-status { visibility: hidden; overflow: hidden; padding-top: 0; }
+.af-m.inview .m-menu2 { display: inline-flex; color: var(--ws-ink2); }
+.af-m.inview .m-gw { display: none; }
+
 /* virtual keyboard open: give the inputs the room */
-.af-m.kbd { grid-template-rows: 0 52px 0 minmax(0, 1fr) 0; }
+.af-ws.af-m.kbd { grid-template-rows: 0 52px 0 minmax(0, 1fr) 0; }
 .af-m.kbd .m-head, .af-m.kbd .m-status, .af-m.kbd .m-nav { visibility: hidden; overflow: hidden; }
 
 /* full-screen visualization */
-.af-m.vmax { grid-template-rows: 0 0 0 minmax(0, 1fr) 0; }
+.af-ws.af-m.vmax { grid-template-rows: 0 0 0 minmax(0, 1fr) 0; }
 .af-m.vmax .m-head, .af-m.vmax .m-tb, .af-m.vmax .m-status, .af-m.vmax .m-nav, .af-m.vmax .m-vtabs, .af-m.vmax .m-vctl, .af-m.vmax .m-diagh, .af-m.vmax .m-slice { display: none; }
 
 /* landscape phones: header folds into the toolbar so the visualization keeps its height */
@@ -226,6 +249,13 @@
   .af-ws.af-m { --m-nav: 46px; grid-template-rows: 0 48px 0 minmax(0, 1fr) calc(var(--m-nav) + env(safe-area-inset-bottom)); }
   .af-m .m-head, .af-m .m-status { visibility: hidden; overflow: hidden; }
   .af-m .m-menu2 { display: inline-flex; color: var(--ws-ink2); }
+  .af-ws.af-m.inview, .af-ws.af-m.stq { grid-template-rows: 0 48px 0 minmax(0, 1fr) calc(var(--m-nav) + env(safe-area-inset-bottom)); }
+  .af-m .m-gw { display: none; }
+  .af-m .ws-nav { left: 6px; top: 6px; bottom: auto; flex-direction: column; }
+  .af-m .ws-nav .ws-navt { padding: 4px 0; font-size: 12px; }
+  .af-m .ws-nav .ws-navb { white-space: normal; width: 44px; font-size: 11px; line-height: 1.1; height: auto; padding: 4px 2px; }
+  .af-m .m-canvas::after { display: none; }
+  .af-m .ws-anno.m-insp { left: 64px; }
   .af-m .m-tb { padding-left: max(10px, env(safe-area-inset-left)); }
   .m-nav button { flex-direction: row; gap: 8px; }
   .m-nav svg { width: 20px; height: 20px; }
@@ -234,7 +264,7 @@
   .m-diagh { height: 40px; }
   .m-leg { padding: 4px 18px; }
   .af-m .m-leg .af-cb i { height: 9px; }
-  .m-view { display: grid; grid-template-columns: minmax(0, 1fr) min(320px, 40%); grid-template-rows: 40px 50px auto minmax(0, 1fr) auto 40px; }
+  .m-view { display: grid; grid-template-columns: minmax(0, 1fr) min(340px, 42%); grid-template-rows: 40px 50px auto minmax(0, 1fr) auto 40px; }
   .m-view > .m-canvas { grid-column: 1; grid-row: 1 / -1; }
   .m-view > .m-vtabs, .m-view > .m-vctl, .m-view > .m-slice, .m-view > .m-leg, .m-view > .m-diagh { grid-column: 2; border-left: 1px solid #2c3542; }
   .m-view > .m-vtabs { grid-row: 1; } .m-view > .m-vctl { grid-row: 2; } .m-view > .m-slice { grid-row: 3; } .m-view > .m-leg { grid-row: 5; } .m-view > .m-diagh { grid-row: 6; }
