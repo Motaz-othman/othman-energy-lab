@@ -1,6 +1,7 @@
 // Data Hall Airflow Simulation: React island. Inputs (left), run bar + views (centre), results datasheet (right).
 // Every result comes from the FFD simulation (src/lib/airflowsim), run in a Web Worker; SI inside, I-P at the edges.
 import { Component, Fragment, createContext, lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { DEFAULT_INPUT, GRID, LEAK_FRACTION, buildModel, checkInput, resolveInput, rackId, serverCount } from '../lib/airflowsim/ffdmodel';
 import { modelRunOptions } from '../lib/airflowsim/ffdrunner';
 import { runFfd, FfdCancelled } from '../lib/airflowsim/ffdclient';
@@ -159,6 +160,13 @@ export default function AirflowSim() {
   const [speed, setSpeed] = useState(1);            // machine factor for the estimates
   const handle = useRef(null), stopAll = useRef(false);
   useEffect(() => { setSpeed(machineFactor()); }, []);
+  const [boot, setBoot] = useState(true);
+  useEffect(() => {
+    let done = false; const fin = () => { if (!done) { done = true; setBoot(false); } };
+    fetch(wasmUrl()).then((r2) => r2.arrayBuffer()).then(fin, fin);   // warms the cache the worker loads from; a failure is reported by the run itself
+    const t = setTimeout(fin, 4000);
+    return () => clearTimeout(t);
+  }, []);
 
   const U = (q) => UNITS[sys][q];
   const T = (c) => U('T').fromSI(c), fT = (c, d = 1) => `${fmtN(T(c), d)} ${U('T').label}`;
@@ -187,7 +195,7 @@ export default function AirflowSim() {
   const [conTouched, setConTouched] = useState(false);
   const [zm, setZm] = useState({ s: 1, x: 0, y: 0 }), zmKeep = useRef(null);
   // phone / tablet app state: workspace tab, bottom sheet, diagnostics drawer, full-screen view, keyboard open, slice row
-  const [mTab, setMTab] = useState('setup'), [sheet, setSheet] = useState(null), [diag, setDiag] = useState(false), [vmax, setVmax] = useState(false), [kbd, setKbd] = useState(false), [sliceOpen, setSliceOpen] = useState(false), backTab = useRef(null), [hdrPin, setHdrPin] = useState(false), [land, setLand] = useState(false);
+  const [mTab, setMTab] = useState('setup'), [sheet, setSheet] = useState(null), [diag, setDiag] = useState(false), [vmax, setVmax] = useState(false), [kbd, setKbd] = useState(false), [sliceOpen, setSliceOpen] = useState(false), backTab = useRef(null), [hdrPin, setHdrPin] = useState(false), [land, setLand] = useState(false), [inspEl, setInspEl] = useState(null);
   useEffect(() => { const q = window.matchMedia('(orientation: landscape) and (max-height: 540px)'), f = () => setLand(q.matches); f(); q.addEventListener('change', f); return () => q.removeEventListener('change', f); }, []);
   useEffect(() => { setHdrPin(store.get('af-m-hdr') === '1'); }, []);
   useEffect(() => { const f = () => { if (!document.fullscreenElement) setVmax(false); }; document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f); }, []);
@@ -507,6 +515,7 @@ export default function AirflowSim() {
     if (rec && stale) return { k: 'warn', t: 'Results outdated', d: 'inputs changed · rerun required' };
     if (rec && !rec.result.converged) return { k: 'warn', t: rec.result.stopped ? 'Stopped · not converged' : 'Completed without convergence', d: `${rec.result.steps} steps` };
     if (rec) return { k: 'ok', t: 'Converged', d: `${rec.result.steps} steps` };
+    if (boot) return { k: 'idle', t: 'Initializing', d: 'loading the solver' };
     return { k: 'idle', t: 'Ready', d: 'not run' };
   })();
   const gotoSec = (n) => { setLay((l) => ({ ...l, cfg: true, max: false })); setTimeout(() => { const d = document.querySelector(`.ws-cfg details[data-sec="${n}"]`); if (d) { d.open = true; d.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); const i = d.querySelector('input,select'); i?.focus({ preventScroll: true }); } }, 30); };
@@ -598,8 +607,8 @@ export default function AirflowSim() {
             <button type="button" role="menuitem" data-export="json" onClick={act2(() => saveP2())}>Project <em>JSON</em></button>
             <button type="button" role="menuitem" data-export="openfoam" onClick={act2(exportFoam)} disabled={!cadModel()}>OpenFOAM case <em><b className="ws-beta">BETA</b> not yet tested in OpenFOAM</em></button>
           </WsMenu>
-          {!busy ? <button type="button" className="ws-run" onClick={() => { setSel(null); onRun(); }} disabled={problems.length > 0} title={problems.length ? 'Fix the input errors first' : 'Run the simulation'}>
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2v12l10-6z" /></svg>Run</button>
+          {!busy ? <button type="button" className="ws-run" onClick={() => { if (boot) return; setSel(null); onRun(); }} disabled={problems.length > 0 || boot} aria-busy={boot} title={boot ? 'Initializing the solver' : problems.length ? 'Fix the input errors first' : 'Run the simulation'}>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2v12l10-6z" /></svg>{boot ? 'Initializing' : 'Run'}</button>
             : <span className="ws-runbusy"><button type="button" className="ws-stop" onClick={onStop} title="Stop and keep the result so far (marked not converged)"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10" /></svg>Stop</button>
               <button type="button" className="ws-cancel" onClick={onCancel} title="Cancel and discard the run">Cancel</button></span>}
         </div>
@@ -721,7 +730,7 @@ export default function AirflowSim() {
             <button type="button" className="m-tbb" onClick={() => setSheet('scen')} aria-haspopup="dialog"><span>S{scen.indexOf(cur) + 1} {cur.name}</span><svg className="ws-dd" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" /></svg></button>
             <button type="button" className="m-tbb" onClick={() => setSheet('grid')} aria-haspopup="dialog"><span>{MODES.find(([m]) => m === mode)[1]}<span className="m-gw"> grid</span></span><svg className="ws-dd" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" /></svg></button></>}
           <button type="button" className="m-ib m-menu2" onClick={() => setSheet('menu')} aria-label="Application menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></svg></button>
-          {!busy ? <button type="button" className="ws-run m-run" onClick={mRun} disabled={problems.length > 0}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2v12l10-6z" /></svg>Run</button>
+          {!busy ? <button type="button" className="ws-run m-run" onClick={() => { if (!boot) mRun(); }} disabled={problems.length > 0 || boot} aria-busy={boot}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2v12l10-6z" /></svg>{boot ? 'Initializing' : 'Run'}</button>
             : <span className="m-runbusy"><button type="button" className="ws-stop" onClick={onStop} aria-label="Stop and keep the result so far"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10" /></svg><span className="m-bl"><b>Stop</b><small>keep result</small></span></button>
               <button type="button" className="ws-cancel" onClick={onCancel} aria-label="Cancel and discard the run"><span className="m-bl"><b>Cancel</b><small>discard</small></span></button></span>}
         </div>
@@ -763,10 +772,11 @@ export default function AirflowSim() {
                 : view === '3d' ? <View3D model={model} rec={live} z={zCut} lim={lim} fT={fT} scalar={scalar} lines={lines} labelOf={(t) => partLabel(model, live, t, fT, fP)} />
                   : <WsMap model={model} rec={live} view={view} cut={cut} vec={vec} layer={layer} lim={lim} fT={fT} fL={fL} fV={fV} fP={fP} sys={sys} scalar={scalar} mesh={mesh} lines={lines} disp={disp}
                     zm={zm} setZm={setZm} zmKeep={zmKeep} sel={sel} selInfo={selInfo} onSelect={(s) => { setSel(s); setPrevView(null); backTab.current = null; }} placing={placing != null} onPick={!busy ? (h) => { if (h.rack && !placing) { mGoSec(2); setTimeout(() => focusRack(h.rack), 60); } else onPick(h); } : null}
-                    onBack={mBack} onEdit={(id) => { setLvl((l) => (l === 'quick' ? 'detailed' : l)); mGoSec(2); setTimeout(() => focusRack(id), 90); }} onLocateServer={(s) => locate(s)} onMax={toggleMax} max={vmax} compact reserveB={land ? 0 : 52} reserveL={land ? 58 : 0} />}
+                    onBack={mBack} onEdit={(id) => { setLvl((l) => (l === 'quick' ? 'detailed' : l)); mGoSec(2); setTimeout(() => focusRack(id), 90); }} onLocateServer={(s) => locate(s)} onMax={toggleMax} max={vmax} compact reserveB={land ? 0 : 52} reserveL={land ? 58 : 0} inspSlot={land ? inspEl : null} />}
                             {stale && rec && <div className="ws-stale m-stale">Results outdated: inputs changed after this run. Run again.</div>}
               {vmax && <button type="button" className="m-vexit" onClick={toggleMax} aria-label="Exit full screen"><svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /></svg></button>}
             </div>
+            <div className="m-inspslot" ref={setInspEl} />
             {model && <div className={`m-leg${live ? '' : ' off'}`}><ColorBar kind={fld} conv={convS(fld)} lo={(rng ?? auto)[0]} hi={(rng ?? auto)[1]} bands={bands} />
               {zones && <span className="m-zones">Static pressure vs {pref === 'room' ? 'room mean' : pref}: {['cold', 'hot', 'ceiling'].filter((k) => k !== pref).map((k) => <span key={k}>{k} <b>{Number.isFinite(zones[k]) ? fP(zones[k] - (zones[pref] || 0)) : '–'}</b></span>)}</span>}
               {layer === 'dp' && view !== '3d' && <span className="af-key"><i className="k-dp" />Hot side above cold side</span>}</div>}
@@ -901,7 +911,7 @@ function WsMenu({ id, label, menu, setMenu, children, right, cls = '', disabled 
 }
 
 /** Fill a box with the view: centred, undistorted; mouse wheel zoom, drag to pan, click to select, double-click to fit. */
-function WsMap({ model, rec, view, cut, vec, layer, lim, fT, fL, fV, fP, sys, scalar, mesh, lines, disp, zm, setZm, zmKeep, sel, selInfo, onSelect, placing, onPick, onBack, onEdit, onLocateServer, onMax, max, compact = false, reserveB = 0, reserveL = 0 }) {
+function WsMap({ model, rec, view, cut, vec, layer, lim, fT, fL, fV, fP, sys, scalar, mesh, lines, disp, zm, setZm, zmKeep, sel, selInfo, onSelect, placing, onPick, onBack, onEdit, onLocateServer, onMax, max, compact = false, reserveB = 0, reserveL = 0, inspSlot = null }) {
   const box = useRef(null), cv = useRef(null), tr = useRef(null), drag = useRef(null);
   const [bx, setBx] = useState({ W: 800, H: 500 });
   const [probe, setProbe] = useState(null), [over, setOver] = useState(false), [fontOk, setFontOk] = useState(0);
@@ -923,7 +933,7 @@ function WsMap({ model, rec, view, cut, vec, layer, lim, fT, fL, fV, fP, sys, sc
   }, []);
   useEffect(() => { if (zmKeep?.current) { setZm(zmKeep.current); zmKeep.current = null; } else setZm({ s: 1, x: 0, y: 0 }); }, [view]);
   const [panelH, setPanelH] = useState(0), annoEl = useRef(null), panKey = useRef('');
-  const resB = reserveB + (compact && sel && panelH ? panelH + 8 : 0);    // phones: the drawing fits above the inspection panel and the navigation strip
+  const resB = reserveB + (compact && sel && panelH && !inspSlot ? panelH + 8 : 0);    // phones: the drawing fits above the inspection panel and the navigation strip
   const { w, h } = fitSize(model, view, bx.W - 16 - reserveL, bx.H - 16 - resB);
   const left = reserveL + Math.round((bx.W - reserveL - w) / 2), top = Math.round((bx.H - resB - h) / 2);   // reserveL: column for the navigation controls (phone landscape)   // reserveB: strip under the drawing for the navigation controls (phones)
   const rq = zm.s > 2.2 ? 3 : zm.s > 1.2 ? 2 : 1;                // backing resolution follows the zoom (sharp lines and text)
@@ -1019,7 +1029,7 @@ function WsMap({ model, rec, view, cut, vec, layer, lim, fT, fL, fV, fP, sys, sc
   useEffect(() => {
     const ph = compact && anno && annoEl.current ? annoEl.current.offsetHeight : 0;
     if (Math.abs(ph - panelH) > 2) setPanelH(ph);
-    if (!compact || !anno || !annoEl.current || zm.s < 1.001) return;     // zoomed in: pan the selected rack clear of the panel
+    if (!compact || inspSlot || !anno || !annoEl.current || zm.s < 1.001) return;     // zoomed in: pan the selected rack clear of the panel
     const key = `${JSON.stringify(sel)}|${det}`; if (panKey.current === key) return; panKey.current = key;   // once per selection
     const lo = bx.H - reserveB - ph - 14, R = anno.R;
     let dy = 0;
@@ -1038,7 +1048,7 @@ function WsMap({ model, rec, view, cut, vec, layer, lim, fT, fL, fV, fP, sys, sc
       <rect x={anno.R.x - 2} y={anno.R.y - 2} width={Math.max(4, anno.R.w + 4)} height={Math.max(4, anno.R.h + 4)} className={`hl c-${selInfo.crit.c}`} />
       {!compact && <><polyline points={`${anno.ax + 2},${anno.ay} ${anno.ex},${anno.ey}`} className="ld" /><circle cx={anno.ax + 2} cy={anno.ay} r="2.5" className="dot" /></>}
     </svg>}
-    {anno && <div ref={annoEl} className={`ws-anno${compact ? ' m-insp' : ''}`} style={compact ? { bottom: reserveB + 6 } : { left: anno.lx, top: anno.ly, width: anno.LW }} role="status" onClickCapture={(e) => { if (Date.now() - selAt.current < 450) { e.stopPropagation(); e.preventDefault(); } }}>
+    {anno && (inspSlot ? createPortal(<div ref={annoEl} className={`ws-anno${compact ? ' m-insp' : ''}`} style={inspSlot ? undefined : compact ? { bottom: reserveB + 6 } : { left: anno.lx, top: anno.ly, width: anno.LW }} role="status" onClickCapture={(e) => { if (Date.now() - selAt.current < 450) { e.stopPropagation(); e.preventDefault(); } }}>
       <div className="ws-anh"><b>{selInfo.head}</b><button type="button" onClick={() => onSelect(null)} aria-label="Close the note">×</button></div>
       <div className={`ws-anv c-${selInfo.crit.c}`}><b>{selInfo.val}</b><span>{selInfo.crit.t}</span></div>
       {!det ? <button type="button" className="ws-andet" onClick={() => setDet(true)}>View details →</button> : <>
@@ -1049,7 +1059,18 @@ function WsMap({ model, rec, view, cut, vec, layer, lim, fT, fL, fV, fP, sys, sc
           {onBack && <button type="button" onClick={onBack}>← Previous view</button>}
           <button type="button" onClick={() => setDet(false)}>Less</button>
         </div></>}
-    </div>}
+    </div>, inspSlot) : <div ref={annoEl} className={`ws-anno${compact ? ' m-insp' : ''}`} style={inspSlot ? undefined : compact ? { bottom: reserveB + 6 } : { left: anno.lx, top: anno.ly, width: anno.LW }} role="status" onClickCapture={(e) => { if (Date.now() - selAt.current < 450) { e.stopPropagation(); e.preventDefault(); } }}>
+      <div className="ws-anh"><b>{selInfo.head}</b><button type="button" onClick={() => onSelect(null)} aria-label="Close the note">×</button></div>
+      <div className={`ws-anv c-${selInfo.crit.c}`}><b>{selInfo.val}</b><span>{selInfo.crit.t}</span></div>
+      {!det ? <button type="button" className="ws-andet" onClick={() => setDet(true)}>View details →</button> : <>
+        {selInfo.rows.map((t) => <div key={t} className="ws-anr">{t}</div>)}
+        <div className="ws-ana">
+          {sel.kind === 'rack' && selInfo.hotSrv && <button type="button" onClick={() => onLocateServer({ kind: 'server', rack: sel.id, n: selInfo.hotSrv.n })}>Server elevation</button>}
+          {sel.kind === 'rack' && <button type="button" onClick={() => onEdit(sel.id)}>Edit rack load</button>}
+          {onBack && <button type="button" onClick={onBack}>← Previous view</button>}
+          <button type="button" onClick={() => setDet(false)}>Less</button>
+        </div></>}
+    </div>)}
     {probe && !drag.current && <span className="ws-probe" style={{ left: Math.min(probe.px + 14, bx.W - 230), top: Math.max(4, probe.py - (probe.grid ? 108 : 34)) }}>
       {probe.grid ? <span className="ws-pg">{probe.grid.map(([k, v]) => <Fragment key={k}><span>{k}</span><b>{v}</b></Fragment>)}</span> : probe.text}</span>}
     <div className="ws-nav" role="toolbar" aria-label="View navigation">

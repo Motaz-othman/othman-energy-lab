@@ -150,6 +150,7 @@
 .af-m .m-leg .af-cb i { display: block; height: 12px; width: 100%; border: 1px solid #3a4656; }
 .af-m .m-leg .af-cbt { display: flex; justify-content: space-between; margin-top: 3px; font-size: 13px; color: #e6ebf1; }
 .af-m .m-leg .af-key { font-size: 12.5px; color: #c9d2dd; }
+.m-inspslot { display: none; }
 .m-diagh { flex: none; display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 16px; border: 0; border-top: 1px solid var(--ws-sep); background: #fff; color: var(--ws-ink); font-size: 15px; text-align: left; }
 .m-diagh svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.6; margin-left: 2px; }
 .m-dst { font-weight: 500; }
@@ -256,6 +257,11 @@
   .af-m .ws-nav .ws-navb { white-space: normal; width: 44px; font-size: 11px; line-height: 1.1; height: auto; padding: 4px 2px; }
   .af-m .m-canvas::after { display: none; }
   .af-m .ws-anno.m-insp { left: 64px; }
+  .m-view > .m-inspslot { display: block; grid-column: 2; grid-row: 4; min-height: 0; overflow: auto; padding: 6px 8px; border-left: 1px solid #2c3542; background: var(--ws-viz); }
+  .af-m .m-inspslot .ws-anno.m-insp { position: static; left: auto; right: auto; bottom: auto; max-height: none; box-shadow: none; }
+  .m-view:has(> .m-inspslot:not(:empty)) > .m-leg .m-zones, .m-view:has(> .m-inspslot:not(:empty)) > .m-leg .af-key, .m-view:has(> .m-inspslot:not(:empty)) > .m-leg .af-cbar > b { display: none; }
+  .m-view:has(> .m-inspslot:not(:empty)) > .m-leg { padding: 4px 14px 2px; }
+  .af-m .m-inspslot .ws-anno.m-insp { padding: 6px 8px 6px 10px; }
   .af-m .m-tb { padding-left: max(10px, env(safe-area-inset-left)); }
   .m-nav button { flex-direction: row; gap: 8px; }
   .m-nav svg { width: 20px; height: 20px; }
