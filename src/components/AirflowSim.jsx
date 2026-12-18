@@ -11,6 +11,7 @@ import { UNITS } from '../lib/airflowsim/units';
 import { VALIDATION } from '../lib/airflowsim/validation';
 import { stl, csv, projectJson, readProject } from '../lib/airflowsim/exports';
 import { openFoamCase } from '../lib/airflowsim/openfoam';
+import { EXAMPLE_FILE, fetchExample, modelHash, sha256 } from '../lib/airflowsim/example';
 import { SCALARS, scalarAt, autoRange, cssScale, colourOf, streamlines, meshStats, pressureZones } from '../lib/airflowsim/scalars';
 import { estimate, remainingSteps, stepMs, calibrate, fmtDur, machineFactor } from '../lib/airflowsim/estimate';
 import { drawView, fitSize, viewHeight, viewGeom, pick, rackAt, unitAt } from './airflowDraw.js';
@@ -124,6 +125,14 @@ function CalcR({ label, value, unit, tip }) {
   return <div className="af-r af-calc"><span className="af-lbl">{label}{tip ? <Tip k={label} t={tip} /> : <Tip k={label} />}</span><b>{value}</b><span className="af-u">{unit}</span></div>;
 }
 function wasmUrl() { return new URL('../../airflow/ffd.wasm', location.href).href; }
+let wasmP = null;   // one download of the solver: warms the cache the worker loads from and gives the build hash
+const wasmBytes = () => (wasmP ??= fetch(wasmUrl()).then((r) => { if (!r.ok) throw new Error(`solver ${r.status}`); return r.arrayBuffer(); }).catch((e) => { wasmP = null; throw e; }));
+// phone / tablet project kept on the device (IndexedDB: inputs, workspace and the latest results)
+const idb = (() => {
+  const open = () => new Promise((res, rej) => { const q = indexedDB.open('oel-airflow', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+  const tx = (m, fn) => open().then((db) => new Promise((res, rej) => { const t = db.transaction('kv', m), q = fn(t.objectStore('kv')); t.oncomplete = () => { res(q.result); db.close(); }; t.onerror = () => { rej(t.error); db.close(); }; }));
+  return { get: (k) => tx('readonly', (o) => o.get(k)), set: (k, v) => tx('readwrite', (o) => o.put(v, k)) };
+})();
 
 export default function AirflowSim() {
   const [sys, setSys] = useState('SI');
@@ -163,7 +172,7 @@ export default function AirflowSim() {
   const [boot, setBoot] = useState(true);
   useEffect(() => {
     let done = false; const fin = () => { if (!done) { done = true; setBoot(false); } };
-    fetch(wasmUrl()).then((r2) => r2.arrayBuffer()).then(fin, fin);   // warms the cache the worker loads from; a failure is reported by the run itself
+    wasmBytes().then(fin, fin);   // a failure is reported by the run itself
     const t = setTimeout(fin, 4000);
     return () => clearTimeout(t);
   }, []);
@@ -195,9 +204,51 @@ export default function AirflowSim() {
   const [conTouched, setConTouched] = useState(false);
   const [zm, setZm] = useState({ s: 1, x: 0, y: 0 }), zmKeep = useRef(null);
   // phone / tablet app state: workspace tab, bottom sheet, diagnostics drawer, full-screen view, keyboard open, slice row
-  const [mTab, setMTab] = useState('setup'), [sheet, setSheet] = useState(null), [diag, setDiag] = useState(false), [vmax, setVmax] = useState(false), [kbd, setKbd] = useState(false), [sliceOpen, setSliceOpen] = useState(false), backTab = useRef(null), [hdrPin, setHdrPin] = useState(false), [land, setLand] = useState(false), [inspEl, setInspEl] = useState(null);
+  const [mTab, setMTab] = useState('view'), [sheet, setSheet] = useState(null), [diag, setDiag] = useState(false), [vmax, setVmax] = useState(false), [kbd, setKbd] = useState(false), [sliceOpen, setSliceOpen] = useState(false), backTab = useRef(null), [hdrPin, setHdrPin] = useState(false), [land, setLand] = useState(false), [inspEl, setInspEl] = useState(null);
   useEffect(() => { const q = window.matchMedia('(orientation: landscape) and (max-height: 540px)'), f = () => setLand(q.matches); f(); q.addEventListener('change', f); return () => q.removeEventListener('change', f); }, []);
   useEffect(() => { setHdrPin(store.get('af-m-hdr') === '1'); }, []);
+  // worked example: a genuine precomputed solver result (Quick grid), used only when it matches this build
+  const [exLoad, setExLoad] = useState(false), exRef = useRef(null), mobile0 = useRef(null), restored = useRef(false);
+  const recOfRun = (i2, m2, result, wall, example) => { const m = buildModel(i2, m2); return { key: keyOf(i2, m2), inp: i2, mode: m2, model: m, result, field: makeField(m, result), sum: summarise(m, result), wall, ...(example ? { example } : {}) }; };
+  const addRec = (r) => { setRuns((list) => [r, ...list.filter((x) => x.key !== r.key)].slice(0, 16)); const k = JSON.stringify(r.inp); setScen((list) => list.map((x) => (JSON.stringify(x.inp) === k ? { ...x, rec: r } : x))); };
+  const loadExample = async () => {
+    if (exRef.current) return exRef.current;
+    const [ex, wb] = await Promise.all([fetchExample(new URL(`../../airflow/${EXAMPLE_FILE}`, location.href).href), wasmBytes()]);
+    if (!ex) throw new Error('worked example not available');
+    const m = buildModel(DEFAULT_INPUT, 'quick');
+    if (ex.header.input !== JSON.stringify(DEFAULT_INPUT) || ex.header.modelHash !== await modelHash(m.files, modelRunOptions(m)) || ex.header.wasmHash !== await sha256(wb)) throw new Error('worked example does not match this solver build');
+    exRef.current = recOfRun(DEFAULT_INPUT, 'quick', ex.result, ex.result.ms, { generated: ex.header.generated, build: ex.header.wasmHash.slice(0, 8) });
+    return exRef.current;
+  };
+  const showExample = () => { setExLoad(true); return loadExample().then(addRec, (e) => console.warn(e.message)).finally(() => setExLoad(false)); };
+  useEffect(() => {   // phone / tablet: restore the project kept on this device, else open the worked example (desktop opening unchanged)
+    if (window.matchMedia(WIDE).matches) { mobile0.current = false; return; }
+    mobile0.current = true;
+    idb.get('proj').catch(() => null).then((p) => {
+      const ok = p && p.v === 1 && Array.isArray(p.scen) && p.scen.length > 0;
+      if (ok) {
+        setScen(p.scen); setAct(p.act); setMode(p.mode); setSys(p.sys); setLvl(p.lvl); setMTab(p.mTab || 'view'); if (p.vis) { setView(p.vis.view); setFld(p.vis.fld); setZCut(p.vis.zCut); }
+        savedRef.current = JSON.stringify(p.scen.map((x) => x.inp));
+        [...(p.runs ?? [])].reverse().forEach((u) => { try { addRec(recOfRun(u.inp, u.mode, u.result, u.wall)); } catch { /* skip a run the current model cannot read */ } });
+      }
+      restored.current = true;
+      const s0 = ok ? p.scen.find((x) => x.id === p.act) ?? p.scen[0] : null, kEx = keyOf(DEFAULT_INPUT, 'quick');
+      if (!ok || (JSON.stringify(s0.inp) === JSON.stringify(DEFAULT_INPUT) && p.mode === 'quick' && !(p.runs ?? []).some((u) => keyOf(u.inp, u.mode) === kEx))) showExample();
+    });
+  }, []);
+  useEffect(() => {   // keep the phone project on the device: inputs, workspace and the three latest own runs
+    if (!mobile0.current || !restored.current) return;
+    const t = setTimeout(() => {
+      const own = runs.filter((r) => !r.example).slice(0, 3).map((r) => ({ inp: r.inp, mode: r.mode, result: r.result, wall: r.wall }));
+      idb.set('proj', { v: 1, scen: scen.map(({ rec: _r, ...x }) => x), act, mode, sys, lvl, mTab, vis: { view, fld, zCut }, runs: own }).catch(() => {});
+      savedRef.current = JSON.stringify(scen.map((x) => x.inp));
+    }, 500);
+    return () => clearTimeout(t);
+  }, [scen, act, mode, sys, lvl, mTab, runs, view, fld, zCut]);
+  const resetExample = () => {   // explicit reset: example inputs and its precomputed results (asks before replacing own inputs)
+    if (JSON.stringify(inp) !== JSON.stringify(DEFAULT_INPUT) && !window.confirm(`Replace the inputs of S${scen.indexOf(cur) + 1} ${cur.name} with the worked example?`)) return false;
+    setInp(DEFAULT_INPUT); setMode('quick'); showExample(); return true;
+  };
   useEffect(() => { const f = () => { if (!document.fullscreenElement) setVmax(false); }; document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f); }, []);
   const [lay, setLay] = useState(LAY0), layLoaded = useRef(false);
   const savedRef = useRef(JSON.stringify([DEFAULT_INPUT]));
@@ -513,9 +564,11 @@ export default function AirflowSim() {
     if (err) return { k: 'bad', t: 'Solver failure', d: 'see Log', go: () => { setConTab('log'); setLay((l) => ({ ...l, con: l.con === 'collapsed' ? 'compact' : l.con })); } };
     if (cancelled) return { k: 'warn', t: 'Cancelled', d: 'run discarded' };
     if (rec && stale) return { k: 'warn', t: 'Results outdated', d: 'inputs changed · rerun required' };
+    if (rec && rec.example) return { k: 'ok', t: 'Worked example', d: `precomputed result · converged · ${rec.result.steps} steps` };
     if (rec && !rec.result.converged) return { k: 'warn', t: rec.result.stopped ? 'Stopped · not converged' : 'Completed without convergence', d: `${rec.result.steps} steps` };
     if (rec) return { k: 'ok', t: 'Converged', d: `${rec.result.steps} steps` };
     if (boot) return { k: 'idle', t: 'Initializing', d: 'loading the solver' };
+    if (exLoad) return { k: 'idle', t: 'Loading worked example', d: 'precomputed result' };
     return { k: 'idle', t: 'Ready', d: 'not run' };
   })();
   const gotoSec = (n) => { setLay((l) => ({ ...l, cfg: true, max: false })); setTimeout(() => { const d = document.querySelector(`.ws-cfg details[data-sec="${n}"]`); if (d) { d.open = true; d.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); const i = d.querySelector('input,select'); i?.focus({ preventScroll: true }); } }, 30); };
@@ -623,7 +676,7 @@ export default function AirflowSim() {
             <div className="ws-cfgb">
               {problems.length > 0 && <ul className="ws-errs" role="alert">{problems.map((p) => <li key={p}><button type="button" onClick={() => gotoSec(secOfProblem(p))}>{p}</button></li>)}</ul>}
               {inputSecs}
-              <div className="ws-cfgf"><button type="button" className="af-link" onClick={() => setInp(DEFAULT_INPUT)}>Reset to the worked example</button></div>
+              <div className="ws-cfgf"><button type="button" className="af-link" onClick={resetExample}>Reset to the worked example</button></div>
             </div>
           </aside> : <button type="button" className="ws-rail" onClick={() => setLay((l) => ({ ...l, cfg: true }))} title="Show the configuration panel"><svg viewBox="0 0 16 16"><path d="M6 3l5 5-5 5" /></svg><span>Configuration</span></button>}
           {lay.cfg && <div className="ws-split v" onPointerDown={drag('cfg')} onDoubleClick={() => setLay((l) => ({ ...l, cfgW: null }))} role="separator" aria-orientation="vertical" aria-label="Resize the configuration panel" />}
@@ -717,7 +770,7 @@ export default function AirflowSim() {
   const tabsN = [['setup', 'Setup'], ['view', 'View'], ['results', 'Results']];
   return (
     <WsCtx.Provider value={true}>
-      <div className={`af-ws af-m${vmax ? ' vmax' : ''}${kbd ? ' kbd' : ''}${mTab === 'view' && !hdrPin ? ' inview' : ''}${mTab === 'view' && !hdrPin && (status.k === 'ok' || status.k === 'idle') ? ' stq' : ''}`} onFocus={(e) => { if (e.target.matches?.('input:not([type=checkbox]):not([type=range]):not([type=file]),select,textarea')) setKbd(true); }} onBlur={() => setKbd(false)}>
+      <div className={`af-ws af-m${vmax ? ' vmax' : ''}${kbd ? ' kbd' : ''}${mTab === 'view' && !hdrPin ? ' inview' : ''}${mTab === 'view' && !hdrPin && (status.k === 'ok' || status.k === 'idle') && !live?.example && !exLoad ? ' stq' : ''}`} onFocus={(e) => { if (e.target.matches?.('input:not([type=checkbox]):not([type=range]):not([type=file]),select,textarea')) setKbd(true); }} onBlur={() => setKbd(false)}>
         {/* application header */}
         <header className="m-head">
           <a className="m-brand" href="/" aria-label="Othman Energy Lab home">OEL</a><i aria-hidden="true" /><h1>Airflow Simulation</h1>
@@ -749,7 +802,7 @@ export default function AirflowSim() {
               <div className="ws-cfgb">
                 {problems.length > 0 && <ul className="ws-errs" role="alert">{problems.map((p) => <li key={p}><button type="button" onClick={() => gotoSec(secOfProblem(p))}>{p}</button></li>)}</ul>}
                 {inputSecs}
-                <div className="ws-cfgf"><button type="button" className="af-link" onClick={() => setInp(DEFAULT_INPUT)}>Reset to the worked example</button></div>
+                <div className="ws-cfgf"><button type="button" className="af-link" onClick={resetExample}>Reset to the worked example</button></div>
               </div>
             </div>
           </section>
@@ -781,14 +834,14 @@ export default function AirflowSim() {
               {zones && <span className="m-zones">Static pressure vs {pref === 'room' ? 'room mean' : pref}: {['cold', 'hot', 'ceiling'].filter((k) => k !== pref).map((k) => <span key={k}>{k} <b>{Number.isFinite(zones[k]) ? fP(zones[k] - (zones[pref] || 0)) : '–'}</b></span>)}</span>}
               {layer === 'dp' && view !== '3d' && <span className="af-key"><i className="k-dp" />Hot side above cold side</span>}</div>}
             <button type="button" className="m-diagh" onClick={() => setDiag(true)} aria-haspopup="dialog">
-              <span className={`m-dst s-${status.k}`}>{busy ? `Running · step ${busy.jobs.find((j) => !j.done)?.prog?.steps ?? 0}` : live ? (live.result.converged ? 'Converged' : 'Not converged') : stale ? 'Outdated' : err ? 'Failed' : 'Not run'}</span>
+              <span className={`m-dst s-${status.k}`}>{busy ? `Running · step ${busy.jobs.find((j) => !j.done)?.prog?.steps ?? 0}` : live ? (live.example ? 'Worked example' : live.result.converged ? 'Converged' : 'Not converged') : stale ? 'Outdated' : err ? 'Failed' : 'Not run'}</span>
               <span className="m-dsep" aria-hidden="true">·</span>Diagnostics<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 6.5 5 3.5 8 6.5" /></svg></button>
           </section>
 
           {/* Results */}
           <section className={`m-ws ws-res m-res${mTab === 'results' ? ' on' : ''}`} aria-label="Engineering results" aria-hidden={mTab !== 'results'}>
             <div className="m-ph"><h2>Engineering results</h2><span className="ws-phs">{rec ? `S${scen.indexOf(cur) + 1} ${cur.name}` : ''}</span></div>
-            <WsResults onShowDp={mShowDp} pre={{ itKW, nRacks: inp.rows * inp.racksPerRow, flow, cells: counts[mode], h: GRID[mode].h, modeName: MODES.find(([m]) => m === mode)[1], warn: preview?.warnings ?? [] }} rec={rec} stale={stale} busy={busy} fT={fT} fdT={fdT} fP={fP} fQ={fQ} locate={mLocate} sel={sel} onExport={() => setSheet('export')} est={est(mode)} mode={mode} problems={problems} />
+            <WsResults narrow onShowDp={mShowDp} pre={{ itKW, nRacks: inp.rows * inp.racksPerRow, flow, cells: counts[mode], h: GRID[mode].h, modeName: MODES.find(([m]) => m === mode)[1], warn: preview?.warnings ?? [] }} rec={rec} stale={stale} busy={busy} fT={fT} fdT={fdT} fP={fP} fQ={fQ} locate={mLocate} sel={sel} onExport={() => setSheet('export')} est={est(mode)} mode={mode} problems={problems} />
           </section>
         </div>
 
@@ -809,7 +862,7 @@ export default function AirflowSim() {
                 <label className="m-li">Open project…<input type="file" accept=".json,application/json" hidden onChange={(e) => { setSheet(null); openP2(e.target.files?.[0]); e.target.value = ''; }} /></label>
                 <button type="button" onClick={mItem(() => saveP2())}>Save project <em>.json</em></button>
                 <button type="button" onClick={mItem(() => setDlg('meta'))}>Project information <em>{meta.docNo || 'doc no.'}{meta.rev ? ` · rev ${meta.rev}` : ''}</em></button>
-                <button type="button" onClick={mItem(() => { setInp(DEFAULT_INPUT); setMTab('setup'); })}>Load the worked example <em>400 kW</em></button>
+                <button type="button" onClick={mItem(() => { if (resetExample()) setMTab('view'); })}>Load the worked example <em>400 kW</em></button>
                 <span className="m-lh">Analysis</span>
                 <button type="button" onClick={mItem(() => { setMTab('view'); onCompare(); })} disabled={!!busy || problems.length > 0}>Compare containment <em>none · cold · hot</em></button>
                 <button type="button" onClick={mItem(() => { setAllowFine(true); setMTab('view'); onGrid(); })} disabled={!!busy || problems.length > 0}>Grid sensitivity <em>Quick vs Fine</em></button>
@@ -1114,7 +1167,7 @@ function WsLegend({ kind, conv, lo, hi, bands, auto, rng, setRng, lock, setLock,
 
 /** Results panel: before a run a design summary (preliminary checks); after a run the conclusion, essential temperatures and indicators.
  *  Detail goes into expandable sections; the export button stays at the bottom of the panel. */
-function WsResults({ pre, rec, stale, busy, fT, fdT, fP, fQ, locate, sel, onExport, est, mode, problems, onShowDp }) {
+function WsResults({ pre, rec, stale, busy, fT, fdT, fP, fQ, locate, sel, onExport, est, mode, problems, onShowDp, narrow = false }) {
   const foot = <div className="ws-resf"><button type="button" className="ws-expb" onClick={onExport} disabled={!rec || stale}>Export report<svg className="ws-dd" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" /></svg></button></div>;
   if (!rec) {
     const f = pre.flow;
@@ -1149,12 +1202,12 @@ function WsResults({ pre, rec, stale, busy, fT, fdT, fP, fQ, locate, sel, onExpo
   // status text only when a value is outside the recommended range
   const st = (t) => (t > c.allMax ? ['FAIL', 'bad'] : t > c.recMax ? ['ABOVE REC.', 'warn'] : t < c.recMin ? ['BELOW REC.', 'warn'] : ['', 'ok']);
   const find = (() => {
-    if (sAllow.length) { const w = [...sAllow].sort((p, q) => q.tIn - p.tIn)[0]; return { c: 'bad', s: 'FAIL', k: 'Server inlet temperature', h: 'Server inlet limit exceeded', t: `${sAllow.length} server inlet${sAllow.length > 1 ? 's' : ''} above allowable ${fT(c.allMax, 1)}`, go: { kind: 'server', rack: w.rack, n: w.n }, gl: `Locate ${w.rack} #${w.n}` }; }
-    if (kAllow.length) { const w = r.worst; return { c: 'bad', s: 'FAIL', k: 'Rack inlet temperature', h: 'Rack inlet limit exceeded', t: `${kAllow.length} rack inlet${kAllow.length > 1 ? 's' : ''} above allowable ${fT(c.allMax, 1)}`, go: w && { kind: 'rack', id: w.id }, gl: w && `Locate ${w.id}` }; }
-    if (flow.ar < 1 && model.standby === 0) return { c: 'bad', s: 'FAIL', k: 'Supply airflow', sub: 'supply ≥ rack demand', h: 'Supply airflow below rack demand', t: 'Below rack demand with no standby unit' };
+    if (sAllow.length) { const w = [...sAllow].sort((p, q) => q.tIn - p.tIn)[0]; return { c: 'bad', s: 'FAIL', k: 'Server inlet temperature', h: 'Server inlet limit exceeded', t: `${sAllow.length} server inlet${sAllow.length > 1 ? 's' : ''} above allowable ${fT(c.allMax, 1)}`, go: { kind: 'server', rack: w.rack, n: w.n }, gl: `Locate ${w.rack} #${w.n}`, f: `${sAllow.length} server inlet${sAllow.length > 1 ? 's' : ''} above allowable`, kv: [['Allowable inlet', fT(c.allMax, 1)], ['Server inlets above', `${sAllow.length} of ${S.length}`]] }; }
+    if (kAllow.length) { const w = r.worst; return { c: 'bad', s: 'FAIL', k: 'Rack inlet temperature', h: 'Rack inlet limit exceeded', t: `${kAllow.length} rack inlet${kAllow.length > 1 ? 's' : ''} above allowable ${fT(c.allMax, 1)}`, go: w && { kind: 'rack', id: w.id }, gl: w && `Locate ${w.id}`, f: `${kAllow.length} rack inlet${kAllow.length > 1 ? 's' : ''} above allowable`, kv: [['Allowable inlet', fT(c.allMax, 1)], ['Rack inlets above', `${kAllow.length} of ${sum.racks.length}`]] }; }
+    if (flow.ar < 1 && model.standby === 0) return { c: 'bad', s: 'FAIL', k: 'Supply airflow', sub: 'supply ≥ rack demand', h: 'Supply airflow below rack demand', t: 'Supply airflow below the rack demand with no standby unit', f: 'Supply below rack demand', kv: [['Supply / required', `${fQ(flow.qSup)} / ${fQ(flow.qReq)}`], ['Standby units', '0']] };
     if (sRec.length || kRec.length) { const w = hotS && sRec.length ? { kind: 'server', rack: hotS.rack, n: hotS.n } : r.worst && { kind: 'rack', id: r.worst.id };
-      return { c: 'warn', s: 'ABOVE REC.', k: 'Inlet temperature', h: 'Above the recommended range', t: `${sRec.length} server and ${kRec.length} rack inlet${kRec.length === 1 ? '' : 's'} above ${fT(c.recMax, 1)}; all within allowable`, go: w, gl: w && `Locate ${w.kind === 'server' ? `${w.rack} #${w.n}` : w.id}` }; }
-    return { c: 'ok', s: 'PASS', k: 'Inlet temperature', h: 'All inlets within the recommended range', t: `All inlets within ${fT(c.recMin, 0)}–${fT(c.recMax, 0)}` };
+      return { c: 'warn', s: 'ABOVE REC.', k: 'Inlet temperature', h: 'Above the recommended range', t: `${sRec.length} server and ${kRec.length} rack inlet${kRec.length === 1 ? '' : 's'} above ${fT(c.recMax, 1)}; all within allowable`, go: w, gl: w && `Locate ${w.kind === 'server' ? `${w.rack} #${w.n}` : w.id}`, f: 'Above recommended range', kv: [['Recommended inlet', `up to ${fT(c.recMax, 1)}`], ['Server inlets above', `${sRec.length} of ${S.length}`], ['Rack inlets above', `${kRec.length} of ${sum.racks.length}`]] }; }
+    return { c: 'ok', s: 'PASS', k: 'Inlet temperature', h: 'All inlets within the recommended range', t: `All inlets within ${fT(c.recMin, 0)}–${fT(c.recMax, 0)}`, f: 'Within recommended range' };
   })();
   const hl = result.history[result.history.length - 1], ck = checks(hl), ckOk = ck.every((x) => x.ok);
   const lowList = inp.containment === 'none' ? [] : sum.lowDP.map((id) => ({ id, dp: sum.dP[model.racks.findIndex((k) => k.id === id)] })).sort((a, b) => a.dp - b.dp);
@@ -1162,6 +1215,8 @@ function WsResults({ pre, rec, stale, busy, fT, fdT, fP, fQ, locate, sel, onExpo
   const obsList = sum.hints.filter((x) => x.id !== 'reach');
   const CAT = { thermal: 'Thermal', pressure: 'Pressure', airflow: 'Airflow', model: 'Model' };
   const minDP = sum.dP?.length ? Math.min(...sum.dP) : NaN, maxDP = sum.dP?.length ? Math.max(...sum.dP) : NaN;
+  const cont = inp.containment !== 'none', numOk = result.converged && ckOk;
+  const KV = ({ rows }) => <table className="ws-kv ws-akv"><tbody>{rows.map(([k, v]) => <tr key={k}><th>{k}</th><td>{v}</td></tr>)}</tbody></table>;
   const hotR = sum.racks.map((k, n) => ({ id: model.racks[n].id, t: k.tIn })).sort((p, q) => q.t - p.t).slice(0, 5);
   const hotSv = [...S].sort((p, q) => q.tIn - p.tIn).slice(0, 5);
   const V = { pass: ['Pass', 'ok'], warning: ['Above recommended', 'warn'], fail: ['Fail', 'bad'] };
@@ -1170,27 +1225,32 @@ function WsResults({ pre, rec, stale, busy, fT, fdT, fP, fQ, locate, sel, onExpo
   const flag = (bad, warn, txt) => (bad ? <td className="ws-st s-bad">{txt}</td> : warn ? <td className="ws-st s-warn">{txt}</td> : <td className="ws-st" />);
   return <><div className={`ws-resb${stale ? ' stale' : ''}`}>
     {stale && <div className="ws-outd" role="status"><b>Results outdated — rerun required</b><span>Inputs changed after this run.</span></div>}
-    <h3 className="ws-rh ws-rh0">Assessment</h3>
-    <div className="ws-asm">
-      <div className={`ws-ar f-${find.c}`} role={find.c === 'bad' ? 'alert' : undefined}>
-        <span className="ws-ak">{find.k}<small>{find.sub ?? cn}</small></span><span className={`ws-st s-${find.c}`}>{find.s}</span>
-        <span className="ws-av">{find.t}</span>
-        {find.go && !stale && <span className="ws-fbtn"><button type="button" className="ws-sbtn" onClick={() => locate(find.go)}>{find.gl}</button></span>}
-      </div>
-      {inp.containment !== 'none' && <div className={`ws-ar f-pres f-${lowN > 0 ? 'warn' : 'ok'}`}>
-        <span className="ws-ak">Cold-to-hot Δp<small>hot side below cold side at every rack</small></span><span className={`ws-st s-${lowN > 0 ? 'warn' : 'ok'}`}>{lowN > 0 ? 'NEGATIVE' : 'PASS'}</span>
-        <span className="ws-av">{lowN > 0 ? `${lowN} of ${model.racks.length} racks below ${fP(0)}` : `Positive at all ${model.racks.length} racks`}</span>
-        {lowN > 0 && !stale && <span className="ws-fbtn"><button type="button" className="ws-sbtn" onClick={onShowDp}>Show on plan</button>{worstDp && <button type="button" className="ws-sbtn" onClick={() => locate({ kind: 'rack', id: worstDp }, 'dp')}>Locate {worstDp}</button>}</span>}
-        {lowN > 0 && <details className="ws-guide2"><summary>Affected racks and engineering guidance</summary>
-          <div className="ws-dprk">{lowList.map((x) => <button key={x.id} type="button" onClick={() => locate({ kind: 'rack', id: x.id }, 'dp')} disabled={stale}>{x.id} <small>{fP(x.dp)}</small></button>)}</div>
-          {dpHint && <dl className="ws-ora"><dt>Risk</dt><dd>{dpHint.risk}</dd><dt>Action</dt><dd>{dpHint.act}</dd></dl>}
-        </details>}
-      </div>}
-      {(!result.converged || !ckOk) && <div className="ws-ar f-warn">
-        <span className="ws-ak">{!result.converged ? 'Convergence' : 'Energy · mass balance'}<small>{!result.converged ? `inlet change limit ${fdT(0.1, 1)}` : 'limit 2 %'}</small></span><span className="ws-st s-warn">CHECK</span>
-        <span className="ws-av">{!result.converged ? `Not met · inlet change ${fdT(hl?.dT ?? NaN, 2)}; treat the results as indicative` : ck.filter((x) => !x.ok).map((x) => `${x.name} ${pct(x.v, 2)}`).join(' · ')}</span>
-      </div>}
-    </div>
+    <h3 className="ws-rh ws-rh0">Engineering assessment<Tip k="Engineering assessment" t={`${lims} Pressure: cold-to-hot static pressure difference at each rack (contained halls). Numerical: solver convergence and energy / mass balance; convergence alone does not mean acceptable performance.`} /></h3>
+    <table className="ws-asmt"><thead><tr><th>Assessment</th>{!narrow && <th>Finding</th>}<th>Status</th></tr></thead><tbody>
+      <tr><th>{narrow ? 'Thermal performance' : 'Thermal'}</th>{!narrow && <td>{find.f}</td>}<td className={`ws-st s-${find.c}`}>{find.s}</td></tr>
+      <tr><th>{narrow ? 'Pressure differential' : 'Pressure'}</th>{!narrow && <td>{cont ? `${fP(minDP)} minimum` : 'Not assessed, no containment'}</td>}<td className={`ws-st s-${!cont ? 'na' : lowN > 0 ? 'warn' : 'ok'}`}>{!cont ? 'N/A' : lowN > 0 ? 'CHECK' : 'PASS'}</td></tr>
+      <tr><th>{narrow ? 'Numerical convergence' : 'Numerical'}</th>{!narrow && <td>{numOk ? 'Converged' : !result.converged ? 'Not converged' : 'Balance outside 2 %'}</td>}<td className={`ws-st s-${numOk ? 'ok' : 'warn'}`}>{numOk ? 'PASS' : 'CHECK'}</td></tr>
+    </tbody></table>
+    {find.c !== 'ok' && <section className={`ws-adet f-therm f-${find.c}`} role={find.c === 'bad' ? 'alert' : undefined}>
+      <h4>{narrow ? 'Thermal performance' : find.h}</h4>
+      {narrow ? <KV rows={find.kv} /> : <p>{find.t}.</p>}
+      {find.go && !stale && <span className="ws-fbtn"><button type="button" className="ws-sbtn" onClick={() => locate(find.go)}>{find.gl}</button></span>}
+    </section>}
+    {lowN > 0 && <section className="ws-adet f-pres f-warn">
+      <h4>Pressure differential</h4>
+      {narrow ? <KV rows={[['Minimum Δp', fP(minDP)], ['Affected racks', `${lowN} / ${model.racks.length}`]]} /> : <p>Negative cold-to-hot pressure differential at {lowN} of {model.racks.length} racks.</p>}
+      {!stale && <span className="ws-fbtn"><button type="button" className="ws-sbtn" onClick={onShowDp}>Show on plan</button>{worstDp && <button type="button" className="ws-sbtn" onClick={() => locate({ kind: 'rack', id: worstDp }, 'dp')}>Locate {worstDp}</button>}</span>}
+      <details className="ws-guide2"><summary>Affected racks and engineering guidance</summary>
+        <div className="ws-dprk">{lowList.map((x) => <button key={x.id} type="button" onClick={() => locate({ kind: 'rack', id: x.id }, 'dp')} disabled={stale}>{x.id} <small>{fP(x.dp)}</small></button>)}</div>
+        {dpHint && <dl className="ws-ora">{(dpHint.obs ?? dpHint.text) && <><dt>Observation</dt><dd>{dpHint.obs ?? dpHint.text}</dd></>}<dt>Risk</dt><dd>{dpHint.risk}</dd><dt>Recommended action</dt><dd>{dpHint.act}</dd></dl>}
+      </details>
+    </section>}
+    {!numOk && <section className="ws-adet f-num f-warn">
+      <h4>Numerical convergence</h4>
+      {narrow ? <KV rows={!result.converged ? [['Inlet change', `${fdT(hl?.dT ?? NaN, 2)} (limit ${fdT(0.1, 1)})`], ['Steps', String(result.steps)]] : ck.filter((x) => !x.ok).map((x) => [x.name, `${pct(x.v, 2)} (limit 2 %)`])} />
+        : <p>{!result.converged ? `Convergence criteria not met after ${result.steps} steps: inlet change ${fdT(hl?.dT ?? NaN, 2)} (limit ${fdT(0.1, 1)}).` : `Balance check outside 2 %: ${ck.filter((x) => !x.ok).map((x) => `${x.name} ${pct(x.v, 2)}`).join(', ')}.`}</p>}
+      <p className="ws-anote">Treat the results as indicative until the run converges.</p>
+    </section>}
     <h3 className="ws-rh">Inlet temperatures<Tip k="Inlet temperatures" t={`${lims} Server inlet: air in front of each server layer. Rack inlet: average over the rack face. The overall verdict is the worse of the two.`} /></h3>
     <table className="ws-kv"><tbody>
       {hotS && <Row k="Peak server inlet" sub={`${hotS.rack} · #${hotS.n}`} v={fT(hotS.tIn)} t={hotS.tIn} />}
@@ -1205,14 +1265,14 @@ function WsResults({ pre, rec, stale, busy, fT, fdT, fP, fQ, locate, sel, onExpo
     </tbody></table>
     {obsList.length > 0 && <div className="ws-warns"><h3 className="ws-rh">Engineering observations</h3><ol>{obsList.map((x) => <li key={x.id}>
       {x.cat && <em>{CAT[x.cat]}</em>}<span>{x.obs ?? x.text}</span>
-      {(x.risk || x.act) && <details><summary>Risk and action</summary><dl className="ws-ora">{x.risk && <><dt>Risk</dt><dd>{x.risk}</dd></>}{x.act && <><dt>Action</dt><dd>{x.act}</dd></>}</dl></details>}
+      {(x.risk || x.act) && <details><summary>Risk and recommended action</summary><dl className="ws-ora">{x.risk && <><dt>Risk</dt><dd>{x.risk}</dd></>}{x.act && <><dt>Recommended action</dt><dd>{x.act}</dd></>}</dl></details>}
     </li>)}</ol></div>}
     <details className="ws-more"><summary>Calculation details</summary>
       <table className="ws-kv"><tbody>
         <tr><th>Rack inlets</th><td className={`s-${V[sum.rackVerdict ?? r.verdict][1]}`}>{V[sum.rackVerdict ?? r.verdict][0]}</td></tr>
         {S.length > 0 && <tr><th>Server inlets</th><td className={`s-${V[sum.serverVerdict ?? r.verdict][1]}`}>{V[sum.serverVerdict ?? r.verdict][0]}</td></tr>}
         <tr><th>Supply / required airflow</th><td>{fQ(flow.qSup)} / {fQ(flow.qReq)}</td></tr>
-        <tr><th>Solution</th><td>{result.converged ? `converged · ${result.steps} steps` : `not converged · ${result.steps} steps`}</td></tr>
+        <tr><th>Solution</th><td>{result.converged ? `converged · ${result.steps} steps` : `not converged · ${result.steps} steps`}{rec.example ? ' · precomputed worked example' : ''}</td></tr>
         <tr><th>Energy · mass balance</th><td>{ck.map((x) => pct(x.v, x.name === 'Mass balance' ? 2 : 1)).join(' · ')}</td></tr>
       </tbody></table></details>
     <details className="ws-more"><summary>Additional indicators</summary>
@@ -1816,7 +1876,7 @@ function sheets(list, active, sys, meta, kind = 'full') {
     if (x.s.search) extra.push([], [{ v: `Max density search: ${x.s.search.rack}`, b: true }, { v: x.s.search.kW == null ? 'fails at low load' : `${fmtN(x.s.search.kW, 1)} kW`, b: true }, { v: `${x.s.search.runs} runs`, b: true }],
       [{ v: 'Run', b: true }, { v: 'Rack load (kW)', b: true }, { v: `Max server inlet (${uT.label})`, b: true }, { v: 'Status', b: true }], ...x.s.search.history.map((h, i) => [i + 1, +h.kW.toFixed(1), +uT.fromSI(h.tMax).toFixed(1), h.pass ? 'PASS' : 'FAIL']));
     const diff = n > 0 ? inputDiff(inp, ref.rec.inp, sys) : [];
-    return { name: sheetName(n + 1, x.s.name), head: [0], widths: [36, 18, 18, 18, 16, 16], rows: [[`S${n + 1}. ${x.s.name} – ${TYPE_LABEL[x.s.type]}`], [REPORT_FOOT],
+    return { name: sheetName(n + 1, x.s.name), head: [0], widths: [36, 18, 18, 18, 16, 16], rows: [[`S${n + 1}. ${x.s.name} – ${TYPE_LABEL[x.s.type]}`], [REPORT_FOOT], ...(r.example ? [[`Results source: precomputed worked example (generated ${r.example.generated}, solver build ${r.example.build}, identical inputs)`]] : []),
       [{ v: 'Result', b: true }, { v: 'Value', b: true }, { v: 'Unit', b: true }], ...resultTable(r, sys),
       ...(diff.length ? [[], [{ v: `Inputs changed vs ${ref.s.name}`, b: true }, { v: ref.s.name, b: true }, { v: x.s.name, b: true }, { v: 'Unit', b: true }], ...diff] : []),
       [], [{ v: 'Hottest servers', b: true }], [{ v: 'No.', b: true }, { v: 'Rack', b: true }, { v: 'Server', b: true }, { v: 'Height', b: true }, { v: `Inlet (${uT.label})`, b: true }, { v: 'Load (kW)', b: true }], ...hottestServers(r, sys, full ? 10 : 5),
@@ -1902,7 +1962,7 @@ async function openReport(list, active, sys, meta, opts = {}) {
     ['Resolution', `${Number.isFinite(q.aisle) ? `${q.aisle} cells across the aisle between rows 1 and 2, ` : ''}${q.rackFace} cells up the rack face`]];
   const solver = [['Method', 'Fast Fluid Dynamics (semi-Lagrangian advection, projection), transient to steady state'], ...bc.models,
     ['Time step', `${m.dt} s, up to ${m.maxSteps} steps`], ['Criteria', 'rack inlet change < 0.1 K over 200 steps, mass imbalance < 1 %, energy balance within 2 %'],
-    ['Steps / air time', `${R.steps} / ${R.time.toFixed(0)} s`], ['Run time in the browser', `${(rec.wall / 1000).toFixed(0)} s`],
+    ['Steps / air time', `${R.steps} / ${R.time.toFixed(0)} s`], rec.example ? ['Results source', `Precomputed worked example: generated ${rec.example.generated} with this solver build (${rec.example.build}) and identical inputs`] : ['Run time in the browser', `${(rec.wall / 1000).toFixed(0)} s`],
     ['Convergence', R.converged ? 'converged' : 'NOT converged'], ['Last inlet change over 200 steps', hl ? `${hl.dT.toFixed(3)} K` : '–'],
     ...checks(hl).map((c) => [c.name, `${c.ok ? 'PASS' : 'FAIL'}: ${c.text} (limit 2 %)`])];
   const res = (() => {   // residual history as an inline SVG (log scale)
@@ -1921,7 +1981,7 @@ async function openReport(list, active, sys, meta, opts = {}) {
   const hist = meta.history.length ? meta.history : [{ rev: meta.rev || '–', date, desc: 'Issue', by: meta.by || '' }];
   const coverHtml = `<section class="cover"><div class="sub">Othman Energy Lab · oenergylab.com</div><h1>Data Hall Airflow Simulation</h1><div class="sub" style="font-size:16px">CFD screening report${full ? '' : ' (summary)'}${meta.project ? ` – ${esc(meta.project)}` : ''}</div>
 <table class="kv"><tbody>${coverRows(meta).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</tbody></table>
-<div class="disc"><b>${esc(REPORT_FOOT)}.</b> ${esc(REPORT_NOTE.replace(/^Screening model[^.]*\.\s*/, ''))} ${list.length} scenario(s): ${list.map((x) => esc(x.s.name)).join(', ')}.</div>
+<div class="disc"><b>${esc(REPORT_FOOT)}.</b> ${esc(REPORT_NOTE.replace(/^Screening model[^.]*\.\s*/, ''))} ${list.length} scenario(s): ${list.map((x) => esc(x.s.name)).join(', ')}.${list.some((x) => x.rec?.example) ? ' Results marked as the worked example are a precomputed run of the same solver with identical inputs.' : ''}</div>
 <div class="rh"><h3>Revision history</h3>${tb(hist.map((h) => [h.rev, h.date, h.desc, h.by]), ['Rev', 'Date', 'Description', 'Prepared by'])}</div></section>`;
   const verdictCls = (v) => (v === 'pass' ? 'pass' : v === 'warning' ? 'warn' : 'fail');
   const tbv = (rows, head) => `<table><thead><tr>${head.map((x) => `<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((x, i) => `<td${i > 0 && typeof x === 'number' ? ' class="v"' : ''}>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;

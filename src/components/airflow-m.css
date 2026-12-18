@@ -165,10 +165,12 @@
 .af-m .m-res .ws-rh { font-size: 17px; margin: 18px 0 4px; }
 .af-m .m-res .ws-kv th, .af-m .m-res .ws-kv td { font-size: 15px; padding: 9px 0; }
 .af-m .m-res .ws-kv th small { font-size: 13px; }
-.af-m .m-res .ws-ar { padding: 10px 0 11px; }
-.af-m .m-res .ws-ak, .af-m .m-res .ws-av { font-size: 15px; }
-.af-m .m-res .ws-ak small { font-size: 13px; }
-.af-m .m-res .ws-ar > .ws-st { font-size: 12.5px; }
+.af-m .m-res .ws-asmt th, .af-m .m-res .ws-asmt td { font-size: 15px; padding: 10px 0; }
+.af-m .m-res .ws-asmt thead th { font-size: 13px; padding: 4px 0 6px; }
+.af-m .m-res .ws-asmt td.ws-st { font-size: 13px; }
+.af-m .m-res .ws-adet { margin-top: 14px; }
+.af-m .m-res .ws-adet h4 { font-size: 16px; margin-bottom: 2px; }
+.af-m .m-res .ws-adet p { font-size: 14.5px; }
 .af-m .m-res .ws-sbtn { min-height: 40px; padding: 6px 14px; font-size: 14.5px; }
 .af-m .m-res .ws-guide2 > summary { min-height: 36px; align-items: center; font-size: 14px; }
 .af-m .m-res .ws-dprk button { min-height: 40px; font-size: 14px; }
