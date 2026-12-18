@@ -563,8 +563,8 @@ export default function AirflowSim() {
     if (problems.length) return { k: 'bad', t: 'Invalid configuration', d: `${problems.length} input error${problems.length > 1 ? 's' : ''}`, go: () => gotoSec(secOfProblem(problems[0])) };
     if (err) return { k: 'bad', t: 'Solver failure', d: 'see Log', go: () => { setConTab('log'); setLay((l) => ({ ...l, con: l.con === 'collapsed' ? 'compact' : l.con })); } };
     if (cancelled) return { k: 'warn', t: 'Cancelled', d: 'run discarded' };
-    if (rec && stale) return { k: 'warn', t: 'Results outdated', d: 'inputs changed · rerun required' };
-    if (rec && rec.example) return { k: 'ok', t: 'Worked example', d: `precomputed result · converged · ${rec.result.steps} steps` };
+    if (rec && stale) return { k: 'warn', t: 'Results outdated', d: 'rerun required', tip: 'Inputs changed after this run. The views and results still show the previous inputs until you press Run.' };
+    if (rec && rec.example) return { k: 'ok', t: 'Worked example', d: `Converged · ${rec.result.steps} steps`, tip: `Precomputed result: the same solver with identical inputs, generated ${rec.example.generated}. Change an input or press Run to calculate on this device.` };
     if (rec && !rec.result.converged) return { k: 'warn', t: rec.result.stopped ? 'Stopped · not converged' : 'Completed without convergence', d: `${rec.result.steps} steps` };
     if (rec) return { k: 'ok', t: 'Converged', d: `${rec.result.steps} steps` };
     if (boot) return { k: 'idle', t: 'Initializing', d: 'loading the solver' };
@@ -780,17 +780,20 @@ export default function AirflowSim() {
         {/* simulation toolbar: scenario, grid, run */}
         <div className="m-tb">
           {busy ? <span className="m-tbrun" title={`${cur.name} · ${MODES.find(([m]) => m === mode)[1]} grid`}>S{scen.indexOf(cur) + 1} · {MODES.find(([m]) => m === mode)[1]}</span> : <>
-            <button type="button" className="m-tbb" onClick={() => setSheet('scen')} aria-haspopup="dialog"><span>S{scen.indexOf(cur) + 1} {cur.name}</span><svg className="ws-dd" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" /></svg></button>
+            <button type="button" className="m-tbb m-tbs" onClick={() => setSheet('scen')} aria-haspopup="dialog"><span className="m-tbn"><small className="m-appn">Airflow Simulation</small><span>S{scen.indexOf(cur) + 1} {cur.name}</span></span><svg className="ws-dd" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" /></svg></button>
             <button type="button" className="m-tbb" onClick={() => setSheet('grid')} aria-haspopup="dialog"><span>{MODES.find(([m]) => m === mode)[1]}<span className="m-gw"> grid</span></span><svg className="ws-dd" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" /></svg></button></>}
           <button type="button" className="m-ib m-menu2" onClick={() => setSheet('menu')} aria-label="Application menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></svg></button>
           {!busy ? <button type="button" className="ws-run m-run" onClick={() => { if (!boot) mRun(); }} disabled={problems.length > 0 || boot} aria-busy={boot}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2v12l10-6z" /></svg>{boot ? 'Initializing' : 'Run'}</button>
             : <span className="m-runbusy"><button type="button" className="ws-stop" onClick={onStop} aria-label="Stop and keep the result so far"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10" /></svg><span className="m-bl"><b>Stop</b><small>keep result</small></span></button>
               <button type="button" className="ws-cancel" onClick={onCancel} aria-label="Cancel and discard the run"><span className="m-bl"><b>Cancel</b><small>discard</small></span></button></span>}
         </div>
-        <button type="button" className={`m-status s-${status.k}`} onClick={mStatusGo ?? undefined} disabled={!mStatusGo} aria-live="polite">
-          <i aria-hidden="true" /><b>{status.t}</b><span>{status.d}</span>
-          {status.k === 'run' && <u aria-hidden="true"><s style={{ width: `${Math.min(100, status.frac * 100).toFixed(1)}%` }} /></u>}
-        </button>
+        <div className={`m-status s-${status.k}`}>
+          <button type="button" className="m-stb" onClick={mStatusGo ?? undefined} disabled={!mStatusGo} aria-live="polite">
+            <i aria-hidden="true" /><b>{status.t}</b><span>{status.d}</span>
+            {status.k === 'run' && <u aria-hidden="true"><s style={{ width: `${Math.min(100, status.frac * 100).toFixed(1)}%` }} /></u>}
+          </button>
+          {status.tip && <Tip k={status.t} t={status.tip} />}
+        </div>
 
         <div className="m-body">
           {/* Setup */}
@@ -1104,23 +1107,23 @@ function WsMap({ model, rec, view, cut, vec, layer, lim, fT, fL, fV, fP, sys, sc
     {anno && (inspSlot ? createPortal(<div ref={annoEl} className={`ws-anno${compact ? ' m-insp' : ''}`} style={inspSlot ? undefined : compact ? { bottom: reserveB + 6 } : { left: anno.lx, top: anno.ly, width: anno.LW }} role="status" onClickCapture={(e) => { if (Date.now() - selAt.current < 450) { e.stopPropagation(); e.preventDefault(); } }}>
       <div className="ws-anh"><b>{selInfo.head}</b><button type="button" onClick={() => onSelect(null)} aria-label="Close the note">×</button></div>
       <div className={`ws-anv c-${selInfo.crit.c}`}><b>{selInfo.val}</b><span>{selInfo.crit.t}</span></div>
-      {!det ? <button type="button" className="ws-andet" onClick={() => setDet(true)}>View details →</button> : <>
+      {!det ? <button type="button" className="ws-andet" onClick={() => setDet(true)}>View details</button> : <>
         {selInfo.rows.map((t) => <div key={t} className="ws-anr">{t}</div>)}
         <div className="ws-ana">
           {sel.kind === 'rack' && selInfo.hotSrv && <button type="button" onClick={() => onLocateServer({ kind: 'server', rack: sel.id, n: selInfo.hotSrv.n })}>Server elevation</button>}
           {sel.kind === 'rack' && <button type="button" onClick={() => onEdit(sel.id)}>Edit rack load</button>}
-          {onBack && <button type="button" onClick={onBack}>← Previous view</button>}
+          {onBack && <button type="button" onClick={onBack}>Previous view</button>}
           <button type="button" onClick={() => setDet(false)}>Less</button>
         </div></>}
     </div>, inspSlot) : <div ref={annoEl} className={`ws-anno${compact ? ' m-insp' : ''}`} style={inspSlot ? undefined : compact ? { bottom: reserveB + 6 } : { left: anno.lx, top: anno.ly, width: anno.LW }} role="status" onClickCapture={(e) => { if (Date.now() - selAt.current < 450) { e.stopPropagation(); e.preventDefault(); } }}>
       <div className="ws-anh"><b>{selInfo.head}</b><button type="button" onClick={() => onSelect(null)} aria-label="Close the note">×</button></div>
       <div className={`ws-anv c-${selInfo.crit.c}`}><b>{selInfo.val}</b><span>{selInfo.crit.t}</span></div>
-      {!det ? <button type="button" className="ws-andet" onClick={() => setDet(true)}>View details →</button> : <>
+      {!det ? <button type="button" className="ws-andet" onClick={() => setDet(true)}>View details</button> : <>
         {selInfo.rows.map((t) => <div key={t} className="ws-anr">{t}</div>)}
         <div className="ws-ana">
           {sel.kind === 'rack' && selInfo.hotSrv && <button type="button" onClick={() => onLocateServer({ kind: 'server', rack: sel.id, n: selInfo.hotSrv.n })}>Server elevation</button>}
           {sel.kind === 'rack' && <button type="button" onClick={() => onEdit(sel.id)}>Edit rack load</button>}
-          {onBack && <button type="button" onClick={onBack}>← Previous view</button>}
+          {onBack && <button type="button" onClick={onBack}>Previous view</button>}
           <button type="button" onClick={() => setDet(false)}>Less</button>
         </div></>}
     </div>)}
@@ -1132,7 +1135,7 @@ function WsMap({ model, rec, view, cut, vec, layer, lim, fT, fL, fV, fP, sys, sc
       <button type="button" onClick={() => zoomBy(1 / 1.4)} title="Zoom out (mouse wheel)" aria-label="Zoom out" disabled={zm.s <= 1}><svg viewBox="0 0 16 16"><path d="M3 8h10" /></svg></button>
       <button type="button" onClick={() => setZm({ s: 1, x: 0, y: 0 })} title="Fit to view (double-click)" aria-label="Fit to view"><svg viewBox="0 0 16 16"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" /><rect x="5.5" y="5.5" width="5" height="5" /></svg></button>
       <span className="ws-navt">{zm.s > 1.001 ? `${Math.round(zm.s * 100)} %` : '100 %'}</span>
-      {onBack && <button type="button" className="ws-navb" onClick={onBack}>← Previous view</button>}
+      {onBack && <button type="button" className="ws-navb" onClick={onBack}>Previous view</button>}
     </div>
   </div>;
 }
