@@ -23,6 +23,12 @@ export interface FfdExports {
   ffd_set_scheme(scheme: number): number;
   ffd_cg_iters(): number;
   ffd_cg_residual(): number;
+  /** Pressure preconditioner: 0 Jacobi, 1 aggregation multigrid (Phase 2). */
+  ffd_set_precond?(mode: number): number;
+  /** Set the time step between steps (dt > 0); returns the time step in use. ffd_set_dt(0) only reads it. */
+  ffd_set_dt?(dt: number): number;
+  /** Courant number dt (|u|/dx + |v|/dy + |w|/dz) of the current field over the fluid cells: q = 0 maximum, 1..99 percentile. */
+  ffd_courant?(q: number): number;
   ffd_free(): void;
 }
 
@@ -86,6 +92,25 @@ export interface RunOptions {
   velTol?: number;
   /** Conservation criterion: largest local continuity residual (net cell outflow / supply airflow) below contTol. */
   contTol?: number;
+  /** Automatic time step: after convergence at the model time step the step is reduced so that the q-th percentile
+   *  Courant number of the converged field equals `courant`, the convergence window restarts and the run converges
+   *  again. The two converged states give an estimate of the remaining time-step error (first order in dt). */
+  autoDt?: { courant: number; pct: number; minRatio?: number };
+  /** Pressure preconditioner when the build supports it: 0 Jacobi (earlier default), 1 aggregation multigrid. */
+  precond?: number;
+}
+
+/** Automatic time step: the two stages and the time-step error estimate (first order: e(dt) = (S2 − S1) dt / (dt0 − dt)). */
+export interface TimeStepInfo {
+  dt0: number; dt: number;
+  /** Courant number (percentile pct and maximum) of the converged field at dt0 and at dt. */
+  pct: number; c0: number; c0max: number; c: number; cmax: number;
+  /** Converged at dt0: steps, time, largest server inlet °C, minimum rack Δp Pa. */
+  stage1: { steps: number; time: number; serverMax: number; dpMin: number };
+  /** Estimated time-step error of the final result (limit dt → 0 minus result): server inlet K, minimum rack Δp Pa. */
+  errServer: number; errDp: number;
+  /** false: the model time step already meets the Courant target (single stage, no estimate). */
+  switched: boolean;
 }
 
 /** One group of convergence criteria: met or not, with the monitored value(s) against the limit. */
@@ -116,6 +141,8 @@ export interface RunProgress {
   contMax?: number; contRms?: number;
   /** Relative residual of the pressure solve in the last step. */
   cgRes?: number;
+  /** Time step in use, s, and the step limit (both change when the automatic time step switches). */
+  dt?: number; maxSteps?: number;
 }
 
 export interface RunResult {
@@ -133,6 +160,8 @@ export interface RunResult {
   assessment?: ConvergenceAssessment;
   /** Pressure-driven rack gaps at the end of the run (racks in model order), when enabled. */
   gaps?: GapResult[];
+  /** Automatic time step (when requested and supported by the solver build). */
+  timeStep?: TimeStepInfo;
   ms: number;
 }
 
@@ -152,6 +181,7 @@ export async function runSolver(
   if (x.ffd_set_scheme(o.conservative === false ? 0 : o.pressureOutlets ? 2 : 1) !== (o.conservative === false ? 0 : o.pressureOutlets ? 2 : 1))
     throw new Error('This solver build does not support fixed-pressure returns; reload the page.');
   for (const [id, T] of o.inletT ?? []) x.ffd_set_inlet_T(id, T);
+  if (o.precond != null) x.ffd_set_precond?.(o.precond);
   if (o.resist?.length) {
     if (!x.ffd_set_resist || o.conservative === false) throw new Error('This solver build cannot model the containment leakage (porous panels); reload the page.');
     for (const [ax, idx, k] of o.resist) if (x.ffd_set_resist(ax, idx, k) !== 0) throw new Error('Containment leakage: a panel face is outside the grid.');
@@ -277,9 +307,11 @@ export async function runSolver(
   let last: { thermalOk: boolean; dpOk: boolean; velOk: boolean; consOk: boolean; dServer: number; dDp: number; dU: number; cont: number; imb: number; heat: number; dT: number; dGap: number } | null = null;
   let converged = false, stopped = false;
   const t0 = now();
+  const A = o.autoDt && x.ffd_set_dt && x.ffd_courant ? o.autoDt : undefined;
+  let maxSteps = o.maxSteps, timeStep: TimeStepInfo | undefined;
 
-  while (x.ffd_steps() < o.maxSteps) {
-    const end = Math.min(o.maxSteps, x.ffd_steps() + chunk);
+  while (x.ffd_steps() < maxSteps) {
+    const end = Math.min(maxSteps, x.ffd_steps() + chunk);
     while (x.ffd_steps() < end) {
       for (const [id, T] of hooks.pendingInlets?.() ?? []) x.ffd_set_inlet_T(id, T);
       const k = Math.min(coupleEvery, end - x.ffd_steps());
@@ -318,6 +350,7 @@ export async function runSolver(
     const p: RunProgress = {
       steps, time: x.ffd_time(), dT, imbalance: b.imbalance, heat: b.heat, maxInlet: racks.length ? maxInlet : NaN, tin: racks.length ? cur.slice() : undefined, cg: x.ffd_cg_iters(), ms: now() - t0,
       serverMax, dServer, dpMin: now_.dp.min, dpMean: now_.dp.mean, dDp, dU, contMax: cont.max, contRms: cont.rms, cgRes: x.ffd_cg_residual(),
+      ...(x.ffd_set_dt ? { dt: x.ffd_set_dt(0) } : {}), maxSteps,
     };
     history.push(p);
     hooks.progress?.(p);
@@ -330,11 +363,37 @@ export async function runSolver(
     const velOk = below(dU, velTol);
     const consOk = below(b.imbalance, maxImb) && heatOk && below(cont.max, contTol);
     last = { thermalOk, dpOk, velOk, consOk, dServer, dDp, dU, cont: cont.max, imb: b.imbalance, heat: b.heat, dT, dGap };
-    if (spanOk && steps >= (o.minSteps ?? 0) && thermalOk && dpOk && velOk && consOk) { converged = true; break; }
+    if (spanOk && steps >= (o.minSteps ?? 0) && thermalOk && dpOk && velOk && consOk) {
+      if (A && !timeStep) {
+        // stage 2: time step from the Courant number of the converged field, then converge again over a fresh window
+        const dt0 = x.ffd_set_dt!(0), c0 = x.ffd_courant!(A.pct), c0max = x.ffd_courant!(0);
+        const raw = c0 > 0 ? (dt0 * A.courant) / c0 : dt0;
+        const dt = +Math.max(dt0 * (A.minRatio ?? 0.05), Math.min(dt0, raw)).toPrecision(2);
+        const stage1 = { steps, time: x.ffd_time(), serverMax, dpMin: now_.dp.min };
+        timeStep = { dt0, dt: dt0, pct: A.pct, c0, c0max, c: c0, cmax: c0max, stage1, errServer: NaN, errDp: NaN, switched: false };
+        if (dt < 0.8 * dt0) {
+          x.ffd_set_dt!(dt);
+          timeStep.dt = dt; timeStep.switched = true;
+          maxSteps = steps + Math.ceil(((o.maxSteps - steps) * dt0) / dt);   // the same physical-time budget
+          snaps.length = 0; snaps.push(now_);
+          continue;
+        }
+      }
+      converged = true; break;
+    }
     if (hooks.yieldNow) await hooks.yieldNow();
     if (hooks.stopRequested?.()) { stopped = true; break; }
   }
 
+  if (timeStep) {
+    timeStep.c = x.ffd_courant!(timeStep.pct); timeStep.cmax = x.ffd_courant!(0);
+    const h = history.at(-1);
+    if (timeStep.switched && converged && h) {
+      const k = timeStep.dt / (timeStep.dt0 - timeStep.dt);
+      timeStep.errServer = ((h.serverMax ?? NaN) - timeStep.stage1.serverMax) * k;
+      timeStep.errDp = ((h.dpMin ?? NaN) - timeStep.stage1.dpMin) * k;
+    }
+  }
   return {
     dims,
     T: field(x.ffd_get_T()).slice(), U: field(x.ffd_get_U()).slice(), V: field(x.ffd_get_V()).slice(), W: field(x.ffd_get_W()).slice(),
@@ -345,6 +404,7 @@ export async function runSolver(
     steps: x.ffd_steps(), time: x.ffd_time(), converged, stopped, history, ms: now() - t0,
     assessment: assess(),
     ...(G ? { gaps: gapRes } : {}),
+    ...(timeStep ? { timeStep } : {}),
   };
 
   function assess(): ConvergenceAssessment | undefined {
@@ -365,6 +425,9 @@ export async function runSolver(
 
 /** Convergence window for the hall models, s of physical time (the same on every grid and time step). */
 export const WINDOW_TIME = 200;
+/** Automatic time step (Phase 2, under review, NOT enabled by default): 90th-percentile Courant number 1 in the
+ *  converged field. Pass `autoDt: AUTO_DT` to use it (see docs/airflow-engineering-phase0-1.md, Phase 2). */
+export const AUTO_DT = { courant: 1, pct: 90 };
 
 /** Run options for a generated hall model (rack coupling, ports, heat load). */
 export function modelRunOptions(m: {
@@ -387,6 +450,7 @@ export function modelRunOptions(m: {
     resist: m.resist,
     pressureOutlets: true,
     windowTime: WINDOW_TIME,
+    precond: 1,   // aggregation multigrid preconditioner (Phase 2); same solution as Jacobi CG within the CG tolerance
     rho: m.flow.rho,
     dpRacks: m.racks.every(r => r.backCells?.length) ? m.racks.map(r => ({ front: r.cells, back: r.backCells!, areas: r.areas })) : undefined,
     servers: m.input && m.nx && m.ny && m.fz ? serverProbes({ racks: m.racks as FfdModel['racks'], nx: m.nx, ny: m.ny, fz: m.fz, input: m.input }).map(p => ({ cells: p.cells, w: p.w })) : undefined,

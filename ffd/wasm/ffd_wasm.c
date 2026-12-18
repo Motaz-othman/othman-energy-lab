@@ -23,6 +23,7 @@
  * it is left out of the browser (reactor) build.
  */
 #include "../src/ffd.c"
+#include <time.h>
 
 static ParameterSharedData w_sp;
 static ModelicaSharedData w_sm;
@@ -201,6 +202,112 @@ static REAL *w_r = 0, *w_z = 0, *w_d = 0, *w_q = 0;
 static int w_cg_iters = 0;
 static REAL w_cg_res = 0;
 
+/* Multigrid preconditioner for the pressure CG (Phase 2, 2026-12-18; option, ffd_set_precond(1)).
+ * Same matrix, same right-hand side, same stopping test as the Jacobi-preconditioned CG: only the preconditioner
+ * changes, so the converged pressure is the same to the solver tolerance. Unsmoothed aggregation of 2 x 2 x 2 cells
+ * on the structured grid; coarse operator A_c = P^T A P (sum of the fine diagonals minus twice the couplings inside
+ * an aggregate, sum of the couplings across aggregate faces), which keeps a 7-point stencil and the fixed-pressure
+ * return terms on the diagonal. One symmetric V-cycle (forward Gauss-Seidel before, backward after, a fixed number of
+ * symmetric sweeps on the coarsest level), so the preconditioner is symmetric positive definite as CG needs. */
+#define MG_MAXL 12
+#define MG_COARSE 512
+typedef struct { int ni, nj, nk, n; REAL *ap, *ae, *an, *af, *x, *b, *r; } MGL;
+static MGL w_mg[MG_MAXL];
+static int w_mgL = 0, w_precond = 0, w_mg_sweeps = 1, w_mg_coarse_sweeps = 20;
+static REAL w_mg_alpha = 1.0;
+int ffd_set_precond(int m) { w_precond = m ? 1 : 0; return w_precond; }
+/* tuning for the evaluation: smoothing sweeps per level, coarsest-level sweeps, coarse-correction factor x 100 */
+int ffd_set_mg(int sweeps, int coarse, int alpha100) { if(sweeps>0) w_mg_sweeps = sweeps; if(coarse>0) w_mg_coarse_sweeps = coarse; if(alpha100>0) w_mg_alpha = alpha100/100.0; return 0; }
+static void w_mg_free(void) {
+  int L;
+  for(L=0; L<w_mgL; L++) { MGL *g = &w_mg[L]; free(g->ap); free(g->ae); free(g->an); free(g->af); free(g->x); free(g->b); free(g->r); }
+  w_mgL = 0;
+}
+static int w_mg_alloc(int ni, int nj, int nk) {
+  int L = 0;
+  while(L < MG_MAXL) {
+    MGL *g = &w_mg[L];
+    g->ni = ni; g->nj = nj; g->nk = nk; g->n = ni*nj*nk;
+    g->ap = (REAL*) calloc(g->n, sizeof(REAL)); g->ae = (REAL*) calloc(g->n, sizeof(REAL)); g->an = (REAL*) calloc(g->n, sizeof(REAL));
+    g->af = (REAL*) calloc(g->n, sizeof(REAL)); g->x = (REAL*) calloc(g->n, sizeof(REAL)); g->b = (REAL*) calloc(g->n, sizeof(REAL)); g->r = (REAL*) calloc(g->n, sizeof(REAL));
+    L++; w_mgL = L;
+    if(!g->ap || !g->ae || !g->an || !g->af || !g->x || !g->b || !g->r) return 1;
+    if(g->n <= MG_COARSE || (ni==1 && nj==1 && nk==1)) break;
+    ni = (ni+1)/2; nj = (nj+1)/2; nk = (nk+1)/2;
+  }
+  return 0;
+}
+/* coarse operators from level 0 down */
+static void w_mg_coarsen(void) {
+  int L;
+  for(L=0; L+1<w_mgL; L++) {
+    MGL *f = &w_mg[L], *c = &w_mg[L+1];
+    int i, j, k, ni = f->ni, nj = f->nj, nk = f->nk, cni = c->ni, cnj = c->nj;
+    memset(c->ap, 0, c->n*sizeof(REAL)); memset(c->ae, 0, c->n*sizeof(REAL)); memset(c->an, 0, c->n*sizeof(REAL)); memset(c->af, 0, c->n*sizeof(REAL));
+    for(k=0; k<nk; k++) for(j=0; j<nj; j++) for(i=0; i<ni; i++) {
+      int q = i + ni*(j + nj*k), C = i/2 + cni*(j/2 + cnj*(k/2));
+      if(f->ap[q] <= 0) continue;
+      c->ap[C] += f->ap[q];
+      if(i+1<ni && f->ae[q]!=0) { if((i+1)/2 == i/2) c->ap[C] -= 2*f->ae[q]; else c->ae[C] += f->ae[q]; }
+      if(j+1<nj && f->an[q]!=0) { if((j+1)/2 == j/2) c->ap[C] -= 2*f->an[q]; else c->an[C] += f->an[q]; }
+      if(k+1<nk && f->af[q]!=0) { if((k+1)/2 == k/2) c->ap[C] -= 2*f->af[q]; else c->af[C] += f->af[q]; }
+    }
+    /* an aggregate with no coupling left to the rest of the domain and no fixed-pressure term is singular: inactive */
+    for(i=0; i<c->n; i++) if(c->ap[i] <= 1e-12*(fabs(c->ae[i])+fabs(c->an[i])+fabs(c->af[i])+1e-30)) c->ap[i] = 0;
+  }
+}
+/* one Gauss-Seidel sweep on A x = b (A = ap - sum a_nb), forward (dir > 0) or backward */
+static void w_mg_gs(MGL *g, int dir) {
+  int ni = g->ni, nj = g->nj, nk = g->nk, sj = ni, sk = ni*nj, i, j, k;
+  REAL *ap = g->ap, *ae = g->ae, *an = g->an, *af = g->af, *x = g->x, *b = g->b;
+  int k0 = dir>0 ? 0 : nk-1, k1 = dir>0 ? nk : -1, j0 = dir>0 ? 0 : nj-1, j1 = dir>0 ? nj : -1, i0 = dir>0 ? 0 : ni-1, i1 = dir>0 ? ni : -1;
+  for(k=k0; k!=k1; k+=dir) for(j=j0; j!=j1; j+=dir) for(i=i0; i!=i1; i+=dir) {
+    int q = i + sj*j + sk*k; REAL s;
+    if(ap[q] <= 0) continue;
+    s = b[q];
+    if(i>0) s += ae[q-1]*x[q-1];
+    if(i<ni-1) s += ae[q]*x[q+1];
+    if(j>0) s += an[q-sj]*x[q-sj];
+    if(j<nj-1) s += an[q]*x[q+sj];
+    if(k>0) s += af[q-sk]*x[q-sk];
+    if(k<nk-1) s += af[q]*x[q+sk];
+    x[q] = s/ap[q];
+  }
+}
+static void w_mg_resid(MGL *g) {
+  int ni = g->ni, nj = g->nj, nk = g->nk, sj = ni, sk = ni*nj, i, j, k;
+  REAL *ap = g->ap, *ae = g->ae, *an = g->an, *af = g->af, *x = g->x, *b = g->b, *r = g->r;
+  for(k=0; k<nk; k++) for(j=0; j<nj; j++) for(i=0; i<ni; i++) {
+    int q = i + sj*j + sk*k; REAL s;
+    if(ap[q] <= 0) { r[q] = 0; continue; }
+    s = b[q] - ap[q]*x[q];
+    if(i>0) s += ae[q-1]*x[q-1];
+    if(i<ni-1) s += ae[q]*x[q+1];
+    if(j>0) s += an[q-sj]*x[q-sj];
+    if(j<nj-1) s += an[q]*x[q+sj];
+    if(k>0) s += af[q-sk]*x[q-sk];
+    if(k<nk-1) s += af[q]*x[q+sk];
+    r[q] = s;
+  }
+}
+static void w_mg_vcycle(int L) {
+  MGL *g = &w_mg[L];
+  int s;
+  memset(g->x, 0, g->n*sizeof(REAL));
+  if(L == w_mgL-1) { for(s=0; s<w_mg_coarse_sweeps; s++) { w_mg_gs(g, 1); w_mg_gs(g, -1); } return; }
+  {
+    MGL *c = &w_mg[L+1];
+    int i, j, k, ni = g->ni, nj = g->nj, nk = g->nk, cni = c->ni, cnj = c->nj;
+    for(s=0; s<w_mg_sweeps; s++) w_mg_gs(g, 1);
+    w_mg_resid(g);
+    memset(c->b, 0, c->n*sizeof(REAL));
+    for(k=0; k<nk; k++) for(j=0; j<nj; j++) for(i=0; i<ni; i++) { int q = i + ni*(j + nj*k); if(g->ap[q] > 0) c->b[i/2 + cni*(j/2 + cnj*(k/2))] += g->r[q]; }
+    w_mg_vcycle(L+1);
+    for(k=0; k<nk; k++) for(j=0; j<nj; j++) for(i=0; i<ni; i++) { int q = i + ni*(j + nj*k); if(g->ap[q] > 0) g->x[q] += w_mg_alpha*c->x[i/2 + cni*(j/2 + cnj*(k/2))]; }
+    for(s=0; s<w_mg_sweeps; s++) w_mg_gs(g, -1);
+  }
+}
+
 /* Porous-panel resistance (containment leakage as a quadratic loss, 2026-12-18).
  * w_kx/ky/kz[face] = K_f / (2 dX_f) [1/m] for the u/v/w face stored at that index; 0 = no loss; < 0 = closed
  * (faces along a panel, between two panel cells: a real panel is thin and carries no flow along it).
@@ -297,6 +404,7 @@ static REAL *w_src = 0;
 double *ffd_proj_src(void) { return w_src; }
 static REAL *w_pn = 0;   /* p^n, incremental pressure correction (scheme 2) */
 
+static double w_proj_ms = 0, w_cg_total = 0;
 static int w_project_cg(void) {
   int i, j, k, it, nf = 0;
   int imax = geom.imax, jmax = geom.jmax, kmax = geom.kmax;
@@ -363,6 +471,28 @@ static int w_project_cg(void) {
   bmean /= nf;   /* remove what the Neumann problem cannot satisfy (should be ~0) */
   if(w_pout) bmean = 0;   /* fixed-pressure returns: the problem is not singular */
 
+  if(w_precond) {
+    MGL *g;
+    int q;
+    if(w_mgL && (w_mg[0].ni!=imax || w_mg[0].nj!=jmax || w_mg[0].nk!=kmax)) w_mg_free();
+    if(!w_mgL && w_mg_alloc(imax, jmax, kmax)!=0) { w_mg_free(); w_precond = 0; }
+    if(w_precond) {
+      g = &w_mg[0];
+      FOR_EACH_CELL
+        q = (i-1) + imax*((j-1) + jmax*(k-1));
+        if(flagp[IX(i,j,k)]>=0) { g->ap[q] = g->ae[q] = g->an[q] = g->af[q] = 0; continue; }
+        g->ap[q] = ap[IX(i,j,k)];
+        g->ae[q] = (i<imax && flagp[IX(i+1,j,k)]<0) ? ae[IX(i,j,k)] : 0;
+        g->an[q] = (j<jmax && flagp[IX(i,j+1,k)]<0) ? an[IX(i,j,k)] : 0;
+        g->af[q] = (k<kmax && flagp[IX(i,j,k+1)]<0) ? af[IX(i,j,k)] : 0;
+      END_FOR
+      w_mg_coarsen();
+    }
+  }
+#define MG_APPLY() do { MGL *g0 = &w_mg[0]; int q0; \
+    FOR_EACH_CELL q0 = (i-1) + imax*((j-1) + jmax*(k-1)); g0->b[q0] = flagp[IX(i,j,k)]<0 ? w_r[IX(i,j,k)] : 0; END_FOR \
+    w_mg_vcycle(0); \
+    FOR_EACH_CELL q0 = (i-1) + imax*((j-1) + jmax*(k-1)); w_z[IX(i,j,k)] = flagp[IX(i,j,k)]<0 ? g0->x[q0] : 0; END_FOR } while(0)
   /* r = b - A p, z = r / ap, d = z */
   rz = 0; rr = 0;
   FOR_EACH_CELL
@@ -377,6 +507,11 @@ static int w_project_cg(void) {
     rz += w_r[c]*w_z[c];
     rr += w_r[c]*w_r[c];
   END_FOR
+  if(w_precond) {
+    MG_APPLY();
+    rz = 0;
+    FOR_EACH_CELL int c = IX(i,j,k); if(flagp[c]<0) { w_d[c] = w_z[c]; rz += w_r[c]*w_z[c]; } END_FOR
+  }
   /* the coefficients toward non-fluid cells are zero, so d there (kept 0) never enters */
   for(it=0; it<400 && rr > 1e-8*bb && bb > 0; it++) {
     dq = 0;
@@ -395,10 +530,13 @@ static int w_project_cg(void) {
       if(flagp[c]>=0) continue;
       p[c] += alpha*w_d[c];
       w_r[c] -= alpha*w_q[c];
-      w_z[c] = ap[c]>0 ? w_r[c]/ap[c] : 0;
-      rz1 += w_r[c]*w_z[c];
+      if(!w_precond) { w_z[c] = ap[c]>0 ? w_r[c]/ap[c] : 0; rz1 += w_r[c]*w_z[c]; }
       rr += w_r[c]*w_r[c];
     END_FOR
+    if(w_precond) {
+      MG_APPLY();
+      FOR_EACH_CELL int c = IX(i,j,k); if(flagp[c]<0) rz1 += w_r[c]*w_z[c]; END_FOR
+    }
     beta = rz1/rz;
     rz = rz1;
     FOR_EACH_CELL
@@ -449,15 +587,47 @@ static int w_vel_step(void) {
   if(diffusion(&para, var, VY, 0, v, v0, BINDEX)!=0) return 1;
   if(diffusion(&para, var, VZ, 0, w, w0, BINDEX)!=0) return 1;
   if(!w_pout && bc.nb_outlet!=0 && mass_conservation(&para, var, BINDEX)!=0) return 1;
-  if(w_project_cg()!=0) return 1;
+  { struct timespec a, b; int rc; clock_gettime(CLOCK_MONOTONIC, &a); rc = w_project_cg(); clock_gettime(CLOCK_MONOTONIC, &b);
+    w_proj_ms += (b.tv_sec - a.tv_sec)*1e3 + (b.tv_nsec - a.tv_nsec)*1e-6; w_cg_total += w_cg_iters; if(rc!=0) return 1; }
   if(!w_pout && bc.nb_outlet!=0 && mass_conservation(&para, var, BINDEX)!=0) return 1;
   return 0;
 }
 
 /* Pressure solver iterations and relative residual of the last step (conservative scheme) */
 int ffd_cg_iters(void) { return w_cg_iters; }
+/* Pressure projection wall time and CG iterations accumulated since initialisation (profiling, Phase 2) */
+double ffd_proj_ms(void) { return w_proj_ms; }
+double ffd_cg_total(void) { return w_cg_total; }
 int ffd_t_sweeps_last(void) { return ffd_t_sweeps; }
 double ffd_cg_residual(void) { return w_cg_res; }
+
+/* Time step (Phase 2, automatic time step): set between steps; every routine reads mytime.dt each step. */
+double ffd_set_dt(double dt) { if(w_ready && dt > 0) mytime.dt = dt; return mytime.dt; }
+/* Courant number of the current velocity field at the current step: max over fluid cells of
+ * dt (|u|/dx + |v|/dy + |w|/dz), face velocities (larger of the two faces of the cell per direction).
+ * q = 0: maximum; q = 1..99: that percentile (histogram of 0.01 bins up to 20). */
+double ffd_courant(int q) {
+  int i, j, k, imax = geom.imax, jmax = geom.jmax, kmax = geom.kmax, IMAX = imax+2, IJMAX = (imax+2)*(jmax+2);
+  REAL *u = var[VX], *v = var[VY], *w = var[VZ], *gx = var[GX], *gy = var[GY], *gz = var[GZ], *flagp = var[FLAGP];
+  REAL dt = mytime.dt, cmax = 0;
+  static int hist[2001];
+  int nf = 0, h;
+  if(!w_ready) return -1;
+  for(h=0; h<2001; h++) hist[h] = 0;
+  FOR_EACH_CELL
+    REAL cu, cv, cw, C;
+    if(flagp[IX(i,j,k)]>=0) continue;
+    cu = fmax(fabs(u[IX(i,j,k)]), fabs(u[IX(i-1,j,k)]))/(gx[IX(i,j,k)]-gx[IX(i-1,j,k)]);
+    cv = fmax(fabs(v[IX(i,j,k)]), fabs(v[IX(i,j-1,k)]))/(gy[IX(i,j,k)]-gy[IX(i,j-1,k)]);
+    cw = fmax(fabs(w[IX(i,j,k)]), fabs(w[IX(i,j,k-1)]))/(gz[IX(i,j,k)]-gz[IX(i,j,k-1)]);
+    C = dt*(cu+cv+cw);
+    if(C > cmax) cmax = C;
+    h = (int)(C*100); if(h > 2000) h = 2000; hist[h]++; nf++;
+  END_FOR
+  if(q <= 0 || nf == 0) return cmax;
+  { int acc = 0, want = (int)ceil(nf*q/100.0); for(h=0; h<2001; h++) { acc += hist[h]; if(acc >= want) return (h+1)/100.0; } }
+  return cmax;
+}
 
 int ffd_step(int n) {
   int s;
@@ -561,6 +731,7 @@ int ffd_write_result(void) {
 void ffd_free(void) {
   if(!w_ready) return;
   w_free_cg();
+  w_mg_free();
   w_free_res();
   free(w_src); w_src = 0; free(w_pn); w_pn = 0;
   w_free_band();

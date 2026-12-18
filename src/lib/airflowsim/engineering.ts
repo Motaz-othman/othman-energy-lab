@@ -82,7 +82,7 @@ export function rackGroups(ids: string[], max = 3): string {
 type Sum = { racks: RackResult[]; servers?: Array<{ rack: string; n: number; tIn: number }>; dP: number[]; lowDP: string[]; res: HallResults; farEndHot: boolean };
 type Model = Pick<FfdModel, 'flow' | 'heatKW' | 'running' | 'standby' | 'units' | 'qEach' | 'capped' | 'aisleCells' | 'racks'> & { input: HallInput };
 
-export function engineeringAssessment(m: Model, r: Pick<RunResult, 'converged' | 'assessment' | 'history'>, s: Sum, mg: Margins = marginsOf(m.input as never)): EngAssessment {
+export function engineeringAssessment(m: Model, r: Pick<RunResult, 'converged' | 'assessment' | 'history'> & { timeStep?: RunResult['timeStep'] }, s: Sum, mg: Margins = marginsOf(m.input as never)): EngAssessment {
   const inp = m.input, lim = limitsOf(inp), na = numericalAssessment(m, r);
   const hl = r.history[r.history.length - 1];
   const balOk = !!hl && Math.abs(hl.heat - 1) <= BALANCE_TOL && hl.imbalance <= BALANCE_TOL;
@@ -194,9 +194,15 @@ export function engineeringAssessment(m: Model, r: Pick<RunResult, 'converged' |
         action: st === 'fail' ? 'Add redundancy (standby units or capacity) or limit the load; assess the critical failure with the worst-case helper.' : 'Confirm the redundancy strategy.' }) });
   }
 
-  /* 7. numerical reliability: convergence by group and the conservation balances */
-  items.push({ key: 'numerical', label: ENG_LABEL.numerical, status: reliable ? 'pass' : 'inconclusive',
-    finding: reliable ? 'Converged; balances within 2 %' : na.legacy ? 'Earlier solver version' : !na.converged ? (na.failed.length ? `${na.failed.join(', ')} not converged` : 'Not converged') : 'Balance outside 2 %',
+  /* 7. numerical reliability: convergence by group and the conservation balances; with the automatic time step the
+        estimated time-step error of the peak server inlet (two converged stages, first order in dt) must stay
+        within the thermal margin, otherwise CHECK */
+  const ts = r.timeStep, eT = ts?.switched && Number.isFinite(ts.errServer) ? Math.abs(ts.errServer) : NaN;
+  const tsBig = reliable && eT > mg.thermal;
+  items.push({ key: 'numerical', label: ENG_LABEL.numerical, status: reliable ? (tsBig ? 'check' : 'pass') : 'inconclusive',
+    ...(Number.isFinite(eT) ? { uncertainty: `Estimated time-step error of the peak server inlet ${f2(eT)} K (time step ${ts!.dt0} s and ${ts!.dt} s, first order in the time step).` } : {}),
+    ...(tsBig ? { deficiency: 'Time-step error larger than the thermal margin.', consequence: 'The peak inlet temperature may be under-predicted by more than the margin.', action: 'Rerun on a finer grid or review the thermal margin.' } : {}),
+    finding: reliable ? `Converged; balances within 2 %${Number.isFinite(eT) ? `; time-step error ${f2(eT)} K` : ''}` : na.legacy ? 'Earlier solver version' : !na.converged ? (na.failed.length ? `${na.failed.join(', ')} not converged` : 'Not converged') : 'Balance outside 2 %',
     ...(reliable ? {} : { deficiency: 'Convergence or conservation criteria not met.', consequence: 'Results may change on a converged run; a PASS cannot be given.', action: 'Rerun with more steps or a finer grid; investigate oscillation.' }) });
 
   let overall = worstStatus(items.map((x) => x.status));

@@ -4,6 +4,11 @@ import { Component, Fragment, createContext, lazy, Suspense, useContext, useEffe
 import { createPortal } from 'react-dom';
 import { DEFAULT_INPUT, GRID, LEAK_FRACTION, buildModel, checkInput, resolveInput, rackId, serverCount, blankingOf } from '../lib/airflowsim/ffdmodel';
 import { modelRunOptions, WINDOW_TIME } from '../lib/airflowsim/ffdrunner';
+
+/** Time step of a run: the model step, then the automatic step when the run switched (Phase 2). */
+const dtText = (m, R) => (R?.timeStep?.switched ? `${R.timeStep.dt0} s, then ${R.timeStep.dt} s (automatic)` : `${m.dt} s`);
+/** Step limit in use: grows when the automatic time step switches (same physical-time budget). */
+const stepLim = (j) => j?.prog?.maxSteps ?? j?.maxSteps;
 import { numericalAssessment, aisleText, MIN_AISLE_CELLS } from '../lib/airflowsim/assessment';
 import { engineeringAssessment, marginsOf, simInput, STATUS_TEXT, DEFAULT_MARGINS } from '../lib/airflowsim/engineering';
 import { runFfd, FfdCancelled } from '../lib/airflowsim/ffdclient';
@@ -580,7 +585,7 @@ export default function AirflowSim() {
     return { head: `${sel.id} · Rack inlet`, val: fT(k.tIn), crit: crit(k.tIn), rows: [`Rack load ${fmtN(model.racks[n].kW, 1)} kW`, ...(Number.isFinite(dp) ? [`Cold-to-hot Δp ${fP(dp)}`] : []), ...(hot ? [`Hottest server #${hot.n} ${fT(hot.tIn)}`] : []), limRow], hotSrv: hot };
   })();
   const status = (() => {
-    if (busy) { const j = busy.jobs.find((x) => !x.done) ?? busy.jobs[busy.jobs.length - 1]; return { k: 'run', t: busy.jobs.length > 1 ? `${busy.label} · ${Math.min(busy.jobs.length, busy.jobs.filter((x) => x.done).length + 1)} of ${busy.jobs.length}` : 'Running', d: `step ${j?.prog?.steps ?? 0} / ${j?.maxSteps ?? '–'}`, frac: (j?.prog?.steps ?? 0) / (j?.maxSteps || 1) }; }
+    if (busy) { const j = busy.jobs.find((x) => !x.done) ?? busy.jobs[busy.jobs.length - 1]; return { k: 'run', t: busy.jobs.length > 1 ? `${busy.label} · ${Math.min(busy.jobs.length, busy.jobs.filter((x) => x.done).length + 1)} of ${busy.jobs.length}` : 'Running', d: `step ${j?.prog?.steps ?? 0} / ${stepLim(j) ?? '–'}`, frac: (j?.prog?.steps ?? 0) / (stepLim(j) || 1) }; }
     if (problems.length) return { k: 'bad', t: 'Invalid configuration', d: `${problems.length} input error${problems.length > 1 ? 's' : ''}`, go: () => gotoSec(secOfProblem(problems[0])) };
     if (err) return { k: 'bad', t: 'Solver failure', d: 'see Log', go: () => { setConTab('log'); setLay((l) => ({ ...l, con: l.con === 'collapsed' ? 'compact' : l.con })); } };
     if (cancelled) return { k: 'warn', t: 'Cancelled', d: 'run discarded' };
@@ -1350,7 +1355,7 @@ function WsConsole({ tab, setTab, state, setState, busy, rec, model, problems, w
     <div className="ws-cth">
       <div className="ws-ctabs" role="tablist">{tabs.map(([k, t]) => <button key={k} type="button" role="tab" aria-selected={tab === k && state !== 'collapsed'} onClick={() => setTab(k)} className={k === 'checks' && nChk ? 'has' : ''}>{t}</button>)}</div>
       <span className="ws-sp" />
-      {busy && <span className="ws-ctst">step {last?.steps ?? 0} / {job.maxSteps}</span>}
+      {busy && <span className="ws-ctst">step {last?.steps ?? 0} / {stepLim(job)}</span>}
       <span className="ws-cst" role="group" aria-label="Console size">
         <button type="button" aria-pressed={state === 'collapsed'} onClick={() => setState('collapsed')} title="Collapse" aria-label="Collapse the console"><svg viewBox="0 0 16 16"><path d="M3 12h10" /></svg></button>
         <button type="button" aria-pressed={state === 'compact'} onClick={() => setState('compact')} title="Compact" aria-label="Compact console"><svg viewBox="0 0 16 16"><rect x="2.5" y="8.5" width="11" height="5" /></svg></button>
@@ -1359,7 +1364,7 @@ function WsConsole({ tab, setTab, state, setState, busy, rec, model, problems, w
     </div>
     {state !== 'collapsed' && <div className="ws-cb">
       {tab === 'conv' && (!hist ? <p className="ws-muted">Run the simulation to see the residuals and the solver checks.</p> : <div className={`ws-conv${state === 'expanded' ? ' x' : ''}`}>
-        <figure className="ws-cv1"><figcaption>Residuals (log) · dashed: 0.1 K threshold{state === 'expanded' ? ` · ${last?.steps ?? 0} of ${m.maxSteps} steps` : ''}</figcaption><ConvPlot hist={hist} legend={false} /><p className="ws-cvk"><i className="k-dt" />T inlet change, K/200 steps<i className="k-imb" />mass imbalance, %<i className="k-en" />energy imbalance, %</p></figure>
+        <figure className="ws-cv1"><figcaption>Residuals (log) · dashed: 0.1 K threshold{state === 'expanded' ? ` · ${last?.steps ?? 0} of ${last?.maxSteps ?? m.maxSteps} steps` : ''}</figcaption><ConvPlot hist={hist} legend={false} /><p className="ws-cvk"><i className="k-dt" />T inlet change, K/200 steps<i className="k-imb" />mass imbalance, %<i className="k-en" />energy imbalance, %</p></figure>
         <div className="ws-cv2"><h4>Verification</h4><dl className="ws-dl">
           {ck.map((x) => <Fragment key={x.name}><dt>{x.name}</dt><dd className={x.ok ? '' : 's-bad'}>{pct(x.v, x.name === 'Mass balance' ? 2 : 1)} {x.ok ? '✓' : '✕'}</dd></Fragment>)}
           <dt>Temperature stability</dt><dd className={last && last.dT < 0.1 ? '' : 's-warn'} title="Largest rack inlet change over the last 200 steps (limit 0.1 K)">{last ? fdT(last.dT, 2) : '–'}</dd>
@@ -1369,7 +1374,7 @@ function WsConsole({ tab, setTab, state, setState, busy, rec, model, problems, w
           <dt>Mesh cells</dt><dd>{m.cells.toLocaleString('en-US')}</dd>
           <dt>Cell size</dt><dd title="horizontal (plan) / vertical target cell size">{GRID[m.mode].h} / {GRID[m.mode].hz} m</dd>
           <dt>Turbulence</dt><dd>{(m.input.turbulence ?? 'CHEN') === 'CHEN' ? 'Chen (0-eq.)' : 'constant νt'}</dd>
-          <dt>Time step</dt><dd>{m.dt} s</dd>
+          <dt>Time step</dt><dd>{dtText(m, busy ? null : rec?.result)}</dd>
         </dl></div>
         {state === 'expanded' && <figure className="ws-cv4"><figcaption>Monitor points: rack inlet temperature against solver step</figcaption><MonitorPlot hist={hist} m={m} fT={fT} /></figure>}
         {busy && state === 'expanded' && <div className="ws-cv5"><Progress busy={busy} speed={speed} fT={fT} fdT={fdT} /></div>}
@@ -1563,9 +1568,9 @@ function Progress({ busy, speed, fT, fdT }) {
   const jobs = busy.jobs.map((j) => {
     const msStep = j.prog && j.prog.steps > 0 ? j.prog.ms / j.prog.steps : stepMs(j.model.cells, j.mode, speed);
     const done = j.prog?.steps ?? 0;
-    const rem = j.done ? 0 : remainingSteps(j.hist, j.maxSteps);
+    const rem = j.done ? 0 : remainingSteps(j.hist, stepLim(j));
     const sinceProg = j.prog && !j.done ? Math.max(0, (performance.now() - busy.started) - j.prog.ms) : 0;
-    return { ...j, msStep, done, left: j.done ? 0 : Math.max(0, (rem * msStep - sinceProg) / 1000), most: j.done ? 0 : Math.max(0, ((j.maxSteps - done) * msStep - sinceProg) / 1000), frac: j.done ? 1 : done / (done + rem || 1) };
+    return { ...j, msStep, done, left: j.done ? 0 : Math.max(0, (rem * msStep - sinceProg) / 1000), most: j.done ? 0 : Math.max(0, ((stepLim(j) - done) * msStep - sinceProg) / 1000), frac: j.done ? 1 : done / (done + rem || 1) };
   });
   const par = busy.width >= jobs.length;
   const left = par ? Math.max(...jobs.map((j) => j.left)) : jobs.reduce((a, j) => a + j.left, 0) / Math.max(1, busy.width);
@@ -1576,7 +1581,7 @@ function Progress({ busy, speed, fT, fdT }) {
     <div className="af-ptop"><b>{busy.label}</b><div className="af-bar"><i style={{ width: `${Math.min(100, frac * 100).toFixed(1)}%` }} /></div>
       <span>{left < 3 ? 'finishing…' : `about ${fmtDur(left)} left`} · at most {fmtDur(most)} · {fmtDur(elapsed).replace('about ', '')} so far</span></div>
     {j0 ? <div className="af-chips">
-      <span><em>Step</em>{p?.steps ?? 0} / {j0.maxSteps}</span>
+      <span><em>Step</em>{p?.steps ?? 0} / {stepLim(j0)}</span>
       <span><em>Max inlet</em>{p && Number.isFinite(p.maxInlet) ? fT(p.maxInlet) : '–'}</span>
       <span><em>Inlet change</em>{p ? `${fdT(p.dT, 2)} → ${fdT(0.1, 2)}` : '–'}</span>
       <span><em>Energy</em>{p && Number.isFinite(p.heat) ? <>{pct(p.heat, 1)} {Math.abs(p.heat - 1) <= CHECK_TOL ? '✓' : '…'}</> : '–'}</span>
@@ -1698,7 +1703,7 @@ function SolverLog({ m, hist, res, fT }) {
     '/*---------------------------------------------------------------------------*\\',
     '  FFD solver · WebAssembly · OpenFOAM-style log',
     `  Mesh     : ${m.nx} x ${m.ny} x ${m.nz} = ${m.cells.toLocaleString('en-US')} cells (${m.mode})`,
-    `  deltaT   : ${m.dt} s        maxSteps : ${m.maxSteps}`,
+    `  deltaT   : ${dtText(m, res)}        maxSteps : ${hist[hist.length - 1]?.maxSteps ?? m.maxSteps}`,
     '\\*---------------------------------------------------------------------------*/',
   ];
   for (const p of pick) {
@@ -2055,7 +2060,8 @@ async function openReport(list, active, sys, meta, opts = {}) {
     ['Cell size, min / max', `${L(q.min)} / ${L(q.max)}`], ['Max aspect ratio', fmtN(q.aspect, 1)],
     ['Resolution', `${Number.isFinite(q.aisle) ? `${q.aisle} cells across the aisle between rows 1 and 2, ` : ''}${q.rackFace} cells up the rack face`]];
   const solver = [['Method', 'Fast Fluid Dynamics (semi-Lagrangian advection, projection), transient to steady state'], ...bc.models,
-    ['Time step', `${m.dt} s, up to ${m.maxSteps} steps`], ['Criteria', `over ${WINDOW_TIME} s of air time, assessed separately: thermal (rack and server inlet change < 0.1 K), pressure (rack Δp change < 0.1 Pa + 5 %), momentum (velocity field change < 5 %), conservation (largest local continuity residual < 0.1 % of the supply, mass imbalance < 1 %, energy balance within 2 %)`],
+    ['Time step', R.timeStep?.switched ? `${R.timeStep.dt0} s to convergence, then ${R.timeStep.dt} s (automatic: 90th-percentile Courant number ${R.timeStep.c.toFixed(2)}, maximum ${R.timeStep.cmax.toFixed(2)})` : `${m.dt} s, up to ${m.maxSteps} steps`],
+    ...(R.timeStep?.switched && Number.isFinite(R.timeStep.errServer) ? [['Time-step error (estimate)', `peak server inlet ${R.timeStep.errServer.toFixed(2)} K, minimum rack Δp ${R.timeStep.errDp.toFixed(1)} Pa (from the two converged stages, first order in the time step; not applied to the results)`]] : []), ['Criteria', `over ${WINDOW_TIME} s of air time, assessed separately: thermal (rack and server inlet change < 0.1 K), pressure (rack Δp change < 0.1 Pa + 5 %), momentum (velocity field change < 5 %), conservation (largest local continuity residual < 0.1 % of the supply, mass imbalance < 1 %, energy balance within 2 %)`],
     ['Steps / air time', `${R.steps} / ${R.time.toFixed(0)} s`], rec.example ? ['Results source', `Precomputed worked example: generated ${rec.example.generated} with this solver build (${rec.example.build}) and identical inputs`] : ['Run time in the browser', `${(rec.wall / 1000).toFixed(0)} s`],
     ['Convergence', R.converged ? 'converged (all groups)' : 'NOT converged'],
     ...numericalAssessment(m, R).groups.map((g) => [`Convergence, ${g.label.toLowerCase()}`, g.ok === null ? 'not monitored (earlier solver version)' : `${g.ok ? 'met' : 'NOT met'}: ${g.items.map((x) => `${x.name} ${x.unit ? `${x.value.toFixed(3)} ${x.unit}` : x.value.toExponential(2)} (limit ${x.unit ? `${x.limit.toFixed(2)} ${x.unit}` : x.limit.toExponential(0)})`).join('; ')}`]),

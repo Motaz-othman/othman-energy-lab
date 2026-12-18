@@ -220,3 +220,179 @@ shown today as "Pressure CHECK").
   solution).
 - The default Quick result shows the distribution CHECK (negative Δp at 11 racks) that comes with the time-step
   sensitivity above; Phase 2 addresses the cause.
+
+## Phase 2: pressure solver, time step and refinement policy
+
+Status: multigrid **implemented and enabled** (development branch). Automatic time step **implemented as an option,
+not enabled**. Refinement policy **proposed, not implemented**: for review. Nothing is merged or published.
+
+### Changes implemented
+
+- **Multigrid preconditioner** for the pressure CG (`ffd/wasm/ffd_wasm.c`): unsmoothed 2×2×2 aggregation, Galerkin
+  coarse operators, symmetric V-cycle (forward Gauss-Seidel before, backward after, 20 symmetric sweeps on the
+  coarsest level of at most 512 cells). Same matrix, same tolerance (relative residual 1e-4) and same iteration
+  limit as before; only the preconditioner changes. Jacobi stays available (`precond: 0`). Default in
+  `modelRunOptions`: multigrid.
+- **Automatic time step** (`ffdrunner.ts`, option `autoDt`, constant `AUTO_DT`, off by default): after convergence
+  at the model time step the step is set so that the 90th-percentile Courant number of the converged field is 1;
+  the convergence window restarts and the run converges again over a full window. The same physical-time budget
+  applies. A run that does not converge at the model step does not switch. The result reports both steps, the
+  Courant numbers and a two-level time-step indicator (see below); the report and the solver log show the steps.
+- **Numerical reliability item**: when the automatic step was used, the indicator is shown, and it gives CHECK
+  if it exceeds the thermal margin. It is an indicator, not a bound (see "Time-step error indicator").
+- Profiling exports (no effect on the results): `ffd_proj_ms`, `ffd_cg_total`, `ffd_courant`, `ffd_set_dt`,
+  `ffd_set_precond`, `ffd_set_mg`.
+
+### Multigrid: accuracy and performance (solo runs, nothing else running)
+
+Reference hardware as in Phase 0 (Node 20, single thread). "Pressure" = wall time of the pressure projection.
+
+| Case | Jacobi CG: total / pressure / CG iter. per step | Multigrid: total / pressure / CG iter. per step | Total run time saved |
+|---|---|---|---|
+| 40 racks, Quick | 4.3 s / 2.7 s / 175 | 2.5 s / 1.0 s / 17 | 42 % |
+| 504 racks, Quick | 40.9 s / 27.7 s / 237 | 24.1 s / 10.6 s / 27 | 41 % |
+| 40 racks, Standard | 70.2 s / 52.4 s / 272 | 27.6 s / 10.7 s / 18 | 61 % |
+| 100 racks, Standard | 111 s / 76.2 s / 213 | 57.3 s / 20.9 s / 16 | 49 % |
+| 40 racks, Fine | 646 s / 528 s / 359 | 194 s / 76.7 s / 21 | 70 % |
+
+Results are the same to the CG tolerance: in every case the same number of steps to convergence, peak server and
+rack inlet within 0.01 K, minimum rack Δp within 0.01 Pa, the same negative-Δp racks (139 of 504 vs 140 once) and
+the same engineering verdicts (all 18 matrix runs and all 5 solo pairs). The fields are not bit-identical (different
+rounding inside CG). After multigrid the pressure solve is 36 to 44 % of the run time (was 63 to 82 %).
+
+### Time step: accuracy against the dt → 0 limit (40-rack default hall, normal operation)
+
+Largest server inlet, °C. The limit is estimated from successive halvings (Richardson, observed order).
+
+| Grid | Model dt | C90 = 2 | C90 = 1 | Further halvings | Estimated limit | Error at model dt |
+|---|---|---|---|---|---|---|
+| Quick (h 0.5 m) | 20.63 (1.0 s) | 21.47 | 21.63 | 21.73 (0.1 s), 21.78 (0.05 s), 21.81 (0.025 s) | 21.85 | 1.2 K |
+| Standard (h 0.3 m) | 21.55 (0.5 s) | 21.66 | 21.79 | 21.81 (0.125 s), 21.87 (0.0625 s) | 21.93 | 0.4 K |
+| Fine (h 0.2 m) | 21.98 (0.3 s) | 22.03 | 22.15 | 22.10 (0.15 s), 22.20 (0.075 s) | about 22.3 | about 0.3 K |
+
+The automatic step costs time. Same 40-rack hall, solo: Quick 2.5 s (multigrid, model step) against 11.7 s
+(multigrid, automatic step) and 21.1 s (Jacobi, automatic step); Standard 27.6 s against 113 s.
+
+### Before and after matrix (40 racks; Quick, Standard, Fine; normal, two FWUs failed, 60 kW rack)
+
+Before = production (Jacobi, model step). After = multigrid + automatic step (C90 = 1). Runs made three at a time,
+so the times are relative (solo times above). All runs: all four convergence groups met (thermal, pressure,
+momentum, conservation); mass imbalance < 0.01 %; energy balance within 0.06 %.
+
+| Grid · scenario | Run time before → after | Pressure time · CG/step | dt min / max / mean (s) | Rack / server max (°C) | Δp min / mean (Pa) | Recirc / bypass (%) | Verdict change |
+|---|---|---|---|---|---|---|---|
+| Quick · normal | 5.3 → 23 s | 3.3 → 8.0 s · 175 → 14 | 1 → 0.2 / 1 / 0.33 | 20.63 / 20.63 → 21.30 / 21.63 | -0.58 / 0.37 → -4.26 / -2.07 | 5.0 / 7.9 → 9.8 / 8.4 | none |
+| Quick · FWU failure | 9.3 → 21 s | 5.9 → 8.7 s · 187 → 17 | 1 → 0.22 / 1 / 0.41 | 30.31 / 35.42 → 30.68 / 35.46 | -11.9 / -11.0 → -15.1 / -13.8 | 46.2 / 0 → 47.1 / 0 | none (FAIL) |
+| Quick · high density | 5.5 → 19 s | 3.2 → 6.6 s · 166 → 12 | 1 → 0.17 / 1 / 0.29 | 20.82 / 20.98 → 21.29 / 21.68 | -3.43 / -0.71 → -7.95 / -3.84 | 6.4 / 5.9 → 9.7 / 6.5 | none |
+| Standard · normal | 98 → 163 s | 69 → 58 s · 272 → 14 | 0.5 → 0.14 / 0.5 / 0.23 | 21.26 / 21.55 → 21.43 / 21.79 | -2.99 / -1.79 → -5.30 / -2.99 | 9.5 / 8.5 → 10.7 / 8.9 | recirculation PASS → CHECK |
+| Standard · FWU failure | 155 → 215 s | 111 → 87 s · 285 → 17 | 0.5 → 0.15 / 0.5 / 0.26 | 30.25 / 35.47 → 30.30 / 35.56 | -11.8 / -10.6 → -15.4 / -13.5 | 46.1 / 0 → 46.2 / 0 | none (FAIL) |
+| Standard · high density | 125 → 294 s | 86 → 110 s · 249 → 15 | 0.5 → 0.12 / 0.5 / 0.20 | 21.43 / 21.69 → 21.61 / 21.97 | -6.10 / -3.17 → -9.46 / -4.88 | 10.7 / 6.7 → 11.8 / 7.2 | none |
+| Fine · normal | 908 → 1340 s | 731 → 507 s · 359 → 18 | 0.3 → 0.11 / 0.3 / 0.17 | 21.50 / 21.98 → 21.63 / 22.15 | -3.97 / -2.59 → -5.99 / -3.46 | 11.1 / 9.0 → 11.9 / 9.2 | none |
+| Fine · FWU failure | 1886 → 1449 s | 1544 → 578 s · 373 → 22 | 0.3 → 0.11 / 0.3 / 0.18 | 30.31 / 35.51 → 30.44 / 35.66 | -11.8 / -10.9 → -15.6 / -13.3 | 46.2 / 0 → 46.5 / 0 | none (FAIL) |
+| Fine · high density | 975 → 827 s | 720 → 307 s · 228 → 17 | 0.3 → 0.09 / 0.3 / 0.15 | 21.67 / 22.19 → 21.83 / 22.41 | -7.82 / -4.22 → -10.7 / -5.49 | 12.2 / 7.2 → 13.3 / 7.5 | none |
+
+Engineering assessment in the 40-rack hall: one verdict changes (Standard, normal: recirculation 9.5 → 10.7 %,
+across the 10 % threshold: a numerical difference at a threshold, CHECK either way overall). The Δp values move
+by several Pa; the distribution verdict (CHECK, negative Δp) does not change. Overall verdict: unchanged in all 9.
+
+### Large halls: the screening misses the temperature rise (504 racks, 27.6 × 37.2 m)
+
+| 504 racks, peak server inlet °C | Quick dt 1 s | dt 0.5 | dt 0.25 | C90 = 2 | C90 = 1 | C90 = 0.5 | Limit (est.) |
+|---|---|---|---|---|---|---|---|
+| Normal | 20.63 | 21.06 | 22.27 | 22.15 | 23.23 | 23.67 | about 24.0 |
+| One FWU failed | 24.10 | | | 27.14 | 28.34 | 29.01 | about 29.9 |
+| Two FWUs failed | 27.87 | | | | 31.33 | | |
+| 4 × 60 kW mid-hall | 20.63 | | | | 21.31 | | |
+| 3 × 50 kW hall end | 21.04 | | | 24.97 | 26.02 | | |
+| Standard grid, normal | 21.01 (dt 0.5) | | | | 22.29 (dt 0.082) | | |
+
+Cause, by test:
+- **Not insufficient simulated time**: the Quick run forced to 800 s of air time stays at 20.63 °C throughout.
+- **Not mesh resolution**: Standard at dt 0.5 gives 21.01 °C, the same as Quick at dt 0.5 (21.06 °C). At small
+  steps the mesh does matter (C90 = 1: Quick 23.23, Standard 22.29 °C).
+- **Time step (numerical diffusion)**: the fan walls of the large hall drive faster air (C90 at dt 1 s: 7.1 against
+  5.0 in the 40-rack hall; up to 7.6 with failed units). At these Courant numbers the semi-Lagrangian step smears
+  the recirculation at the rows near the fan walls (rows 2–3 and 12–13) to nothing. The hotspot appears only at
+  smaller steps.
+- **Not hall size alone**: 100, 250, 300 and 408-rack halls showed shifts of 0.01 to 0.13 K.
+
+Engineering consequence: the screening gives **false PASS on the thermal item** (one FWU failed: 24.1 °C, PASS,
+against 28.3 °C, above the recommended limit; hall-end cluster: 21.0 against 26.0 °C) and could give CHECK where
+the refined result is FAIL near the allowable limit (two FWUs failed: 27.9 against 31.3 °C, 0.7 K below 32 °C).
+Even C90 = 1 leaves about 0.75 K (normal) to 1.5 K (FWU failure) in the 504-rack hall.
+
+### Time-step error indicator: why it under-reads
+
+The two-level indicator e = (S2 − S1)·dt2 / (dt1 − dt2) assumes first-order convergence and both levels in the
+asymptotic range. Observed order: Quick 40 racks p ≈ 0.8–0.9 below 0.2 s; Standard p ≈ 0.3 to 0.95; Fine p ≈ 0.1
+(slow); 504 racks: the change grows when dt is halved from 1 to 0.5 to 0.25 s (pre-asymptotic: the recirculation
+first appears). From the model step it reads 0.42 K where about 0.75 K remains (504 racks), 0.11 against about
+0.3 K (Fine). From C90 = 2 and 1 it reads 1.08 against about 0.75 K (normal) but 1.2 against about 1.5 K (FWU
+failure). **Conclusion: indicator only; not a bound and not a refinement criterion.**
+
+### Quick refinement rules (development cases, then hold-out cases)
+
+Reference: always refine (C90 = 1). "Needs refinement": any of the seven verdicts differs between screening and
+reference. "Missed critical": a reported verdict less severe than the reference where the reference is CHECK or
+FAIL. Time saved: against always refining, from the same runs. Probe: after the screening converges, 30 s of air
+time at the refined step; shift of the largest server inlet and of the largest rack inlet.
+
+Development (23 cases: 16 × 40 racks covering capacity, airflow, temperatures, failures, density, open hall,
+leakage; 100, 300 and five 504-rack halls):
+
+| Rule | Need | Refined | Unnecessary | Missed critical | Changed verdicts | Time saved |
+|---|---|---|---|---|---|---|
+| R0 never refine | 8 | 0 | 0 | 8 (8 false PASS) | 8 cases | 80 % |
+| R1 always refine | 8 | 23 | 15 | 0 | 0 | 0 % |
+| R2 proximity: thermal margin < 2 × margin, recirc > 6 %, bypass > 12 % | 8 | 22 | 15 | 1 (S220 recirculation) | 1 | 1 % |
+| R3 size > 100 racks or R2 | 8 | 22 | 15 | 1 | 1 | 1 % |
+| **R4 probe shift ≥ 0.2 K** (10 % of the thermal margin) | 8 | 18 | 10 | **0** | 0 | 9 % |
+| R5 R4 or size > 100 racks | 8 | 19 | 11 | 0 | 0 | 4 % |
+
+R2 triggers almost always: with 20 °C supply the margin to the lower recommended limit is about 2.6 K in every case.
+It relies on the predicted temperature and still misses a case. Size alone is not a reliable indicator (see above).
+
+Hold-out (14 cases defined before any rule was derived: 40 to 504 racks, hot, cold and no containment, failures,
+clusters, high leakage, supply 23 to 25.5 °C; 13 evaluated, V13 did not converge at screening and is INCONCLUSIVE
+under every rule):
+
+| Rule | Need | Refined | Unnecessary | Missed critical | Changed verdicts | Time saved |
+|---|---|---|---|---|---|---|
+| R0 never refine | 2 | 0 | 0 | 2 (V12, V14: thermal and recirculation false PASS) | 2 | 79 % |
+| R1 always refine | 2 | 13 | 11 | 0 | 0 | 0 % |
+| R2 / R3 | 2 | 13 | 11 | 0 | 0 | 0 % |
+| **R4 probe shift ≥ 0.2 K** | 2 | 9 | 7 | **0** | 0 | 29 % |
+
+Smallest probe shift among cases that needed refinement: 0.62 K (threshold 0.2 K). Probe cost: about 45 % of the
+screening time. "Unnecessary" refinements are numerically real (0.3 to 2.7 K shifts) but did not change a verdict.
+
+### Recommendation (for review; production defaults not changed)
+
+- **All modes**: keep multigrid (done; regression suite passes).
+- **Quick**: screening at the model step (multigrid), then the 30 s probe at the C90 = 1 step; full refinement at
+  C90 = 1 if the largest server or rack inlet moves by 0.2 K or more. No new user input. Expected solo cost:
+  40 racks 3.6 s without refinement, 11.7 s with; 504 racks about 39 s without, 166 s with (target 3 min).
+- **Standard and Fine**: the model step is adequate in the 40-rack hall (0.3 to 0.4 K, one threshold verdict),
+  not in the 504-rack hall (recirculation PASS → CHECK on Standard). Recommend the same probe and conditional
+  refinement. Large-hall refinement on Standard is far over the time target (504 racks: 79 min under load).
+- The time-step indicator is shown for information only.
+
+### Regressions and limitations (reported openly)
+
+- The automatic step makes runs slower (Quick 40 racks: 2.5 → 11.7 s with multigrid). It is not enabled.
+- Quick, C90 = 1, large halls: about 0.75 to 1.5 K remains. Large halls also show about 1 K mesh dependence
+  between Quick and Standard at small steps. The 2 K thermal margin absorbs this but not with much to spare.
+- The probe follows the largest server and rack inlets; it does not follow recirculation directly. Thresholds are
+  derived from 23 cases and checked on 13; more cases (other hall shapes, raised floor) are needed before relying on it.
+- Standard and Fine probe behaviour is inferred from the 40 and 504-rack runs, not tested with the probe itself.
+
+### Regression tests
+
+- `tests/autodt.test.ts` (new, 3 tests): multigrid equals Jacobi CG (same steps, inlets within 0.01 K, Δp within
+  0.05 Pa, at least 4 × fewer iterations); automatic step switches only after convergence, meets C90 = 1 within
+  0.15, runs a full window and matches a direct run at the chosen step (0.05 K); a run not converged at the model
+  step does not switch.
+- `tests/engineering.test.ts` (+4): time-step indicator within the margin PASS, above it CHECK (both signs, custom
+  margin), boundary equal to the margin PASS, no switch or no estimate unchanged, not converged INCONCLUSIVE.
+- Worked example regenerated (multigrid). Full suite: **178 passed, 2 skipped**. Production build passes. Browser:
+  panel, report and Excel identical; time step shown as before; no clipping; no console errors.

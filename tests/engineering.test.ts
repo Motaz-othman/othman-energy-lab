@@ -10,7 +10,7 @@ const ids = Array.from({ length: 4 }, (_, r) => Array.from({ length: 10 }, (_, p
 const groups = (ok: boolean) => ({ ok, items: [{ name: 'x', value: 0, limit: 1, ok }] });
 
 function setup(o: { inp?: Partial<HallInput>; tIn?: (id: string) => number; ar?: number; running?: number; standby?: number; failed?: string[];
-  converged?: boolean; heat?: number; dP?: number; recircWorst?: number; bypass?: number; heatKW?: number } = {}) {
+  converged?: boolean; heat?: number; dP?: number; recircWorst?: number; bypass?: number; heatKW?: number; timeStep?: Record<string, unknown> } = {}) {
   const inp = { ...DEFAULT_INPUT, ...o.inp } as HallInput;
   const t = o.tIn ?? (() => 20.6);
   const racks = ids.map((id, n) => ({ id, row: Math.floor(n / 10), pos: n % 10, tIn: t(id) }));
@@ -25,6 +25,7 @@ function setup(o: { inp?: Partial<HallInput>; tIn?: (id: string) => number; ar?:
     converged: conv,
     assessment: { thermal: groups(conv), pressure: groups(true), momentum: groups(true), conservation: groups(true) },
     history: [{ heat: o.heat ?? 1, imbalance: 0.001 }],
+    ...(o.timeStep ? { timeStep: o.timeStep } : {}),
   };
   const dp = o.dP ?? 1.5;
   const s = {
@@ -165,5 +166,27 @@ describe('screening margins: defaults, boundaries and inputs', () => {
     const back = readProject(projectJson(inp, 'quick')).input;
     for (const k of MARGIN_KEYS) expect(back[k]).toBe(inp[k]);
     expect(MARGIN_KEYS.some((k) => k in readProject(projectJson(DEFAULT_INPUT, 'quick')).input)).toBe(false);   // older files: defaults
+  });
+});
+
+describe('automatic time step: time-step error estimate in numerical reliability', () => {
+  const ts = (errServer: number, switched = true) => ({ dt0: 1, dt: 0.2, pct: 90, c0: 5, c0max: 7.6, c: 1, cmax: 1.5, switched, errServer, errDp: -0.9, stage1: { steps: 250, time: 250, serverMax: 20.6, dpMin: -0.6 } });
+  it('error within the thermal margin: PASS, estimate reported', () => {
+    const a = setup({ timeStep: ts(0.25) }), n = a.items.find((x) => x.key === 'numerical')!;
+    expect(n.status).toBe('pass'); expect(n.finding).toMatch(/time-step error 0.25 K/); expect(n.uncertainty).toMatch(/1 s and 0.2 s/);
+  });
+  it('error larger than the thermal margin: CHECK (never PASS)', () => {
+    expect(st(setup({ timeStep: ts(2.5) }), 'numerical')).toBe('check');
+    expect(st(setup({ timeStep: ts(-2.5) }), 'numerical')).toBe('check');
+    expect(st(setup({ timeStep: ts(1.5), inp: { engThermalK: 1 } }), 'numerical')).toBe('check');
+    expect(setup({ timeStep: ts(2.5) }).overall).not.toBe('pass');
+  });
+  it('boundary: error equal to the margin is still PASS', () => {
+    expect(st(setup({ timeStep: ts(2.0) }), 'numerical')).toBe('pass');
+  });
+  it('no switch or no estimate: no change; not converged stays INCONCLUSIVE', () => {
+    expect(setup({ timeStep: ts(NaN) }).items.find((x) => x.key === 'numerical')!.finding).toBe('Converged; balances within 2 %');
+    expect(setup({ timeStep: ts(5, false) }).items.find((x) => x.key === 'numerical')!.status).toBe('pass');
+    expect(st(setup({ timeStep: ts(5), converged: false }), 'numerical')).toBe('inconclusive');
   });
 });
