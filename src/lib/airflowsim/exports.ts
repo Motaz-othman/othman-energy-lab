@@ -53,8 +53,8 @@ export function csv(m: FfdModel, rackTin?: number[]): string {
   m.units.forEach(u => rows.push([u.name, u.running ? 'supply' : u.failed ? 'failed (closed)' : 'standby (closed)', ...[u.box.x0, u.box.y0, u.box.z0, u.box.x1, u.box.y1, u.box.z1].map(f), f(u.q), u.running ? inp.tSup : '', `velocity ${f(u.v)} m/s`]));
   m.ports.filter(p => p.kind === 'return').forEach(p => rows.push([p.name, 'return', ...[p.box.x0, p.box.y0, p.box.z0, p.box.x1, p.box.y1, p.box.z1].map(f), f(m.flow.qSup * p.area / m.ports.filter(q => q.kind === 'return').reduce((s, q) => s + q.area, 0)), '', 'fixed pressure; airflow shown pro rata by area']));
   m.racks.forEach((r, n) => rows.push([r.id, `rack (front ${r.facing})`, ...[r.box.x0, r.box.y0, r.box.z0, r.box.x1, r.box.y1, r.box.z1].map(f), f(r.q), rackTin ? f(rackTin[n]) : '', `${inp.pRackKW} kW; back = inlet + ${inp.dT} K`]));
-  m.containment.forEach((b, n) => rows.push([`Containment ${n + 1}`, 'solid panel', ...[b.x0, b.y0, b.z0, b.x1, b.y1, b.z1].map(f), '', '', '']));
-  m.leaks.forEach((b, n) => rows.push([`Leak ${n + 1}`, 'opening in containment', ...[b.x0, b.y0, b.z0, b.x1, b.y1, b.z1].map(f), '', '', '']));
+  m.containment.forEach((b, n) => { const pn = m.leakPanels?.[n]; rows.push([`Containment ${n + 1}`, pn ? 'porous panel (leakage)' : 'panel', ...[b.x0, b.y0, b.z0, b.x1, b.y1, b.z1].map(f), '', '', pn ? `loss coefficient K = ${pn.K.toFixed(0)} across (normal ${'xyz'[pn.axis]}); closed along` : '']); });
+  if (m.leakage && inp.containment !== 'none') rows.push(['Containment leakage', `${Math.round(m.leakage.phi * 100)} % open`, '', '', '', '', '', '', '', '', `open area ${f(m.leakage.aOpen)} m2 of ${f(m.leakage.aPhys)} m2 physical panel area; Cd ${m.leakage.cd}`]);
   (m.obstructions ?? []).forEach((b, n) => rows.push([`Obstruction ${n + 1}`, 'solid', ...[b.x0, b.y0, b.z0, b.x1, b.y1, b.z1].map(f), '', '', '']));
   rows.push([], ['OpenFOAM patch', 'Kind', 'x0', 'y0', 'z0', 'x1', 'y1', 'z1', 'Airflow m3/s']);
   foamPatches(m).forEach(p => rows.push([p.name, p.kind, ...[p.box.x0, p.box.y0, p.box.z0, p.box.x1, p.box.y1, p.box.z1].map(f), f(p.q)]));
@@ -74,7 +74,7 @@ export function readProject(text: string): { input: HallInput; mode: GridMode } 
   try { o = JSON.parse(text); } catch { throw new Error('Not a JSON file.'); }
   if (!o || o.app !== 'oenergylab-airflow-simulation' || typeof o.input !== 'object') throw new Error('Not a Data Hall Airflow Simulation project file.');
   const input: any = { ...DEFAULT_INPUT };
-  const optional: Record<string, string> = { turbulence: 'string', trays: 'boolean', columns: 'number', rh: 'number', tRho: 'number', customMax: 'number', customRecMin: 'number', customRecMax: 'number', fanControl: 'string', margin: 'number', airPct: 'number', servers: 'number', ruPerServer: 'number' };
+  const optional: Record<string, string> = { rackGaps: 'string', turbulence: 'string', trays: 'boolean', columns: 'number', rh: 'number', tRho: 'number', customMax: 'number', customRecMin: 'number', customRecMax: 'number', fanControl: 'string', margin: 'number', airPct: 'number', servers: 'number', ruPerServer: 'number', blanking: 'string' };
   for (const [k, v] of Object.entries(o.input)) {
     if (k === 'rackKW') { if (v && typeof v === 'object' && !Array.isArray(v)) input.rackKW = Object.fromEntries(Object.entries(v).filter(([id, x]) => /^R\d+-\d+$/.test(id) && typeof x === 'number' && Number.isFinite(x))); continue; }
     if (k === 'equip') {
@@ -89,8 +89,8 @@ export function readProject(text: string): { input: HallInput; mode: GridMode } 
     if (v === null && ['fwWidth', 'unitW', 'ruPerServer', 'qMax', 'capKW', 'tRho', 'customRecMin', 'customRecMax'].includes(k)) { input[k] = null; continue; }
     if (typeof v === want && (want !== 'number' || Number.isFinite(v))) input[k] = v;
   }
-  const enums: Record<string, string[]> = { orientation: ['perpendicular', 'parallel'], fanWall: ['x0', 'y0'], containment: ['none', 'cold', 'hot'], leakage: ['low', 'medium', 'high'], cls: ['A1', 'A2', 'Custom'], turbulence: ['CHEN', 'CONSTANT'], unitFail: ['none', 'standby', 'nostandby'], fanControl: ['fixed', 'demand'] };
-  for (const [k, ok] of Object.entries(enums)) if (k in input && !ok.includes(input[k])) input[k] = (DEFAULT_INPUT as any)[k] ?? undefined;
+  const enums: Record<string, string[]> = { orientation: ['perpendicular', 'parallel'], fanWall: ['x0', 'y0'], containment: ['none', 'cold', 'hot'], leakage: ['sealed', 'low', 'medium', 'high'], blanking: ['low', 'medium', 'high'], rackGaps: ['fixed', 'pressure'], cls: ['A1', 'A2', 'Custom'], turbulence: ['CHEN', 'CONSTANT'], unitFail: ['none', 'standby', 'nostandby'], fanControl: ['fixed', 'demand'] };
+  for (const [k, ok] of Object.entries(enums)) if (k in input && !ok.includes(input[k])) { if (k in DEFAULT_INPUT) input[k] = (DEFAULT_INPUT as any)[k]; else delete input[k]; }
   if (!('qMax' in o.input)) input.qMax = null;   // files saved before the unit model: no cap, no capacity check
   if (!('capKW' in o.input)) input.capKW = null;
   if (input.fanWalls !== 1 && input.fanWalls !== 2) input.fanWalls = 1;

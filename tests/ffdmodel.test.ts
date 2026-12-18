@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { WASI, File, OpenFile, ConsoleStdout, PreopenDirectory } from '@bjorn3/browser_wasi_shim';
-import { buildModel, checkInput, axisFaces, resolveInput, layout, DEFAULT_INPUT, type HallInput } from '../src/lib/airflowsim/ffdmodel';
+import { buildModel, checkInput, axisFaces, resolveInput, layout, DEFAULT_INPUT, LEAK_FRACTION, LEAK_CD, BLANK_FRACTION, type HallInput } from '../src/lib/airflowsim/ffdmodel';
 import { runSolver, modelRunOptions, type FfdExports } from '../src/lib/airflowsim/ffdrunner';
 
 const sum = (a: number[]) => a.reduce((s, v) => s + v, 0);
@@ -139,9 +139,44 @@ describe('boundary conditions', () => {
     expect(buildModel({ ...DEFAULT_INPUT, containment: 'cold' }).containment.length).toBeGreaterThan(0);
   });
 
-  it('leakage opens a share of the containment cells', () => {
+  it('leakage: porous panels whose open area is the same on every grid (2026-12-18)', () => {
+    const g = (['quick', 'standard', 'fine'] as const).map(mode => buildModel(DEFAULT_INPUT, mode));
+    for (const m of g) {
+      expect(m.leaks).toHaveLength(0);                                   // no opened cells any more
+      expect(m.leakage.aOpen).toBeCloseTo(LEAK_FRACTION.medium * m.leakage.aPhys, 9);
+      expect(m.leakage.aOpen).toBeCloseTo(g[0].leakage.aOpen, 9);         // grid-independent open area
+      expect(m.leakPanels).toHaveLength(m.containment.length);
+    }
+    // the panel area on the grid differs between grids; the loss coefficient absorbs it
+    expect(new Set(g.map(m => m.leakage.aGrid.toFixed(2))).size).toBeGreaterThan(1);
+    // per panel: K = (1 / (Cd * phi * A_phys / A_grid) - 1)^2 >= the value for phi alone
+    const k0 = (1 / (LEAK_CD * LEAK_FRACTION.medium) - 1) ** 2;
+    for (const m of g) for (const pn of m.leakPanels) expect(pn.K).toBeGreaterThanOrEqual(k0 - 1e-9);
     const low = buildModel({ ...DEFAULT_INPUT, leakage: 'low' }), high = buildModel({ ...DEFAULT_INPUT, leakage: 'high' });
-    expect(high.leaks.length).toBeGreaterThan(low.leaks.length);
+    expect(high.leakage.aOpen).toBeGreaterThan(low.leakage.aOpen);
+    expect(Math.max(...high.leakPanels.map(p => p.K))).toBeLessThan(Math.min(...low.leakPanels.map(p => p.K)));
+  });
+
+  it('panel face resistances: across = K/2 per face over the centre distance, along = closed, no faces without a panel', () => {
+    const m = buildModel(DEFAULT_INPUT);
+    const open = m.resist.filter(r => r[2] > 0), closed = m.resist.filter(r => r[2] < 0);
+    expect(open.length).toBeGreaterThan(0); expect(closed.length).toBeGreaterThan(0);
+    const Ks = m.leakPanels.map(p => p.K), kMin = Math.min(...Ks) / 2 / (2 * 0.7), kMax = Math.max(...Ks) / 2 / (2 * 0.15);
+    for (const [, , k] of open) { expect(k).toBeGreaterThan(kMin); expect(k).toBeLessThan(kMax); }
+    expect(new Set(m.resist.map(r => r[0] + ':' + r[1])).size).toBe(m.resist.length);   // each face once
+    expect(buildModel({ ...DEFAULT_INPUT, containment: 'none' }).resist).toHaveLength(0);
+  });
+
+  it('blanking-panel recirculation is set independently of the containment leakage', () => {
+    expect(buildModel({ ...DEFAULT_INPUT, leakage: 'high' }).blankLeak).toBe(BLANK_FRACTION.high);   // old files: follows leakage
+    const m = buildModel({ ...DEFAULT_INPUT, leakage: 'high', blanking: 'low' });
+    expect(m.blankLeak).toBe(BLANK_FRACTION.low);
+    expect(m.leakage.phi).toBe(LEAK_FRACTION.high);
+  });
+
+  it('reports the fewest cells across the cold and hot aisles', () => {
+    const q = buildModel(DEFAULT_INPUT, 'quick').aisleCells, f = buildModel(DEFAULT_INPUT, 'fine').aisleCells;
+    expect(q.cold).toBeGreaterThanOrEqual(1); expect(f.cold).toBeGreaterThan(q.cold); expect(f.hot).toBeGreaterThan(q.hot);
   });
 
   it('fan wall units at their real size, side by side in the middle of the wall', () => {

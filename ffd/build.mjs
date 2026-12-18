@@ -13,24 +13,25 @@ const root = join(here, '..');
 const zig = process.env.ZIG || 'zig';
 const native = process.argv.includes('native');
 
-// Every upstream C file except ffd.c (included by the wrapper) and ffd_dll.c (Modelica DLL glue)
+// Every upstream C file except ffd.c (included by the wrapper), ffd_dll.c (Modelica DLL glue) and advection.c
+// (replaced by wasm/advection_patched.c: boundary snapping of the semi-Lagrangian trace, see ffd/README.md)
 const src = readdirSync(join(here, 'src'))
-  .filter(f => f.endsWith('.c') && f !== 'ffd.c' && f !== 'ffd_dll.c')
+  .filter(f => f.endsWith('.c') && f !== 'ffd.c' && f !== 'ffd_dll.c' && f !== 'advection.c')
   .map(f => join(here, 'src', f));
-const files = [join(here, 'wasm', 'ffd_wasm.c'), ...src];
+const files = [join(here, 'wasm', 'ffd_wasm.c'), join(here, 'wasm', 'advection_patched.c'), ...src];
 
 const EXPORTS = ['ffd_init', 'ffd_step', 'ffd_get_T', 'ffd_get_U', 'ffd_get_V', 'ffd_get_W',
-  'ffd_get_coord', 'ffd_dim', 'ffd_time', 'ffd_steps', 'ffd_set_inlet_T', 'ffd_set_heat', 'ffd_set_scheme', 'ffd_get_var', 'ffd_cg_iters', 'ffd_t_sweeps_last', 'ffd_cg_residual', 'ffd_write_result', 'ffd_free'];
+  'ffd_get_coord', 'ffd_dim', 'ffd_time', 'ffd_steps', 'ffd_set_inlet_T', 'ffd_set_heat', 'ffd_set_resist', 'ffd_set_inlet_band', 'ffd_set_scheme', 'ffd_get_var', 'ffd_cg_iters', 'ffd_t_sweeps_last', 'ffd_cg_residual', 'ffd_proj_src', 'ffd_write_result', 'ffd_free'];
 
 let out, args;
 if (native) {
   mkdirSync(join(here, 'run'), { recursive: true });
   out = join(here, 'run', process.platform === 'win32' ? 'ffd.exe' : 'ffd');
-  args = ['cc', '-O2', '-std=gnu99', '-o', out, ...files, '-lm'];
+  args = ['cc', '-O2', '-std=gnu99', '-I', join(here, 'src'), '-o', out, ...files, '-lm'];
 } else {
   mkdirSync(join(root, 'public', 'airflow'), { recursive: true });
   out = join(root, 'public', 'airflow', 'ffd.wasm');
-  args = ['cc', '-target', 'wasm32-wasi', '-O3', '-msimd128', '-std=gnu99', '-s',
+  args = ['cc', '-target', 'wasm32-wasi', '-O3', '-msimd128', '-std=gnu99', '-I', join(here, 'src'), '-s',
     '-mexec-model=reactor', '-DFFD_REACTOR', '-D_WASI_EMULATED_PROCESS_CLOCKS',
     ...EXPORTS.map(e => `-Wl,--export=${e}`),
     '-o', out, ...files, '-lm', '-lwasi-emulated-process-clocks'];

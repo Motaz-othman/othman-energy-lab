@@ -19,11 +19,11 @@ describe('fan wall unit model (item 2)', () => {
     expect(m.qEach).toBeCloseTo((1.1 * m.flow.qReq) / 4, 9);
     expect(m.flow.ar).toBeCloseTo(1.1, 9);
   });
-  it('caps each unit at its maximum and warns', () => {
-    const m = buildModel({ ...base, fanControl: 'demand', margin: 1.2, unitsOff: [0, 1] }, 'quick');
+  it('caps each unit at an entered maximum and reports requested and delivered airflow', () => {
+    const m = buildModel({ ...base, qMax: 12.5, fanControl: 'demand', margin: 1.2, unitsOff: [0, 1] }, 'quick');
     expect(run(m).length).toBe(2);
     expect(m.qEach).toBe(12.5);
-    expect(m.warnings.some((w) => /capped/.test(w))).toBe(true);
+    expect(m.warnings.some((w) => /Unit maximum airflow applies: requested .* delivered 12\.50/.test(w))).toBe(true);
     expect(m.units.filter((u) => u.failed).map((u) => u.name)).toHaveLength(2);
   });
   it('warns when the load exceeds the running capacity', () => {

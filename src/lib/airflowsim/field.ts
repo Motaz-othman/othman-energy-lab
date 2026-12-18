@@ -1,7 +1,9 @@
 // Reading the solved FFD field: interpolation for the maps, rack inlet and return temperatures, and the
 // results summary (all KPIs, verdict and hints come from here, i.e. from the simulation).
-import { serverCount, type FfdModel } from './ffdmodel';
-import type { RunResult } from './ffdrunner';
+import type { FfdModel } from './ffdmodel';
+import { serverCount, serverProbes, serverRise } from './servers';
+export { serverProbes, serverRise, type ServerProbe } from './servers';
+import type { RunResult, GapResult } from './ffdrunner';
 import { CLASSES, limitsOf, hallResults, hints, verdict, type HallResults, type Hint, type RackResult, type Verdict } from './metrics';
 
 /** Colour scale of all maps, °C. */
@@ -131,36 +133,57 @@ export interface Summary {
 
 export interface ServerResult { rack: string; rackIdx: number; n: number; z0: number; z1: number; tIn: number; kW: number; q: number }
 
-/** Server inlet temperatures: the air temperature in front of the rack face, averaged over each server's share of the
- *  face height (vertical profile between the cell centres, width-weighted across the face), plus the blank-leak rise. */
-export function serverInlets(m: Pick<FfdModel, 'racks' | 'nx' | 'ny' | 'fz' | 'input' | 'blankLeak'>, T: ArrayLike<number>): ServerResult[] {
-  const N = serverCount(m.input), IMAX = m.nx + 2, IJMAX = (m.nx + 2) * (m.ny + 2);
-  const rise = ((m.blankLeak ?? 0) / (1 - (m.blankLeak ?? 0))) * m.input.dT;
-  const out: ServerResult[] = [];
-  m.racks.forEach((r, idx) => {
-    // columns of front cells: key (i, j) -> list of [zc, T], width weight
-    const cols = new Map<number, { w: number; p: Array<[number, number]> }>();
-    r.cells.forEach((c, q) => {
-      const k = Math.floor(c / IJMAX), key = c % IJMAX, dz = m.fz[k] - m.fz[k - 1], zc = (m.fz[k] + m.fz[k - 1]) / 2;
-      const col = cols.get(key) ?? { w: r.areas[q] / dz, p: [] };
-      col.p.push([zc, T[c]]); cols.set(key, col);
-    });
-    const top = Math.max(...r.cells.map((c) => m.fz[Math.floor(c / IJMAX)]));
-    const prof = (p: Array<[number, number]>, z: number) => {
-      if (z <= p[0][0]) return p[0][1];
-      for (let a = 1; a < p.length; a++) if (z <= p[a][0]) { const [z0, t0] = p[a - 1], [z1, t1] = p[a]; return t0 + ((t1 - t0) * (z - z0)) / (z1 - z0); }
-      return p[p.length - 1][1];
-    };
-    for (const col of cols.values()) col.p.sort((a, b) => a[0] - b[0]);
-    const wsum = [...cols.values()].reduce((a, c) => a + c.w, 0);
-    for (let n = 0; n < N; n++) {
-      const z0 = (top * n) / N, z1 = (top * (n + 1)) / N;
-      let t = 0;
-      for (const col of cols.values()) { let s = 0; for (let q = 0; q < 6; q++) s += prof(col.p, z0 + ((q + 0.5) * (z1 - z0)) / 6); t += (col.w * s) / 6; }
-      out.push({ rack: r.id, rackIdx: idx, n: n + 1, z0, z1, tIn: t / wsum + rise, kW: r.kW / N, q: r.q / N });
-    }
+/** Server inlet temperatures (servers numbered from the bottom), from the sampling weights plus the blanking rise.
+ *  With pressure-driven rack gaps the intake of a server is the air in front of it mixed with the hot air that
+ *  recirculates through the gaps of its height band (no fixed rise then). */
+export function serverInlets(m: Pick<FfdModel, 'racks' | 'nx' | 'ny' | 'fz' | 'input' | 'blankLeak'>, T: ArrayLike<number>, gaps?: GapResult[]): ServerResult[] {
+  const N = serverCount(m.input), rise = serverRise(m);
+  return serverProbes(m).map((p) => {
+    const r = m.racks[p.rackIdx];
+    let t = 0;
+    p.cells.forEach((c, q) => { t += p.w[q] * T[c]; });
+    const zc = (p.z0 + p.z1) / 2, b = gaps?.[p.rackIdx]?.bands.find((x) => zc >= x.zlo && zc < x.zhi);
+    if (b && b.qs > 0 && b.q < 0) t = ((b.qs + b.q) * t - b.q * b.th) / b.qs;
+    return { rack: r.id, rackIdx: p.rackIdx, n: p.n, z0: p.z0, z1: p.z1, tIn: t + rise, kW: r.kW / N, q: r.q / N };
   });
-  return out;
+}
+
+/** Pressure-driven rack gaps, summed: bypass (cold → hot) and recirculation (hot → cold) as m³/s and as a share of
+ *  the rack airflow, the opening area as a share of the rack face, and the rack with the largest recirculation. */
+export function gapSummary(m: Pick<FfdModel, 'racks' | 'gap'>, r: Pick<RunResult, 'gaps'>) {
+  if (!m.gap || !r.gaps?.length) return null;
+  let qs = 0, by = 0, rc = 0, worst = { id: '', pct: 0 };
+  const racks = r.gaps.map((g, n) => {
+    const b = g.bands.reduce((a, x) => a + Math.max(0, x.q), 0), c = g.bands.reduce((a, x) => a + Math.max(0, -x.q), 0), q = m.racks[n].q;
+    qs += q; by += b; rc += c;
+    if (q > 0 && c / q > worst.pct) worst = { id: m.racks[n].id, pct: c / q };
+    return { id: m.racks[n].id, bypass: b, recirc: c, q, bands: g.bands };
+  });
+  return { openShare: m.gap.share, level: m.gap.level, bypass: by, recirc: rc, qRacks: qs, bypassShare: qs > 0 ? by / qs : 0, recircShare: qs > 0 ? rc / qs : 0, worst, racks };
+}
+
+/** Static pressure on both sides of a rack over one height band, Pa (gauge, see rackPressureBands). */
+export interface RackPressureBand { z0: number; z1: number; cold: number; hot: number; dp: number }
+
+/** Bands used for the cold- and hot-side static pressure readings (bottom, middle, top of the rack face). */
+export const PRESSURE_BANDS = 3;
+
+/** Cold-side and hot-side static pressure of every rack at the same elevations: the first cell in front of the
+ *  rack and the matching cell behind it, averaged over equal-height bands of the rack face (same sampling as the
+ *  server inlets). Pressure reference: the return openings, held at p = 0 by the solver, so every reading is a
+ *  gauge pressure relative to the return air path. */
+export function rackPressureBands(m: Pick<FfdModel, 'racks' | 'nx' | 'ny' | 'fz' | 'input' | 'flow'>, P: ArrayLike<number>, bands = PRESSURE_BANDS) {
+  const probes = serverProbes(m, bands);
+  return m.racks.map((r, idx) => {
+    const back = new Map<number, number>();
+    r.cells.forEach((c, n) => back.set(c, r.backCells?.[n] ?? c));
+    const rows: RackPressureBand[] = probes.filter((p) => p.rackIdx === idx).map((p) => {
+      let pc = 0, ph = 0;
+      p.cells.forEach((c, q) => { pc += p.w[q] * P[c]; ph += p.w[q] * P[back.get(c) ?? c]; });
+      return { z0: p.z0, z1: p.z1, cold: pc * m.flow.rho, hot: ph * m.flow.rho, dp: (pc - ph) * m.flow.rho };
+    });
+    return { rack: r.id, rackIdx: idx, bands: rows };
+  });
 }
 
 /** Cold-to-hot pressure difference below which a rack is reported (Pa): the cold side must stay above the hot side. */
@@ -192,18 +215,19 @@ export function summarise(m: FfdModel, r: RunResult): Summary {
   // server intake = air in front of the rack + internal recirculation through blanking-panel gaps
   const rise = (m.blankLeak ?? 0) / (1 - (m.blankLeak ?? 0)) * inp.dT;
   const front = r.rackTin.slice(0, m.racks.length);   // equipment intakes follow the racks
-  const tIn = front.map(t => t + rise);
+  // with pressure-driven rack gaps the rack intake is the coupled mix (front air + recirculated hot air)
+  const tIn = r.gaps?.length ? m.racks.map((_, n) => r.gaps![n]?.tIn ?? front[n]) : front.map(t => t + rise);
   const racks: RackResult[] = m.racks.map((k, n) => ({ id: k.id, row: k.row, pos: k.pos, tIn: tIn[n] }));
   const tRet = returnTemp(m, r);
   const res = hallResults({ racks, tRet, tSup: inp.tSup, dTserver: inp.dT, flow: m.flow, cls: limitsOf(inp), standby: m.standby ?? inp.unitsStandby,
-    tOutAvg: (() => { const qs = m.racks.reduce((a, k) => a + k.q, 0); return qs > 0 ? m.racks.reduce((a, k, n) => a + k.q * (front[n] + k.dT), 0) / qs : NaN; })() });
+    tOutAvg: (() => { const qs = m.racks.reduce((a, k) => a + k.q, 0), base = r.gaps?.length ? tIn : front; return qs > 0 ? m.racks.reduce((a, k, n) => a + k.q * (base[n] + k.dT), 0) / qs : NaN; })() });
   const far = farEndHot(m, tIn);
   const dP = rackDP(m, r);
   const lowDP = inp.containment === 'none' ? [] : m.racks.filter((_, n) => dP[n] < DP_MIN).map(k => k.id);
   const h = hints({ res, flow: m.flow, containment: inp.containment, endDoors: inp.endDoors, farEndHot: far, cls: limitsOf(inp), tSup: inp.tSup, lowDP, minDP: inp.containment === 'none' ? NaN : Math.min(...dP), nRacks: m.racks.length, reach: m.reach, sides: m.sides });
   const worstRow = res.worst ? racks.filter(k => k.row === res.worst!.row).sort((a, b) => a.pos - b.pos) : [];
   const last = r.history[r.history.length - 1];
-  const servers = r.T ? serverInlets(m, r.T) : [];
+  const servers = r.T ? serverInlets(m, r.T, r.gaps) : [];
   // overall status: the worse of the rack-level and the server-level assessment (same limits, same airflow rule)
   const rackVerdict = res.verdict, standby = m.standby ?? inp.unitsStandby;
   const serverVerdict = servers.length ? verdict(servers.map(x => x.tIn), limitsOf(inp), m.flow.ar, standby) : rackVerdict;

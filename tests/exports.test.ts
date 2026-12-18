@@ -10,7 +10,8 @@ describe('OpenFOAM case', () => {
   it('has the files of a buoyantSimpleFoam case', () => {
     for (const f of ['system/blockMeshDict', 'system/topoSetDict.solids', 'system/topoSetDict.patches', 'system/createPatchDict', 'system/controlDict',
       'system/fvSchemes', 'system/fvSolution', 'constant/g', 'constant/thermophysicalProperties', 'constant/turbulenceProperties',
-      '0/U', '0/T', '0/p', '0/p_rgh', '0/k', '0/epsilon', '0/nut', '0/alphat', 'Allrun', 'README.md']) expect(c[f], f).toBeTruthy();
+      '0.orig/U', '0.orig/T', '0.orig/p', '0.orig/p_rgh', '0.orig/k', '0.orig/epsilon', '0.orig/nut', '0.orig/alphat', 'system/T.outletPatch', 'constant/fvOptions', 'Allrun', 'README.md']) expect(c[f], f).toBeTruthy();
+    expect(Object.keys(c).some(k => k.startsWith('0/')), 'fields only in 0.orig').toBe(false);
     for (const [n, t] of Object.entries(c)) expect(t, n).not.toMatch(/undefined|NaN|Infinity/);
     expect(c['system/controlDict']).toContain('application     buoyantSimpleFoam;');
     expect(c['constant/turbulenceProperties']).toContain('kEpsilon');
@@ -40,9 +41,53 @@ describe('OpenFOAM case', () => {
     }
     // every patch is named in createPatch and gets a T boundary condition
     for (const p of P) expect(c['system/createPatchDict']).toContain(`name ${p.name};`);
-    for (const p of P.filter(p => p.kind === 'rackBack')) expect(c['0/T']).toContain(p.name);
+    for (const p of P.filter(p => p.kind === 'rackBack')) { expect(c['0.orig/T']).toContain(p.name); expect(c['system/T.outletPatch']).toContain(`outletPatch ${p.front};`); }
     // supplied airflow: units × flow rate = Q_sup
     expect(P.filter(p => p.kind === 'fwu').reduce((s, p) => s + p.q, 0)).toBeCloseTo(m.flow.qSup, 9);
+  });
+});
+
+describe('OpenFOAM case: mesh preparation, leakage and version (2026-12-18)', () => {
+  const c = openFoamCase(m), A = c['Allrun'];
+  it('boundary fields are restored only after subsetMesh and createPatch', () => {
+    const at = (t: string) => A.indexOf(t);
+    expect(at('rm -rf 0')).toBeGreaterThan(-1);
+    expect(at('rm -rf 0')).toBeLessThan(at('runApplication blockMesh'));
+    expect(at('restore0Dir')).toBeGreaterThan(at('runApplication createPatch -overwrite'));
+    expect(at('restore0Dir')).toBeLessThan(at('runApplication buoyantSimpleFoam'));
+  });
+  it('stops on releases other than openfoam.com v2112 or newer', () => {
+    expect(A).toContain('WM_PROJECT_VERSION');
+    expect(A).toMatch(/-ge 2112/);
+  });
+  it('every field covers every patch group (by name pattern)', () => {
+    for (const f of ['U', 'T', 'p_rgh', 'k', 'epsilon']) {
+      const t = c[`0.orig/${f}`];
+      expect(t, f).toContain('walls');
+      for (const g of ['fwu_', 'return_', 'rack_front_']) expect(t.includes(`"${g}.*"`) || t.includes(g), `${f} ${g}`).toBe(true);
+    }
+  });
+  it('rack back temperature: outlets form in 0.orig/T, single-outlet fallback chosen by Allrun', () => {
+    expect(c['0.orig/T']).toMatch(/outlets \{ rack_front_\S+ \{ fraction 1; offset [\d.]+; timeDelay 0; \} \}/);
+    expect(A).toContain('cp system/T.outletPatch 0/T');
+  });
+  it('containment panels are porous zones with the browser loss coefficient, not solid or holed', () => {
+    expect(c['system/topoSetDict.solids']).not.toContain('} // containment');
+    expect(c['system/topoSetDict.solids']).not.toContain('leakage opening');
+    const z = c['system/topoSetDict.patches'], fv = c['constant/fvOptions'];
+    m.leakPanels.forEach((pn, n) => {
+      expect(z).toContain(`name panel_${n + 1}; type cellZoneSet;`);
+      expect(fv).toContain(`cellZone        panel_${n + 1};`);
+      const L = [pn.box.x1 - pn.box.x0, pn.box.y1 - pn.box.y0, pn.box.z1 - pn.box.z0][pn.axis];
+      const blk = fv.split(`panel_${n + 1}\n{`)[1].split('\n}\n')[0];
+      const f = blk.match(/f   \(([^)]+)\)/)![1].split(' ').map(Number);
+      expect(f[pn.axis]).toBeCloseTo(pn.K / L, 3);
+    });
+    expect(m.leakPanels.length).toBe(m.containment.length);
+  });
+  it('writes residuals and reports whether the residual controls were met', () => {
+    expect(c['system/controlDict']).toContain('type            solverInfo;');
+    expect(A).toContain('SIMPLE solution converged');
   });
 });
 
