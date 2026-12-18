@@ -18,6 +18,7 @@ import { ScenarioBar, ScenarioTools, ScenarioCompare } from './airflowScenarios.
 import { scenarioInput, failureCandidates, densitySearch, passLimit, kpis } from '../lib/airflowsim/scenarios';
 import './airflow.css';
 import './airflow-ws.css';
+import './airflow-m.css';
 
 const Hall3D = lazy(() => import('./Airflow3D.jsx'));   // three.js loads only when "Full 3D" is chosen
 
@@ -102,14 +103,6 @@ const pct = (v, d = 0) => (Number.isFinite(v) ? `${fmtN(v * 100, d)} %` : '–')
 const fPa = (sys, pa) => (sys === 'SI' ? `${fmtN(pa, 1)} Pa` : `${fmtN(pa / 249.089, 3)} in. w.g.`);
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* blocked */ } } };
 
-/* Phones and small tablets: one column, step-by-step inputs, bottom dock */
-const NARROW = '(max-width: 900px)';
-function useNarrow() {
-  const [n, setN] = useState(false);
-  useEffect(() => { const q = window.matchMedia(NARROW), f = () => setN(q.matches); f(); q.addEventListener('change', f); return () => q.removeEventListener('change', f); }, []);
-  return n;
-}
-const goTo = (sel) => document.querySelector(sel)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 /* Desktop workstation (1024 px and wider): own header, toolbar, configuration | viewport | results, console */
 const WIDE = '(min-width: 1024px)';
 function useWide() {
@@ -134,7 +127,6 @@ function wasmUrl() { return new URL('../../airflow/ffd.wasm', location.href).hre
 export default function AirflowSim() {
   const [sys, setSys] = useState('SI');
   // scenarios: each keeps its inputs and its last results; the inputs panel edits the active one
-  const [repKind, setRepKind] = useState('full');
   const [meta, setMeta] = useState({ project: '', docNo: '', rev: 'A', by: '', date: new Date().toISOString().slice(0, 10), history: [] });
   const [scen, setScen] = useState(() => [{ id: 1, name: 'Base', type: 'normal', inp: DEFAULT_INPUT }]);
   const [act, setAct] = useState(1), [cmp, setCmp] = useState([]);
@@ -162,11 +154,8 @@ export default function AirflowSim() {
   const [allowFine, setAllowFine] = useState(false);
   const [flowBasis, setFlowBasis] = useState('dT');   // rack airflow from the server ΔT, or entered per kW
   const [err, setErr] = useState('');
-  const [inOpen, setInOpen] = useState(true);
   const [lvl, setLvl] = useState('quick');         // input detail: quick, detailed, advanced (display only; hidden inputs keep their values)
   const at = (l) => LV[lvl] >= LV[l];
-  const narrow = useNarrow(), [started, setStarted] = useState(false);
-  const start = () => { setStarted(true); setInOpen(true); setTimeout(() => goTo('.af-in'), 50); };       // inputs folded to a summary on narrow screens after a run
   const [speed, setSpeed] = useState(1);            // machine factor for the estimates
   const handle = useRef(null), stopAll = useRef(false);
   useEffect(() => { setSpeed(machineFactor()); }, []);
@@ -182,7 +171,7 @@ export default function AirflowSim() {
   const set = (k) => (v) => setInp((o) => ({ ...o, [k]: v }));
   const toggleUnit = (k) => setInp((o) => { const off = new Set(o.unitsOff ?? []); if (off.has(k)) off.delete(k); else off.add(k); return { ...o, unitFail: 'none', unitsOff: [...off].sort((a, b) => a - b) }; });
   const [rlOpen, setRlOpen] = useState(false), [placing, setPlacing] = useState(null);
-  const focusRack = (id) => { setInOpen(true); setRlOpen(true); setTimeout(() => { const el = document.getElementById(`rk-${id}`); if (el) { el.focus(); el.select?.(); } }, 60); };
+  const focusRack = (id) => { setRlOpen(true); setTimeout(() => { const el = document.getElementById(`rk-${id}`); if (el) { el.focus(); el.select?.(); } }, 60); };
   const onPick = (h) => {
     if (placing != null) {
       if (h.at) setInp((o) => { const a = [...(o.equip ?? [])], e = { ...a[placing] }; e.x = +Math.max(0.05, h.at.x - e.lx / 2).toFixed(2); e.y = +Math.max(0, h.at.y - e.ly / 2).toFixed(2); a[placing] = e; return { ...o, equip: a }; });
@@ -197,6 +186,9 @@ export default function AirflowSim() {
   const [disp, setDisp] = useState({ dims: true, rackIds: false, hotLabels: 'allow', contours: true });
   const [conTouched, setConTouched] = useState(false);
   const [zm, setZm] = useState({ s: 1, x: 0, y: 0 }), zmKeep = useRef(null);
+  // phone / tablet app state: workspace tab, bottom sheet, diagnostics drawer, full-screen view, keyboard open, slice row
+  const [mTab, setMTab] = useState('setup'), [sheet, setSheet] = useState(null), [diag, setDiag] = useState(false), [vmax, setVmax] = useState(false), [kbd, setKbd] = useState(false), [sliceOpen, setSliceOpen] = useState(false), backTab = useRef(null);
+  useEffect(() => { const f = () => { if (!document.fullscreenElement) setVmax(false); }; document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f); }, []);
   const [lay, setLay] = useState(LAY0), layLoaded = useRef(false);
   const savedRef = useRef(JSON.stringify([DEFAULT_INPUT]));
   useEffect(() => { try { const v = JSON.parse(store.get('af-ws') || 'null'); if (v) setLay({ ...LAY0, ...v, max: false }); } catch { /* ignore */ } layLoaded.current = true; }, []);
@@ -264,7 +256,6 @@ export default function AirflowSim() {
     const out = new Array(specs.length);
     let next = 0;
     await Promise.all(Array.from({ length: width }, async () => { while (next < specs.length) { const n = next++; out[n] = await one(n); } }));
-    if (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 900px)').matches) setInOpen(false);
     return out;
   }
   async function guarded(fn) {
@@ -355,9 +346,6 @@ export default function AirflowSim() {
   const repList = () => { const l = scen.map((x) => ({ s: x, rec: recOf(x) })).filter((x) => x.rec); return l.length ? l : [{ s: cur, rec }]; };
   const repName = () => `airflow-simulation-report${meta.docNo ? `-${meta.docNo.replace(/[^\w.-]+/g, '_')}` : ''}-${stamp()}`;
   const cmpIds = () => cmp.filter((id) => scen.some((x) => x.id === id && recOf(x)));
-  const exportXlsx = () => rec && !stale && window.xlsxBlob && window.downloadBlob(window.xlsxBlob(sheets(repList(), { s: cur, rec }, sys, meta, repKind)), `${repName()}${repKind === 'summary' ? '-summary' : ''}.xlsx`);
-  const exportPdf = () => rec && !stale && openReport(repList(), { s: cur, rec }, sys, meta, { kind: repKind, cmp: cmpIds(), compare });
-  const exportPanel = <ExportPanel ready={!!(rec && !stale)} onPdf={exportPdf} onXlsx={exportXlsx} meta={meta} setMeta={setMeta} kind={repKind} setKind={setRepKind} foam={exportFoam} stl={exportStl} csv={exportCsv} saveP={saveProject} openP={openProject} hasModel={!!cadModel()} nScen={repList().length} />;
 
   const itKW = preview ? preview.racks.reduce((a2, r) => a2 + r.kW, 0) : inp.rows * inp.racksPerRow * inp.pRackKW;
   const secErr = useMemo(() => { const o = {}; problems.forEach((p) => { const n = secOfProblem(p); o[n] = (o[n] || 0) + 1; }); return o; }, [problems]);
@@ -465,7 +453,6 @@ export default function AirflowSim() {
       </Sec>
     </>);
 
-  const summary = `${fL(hall.L, 1)} × ${fL(hall.W, 1)} · ${inp.rows} × ${inp.racksPerRow} racks · ${fmtN(inp.rows * inp.racksPerRow * inp.pRackKW, 0)} kW · ${inp.fanWalls === 2 ? 'two fan walls' : 'one fan wall'}`;
 
   /* ======================= desktop workstation ======================= */
   lockRngRef.current = lockRng;
@@ -700,146 +687,191 @@ export default function AirflowSim() {
     </WsCtx.Provider>
   );
 
+  /* ======================= phones and tablets (< 1024 px): Setup | View | Results ======================= */
+  const goTab = (t) => { setSheet(null); setMTab(t); };
+  const mRun = () => { setSel(null); setPrevView(null); backTab.current = null; setMTab('view'); onRun(); };
+  const mLocate = (s, ctx) => { backTab.current = 'results'; locate(s, ctx); setMTab('view'); };
+  const mShowDp = () => { backTab.current = 'results'; setPrevView((pv) => pv ?? { view, sCut, eCut, zCut, fld, layer, zm }); setFld('p'); setLayer('dp'); setView('plan'); setSel(null); setMTab('view'); };
+  const mBack = prevView ? () => { backView(); if (backTab.current) { setMTab(backTab.current); backTab.current = null; } } : null;
+  const mGoSec = (n) => { setMTab('setup'); setTimeout(() => gotoSec(n), 30); };
+  const mStatusGo = status.k === 'bad' && problems.length ? () => mGoSec(secOfProblem(problems[0])) : err ? () => { setMTab('view'); setConTab('log'); setDiag(true); } : null;
+  const toggleMax = () => {
+    const on = !vmax; setVmax(on);
+    try { if (on) document.documentElement.requestFullscreen?.().catch(() => {}); else if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); } catch { /* not supported */ }
+  };
+  const mItem = (fn) => () => { setSheet(null); fn(); };
+  const icon = { setup: <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" /><path d="M12 2.8v2.6M12 18.6v2.6M21.2 12h-2.6M5.4 12H2.8M18.5 5.5l-1.8 1.8M7.3 16.7l-1.8 1.8M18.5 18.5l-1.8-1.8M7.3 7.3 5.5 5.5" /><circle cx="12" cy="12" r="6.4" /></svg>,
+    view: <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12.5" /><path d="M9 20.5h6M12 16.5v4" /></svg>,
+    results: <svg viewBox="0 0 24 24"><path d="M5 20V13M10 20V8M15 20v-9M20 20V4M3 20.5h18" /></svg> };
+  const tabsN = [['setup', 'Setup'], ['view', 'View'], ['results', 'Results']];
   return (
-    <div className="af">
-      {narrow && !started && !rec && !busy && <div className="af-intro">
-        <b>3D airflow and temperature screening of a fan wall data hall</b>
-        <ul><li>{Number.isFinite(est('quick')?.typical) ? `Quick grid ≈ ${fmtDur(est('quick').typical)}` : 'Quick grid in seconds'}</li><li>Runs on this device</li><li>PDF / Excel report</li></ul>
-        <div><button type="button" className="af-btn af-go" onClick={start}>Start simulation</button>
-          <button type="button" className="af-link" onClick={() => { setStarted(true); onRun(); setTimeout(() => goTo('.af-mapcard'), 50); }} disabled={problems.length > 0}>Run the worked example</button></div>
-      </div>}
-      {narrow && <nav className="af-dock" aria-label="Simulation steps">
-        <button type="button" onClick={() => { setInOpen(true); goTo('.af-in'); }}>Inputs</button>
-        {busy ? <button type="button" className="on" onClick={onStop}>Stop</button>
-          : <button type="button" className="on" onClick={() => { setStarted(true); onRun(); goTo('.af-tool'); }} disabled={problems.length > 0}>Run</button>}
-        <button type="button" onClick={() => goTo('.af-mapcard')}>View</button>
-        <button type="button" onClick={() => goTo('.af-res')}>Report</button>
-      </nav>}
-      {/* ---------------- inputs ---------------- */}
-      <div className={`af-in${inOpen ? '' : ' folded'}`}>
-        <div className="af-ptitle"><b>Inputs</b>
-          <span className="af-units" role="group" aria-label="Units">
-            {['SI', 'IP'].map((s) => <button key={s} type="button" aria-pressed={sys === s} onClick={() => setSys(s)}>{s === 'SI' ? 'SI' : 'I-P'}</button>)}
-          </span>
+    <WsCtx.Provider value={true}>
+      <div className={`af-ws af-m${vmax ? ' vmax' : ''}${kbd ? ' kbd' : ''}`} onFocus={(e) => { if (e.target.matches?.('input:not([type=checkbox]):not([type=range]):not([type=file]),select,textarea')) setKbd(true); }} onBlur={() => setKbd(false)}>
+        {/* application header */}
+        <header className="m-head">
+          <a className="m-brand" href="/" aria-label="Othman Energy Lab home">OEL</a><i aria-hidden="true" /><h1>Airflow Simulation</h1>
+          <button type="button" className="m-ib m-menu" onClick={() => setSheet('menu')} aria-label="Application menu" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></svg></button>
+        </header>
+
+        {/* simulation toolbar: scenario, grid, run */}
+        <div className="m-tb">
+          <button type="button" className="m-tbb" onClick={() => setSheet('scen')} aria-haspopup="dialog"><span>S{scen.indexOf(cur) + 1} {cur.name}</span><svg className="ws-dd" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" /></svg></button>
+          <button type="button" className="m-tbb" onClick={() => setSheet('grid')} disabled={!!busy} aria-haspopup="dialog"><span>{MODES.find(([m]) => m === mode)[1]} grid</span><svg className="ws-dd" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" /></svg></button>
+          <button type="button" className="m-ib m-menu2" onClick={() => setSheet('menu')} aria-label="Application menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></svg></button>
+          {!busy ? <button type="button" className="ws-run m-run" onClick={mRun} disabled={problems.length > 0}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2v12l10-6z" /></svg>Run</button>
+            : <span className="m-runbusy"><button type="button" className="ws-stop" onClick={onStop} aria-label="Stop and keep the result so far"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10" /></svg>Stop</button>
+              <button type="button" className="ws-cancel" onClick={onCancel} aria-label="Cancel and discard the run">Cancel</button></span>}
         </div>
-        {!inOpen && <div className="af-fold"><span>{summary}</span><button type="button" onClick={() => setInOpen(true)}>Edit</button></div>}
-        {inOpen && <div className="af-pbody">
-          <div className="af-lvl" role="group" aria-label="Input detail">
-            {LEVELS.map(([k, t]) => <button key={k} type="button" aria-pressed={lvl === k} onClick={() => setLvl(k)}>{t}</button>)}
-          </div>
-          <div className="af-live" aria-live="polite">
-            <span><b>{fL(hall.L, 1)} × {fL(hall.W, 1)}</b></span>
-            <span><b>{inp.rows * inp.racksPerRow}</b> racks · <b>{fmtN(preview?.heatKW ?? inp.rows * inp.racksPerRow * inp.pRackKW, 0)} kW</b></span>
-            <span><b>{preview ? preview.units.filter((u) => u.running).length : inp.unitsRun}</b> FWU on</span>
-            {flow && <span className={flow.ar < 1 ? 'bad' : ''}>ratio <b>{fmtN(flow.ar, 2)}</b> {flow.ar < 1 ? '▲' : '✓'}</span>}
-            <span className={problems.length ? 'bad' : 'ok'}>{problems.length ? `${problems.length} input error${problems.length > 1 ? 's' : ''}` : 'valid'}</span>
-          </div>
+        <button type="button" className={`m-status s-${status.k}`} onClick={mStatusGo ?? undefined} disabled={!mStatusGo} aria-live="polite">
+          <i aria-hidden="true" /><b>{status.t}</b><span>{status.d}</span>
+          {status.k === 'run' && <u aria-hidden="true"><s style={{ width: `${Math.min(100, status.frac * 100).toFixed(1)}%` }} /></u>}
+        </button>
 
-          {inputSecs}
+        <div className="m-body">
+          {/* Setup */}
+          <section className={`m-ws ws-cfg m-setup${mTab === 'setup' ? ' on' : ''}`} aria-label="Setup" aria-hidden={mTab !== 'setup'}>
+            <div className="m-scroll">
+              <div className="m-ph"><h2>Configuration</h2>
+                <span className="ws-units" role="group" aria-label="Units">{['SI', 'IP'].map((x) => <button key={x} type="button" aria-pressed={sys === x} onClick={() => setSys(x)}>{x === 'SI' ? 'SI' : 'I-P'}</button>)}</span></div>
+              <div className="ws-lv" role="tablist" aria-label="Configuration level">{LEVELS.map(([k, t]) => <button key={k} type="button" role="tab" aria-selected={lvl === k} onClick={() => setLvl(k)}>{t}</button>)}</div>
+              <div className="ws-cfgb">
+                {problems.length > 0 && <ul className="ws-errs" role="alert">{problems.map((p) => <li key={p}><button type="button" onClick={() => gotoSec(secOfProblem(p))}>{p}</button></li>)}</ul>}
+                {inputSecs}
+                <div className="ws-cfgf"><button type="button" className="af-link" onClick={() => setInp(DEFAULT_INPUT)}>Reset to the worked example</button></div>
+              </div>
+            </div>
+          </section>
 
-          <Sec n={null} title="Scenarios" sum={`${scen.length} · ${cur.name}`} open={scen.length > 1}>
-            <ScenarioBar scen={scen} act={cur.id} setAct={(id) => { setPlacing(null); setAct(id); }} recOf={recOf} cmp={cmp} setCmp={setCmp} onAdd={onAdd} onDup={onDup} onRename={onRename} onDelete={onDelete} onType={onType} busy={busy} onRunMissing={onRunMissing}>
-              <ScenarioTools key={cur.id} s={cur} scen={scen} rec={recOf(cur)} lim={limitsOf(inp)} fT={fT} busy={busy} onWorst={onWorst} onSearch={onSearch} onBase={onBase} />
-            </ScenarioBar>
-          </Sec>
-          <div className="af-pfoot">
-            <button type="button" className="af-link" onClick={() => setInp(DEFAULT_INPUT)}>Reset to the worked example</button>
-            {rec && <button type="button" className="af-link af-foldb" onClick={() => setInOpen(false)}>Fold inputs</button>}
+          {/* View */}
+          <section className={`m-ws m-view${mTab === 'view' ? ' on' : ''}`} aria-label="View" aria-hidden={mTab !== 'view'}>
+            <div className="ws-vtabs m-vtabs" role="tablist" aria-label="View">{[['plan', 'Plan'], ['section', 'Section'], ['elevation', 'Elevation'], ['3d', '3D']].map(([v, n]) => <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)}>{n}</button>)}</div>
+            <div className="m-vctl">
+              <select className="ws-sel" value={fld} onChange={(e) => setFld(e.target.value)} aria-label="Quantity shown">{SCALARS.map(([k]) => <option key={k} value={k}>{QN[k]}</option>)}</select>
+              <button type="button" className="m-vb" aria-pressed={sliceOpen} onClick={() => setSliceOpen(!sliceOpen)} aria-label="Slice position">{axisOf} {fL(cut, 1)}</button>
+              <span className="ws-sp" />
+              <button type="button" className="m-vb m-ib" onClick={() => setSheet('display')} aria-label="Display settings" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg></button>
+              <button type="button" className="m-vb m-ib" onClick={toggleMax} aria-pressed={vmax} aria-label={vmax ? 'Exit full screen' : 'Full-screen visualization'}>
+                <svg viewBox="0 0 24 24">{vmax ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /> : <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />}</svg></button>
+            </div>
+            {sliceOpen && <div className="m-slice"><label htmlFor="mSlice">{view === 'plan' || view === '3d' ? 'Height above floor' : view === 'section' ? 'Section position' : 'Elevation position'}</label>
+              <input id="mSlice" type="range" min={sliceMin} max={sliceMax.toFixed(2)} step="0.1" value={cut} onChange={(e) => setCut(+e.target.value)} /><b>{fL(cut, 1)}</b></div>}
+            <div className="ws-canvas m-canvas">
+              {!model ? <p className="ws-empty">Fix the input errors to show the hall.</p>
+                : view === '3d' ? <View3D model={model} rec={live} z={zCut} lim={lim} fT={fT} scalar={scalar} lines={lines} labelOf={(t) => partLabel(model, live, t, fT, fP)} />
+                  : <WsMap model={model} rec={live} view={view} cut={cut} vec={vec} layer={layer} lim={lim} fT={fT} fL={fL} fV={fV} fP={fP} sys={sys} scalar={scalar} mesh={mesh} lines={lines} disp={disp}
+                    zm={zm} setZm={setZm} zmKeep={zmKeep} sel={sel} selInfo={selInfo} onSelect={(s) => { setSel(s); setPrevView(null); backTab.current = null; }} placing={placing != null} onPick={!busy ? (h) => { if (h.rack && !placing) { mGoSec(2); setTimeout(() => focusRack(h.rack), 60); } else onPick(h); } : null}
+                    onBack={mBack} onEdit={(id) => { setLvl((l) => (l === 'quick' ? 'detailed' : l)); mGoSec(2); setTimeout(() => focusRack(id), 90); }} onLocateServer={(s) => locate(s)} onMax={toggleMax} max={vmax} />}
+                            {stale && rec && <div className="ws-stale m-stale">Results outdated: inputs changed after this run. Run again.</div>}
+              {vmax && <button type="button" className="m-vexit" onClick={toggleMax} aria-label="Exit full screen"><svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /></svg></button>}
+            </div>
+            {model && <div className={`m-leg${live ? '' : ' off'}`}><ColorBar kind={fld} conv={convS(fld)} lo={(rng ?? auto)[0]} hi={(rng ?? auto)[1]} bands={bands} />
+              {zones && <span className="m-zones">Static pressure vs {pref === 'room' ? 'room mean' : pref}: {['cold', 'hot', 'ceiling'].filter((k) => k !== pref).map((k) => <span key={k}>{k} <b>{Number.isFinite(zones[k]) ? fP(zones[k] - (zones[pref] || 0)) : '–'}</b></span>)}</span>}
+              {layer === 'dp' && view !== '3d' && <span className="af-key"><i className="k-dp" />Hot side above cold side</span>}</div>}
+            <button type="button" className="m-diagh" onClick={() => setDiag(true)} aria-haspopup="dialog">
+              <span className={`m-dst s-${status.k}`}>{busy ? `Running · step ${busy.jobs.find((j) => !j.done)?.prog?.steps ?? 0}` : live ? (live.result.converged ? 'Converged' : 'Not converged') : stale ? 'Outdated' : err ? 'Failed' : 'Not run'}</span>
+              <span className="m-dsep" aria-hidden="true">·</span>Diagnostics<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 6.5 5 3.5 8 6.5" /></svg></button>
+          </section>
+
+          {/* Results */}
+          <section className={`m-ws ws-res m-res${mTab === 'results' ? ' on' : ''}`} aria-label="Engineering results" aria-hidden={mTab !== 'results'}>
+            <div className="m-ph"><h2>Engineering results</h2><span className="ws-phs">{rec ? `S${scen.indexOf(cur) + 1} ${cur.name}` : ''}</span></div>
+            <WsResults onShowDp={mShowDp} pre={{ itKW, nRacks: inp.rows * inp.racksPerRow, flow, cells: counts[mode], h: GRID[mode].h, modeName: MODES.find(([m]) => m === mode)[1], warn: preview?.warnings ?? [] }} rec={rec} stale={stale} busy={busy} fT={fT} fdT={fdT} fP={fP} fQ={fQ} locate={mLocate} sel={sel} onExport={() => setSheet('export')} est={est(mode)} mode={mode} problems={problems} />
+          </section>
+        </div>
+
+        {/* bottom navigation */}
+        <nav className="m-nav" aria-label="Workspaces">{tabsN.map(([k, t]) => <button key={k} type="button" aria-current={mTab === k ? 'page' : undefined} onClick={() => goTab(k)}>{icon[k]}<span>{t}</span></button>)}</nav>
+
+        {/* bottom sheets */}
+        {sheet && <div className="m-sheetw" onPointerDown={(e) => { if (e.target === e.currentTarget) setSheet(null); }}>
+          <div className={`m-sheet m-sh-${sheet}`} role="dialog" aria-modal="true" aria-label={{ menu: 'Menu', scen: 'Scenarios', grid: 'Grid resolution', display: 'Display settings', export: 'Export' }[sheet]}>
+            <div className="m-shh"><h2>{{ menu: 'Menu', scen: 'Scenarios', grid: 'Grid resolution', display: 'Display settings', export: 'Export report' }[sheet]}</h2>
+              <button type="button" className="m-ib" onClick={() => setSheet(null)} aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg></button></div>
+            <div className="m-shb">
+              {sheet === 'menu' && <div className="m-list">
+                <span className="m-lh">Project</span>
+                <button type="button" onClick={mItem(newProject)}>New project</button>
+                <label className="m-li">Open project…<input type="file" accept=".json,application/json" hidden onChange={(e) => { setSheet(null); openP2(e.target.files?.[0]); e.target.value = ''; }} /></label>
+                <button type="button" onClick={mItem(() => saveP2())}>Save project <em>.json</em></button>
+                <button type="button" onClick={mItem(() => setDlg('meta'))}>Project information <em>{meta.docNo || 'doc no.'}{meta.rev ? ` · rev ${meta.rev}` : ''}</em></button>
+                <button type="button" onClick={mItem(() => { setInp(DEFAULT_INPUT); setMTab('setup'); })}>Load the worked example <em>400 kW</em></button>
+                <span className="m-lh">Analysis</span>
+                <button type="button" onClick={mItem(() => { setMTab('view'); onCompare(); })} disabled={!!busy || problems.length > 0}>Compare containment <em>none · cold · hot</em></button>
+                <button type="button" onClick={mItem(() => { setAllowFine(true); setMTab('view'); onGrid(); })} disabled={!!busy || problems.length > 0}>Grid sensitivity <em>Quick vs Fine</em></button>
+                <button type="button" onClick={() => { if (cur.type !== 'failure') onAdd('failure'); setSheet('scen'); }} disabled={!!busy}>Unit failure analysis</button>
+                <button type="button" onClick={() => { if (cur.type !== 'density') onAdd('density'); setSheet('scen'); }} disabled={!!busy}>Maximum rack density</button>
+                {(compare || gridChk) && <button type="button" onClick={mItem(() => { setMTab('view'); setConTab('analysis'); setDiag(true); })}>Show analysis results</button>}
+                <span className="m-lh">Help</span>
+                <button type="button" onClick={mItem(() => setDlg('guide'))}>User guidance and questions</button>
+                <a href="/articles/how-the-airflow-simulation-works/" target="_blank" rel="noopener">Engineering methodology <em>article</em></a>
+                <button type="button" onClick={mItem(() => { setMTab('view'); setConTab('assume'); setDiag(true); })}>Assumptions and limitations</button>
+                <span className="m-lh">Website</span>
+                <a href="/data-centers/">Data center tools</a>
+                <a href="/">Othman Energy Lab home</a>
+              </div>}
+              {sheet === 'scen' && <div className="ws-scenp m-scenp">
+                <ScenarioBar scen={scen} act={cur.id} setAct={(id) => { setPlacing(null); setAct(id); }} recOf={recOf} cmp={cmp} setCmp={setCmp} onAdd={onAdd} onDup={onDup} onRename={onRename} onDelete={onDelete} onType={onType} busy={busy} onRunMissing={() => { setSheet(null); setMTab('view'); onRunMissing(); }}>
+                  <ScenarioTools key={cur.id} s={cur} scen={scen} rec={recOf(cur)} lim={limitsOf(inp)} fT={fT} busy={busy} onWorst={() => { setSheet(null); setMTab('view'); onWorst(); }} onSearch={(r) => { setSheet(null); setMTab('view'); onSearch(r); }} onBase={onBase} />
+                </ScenarioBar></div>}
+              {sheet === 'grid' && <div className="m-list">
+                {MODES.filter(([m]) => m !== 'fine' || allowFine).map(([m, n]) => <button key={m} type="button" aria-pressed={mode === m} onClick={mItem(() => setMode(m))}>{n} · {GRID[m].h} m <em>{counts[m] ? counts[m].toLocaleString('en-US') : '–'} cells{est(m) ? ` · ≈ ${fmtDur(est(m).typical)}` : ''}</em></button>)}
+                {!allowFine && <button type="button" onClick={() => setAllowFine(true)}>Enable Fine grid <em>0.2 m · minutes</em></button>}
+              </div>}
+              {sheet === 'display' && <div className="ws-disp m-disp">
+                <span className="m-lh">Colour scale</span>
+                <div className="m-rng"><RangeCtl conv={convS(fld)} auto={auto} rng={rng} setRng={setRng} />
+                  <label><input type="checkbox" checked={lockRng} onChange={(e) => { setLockRng(e.target.checked); if (e.target.checked && !rng) setRng(auto); }} />Lock range</label></div>
+                <label className="ws-dsel">Colour bands<select value={bands} onChange={(e) => setBands(+e.target.value)}><option value="0">Smooth</option><option value="10">10 bands</option><option value="20">20 bands</option></select></label>
+                {fld === 'p' && <label className="ws-dsel">Pressure reference<select value={pref} onChange={(e) => setPref(e.target.value)}><option value="room">Room mean</option><option value="cold">Cold side</option><option value="hot">Hot side</option><option value="ceiling">Ceiling</option></select></label>}
+                <span className="m-lh">Overlays</span>
+                <label><input type="checkbox" checked={disp.contours} onChange={(e) => setDisp((d) => ({ ...d, contours: e.target.checked }))} />Contour lines</label>
+                <label className="ws-dsel">Velocity vectors<select value={vec} onChange={(e) => setVec(+e.target.value)} disabled={view === '3d'}><option value="0">Off</option><option value="1">1 m</option><option value="0.5">0.5 m</option></select></label>
+                <label><input type="checkbox" checked={stream} onChange={(e) => setStream(e.target.checked)} disabled={!live} />Streamlines</label>
+                {stream && live && <><label className="ws-dsel">Seeds<select value={sFrom} onChange={(e) => setSFrom(e.target.value)}><option value="both">Units + racks</option><option value="units">Fan wall units</option><option value="racks">Rack exhausts</option></select></label>
+                  <label className="ws-dsel">Density<select value={sDen} onChange={(e) => setSDen(+e.target.value)}><option value="0">Low</option><option value="1">Medium</option><option value="2">High</option></select></label></>}
+                <label><input type="checkbox" checked={mesh} onChange={(e) => setMesh(e.target.checked)} />Mesh</label>
+                <span className="m-lh">Racks</span>
+                <label className="ws-dsel">Racks coloured by<select value={layer} onChange={(e) => setLayer(e.target.value)}><option value="t">Plain</option><option value="dp">Cold-to-hot pressure</option></select></label>
+                <label><input type="checkbox" checked={disp.rackIds} onChange={(e) => setDisp((d) => ({ ...d, rackIds: e.target.checked }))} />Show all rack IDs</label>
+                <label className="ws-dsel">Rack inlet annotations<select value={disp.hotLabels} onChange={(e) => setDisp((d) => ({ ...d, hotLabels: e.target.value }))}><option value="none">Off</option><option value="allow">Above allowable</option><option value="all">Above recommended</option></select></label>
+                <label><input type="checkbox" checked={disp.dims} onChange={(e) => setDisp((d) => ({ ...d, dims: e.target.checked }))} />Dimensions</label>
+                <div className="ws-key"><span><i className="k-rack" />Rack (front light)</span><span><i className="k-cont" />Containment</span><span><i className="k-ret" />Return</span><span><i className="k-fwu" />Fan wall unit</span>{model?.units?.some((u) => u.failed) && <span><i className="k-fail" />Failed unit</span>}{model?.obstructions?.length > 0 && <span><i className="k-obs" />Column / tray</span>}{layer === 'dp' && <span><i className="k-dp" />Hot side above cold side</span>}</div>
+              </div>}
+              {sheet === 'export' && <div className="m-list">
+                <span className="m-lh">Engineering report{!ready && <em>{rec ? ' · rerun first' : ' · run first'}</em>}</span>
+                <button type="button" onClick={mItem(() => pdfOf('summary'))} disabled={!ready}>Executive summary <em>PDF</em></button>
+                <button type="button" onClick={mItem(() => pdfOf('full'))} disabled={!ready}>Full technical report <em>PDF</em></button>
+                <button type="button" onClick={mItem(() => pdfOf('full'))} disabled={!ready || cmpIds().length < 2}>Scenario comparison report <em>{cmpIds().length < 2 ? 'tick 2–3 scenarios' : `${cmpIds().length} scenarios · PDF`}</em></button>
+                <button type="button" onClick={mItem(() => xlsxOf('full'))} disabled={!ready}>Results workbook <em>Excel</em></button>
+                <span className="m-lh">Model files</span>
+                <button type="button" onClick={mItem(exportCsv)} disabled={!cadModel()}>Inputs and boundary conditions <em>CSV</em></button>
+                <button type="button" onClick={mItem(exportStl)} disabled={!cadModel()}>Geometry <em>STL</em></button>
+                <button type="button" onClick={mItem(() => saveP2())}>Project <em>JSON</em></button>
+                <button type="button" onClick={mItem(exportFoam)} disabled={!cadModel()}>OpenFOAM case <em>BETA · not yet tested in OpenFOAM</em></button>
+                <button type="button" onClick={() => setDlg('meta')}>Report details <em>project, document no., revision</em></button>
+              </div>}
+            </div>
           </div>
         </div>}
+
+        {/* diagnostics drawer */}
+        {diag && <div className="m-sheetw" onPointerDown={(e) => { if (e.target === e.currentTarget) setDiag(false); }}>
+          <div className="m-sheet m-diag" role="dialog" aria-modal="true" aria-label="Diagnostics">
+            <div className="m-shh"><h2>Diagnostics</h2><button type="button" className="m-ib" onClick={() => setDiag(false)} aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg></button></div>
+            <WsConsole tab={conTab} setTab={setConTab} state="expanded" setState={() => {}}
+              busy={busy} rec={live} model={model} problems={problems} warn={preview?.warnings ?? []} flow={flow} err={err} compare={compare} gridChk={gridChk} curInp={inp} speed={speed}
+              fT={fT} fdT={fdT} fQ={fQ} fV={fV} onShowCont={(c) => { set('containment')(c); setDiag(false); }} />
+          </div>
+        </div>}
+
+        {dlg === 'meta' && <div className="ws-dlg" role="dialog" aria-modal="true" aria-label="Project information" onPointerDown={(e) => { if (e.target === e.currentTarget) setDlg(null); }}>
+          <div className="ws-dlgb"><div className="ws-ph"><h2>Project information</h2><span className="ws-sp" /><button type="button" className="ws-ib" onClick={() => setDlg(null)} aria-label="Close"><svg viewBox="0 0 16 16"><path d="M3 3l10 10M13 3 3 13" /></svg></button></div>
+            <ReportMeta meta={meta} setMeta={setMeta} startOpen /></div></div>}
+        {dlg === 'guide' && <div className="ws-dlg" role="dialog" aria-modal="true" aria-label="User guidance" onPointerDown={(e) => { if (e.target === e.currentTarget) setDlg(null); }}>
+          <div className="ws-dlgb"><div className="ws-ph"><h2>User guidance</h2><span className="ws-sp" /><button type="button" className="ws-ib" onClick={() => setDlg(null)} aria-label="Close"><svg viewBox="0 0 16 16"><path d="M3 3l10 10M13 3 3 13" /></svg></button></div>
+            <div className="ws-guide" dangerouslySetInnerHTML={{ __html: (typeof document !== 'undefined' && document.querySelector('.afdoc')?.innerHTML) || '' }} /></div></div>}
       </div>
-
-      {/* ---------------- centre: run bar, views ---------------- */}
-      <div className="af-mid">
-        <div className="af-tool">
-          <div className="af-trow">
-            <span className="af-tl" id="tlC">Containment</span>
-            <div className="af-seg af-seg3" role="group" aria-labelledby="tlC">
-              {CONT.map(([c, name]) => <button key={c} type="button" aria-pressed={inp.containment === c} onClick={() => set('containment')(c)} disabled={!!busy}>{name}</button>)}
-            </div>
-            <div className="af-tbtn">
-              <label className="af-tl" htmlFor="aSim">Simulation</label>
-              <select id="aSim" className="af-simsel" value={mode} onChange={(e) => setMode(e.target.value)} disabled={!!busy}
-                title={`${GRID[mode].h} m grid · ${counts[mode] ? counts[mode].toLocaleString('en-US') : '–'} cells${est(mode) ? ` · at most ${fmtDur(est(mode).most)}` : ''}`}>
-                {MODES.filter(([m]) => m !== 'fine' || allowFine).map(([m, name]) => <option key={m} value={m}>{`${name} · about ${est(m) ? fmtDur(est(m).typical) : '–'}`}</option>)}
-              </select>
-              {!busy ? <>
-                {allowFine && <button type="button" className="af-tb" onClick={onGrid} disabled={problems.length > 0} title="Runs the Quick and Fine grids and reports the change in rack inlet temperatures">Grid check</button>}
-                <button type="button" className="af-tb" onClick={onCompare} disabled={problems.length > 0} title="Runs no containment, cold-aisle and hot-aisle containment side by side">Compare</button>
-                <button type="button" className="af-tb af-run" onClick={onRun} disabled={problems.length > 0}>
-                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" /></svg>Run</button>
-              </> : <>
-                <button type="button" className="af-tb" onClick={onStop} title="Stop and show the result so far">
-                  <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" /></svg>Stop</button>
-                <button type="button" className="af-tb" onClick={onCancel} title="Cancel the run and discard it">Cancel</button>
-              </>}
-            </div>
-          </div>
-          <CaseStrip problems={problems} model={model} rec={live} stale={stale} busy={busy} gridChk={gridChk && gridChk.inp === JSON.stringify(inp) ? gridChk : null} allowFine={allowFine} />
-          {problems.length > 0 && <ul className="af-err">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
-          {err && <p className="af-err" role="alert">Simulation failed: {err}</p>}
-          {busy ? <Progress busy={busy} speed={speed} fT={fT} fdT={fdT} />
-            : rec && !stale ? <RunLine rec={rec} /> : null}
-        </div>
-
-        <div className="af-mapcard">
-          <div className="af-maptabs">
-            <div className="af-seg af-sm" role="tablist" aria-label="View">
-              {[['plan', 'Plan'], ['section', 'Section'], ['elevation', 'Elevation'], ['3d', '3D']].map(([v, name]) => <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)}>{name}</button>)}
-            </div>
-            {view === 'plan' || view === '3d'
-              ? <label className="af-slide">Height <input type="range" min="0.3" max="2.2" step="0.1" value={zCut} onChange={(e) => setZCut(+e.target.value)} aria-label="Slice height above the floor" /> <b>{fL(zCut, 1)}</b></label>
-              : view === 'section'
-                ? <label className="af-slide">Position <input type="range" min="0" max={secRange.toFixed(2)} step="0.1" value={cut} onChange={(e) => setSCut(+e.target.value)} aria-label="Section position along the rows" /> <b>{fL(cut, 1)}</b></label>
-                : <label className="af-slide">Position <input type="range" min="0" max={elRange.toFixed(2)} step="0.1" value={cut} onChange={(e) => setECut(+e.target.value)} aria-label="Elevation position across the rows" /> <b>{fL(cut, 1)}</b></label>}
-            {view !== '3d' && <label className="af-slide">Vectors <select value={vec} onChange={(e) => setVec(+e.target.value)} aria-label="Velocity vectors">
-              <option value="0">Off</option><option value="1">1 m</option><option value="0.5">0.5 m</option></select></label>}
-            {view !== '3d' && <label className="af-slide">Racks <select value={layer} onChange={(e) => setLayer(e.target.value)} aria-label="Rack colouring">
-              <option value="t">Plain</option><option value="dp">Cold-to-hot pressure</option></select></label>}
-          </div>
-          <div className="af-disp">
-            <label className="af-slide">Field <select value={fld} onChange={(e) => setFld(e.target.value)} aria-label="Field shown">{SCALARS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
-            <RangeCtl conv={convS(fld)} auto={auto} rng={rng} setRng={setRng} />
-            <label className="af-slide">Colours <select value={bands} onChange={(e) => setBands(+e.target.value)} aria-label="Colour bands"><option value="0">Smooth</option><option value="10">10 bands</option><option value="20">20 bands</option></select></label>
-            {view !== '3d' && <label className="af-chk2"><input type="checkbox" checked={mesh} onChange={(e) => setMesh(e.target.checked)} />Mesh</label>}
-            {fld === 'p' && <label className="af-slide">Reference <select value={pref} onChange={(e) => setPref(e.target.value)} aria-label="Pressure reference"><option value="room">Room mean</option><option value="cold">Cold side</option><option value="hot">Hot side</option><option value="ceiling">Ceiling</option></select></label>}
-            <label className="af-chk2"><input type="checkbox" checked={stream} onChange={(e) => setStream(e.target.checked)} disabled={!live} />Streamlines</label>
-            {stream && live && <><label className="af-slide">From <select value={sFrom} onChange={(e) => setSFrom(e.target.value)} aria-label="Streamline seeds"><option value="both">Units + racks</option><option value="units">Fan wall units</option><option value="racks">Rack exhausts</option></select></label>
-              <label className="af-slide">Density <select value={sDen} onChange={(e) => setSDen(+e.target.value)} aria-label="Streamline density"><option value="0">Low</option><option value="1">Medium</option><option value="2">High</option></select></label></>}
-          </div>
-          {zones && <p className="af-zones">Static pressure vs {pref === 'room' ? 'room mean' : pref === 'cold' ? 'cold side' : pref === 'hot' ? 'hot side' : 'ceiling'}: {['cold', 'hot', 'ceiling', 'room'].map((k) => <span key={k}>{k === 'cold' ? 'Cold side' : k === 'hot' ? 'Hot side' : k === 'ceiling' ? 'Ceiling' : 'Room mean'} <b>{Number.isFinite(zones[k]) ? fP(zones[k] - (zones[pref] || 0)) : '–'}</b></span>)}</p>}
-          {!model ? <p className="af-note af-pad">Fix the inputs to see the hall.</p>
-            : view === '3d' ? <View3D model={model} rec={rec && !stale ? rec : null} z={zCut} lim={lim} fT={fT} scalar={scalar} lines={lines} labelOf={(t) => partLabel(model, live, t, fT, fP)} />
-              : <HallMap lines={lines} onPick={view === 'plan' && !busy ? onPick : null} placing={placing != null} model={model} rec={rec && !stale ? rec : null} view={view} cut={cut} vec={vec} layer={layer} lim={lim} fT={fT} fL={fL} fV={fV} fP={fP} sys={sys} scalar={scalar} mesh={mesh} />}
-          <div className="af-legend">
-            <ColorBar kind={fld} conv={convS(fld)} lo={(rng ?? auto)[0]} hi={(rng ?? auto)[1]} bands={bands} />
-            <span className="af-key"><i className="k-rack" />Rack (front light)</span>
-            {layer === 'dp' && view !== '3d' && <span className="af-key"><i className="k-dp" />Hot side above cold side</span>}
-            <span className="af-key"><i className="k-cont" />Containment</span>
-            <span className="af-key"><i className="k-ret" />Return</span>
-            <span className="af-key"><i className="k-fwu" />Fan wall unit</span>
-            {model?.units?.some((u) => u.failed) && <span className="af-key"><i className="k-fail" />Failed unit</span>}
-            {model?.obstructions?.length > 0 && <span className="af-key"><i className="k-obs" />Column / tray</span>}
-          </div>
-        </div>
-
-        {/* ---------------- results ---------------- */}
-        <section className="af-res" aria-label="Results">
-          {!rec ? <div className="af-sheet af-empty">
-            <div className="af-shead"><h3>Results</h3></div>
-            <p className="af-note">{est(mode) ? `${MODES.find(([m]) => m === mode)[1]} grid: about ${fmtDur(est(mode).typical)} (at most ${fmtDur(est(mode).most)}).` : ''}</p>
-            {exportPanel}
-            <p className="af-foot">{DISCLAIMER}</p>
-          </div> : <Results rec={rec} stale={stale} sys={sys} fT={fT} fdT={fdT} fQ={fQ} fP={fP} exportPanel={exportPanel} />}
-        </section>
-
-        <SolverPanel busy={busy} rec={rec && !stale ? rec : null} fT={fT} fdT={fdT} fQ={fQ} fV={fV} />
-        {gridChk && <GridCheck g={gridChk} fT={fT} fdT={fdT} stale={gridChk.inp !== JSON.stringify(inp)} />}
-        {compare && <CompareTable compare={compare} fT={fT} onShow={(c) => set('containment')(c)} current={inp} />}
-
-        </div>
-
-    </div>
+    </WsCtx.Provider>
   );
 }
 
@@ -922,8 +954,20 @@ function WsMap({ model, rec, view, cut, vec, layer, lim, fT, fL, fV, fP, sys, sc
     if (view !== 'plan' && rec?.sum?.servers?.length) { const sv = rec.sum.servers.find((v) => v.rack === id && p.z >= v.z0 && p.z <= v.z1); if (sv) return { rack: id, n, server: sv.n, at: p }; }
     return { rack: id, n, at: p };
   };
-  const down = (e) => { if (e.button !== 0) return; drag.current = { x: e.clientX, y: e.clientY, z: zm, moved: panMode }; e.currentTarget.setPointerCapture?.(e.pointerId); };
+  // touch: two fingers pinch-zoom about their midpoint (and pan with it); one finger pans; double tap fits the view
+  const pts = useRef(new Map()), pinch = useRef(null), lastTap = useRef(0), selAt = useRef(0);   // selAt: ignore the touch ghost click on a note that opens under the finger
+  const mid = () => { const [a, b] = [...pts.current.values()], r = box.current.getBoundingClientRect(); return { x: (a.x + b.x) / 2 - r.left - left, y: (a.y + b.y) / 2 - r.top - top, d: Math.hypot(a.x - b.x, a.y - b.y) || 1 }; };
+  const down = (e) => {
+    if (e.button !== 0) return;
+    pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); e.currentTarget.setPointerCapture?.(e.pointerId);
+    if (pts.current.size === 2) { pinch.current = { m0: mid(), z: zm }; drag.current = null; setProbe(null); return; }
+    if (pts.current.size > 2) return;
+    drag.current = { x: e.clientX, y: e.clientY, z: zm, moved: panMode };
+  };
   const move = (e) => {
+    if (pts.current.has(e.pointerId)) pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch.current) { if (pts.current.size < 2) return; const { m0, z } = pinch.current, m = mid(), s2 = Math.min(8, Math.max(1, z.s * m.d / m0.d)), k = s2 / z.s;
+      setZm(clampZ({ s: s2 === 1 ? 1.0001 : s2, x: m0.x - (m0.x - z.x) * k + (m.x - m0.x), y: m0.y - (m0.y - z.y) * k + (m.y - m0.y) })); return; }
     const d = drag.current;
     if (d) { const dx = e.clientX - d.x, dy = e.clientY - d.y; if (Math.abs(dx) + Math.abs(dy) > 3) d.moved = true; if (d.moved) { setProbe(null); setZm(clampZ({ s: d.z.s === 1 ? 1.0001 : d.z.s, x: d.z.x + dx, y: d.z.y + dy })); } return; }
     if (!tr.current || !cv.current) return;
@@ -937,11 +981,14 @@ function WsMap({ model, rec, view, cut, vec, layer, lim, fT, fL, fV, fP, sys, sc
     setProbe(Number.isNaN(t) ? { px, py, text: 'panel / obstruction' } : { px, py, grid: [['x, y, z', `${fmtN(U0(sys, p.x), 1)}, ${fmtN(U0(sys, p.y), 1)}, ${fL(p.z, 1)}`], ['T', fT(t)], ['|U|', u ? fV(Math.hypot(...u)) : '–'], ['p', Number.isFinite(pa) ? fP(pa) : '–'], ['RI', `${fmtN((100 * (t - rec.model.input.tSup)) / rec.model.input.dT, 0)} %`]] });
   };
   const up = (e) => {
+    pts.current.delete(e.pointerId);
+    if (pinch.current) { if (pts.current.size === 0) pinch.current = null; drag.current = null; return; }
     const d = drag.current; drag.current = null; if (!d || d.moved) return;
+    if (e.pointerType === 'touch') { const now = Date.now(); if (now - lastTap.current < 320) { lastTap.current = 0; setZm({ s: 1, x: 0, y: 0 }); return; } lastTap.current = now; }
     const [x, y] = toModel(e), hit = hitAt(x, y);
     if (placing) { if (hit?.at) onPick?.({ at: hit.at }); return; }
     if (hit?.unit != null) { onPick?.({ unit: hit.unit }); return; }
-    if (hit?.rack) { if (rec) onSelect(hit.server ? { kind: 'server', rack: hit.rack, n: hit.server } : { kind: 'rack', id: hit.rack }); else onPick?.({ rack: hit.rack }); return; }
+    if (hit?.rack) { selAt.current = Date.now(); if (rec) onSelect(hit.server ? { kind: 'server', rack: hit.rack, n: hit.server } : { kind: 'rack', id: hit.rack }); else onPick?.({ rack: hit.rack }); return; }
     onSelect(null);
   };
   // selected rack or server: outline and a leader-line note that follows zoom and pan and stays inside the box
@@ -966,14 +1013,14 @@ function WsMap({ model, rec, view, cut, vec, layer, lim, fT, fL, fV, fP, sys, sc
   return <div className="ws-map" ref={box} onDoubleClick={(e) => { if (!e.target.closest('button,.ws-anno')) setZm({ s: 1, x: 0, y: 0 }); }}>
     <div className="ws-cvw" style={{ left, top, width: w, height: h, transform: zm.s !== 1 || zm.x || zm.y ? `translate(${zm.x}px, ${zm.y}px) scale(${zm.s})` : undefined }}>
       <canvas ref={cv} style={{ width: `${w}px`, height: `${h}px`, cursor: drag.current?.moved ? 'grabbing' : over || undefined }} role="img" aria-label={`${label}${rec ? ', coloured by the selected field' : ''}`}
-        onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; }} onPointerLeave={() => { setProbe(null); }} />
+        onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={(e) => { drag.current = null; pinch.current = null; pts.current.delete(e.pointerId); }} onPointerLeave={() => { setProbe(null); }} />
     </div>
     {anno && <svg className="ws-annol" width={bx.W} height={bx.H} aria-hidden="true">
       {anno.rack && <rect x={anno.rack.x} y={anno.rack.y} width={Math.max(2, anno.rack.w)} height={Math.max(2, anno.rack.h)} className="rk" />}
       <rect x={anno.R.x - 2} y={anno.R.y - 2} width={Math.max(4, anno.R.w + 4)} height={Math.max(4, anno.R.h + 4)} className={`hl c-${selInfo.crit.c}`} />
       <polyline points={`${anno.ax + 2},${anno.ay} ${anno.ex},${anno.ey}`} className="ld" /><circle cx={anno.ax + 2} cy={anno.ay} r="2.5" className="dot" />
     </svg>}
-    {anno && <div className="ws-anno" style={{ left: anno.lx, top: anno.ly, width: anno.LW }} role="status">
+    {anno && <div className="ws-anno" style={{ left: anno.lx, top: anno.ly, width: anno.LW }} role="status" onClickCapture={(e) => { if (Date.now() - selAt.current < 450) { e.stopPropagation(); e.preventDefault(); } }}>
       <div className="ws-anh"><b>{selInfo.head}</b><button type="button" onClick={() => onSelect(null)} aria-label="Close the note">×</button></div>
       <div className={`ws-anv c-${selInfo.crit.c}`}><b>{selInfo.val}</b><span>{selInfo.crit.t}</span></div>
       {!det ? <button type="button" className="ws-andet" onClick={() => setDet(true)}>View details →</button> : <>
@@ -1226,15 +1273,10 @@ function WsConsole({ tab, setTab, state, setState, busy, rec, model, problems, w
 /* ---------------------------------------------------------------- inputs: one line per value */
 
 function Sec({ n, title, sum, children, open = true, err = 0 }) {
-  const narrow = useNarrow(), ws = useContext(WsCtx);
-  const onToggle = (e) => { if (!narrow || !e.currentTarget.open) return; e.currentTarget.parentElement.querySelectorAll(':scope > details.af-sec[open]').forEach((d) => { if (d !== e.currentTarget) d.open = false; }); };
-  const next = (e) => { const d = e.currentTarget.closest('details'); let x = d.nextElementSibling; while (x && !x.matches('details.af-sec')) x = x.nextElementSibling; d.open = false; if (x) { x.open = true; x.scrollIntoView({ behavior: 'smooth', block: 'start' }); } else d.scrollIntoView({ block: 'nearest' }); };
-  if (ws) return <details className="ws-sec" data-sec={n ?? 's'} open={n === 1 || n === 2}>
+  return <details className="ws-sec" data-sec={n ?? 's'} open={n === 1 || n === 2}>
     <summary><span className="ws-chev" aria-hidden="true" /><span className="ws-secn">{n ? String(n).padStart(2, '0') : ''}</span><span className="ws-sect">{title}{err ? <b className="ws-secerr">{err} error{err > 1 ? 's' : ''}</b> : null}</span>{sum && <span className="ws-secs">{sum}</span>}</summary>
     <div className="ws-secb">{children}</div></details>;
-  return <details className="af-sec af-node" open={narrow ? n === 1 : open} onToggle={onToggle}><summary><h2>{n ? <i className="af-secn">{n}</i> : null}{title}</h2>{sum && <span className="af-nsum">{sum}</span>}</summary><div className="af-nbody">{children}{narrow && n ? <button type="button" className="af-next" onClick={next}>Next ›</button> : null}</div></details>;
 }
-const TreeGroup = ({ label }) => <div className="af-tgrp">{label}</div>;
 /** Number box in display units; ro = calculated (read only). */
 function NumIn({ sys, id, q, v, on, ro, empty, aria }) {
   const u = UNITS[sys][q], d = DEC[sys][q];
@@ -1389,84 +1431,7 @@ function Progress({ busy, speed, fT, fdT }) {
   </div>;
 }
 
-function RunLine({ rec }) {
-  const R = rec.result, h = R.history[R.history.length - 1], c = checks(h);
-  return <p className="af-runline"><b className={R.converged ? 'ok' : 'no'}>{R.converged ? `Converged in ${R.steps} steps` : R.stopped ? `Stopped at ${R.steps} steps, not converged` : `Not converged after ${R.steps} steps`}</b>
-    <span>{fmtDur(rec.wall / 1000).replace('about ', '')}</span>{c.map((x) => <span key={x.name} className={x.ok ? '' : 'no'}>{x.name.replace(' balance', '')} {x.name === 'Energy balance' ? pct(x.v, 1) : pct(x.v, 2)} {x.ok ? '✓' : '✕'}</span>)}</p>;
-}
-
 /* ---------------------------------------------------------------- map */
-
-function HallMap({ lines, onPick, placing, model, rec, view, cut, vec, layer, lim, fT, fL, fV, fP, sys, scalar, mesh }) {
-  const box = useRef(null), cv = useRef(null), tr = useRef(null);
-  const [w, setW] = useState(720);
-  const [probe, setProbe] = useState(null);
-  // touch: two fingers pinch-zoom, one finger pans when zoomed, double tap resets
-  const [zm, setZm] = useState({ s: 1, x: 0, y: 0 }), pts = useRef(new Map()), g0 = useRef(null), tap = useRef(0);
-  useEffect(() => { setZm({ s: 1, x: 0, y: 0 }); }, [view, model]);
-  const clampZ = (z) => { const s2 = Math.min(5, Math.max(1, z.s)); return { s: s2, x: Math.min(0, Math.max(w - w * s2, z.x)), y: Math.min(0, Math.max(h - h * s2, z.y)) }; };
-  const loc = (ev) => { const r = box.current.getBoundingClientRect(); return [ev.clientX - r.left - cv.current.offsetLeft, ev.clientY - r.top - cv.current.offsetTop]; };
-  const tDown = (ev) => { if (ev.pointerType !== 'touch') return; pts.current.set(ev.pointerId, loc(ev));
-    const p = [...pts.current.values()];
-    if (p.length === 2) g0.current = { d: Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]), m: [(p[0][0] + p[1][0]) / 2, (p[0][1] + p[1][1]) / 2], z: zm };
-    else if (p.length === 1) { const now = Date.now(); if (now - tap.current < 300) setZm({ s: 1, x: 0, y: 0 }); tap.current = now; g0.current = { m: p[0], z: zm }; } };
-  const tMove = (ev) => { if (ev.pointerType !== 'touch' || !pts.current.has(ev.pointerId) || !g0.current) return; pts.current.set(ev.pointerId, loc(ev));
-    const p = [...pts.current.values()], g = g0.current;
-    if (p.length >= 2 && g.d) { const d = Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]), m = [(p[0][0] + p[1][0]) / 2, (p[0][1] + p[1][1]) / 2], s2 = Math.min(5, Math.max(1, g.z.s * d / g.d)), k = s2 / g.z.s;
-      setZm(clampZ({ s: s2, x: m[0] - (g.m[0] - g.z.x) * k, y: m[1] - (g.m[1] - g.z.y) * k })); }
-    else if (p.length === 1 && g.z.s > 1) setZm(clampZ({ s: g.z.s, x: g.z.x + p[0][0] - g.m[0], y: g.z.y + p[0][1] - g.m[1] })); };
-  const tUp = (ev) => { pts.current.delete(ev.pointerId); const p = [...pts.current.values()]; g0.current = p.length === 1 ? { m: p[0], z: zm } : null; };
-  useEffect(() => {
-    const el = box.current; if (!el) return;
-    const ro = new ResizeObserver(() => setW(Math.max(280, Math.floor(el.clientWidth))));
-    ro.observe(el); return () => ro.disconnect();
-  }, []);
-  const h = viewHeight(model, view, w);
-  useEffect(() => {
-    const c = cv.current; if (!c) return;
-    const dpr = window.devicePixelRatio || 1;
-    c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
-    const ctx = c.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    tr.current = drawView(ctx, w, h, model, rec, { view, cut, vectors: vec, rackLayer: layer, limits: lim, fmtT: (t) => fT(t, 1), fmtL: (m) => fL(m, 1), scaleBar: sys === 'SI' ? { len: 5, label: '5 m' } : { len: 6.096, label: '20 ft' }, scalar, mesh, theme: 'dark', lines });
-  }, [model, rec, view, cut, vec, layer, w, h, lim, sys, scalar, mesh, lines]);
-  const [over, setOver] = useState(false);
-  const onClick = (e) => {
-    if (!onPick || !tr.current) return;
-    const r = cv.current.getBoundingClientRect(), x = (e.clientX - r.left) / zm.s, y = (e.clientY - r.top) / zm.s;
-    if (placing) { const p = pick(tr.current, x, y); onPick({ at: p }); return; }
-    const k = unitAt(model, tr.current, x, y); if (k >= 0) { onPick({ unit: k }); return; }
-    const n = rackAt(model, tr.current, x, y); if (n >= 0) onPick({ rack: model.racks[n].id });
-  };
-  const onMove = (e) => {
-    if (!tr.current) return;
-    const r = cv.current.getBoundingClientRect(), x = (e.clientX - r.left) / zm.s, y = (e.clientY - r.top) / zm.s;
-    if (onPick) setOver(placing ? 'crosshair' : unitAt(model, tr.current, x, y) >= 0 || rackAt(model, tr.current, x, y) >= 0 ? 'pointer' : false);
-    if (!rec) return;
-    const n = rackAt(model, tr.current, x, y);
-    if (n >= 0) { setProbe({ x: x * zm.s + zm.x, y: y * zm.s + zm.y, rack: model.racks[n].id, t: rec.sum.racks[n].tIn, dp: rec.sum.dP?.[n] }); return; }
-    const p = pick(tr.current, x, y);
-    if (!p) { setProbe(null); return; }
-    const u = sampleVel(rec.field, p.x, p.y, p.z), g = tr.current.g;
-    const a = u ? { x: u[0], y: u[1], z: u[2] } : null;
-    const pa = scalarAt('p', rec.field, rec.model)(p.x, p.y, p.z), t = sampleT(rec.field, p.x, p.y, p.z);
-    setProbe({ x: x * zm.s + zm.x, y: y * zm.s + zm.y, t, sp: u ? Math.hypot(...u) : NaN, pa, ri: (100 * (t - rec.model.input.tSup)) / rec.model.input.dT, at: p,
-      ang: a ? Math.atan2(-a[g.va], a[g.ha]) : 0, inPlane: a ? Math.hypot(a[g.ha], a[g.va]) : 0 });
-  };
-  const label = view === 'plan' ? `Plan of the data hall at ${fL(cut, 1)}` : view === 'section' ? 'Section across the rows' : 'Elevation along the rows';
-  return <div className="af-map af-dark" ref={box} onPointerDown={tDown} onPointerMove={tMove} onPointerUp={tUp} onPointerCancel={tUp} style={{ touchAction: zm.s > 1 ? 'none' : 'pan-y', overflow: 'hidden' }}>
-    <canvas ref={cv} onClick={onClick} style={{ width: `${w}px`, height: `${h}px`, cursor: over || undefined, transform: zm.s > 1 ? `translate(${zm.x}px, ${zm.y}px) scale(${zm.s})` : undefined, transformOrigin: '0 0' }} role="img" aria-label={`${label}${rec ? ', coloured by air temperature' : ''}`}
-      onPointerMove={onMove} onPointerLeave={() => setProbe(null)} />
-    {probe && <span className="af-probe" style={{ left: Math.min(probe.x + 12, w - 220), top: Math.max(0, probe.y - (probe.rack ? 34 : 96)) }}>
-      {probe.rack ? <>{probe.rack} · inlet {fT(probe.t)}{Number.isFinite(probe.dp) ? ` · Δp ${fP(probe.dp)}` : ''}</>
-        : Number.isNaN(probe.t) ? 'panel / obstruction' : <span className="af-pgrid">
-          <span>x, y, z</span><b>{fL(probe.at.x, 1).replace(/\s.*$/, '')}, {fL(probe.at.y, 1).replace(/\s.*$/, '')}, {fL(probe.at.z, 1)}</b>
-          <span>T</span><b>{fT(probe.t)}</b>
-          <span>|U|</span><b>{fV(probe.sp)}{probe.inPlane > 0.02 && <i className="af-dir" style={{ transform: `rotate(${probe.ang}rad)` }} aria-hidden="true">→</i>}</b>
-          <span>p</span><b>{Number.isFinite(probe.pa) ? fP(probe.pa) : '–'}</b>
-          <span>RI</span><b>{fmtN(probe.ri, 0)} %</b></span>}</span>}
-    {zm.s > 1 && <button type="button" className="af-zreset" onClick={() => setZm({ s: 1, x: 0, y: 0 })}>{`${zm.s.toFixed(1)}× · reset`}</button>}
-  </div>;
-}
 
 /* ---------------------------------------------------------------- 3D: light view by default, full WebGL view on request */
 
@@ -1531,36 +1496,6 @@ function SimpleHall3D({ model, rec, z, scalar, lines, labelOf }) {
 }
 
 /* ---------------------------------------------------------------- solver panel */
-
-function SolverPanel({ busy, rec, fT, fdT, fQ, fV }) {
-  const job = busy ? busy.jobs.find((j) => !j.done) || busy.jobs[busy.jobs.length - 1] : null;
-  const hist = busy ? job.hist : rec ? rec.result.history : null;
-  const m = busy ? job.model : rec?.model;
-  if (!hist || !m) return null;
-  const last = hist[hist.length - 1], res = busy ? null : rec.result;
-  const flag = busy ? 'running' : res.converged ? 'converged' : 'not converged';
-  return <details className="af-sheet af-solver">
-    <summary className="af-shead"><h3>Solver</h3><span className={`af-flag f-${flag.replace(' ', '-')}`}>{flag === 'running' ? 'Running' : flag === 'converged' ? 'Converged' : 'Not converged'}</span></summary>
-    <div className="af-solgrid">
-      <dl>
-        <dt>Mesh</dt><dd>{m.nx} × {m.ny} × {m.nz} = {m.cells.toLocaleString('en-US')} cells</dd>
-        <dt>Cell size</dt><dd>{GRID[m.mode].h} m plan, {GRID[m.mode].hz} m vertical (target, non-uniform)</dd>
-        {(() => { const q = meshStats(m); return <>
-          <dt>Cell size, min / max</dt><dd>{fmtN(q.min, 2)} / {fmtN(q.max, 2)} m (x {fmtN(q.dx[0], 2)}–{fmtN(q.dx[1], 2)}, y {fmtN(q.dy[0], 2)}–{fmtN(q.dy[1], 2)}, z {fmtN(q.dz[0], 2)}–{fmtN(q.dz[1], 2)})</dd>
-          <dt>Max aspect ratio</dt><dd className={q.aspect > 10 ? 'ck-no' : ''}>{fmtN(q.aspect, 1)}{q.aspect > 10 ? ' (high: refine the grid)' : ''}</dd>
-          <dt>Resolution</dt><dd>{Number.isFinite(q.aisle) ? `${q.aisle} cells across the aisle between rows 1 and 2 · ` : ''}{q.rackFace} cells up the rack face</dd></>; })()}
-        <dt>Time step</dt><dd>{m.dt} s, up to {m.maxSteps} steps</dd>
-        <dt>Steps</dt><dd>{last ? last.steps : 0}{last ? `, ${fmtN(last.time, 0)} s of air time, ${fmtN(last.ms / 1000, 0)} s to run` : ''}</dd>
-        <dt>Criteria</dt><dd>inlet change &lt; 0.1 K over 200 steps, mass imbalance &lt; 1 %, energy balance within 2 %</dd>
-        {last && <><dt>Inlet change</dt><dd>{fdT(last.dT, 2)} over the last 200 steps</dd></>}
-        {checks(last).map((c) => <Fragment key={c.name}><dt>{c.name}</dt><dd><b className={c.ok ? 'ck-ok' : 'ck-no'}>{c.ok ? 'Pass' : 'Fail'}</b> {c.text} (limit 2 %)</dd></Fragment>)}
-      </dl>
-      <div><ConvPlot hist={hist} /><MonitorPlot hist={hist} m={m} fT={fT} /></div>
-    </div>
-    <BoundaryTable m={m} fT={fT} fdT={fdT} fQ={fQ} fV={fV} />
-    <SolverLog m={m} hist={hist} res={res} fT={fT} />
-  </details>;
-}
 
 /* OpenFOAM-style patch list: what each surface of the model does */
 /** Patch list and models of a model (shared by the solver panel and the report). */
@@ -1660,18 +1595,6 @@ function partLabel(model, rec, t, fT, fP) {
   return '';
 }
 
-/* Case status strip: geometry, mesh, boundary conditions, solution and grid check, like a CFD case tree */
-function CaseStrip({ problems, model, rec, stale, busy, gridChk, allowFine }) {
-  const gc = gridChk ? (Math.abs(gridChk.dMax) > 1 || gridChk.dRack > 1 ? ' · grid-sensitive' : ' · grid-independent') : '';
-  const st = [
-    ['Configure', problems.length ? 'bad' : 'ok', problems.length ? `${problems.length} input error${problems.length > 1 ? 's' : ''}` : `valid · ${model ? model.cells.toLocaleString('en-US') : '–'} cells`],
-    ['Run', busy ? 'run' : rec ? (rec.result.converged ? 'ok' : 'warn') : stale ? 'warn' : 'off', busy ? 'running' : rec ? (rec.result.converged ? `converged · ${rec.result.steps} steps${gc}` : 'not converged') : stale ? 'inputs changed · run again' : 'not run'],
-    ['Visualize', rec ? 'ok' : 'off', rec ? 'T · |U| · p · RI · 4 views' : 'geometry only'],
-    ['Export', rec ? 'ok' : 'off', rec ? 'report ready' : 'after a run'],
-  ];
-  return <ol className="af-case af-flow" aria-label="Workflow">{st.map(([k, c, v], n) => <li key={k} className={`c-${c}`}><b>{n + 1} {k}</b><span>{v}</span></li>)}</ol>;
-}
-
 function ConvPlot({ hist, legend = true }) {
   const W = 300, H = legend ? 164 : 92, L = 34, B = 18, R = 8, top = legend ? 42 : 8, lt = 4;
   if (hist.length < 1) return <div className="af-conv" />;
@@ -1735,129 +1658,6 @@ function GridCheck({ g, fT, fdT, stale }) {
 /* ---------------------------------------------------------------- results: one datasheet */
 
 const VERDICT = { pass: 'PASS', warning: 'WARNING', fail: 'FAIL' };
-
-function Results({ rec, stale, sys, fT, fdT, fQ, fP, exportPanel }) {
-  const { sum, result, model, inp } = rec;
-  const r = sum.res, c = limitsOf(inp), flow = model.flow, cn = inp.cls === 'Custom' ? 'the custom' : `ASHRAE ${inp.cls}`;
-  const vtext = r.verdict === 'pass' ? `All rack inlets within ${cn} ${c.band ? 'recommended range' : `maximum ${fT(c.allMax, 1)}`}.`
-    : r.verdict === 'warning' ? `Some rack inlets above ${cn} recommended ${fT(c.recMax, 1)}, all within ${inp.cls === 'Custom' ? 'the maximum' : 'allowable'} ${fT(c.allMax, 1)}.`
-      : (flow.ar < 1 && model.standby === 0 && r.maxInlet <= c.allMax) ? 'The running units supply less air than the racks draw and there is no standby unit.'
-        : `Rack inlets above ${cn} ${inp.cls === 'Custom' ? 'maximum' : 'allowable'} ${fT(c.allMax, 1)}.`;
-  const minIn = Math.min(...sum.racks.map((k) => k.tIn));
-  const hotS = (sum.servers ?? []).reduce((a, x) => (!a || x.tIn > a.tIn ? x : a), null);
-  const dpOk = inp.containment === 'none' ? null : sum.lowDP.length === 0;
-  const minDP = Math.min(...sum.dP), maxDP = Math.max(...sum.dP);
-  const ok = 'OK', warn = 'CHECK', bad = 'FAIL';
-  // split "20.6 °C" -> ["20.6", "°C"]; pairs share one unit
-  const U = (x) => { const m = /^(\S+)\s+(\D.*)$/.exec(x); return m ? [m[1], m[2]] : [x, '–']; };
-  const P = (x, y) => { const [a1, u1] = U(x), [b1, u2] = U(y); return u1 === u2 ? [`${a1} / ${b1}`, u1] : [`${x} / ${y}`, '–']; };
-  const band = VALIDATION ? ` ± ${U(fdT(VALIDATION.band))[0]}` : '';
-  const tMax = U(fT(r.maxInlet));
-  const hl = result.history[result.history.length - 1];
-  // [parameter, [value, unit], criterion, status, core]; core lines always show, the others only when CHECK or FAIL (all go to the report)
-  const rows = [
-    [`Max rack inlet (${r.worst?.id ?? '–'})`, [tMax[0] + band, tMax[1]], `≤ ${fT(c.recMax, 0)} rec · ${fT(c.allMax, 0)} allow`, r.maxInlet > c.allMax ? bad : r.maxInlet > c.recMax ? warn : ok, true],
-    ...(hotS ? [[`Max server inlet (${hotS.rack} #${hotS.n})`, U(fT(hotS.tIn)), `≤ ${fT(c.recMax, 0)} rec · ${fT(c.allMax, 0)} allow`, hotS.tIn > c.allMax ? bad : hotS.tIn > c.recMax ? warn : ok, true]] : []),
-    ['Min rack inlet', U(fT(minIn)), `≥ ${fT(c.recMin, 0)} rec`, minIn < c.allMin ? bad : minIn < c.recMin ? warn : ok, true],
-    ['RCI HI / LO', [`${fmtN(Math.max(0, r.rciHi), 0)} / ${fmtN(Math.max(0, r.rciLo), 0)}`, '%'], '≥ 96 % good', r.rciHi < 91 ? bad : r.rciHi < 96 ? warn : ok, true],
-    ['Airflow ratio', [fmtN(flow.ar, 2), '–'], `${fQ(flow.qSup)} / ${fQ(flow.qReq)}`, flow.ar < 1 ? bad : ok, true],
-    ['RTI', [fmtN(r.rti, 0), '%'], '100 % balanced', r.rti < 85 || r.rti > 105 ? warn : '', false],
-    ['Recirculation avg / worst', P(pct(r.recircAvg), pct(r.recircWorst)), '≤ 20 % worst', r.recircWorst > 0.2 ? warn : ok, false],
-    ['Cold-to-hot ΔP min / max', P(fP(minDP), fP(maxDP)), `≥ 0 every rack${dpOk ? '' : ` · ${sum.lowDP.length} below`}`, dpOk === null ? '' : dpOk ? ok : warn, false],
-    ['Solution', [result.converged ? 'converged' : 'not converged', '–'], `${result.steps} steps`, result.converged ? ok : warn, false],
-    ...checks(hl).map((k) => [k.name, [pct(k.v, k.name === 'Mass balance' ? 2 : 1), '–'], 'within 2 %', k.ok ? ok : bad, false]),
-  ];
-  const shown = rows.filter((x) => x[4] || x[3] === warn || x[3] === bad);
-  return <div className="af-sheet af-results">
-    <div className="af-shead"><h3>Results</h3><span>{CONT_SHORT[inp.containment]} · {rec.mode} · {inp.rows} × {inp.racksPerRow} racks · {fmtN(model.heatKW ?? inp.rows * inp.racksPerRow * inp.pRackKW, 0)} kW to air</span></div>
-    {stale && <p className="af-stale" role="status">Inputs changed since this run. Run again to update the results.</p>}
-    <div className="af-verdict"><span className={`af-stamp s-${r.verdict}`}>{VERDICT[r.verdict]}</span><span>{vtext}</span></div>
-    <table className="af-xl">
-      <colgroup><col /><col className="c-v" /><col className="c-u" /><col className="c-cr" /><col className="c-st" /></colgroup>
-      <thead><tr><th>Parameter</th><th>Value</th><th>Unit</th><th>Criterion</th><th>Status</th></tr></thead>
-      <tbody>{shown.map(([k, [v, u], l, st]) => <tr key={k}><td>{k}</td><td className="v">{v}</td><td className="u">{u}</td><td className="cr">{l}</td>
-        <td className={`st x-${(st || 'info').toLowerCase()}`}>{st || '–'}</td></tr>)}</tbody>
-    </table>
-    {sum.hints.length > 0 && <div className="af-recs"><b>Engineering observations</b><ol>{sum.hints.map((h) => <li key={h.id}>{h.text}</li>)}</ol></div>}
-    {exportPanel}
-    <p className="af-foot">{DISCLAIMER}</p>
-  </div>;
-}
-
-/** Server inlets: rack-front elevations coloured by server inlet (rows stacked, racks across, servers up), and the hottest servers. */
-function ServerView({ rec, c, fT, fQ }) {
-  const { sum, inp, model } = rec, S = sum.servers, N = serverCount(inp);
-  const lo = inp.tSup, hi = Math.max(c.allMax, ...S.map((x) => x.tIn));
-  const rpr = inp.racksPerRow, cw = Math.max(10, Math.min(26, 560 / rpr)), ch = Math.max(4, Math.min(9, 90 / N)), L = 34, gap = 14;
-  const W = L + rpr * cw + 8, rows = inp.rows, H = rows * (N * ch + gap) + 12;
-  const by = new Map(S.map((x) => [`${x.rack}#${x.n}`, x]));
-  const hot = [...S].sort((a, b) => b.tIn - a.tIn).slice(0, 10);
-  const st = (t) => (t > c.allMax ? 'FAIL' : t > c.recMax ? 'CHECK' : 'OK');
-  return <div className="af-srv">
-    <div className="af-chartbar"><b>Server inlets – rack fronts ({N} servers per rack, #1 at the bottom)</b></div>
-    <svg className="af-chart af-srvmap" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Rack front elevations coloured by server inlet temperature">
-      {Array.from({ length: rows }, (_, r) => { const y0 = 6 + r * (N * ch + gap); return <g key={r}>
-        <text x={L - 6} y={y0 + (N * ch) / 2 + 3} textAnchor="end">R{r + 1}</text>
-        {Array.from({ length: rpr }, (_, p) => Array.from({ length: N }, (_, n) => { const x = by.get(`${rackId(r, p)}#${n + 1}`); if (!x) return null; const [R, G, B] = colourOf(x.tIn, lo, hi);
-          return <rect key={`${p}-${n}`} x={L + p * cw + 0.5} y={y0 + (N - 1 - n) * ch} width={cw - 1} height={ch - 0.6} fill={`rgb(${R},${G},${B})`} className={x.tIn > c.allMax ? 'sv-bad' : ''}><title>{`${x.rack} server ${x.n}: ${fT(x.tIn)}`}</title></rect>; }))}
-        {Array.from({ length: rpr }, (_, p) => (rpr <= 14 || p % 2 === 0) && r === rows - 1 && <text key={p} x={L + (p + 0.5) * cw} y={y0 + N * ch + 10} textAnchor="middle">{p + 1}</text>)}
-      </g>; })}
-    </svg>
-    <p className="af-srvscale"><span>{fT(lo, 0)}</span><i style={{ background: cssScale(0) }} /><span>{fT(hi, 0)}</span></p>
-    <table className="af-xl af-srvt"><thead><tr><th>No.</th><th>Rack</th><th>Server</th><th>Height</th><th>Inlet</th><th>Load</th><th>Airflow</th><th>Status</th></tr></thead>
-      <tbody>{hot.map((x, i) => <tr key={`${x.rack}#${x.n}`}><td className="no">{i + 1}</td><td>{x.rack}</td><td>{x.n} / {N}</td><td>{x.z0.toFixed(2)}–{x.z1.toFixed(2)} m</td><td className="v">{fT(x.tIn)}</td><td className="v">{fmtN(x.kW, 2)} kW</td><td className="v">{fQ(x.q)}</td><td className={`st x-${st(x.tIn).toLowerCase()}`}>{st(x.tIn)}</td></tr>)}</tbody></table>
-  </div>;
-}
-
-function RowChart({ rec, mode, c, cls, fT, sys }) {
-  const row = rec.sum.worstRow;
-  if (!row.length) return null;
-  const W = 340, H = 150, L = 40, B = 20, top = 10;
-  const idx = row.map((k) => rec.sum.racks.findIndex((x) => x.id === k.id));
-  const vals = mode === 't' ? row.map((k) => k.tIn) : idx.map((n) => rec.sum.dP[n]);
-  let vMin, vMax;
-  if (mode === 't') { vMax = Math.max(c.allMax + 2, ...vals) + 1; vMin = Math.min(c.recMin - 2, ...vals); }
-  else { vMax = Math.max(1, ...vals) * 1.15; vMin = Math.min(-1, ...vals) * 1.15; }
-  const y = (v) => top + (H - top - B) * (1 - (v - vMin) / (vMax - vMin));
-  const bw = (W - L - 6) / row.length;
-  const base = mode === 't' ? y(vMin) : y(0);
-  const step = mode === 't' ? 5 : Math.max(0.5, Math.ceil((vMax - vMin) / 4));
-  const ticks = []; for (let t = Math.ceil(vMin / step) * step; t <= vMax; t += step) ticks.push(t);
-  const fmtTick = (t) => (mode === 't' ? fT(t, 0).replace(/ .*/, '') : sys === 'SI' ? `${t}` : (t / 249.089).toFixed(3));
-  const over = (v) => (mode === 't' ? (v > c.allMax ? 'b-bad' : v > c.recMax ? 'b-warn' : 'b-ok') : v < 0 ? 'b-warn' : 'b-ok');
-  return <svg className="af-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={mode === 't' ? 'Inlet temperature of each rack in the hottest row' : 'Cold-to-hot pressure difference of each rack in the hottest row'}>
-    {ticks.map((t) => <g key={t}><line x1={L} x2={W - 4} y1={y(t)} y2={y(t)} className="grid" /><text x={L - 4} y={y(t) + 3} textAnchor="end">{fmtTick(t)}</text></g>)}
-    {row.map((k, n) => { const v = vals[n], yy = y(v); return <rect key={k.id} x={L + n * bw + bw * 0.18} width={bw * 0.64} y={Math.min(yy, base)} height={Math.max(0.5, Math.abs(base - yy))} className={over(v)}>
-      <title>{`${k.id}: ${mode === 't' ? fT(v) : fPa(sys, v)}`}</title></rect>; })}
-    {mode === 't' ? <>
-      <line x1={L} x2={W - 4} y1={y(c.recMax)} y2={y(c.recMax)} className="lim" /><text x={W - 6} y={y(c.recMax) - 4} textAnchor="end" className="limt">{cls} recommended {fT(c.recMax, 0)}</text>
-      <line x1={L} x2={W - 4} y1={y(c.allMax)} y2={y(c.allMax)} className="lim2" /><text x={W - 6} y={y(c.allMax) - 4} textAnchor="end" className="limt">allowable {fT(c.allMax, 0)}</text>
-    </> : <><line x1={L} x2={W - 4} y1={y(0)} y2={y(0)} className="lim" /><text x={W - 6} y={y(0) - 4} textAnchor="end" className="limt">0: cold side = hot side ({sys === 'SI' ? 'Pa' : 'in. w.g.'})</text></>}
-    {row.map((k, n) => (row.length <= 14 || n % 2 === 0) && <text key={k.id} x={L + (n + 0.5) * bw} y={H - 6} textAnchor="middle">{k.pos + 1}</text>)}
-  </svg>;
-}
-
-/** One export action: report (summary or full, PDF or Excel) with its cover details, model files and the project file. */
-function ExportPanel({ ready, onPdf, onXlsx, meta, setMeta, kind, setKind, foam, stl: onStl, csv: onCsv, saveP, openP, hasModel, nScen }) {
-  const [open, setOpen] = useState(false);
-  return <div className="af-exp">
-    <button type="button" className="af-expb" aria-expanded={open} onClick={() => setOpen(!open)}>Export engineering report<span aria-hidden="true">{open ? '▴' : '▾'}</span></button>
-    {open && <div className="af-expp">
-      <div className="af-r af-segr"><span className="af-lbl">Report<Tip k="Report" t="Summary: cover, design basis, verdict and key figures per scenario with the plan map. Full: adds every rack and server, charts, scenario comparison, mesh, boundary conditions, solver and assumptions." /></span>
-        <span className="af-tog" role="group" aria-label="Report">{[['summary', 'Summary'], ['full', 'Full']].map(([k, t]) => <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>{t}</button>)}</span></div>
-      <div className="af-expr"><button type="button" id="xpdf" className="af-btn" onClick={onPdf} disabled={!ready}>PDF</button><button type="button" id="xport" className="af-btn" onClick={onXlsx} disabled={!ready}>Excel</button>
-        <span>{ready ? `${nScen} scenario${nScen > 1 ? 's' : ''} with results` : 'Run the simulation first'}</span></div>
-      <ReportMeta meta={meta} setMeta={setMeta} />
-      <div className="af-expg"><b>Model files</b>
-        <button type="button" data-export="openfoam" onClick={foam} disabled={!hasModel}>OpenFOAM case (.zip) <em className="af-beta">Beta – not yet tested in OpenFOAM</em></button>
-        <button type="button" data-export="stl" onClick={onStl} disabled={!hasModel}>Geometry (.stl)</button>
-        <button type="button" data-export="csv" onClick={onCsv} disabled={!hasModel}>Inputs and boundaries (.csv)</button></div>
-      <div className="af-expg"><b>Project</b>
-        <button type="button" data-export="json" onClick={saveP}>Save project (.json)</button>
-        <label className="af-open">Open project<input type="file" accept=".json,application/json" onChange={(e) => { openP(e.target.files[0]); e.target.value = ''; }} /></label></div>
-    </div>}
-  </div>;
-}
 
 function CompareTable({ compare, fT, onShow, current }) {
   return <div className="af-sheet af-compare">
