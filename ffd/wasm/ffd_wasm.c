@@ -73,9 +73,16 @@ int ffd_init(void) {
  * same sub-steps (see w_temp_step_fv).
  */
 static int w_scheme = 0;
+/* Porous-panel face resistances k = K_f / (2 dX_f), 1/m (see ffd_set_resist below) */
+static REAL *w_kx = 0, *w_ky = 0, *w_kz = 0;
+static int w_nres = 0;
 static int ffd_t_sweeps = 0;   /* sub-steps of the last temperature step */
 
-int ffd_set_scheme(int conservative) { w_scheme = conservative ? 1 : 0; return w_scheme; }
+/* 0 = upstream FFD; 1 = conservative (converged projection, conservative temperature); 2 = as 1 with the
+ * returns as fixed-pressure boundaries in the projection (p = 0, outlet flux from the pressure gradient)
+ * instead of zero-gradient outlets rescaled by mass_conservation() (2026-12-18). */
+static int w_pout = 0;
+int ffd_set_scheme(int s) { w_scheme = s ? 1 : 0; w_pout = s==2; return s==2 ? 2 : w_scheme; }
 
 /*
  * Temperature step, conservative scheme. Advection (upwind) and turbulent diffusion are advanced
@@ -121,6 +128,12 @@ static int w_temp_step_fv(void) {
     if(i<imax && flagp[e]<0) { mm = 0.5*(ae[c]+aw[e]); ae[c] = aw[e] = mm; }
     if(j<jmax && flagp[nn]<0) { mm = 0.5*(an[c]+as[nn]); an[c] = as[nn] = mm; }
     if(k<kmax && flagp[t]<0) { mm = 0.5*(af[c]+ab[t]); af[c] = ab[t] = mm; }
+    /* containment panels (faces with a resistance) are adiabatic: heat crosses them only with the leakage air */
+    if(w_nres) {
+      if(i<imax && w_kx[c]!=0) ae[c] = aw[e] = 0;
+      if(j<jmax && w_ky[c]!=0) an[c] = as[nn] = 0;
+      if(k<kmax && w_kz[c]!=0) af[c] = ab[t] = 0;
+    }
   END_FOR
 
   /* largest (inflow + diffusion) rate per volume, for the sub-step count */
@@ -188,6 +201,31 @@ static REAL *w_r = 0, *w_z = 0, *w_d = 0, *w_q = 0;
 static int w_cg_iters = 0;
 static REAL w_cg_res = 0;
 
+/* Porous-panel resistance (containment leakage as a quadratic loss, 2026-12-18).
+ * w_kx/ky/kz[face] = K_f / (2 dX_f) [1/m] for the u/v/w face stored at that index; 0 = no loss; < 0 = closed
+ * (faces along a panel, between two panel cells: a real panel is thin and carries no flow along it).
+ * The loss is taken implicitly in the projection: u = (u* - dt dp/dx) / (1 + a), a = dt k |u*|,
+ * so at steady state dp/dx = -k |u| u: the pressure drop across a panel is K rho u^2 / 2 for any dt. */
+static REAL *w_fx = 0, *w_fy = 0, *w_fz = 0;   /* 1/(1 + dt k |u*|), this step */
+int ffd_set_resist(int axis, int idx, double k) {
+  int n;
+  if(!w_ready) return -1;
+  n = (geom.imax+2)*(geom.jmax+2)*(geom.kmax+2);
+  if(idx<0 || idx>=n || axis<0 || axis>2) return -1;
+  if(!w_kx) {
+    w_kx = (REAL*) calloc(n, sizeof(REAL)); w_ky = (REAL*) calloc(n, sizeof(REAL)); w_kz = (REAL*) calloc(n, sizeof(REAL));
+    w_fx = (REAL*) calloc(n, sizeof(REAL)); w_fy = (REAL*) calloc(n, sizeof(REAL)); w_fz = (REAL*) calloc(n, sizeof(REAL));
+    if(!w_kx||!w_ky||!w_kz||!w_fx||!w_fy||!w_fz) return -2;
+  }
+  (axis==0 ? w_kx : axis==1 ? w_ky : w_kz)[idx] = k;
+  w_nres++;
+  return 0;
+}
+static void w_free_res(void) {
+  free(w_kx); free(w_ky); free(w_kz); free(w_fx); free(w_fy); free(w_fz);
+  w_kx = w_ky = w_kz = w_fx = w_fy = w_fz = 0; w_nres = 0;
+}
+
 static int w_alloc_cg(void) {
   int n = (geom.imax+2)*(geom.jmax+2)*(geom.kmax+2);
   w_r = (REAL*) calloc(n, sizeof(REAL)); w_z = (REAL*) calloc(n, sizeof(REAL));
@@ -199,6 +237,65 @@ static void w_free_cg(void) {
   free(w_r); free(w_z); free(w_d); free(w_q);
   w_r = w_z = w_d = w_q = 0;
 }
+
+/* Fixed-pressure returns. mode 1: coefficient between each return boundary cell and its fluid neighbour
+ * (face area / distance to the boundary cell centre, which lies on the boundary face), with p = 0 there;
+ * mode 0: p = 0 on the return boundary cells; mode 2: correct the return face velocity with the pressure
+ * gradient across the face (these faces are skipped by the interior correction). */
+static REAL *w_ou = 0, *w_ov = 0, *w_ow = 0;   /* return face velocities after the last projection */
+static int w_ohave = 0;
+static void w_outlet_coef(int mode) {
+  int it, imax = geom.imax, jmax = geom.jmax, kmax = geom.kmax;
+  int IMAX = imax+2, IJMAX = (imax+2)*(jmax+2);
+  REAL *x = var[X], *y = var[Y], *z = var[Z], *gx = var[GX], *gy = var[GY], *gz = var[GZ];
+  REAL *u = var[VX], *v = var[VY], *w = var[VZ], *p = var[IP], *flagp = var[FLAGP];
+  REAL *ae = var[AE], *aw = var[AW], *an = var[AN], *as = var[AS], *af = var[AF], *ab = var[AB];
+  REAL dt = mytime.dt;
+  if(mode>=2 && !w_ou) {
+    int n = IJMAX*(kmax+2);
+    w_ou = (REAL*) calloc(n, sizeof(REAL)); w_ov = (REAL*) calloc(n, sizeof(REAL)); w_ow = (REAL*) calloc(n, sizeof(REAL));
+    if(!w_ou || !w_ov || !w_ow) return;
+  }
+  if(mode==3 && !w_ohave) return;
+  for(it=0; it<geom.index; it++) {
+    int i = BINDEX[0][it], j = BINDEX[1][it], k = BINDEX[2][it], c = IX(i,j,k);
+    if(flagp[c]!=OUTLET) continue;
+    if(mode==3) {   /* predictor at the return faces: their velocity at the end of the last step - dt grad p^n (p = 0 at the return) */
+      if(i>0 && flagp[IX(i-1,j,k)]<0) { int n = IX(i-1,j,k); u[n] = w_ou[n] - dt*(0-p[n])/(x[c]-x[n]); }
+      if(i<imax+1 && flagp[IX(i+1,j,k)]<0) { int n = IX(i+1,j,k); u[c] = w_ou[c] - dt*(p[n]-0)/(x[n]-x[c]); }
+      if(j>0 && flagp[IX(i,j-1,k)]<0) { int n = IX(i,j-1,k); v[n] = w_ov[n] - dt*(0-p[n])/(y[c]-y[n]); }
+      if(j<jmax+1 && flagp[IX(i,j+1,k)]<0) { int n = IX(i,j+1,k); v[c] = w_ov[c] - dt*(p[n]-0)/(y[n]-y[c]); }
+      if(k>0 && flagp[IX(i,j,k-1)]<0) { int n = IX(i,j,k-1); w[n] = w_ow[n] - dt*(0-p[n])/(z[c]-z[n]); }
+      if(k<kmax+1 && flagp[IX(i,j,k+1)]<0) { int n = IX(i,j,k+1); w[c] = w_ow[c] - dt*(p[n]-0)/(z[n]-z[c]); }
+      continue;
+    }
+    p[c] = 0;
+    if(mode==0) continue;
+    /* neighbour below / above in each direction: n = fluid cell; the face lies between min(c,n) and max(c,n) */
+    if(i>0 && flagp[IX(i-1,j,k)]<0) { int n = IX(i-1,j,k); REAL A = (gy[n]-gy[IX(i-1,j-1,k)])*(gz[n]-gz[IX(i-1,j,k-1)]), d = x[c]-x[n];
+      if(mode==1) ae[n] = A/d; else u[n] = u[n] - dt*(p[c]-p[n])/d; }
+    if(i<imax+1 && flagp[IX(i+1,j,k)]<0) { int n = IX(i+1,j,k); REAL A = (gy[n]-gy[IX(i+1,j-1,k)])*(gz[n]-gz[IX(i+1,j,k-1)]), d = x[n]-x[c];
+      if(mode==1) aw[n] = A/d; else u[c] = u[c] - dt*(p[n]-p[c])/d; }
+    if(j>0 && flagp[IX(i,j-1,k)]<0) { int n = IX(i,j-1,k); REAL A = (gx[n]-gx[IX(i-1,j-1,k)])*(gz[n]-gz[IX(i,j-1,k-1)]), d = y[c]-y[n];
+      if(mode==1) an[n] = A/d; else v[n] = v[n] - dt*(p[c]-p[n])/d; }
+    if(j<jmax+1 && flagp[IX(i,j+1,k)]<0) { int n = IX(i,j+1,k); REAL A = (gx[n]-gx[IX(i-1,j+1,k)])*(gz[n]-gz[IX(i,j+1,k-1)]), d = y[n]-y[c];
+      if(mode==1) as[n] = A/d; else v[c] = v[c] - dt*(p[n]-p[c])/d; }
+    if(k>0 && flagp[IX(i,j,k-1)]<0) { int n = IX(i,j,k-1); REAL A = (gx[n]-gx[IX(i-1,j,k-1)])*(gy[n]-gy[IX(i,j-1,k-1)]), d = z[c]-z[n];
+      if(mode==1) af[n] = A/d; else w[n] = w[n] - dt*(p[c]-p[n])/d; }
+    if(k<kmax+1 && flagp[IX(i,j,k+1)]<0) { int n = IX(i,j,k+1); REAL A = (gx[n]-gx[IX(i-1,j,k+1)])*(gy[n]-gy[IX(i,j-1,k+1)]), d = z[n]-z[c];
+      if(mode==1) ab[n] = A/d; else w[c] = w[c] - dt*(p[n]-p[c])/d; }
+  }
+  if(mode==2) {   /* keep the corrected return face velocities for the next predictor */
+    int n = IJMAX*(kmax+2), c;
+    for(c=0; c<n; c++) { w_ou[c] = u[c]; w_ov[c] = v[c]; w_ow[c] = w[c]; }
+    w_ohave = 1;
+  }
+}
+
+/* Diagnostics: V div(u*) of the last projection per cell, m3/s (the projection source b times dt) */
+static REAL *w_src = 0;
+double *ffd_proj_src(void) { return w_src; }
+static REAL *w_pn = 0;   /* p^n, incremental pressure correction (scheme 2) */
 
 static int w_project_cg(void) {
   int i, j, k, it, nf = 0;
@@ -213,22 +310,50 @@ static int w_project_cg(void) {
   REAL *flagp = var[FLAGP], *flagu = var[FLAGU], *flagv = var[FLAGV], *flagw = var[FLAGW];
   REAL Dx, Dy, Dz, bmean = 0, rz, rz1, alpha, beta, dq, rr, bb = 0;
 
-  /* same coefficients as project() */
+  if(w_pout) w_outlet_coef(3);
+  /* implicit panel loss factors for this step, from the predicted velocity u* */
+  if(w_nres) {
+    int n = IJMAX*(kmax+2), c;
+    for(c=0; c<n; c++) {
+      w_fx[c] = w_kx[c]<0 ? 0 : 1/(1 + dt*w_kx[c]*fabs(u[c]));   /* k < 0: closed face */
+      w_fy[c] = w_ky[c]<0 ? 0 : 1/(1 + dt*w_ky[c]*fabs(v[c]));
+      w_fz[c] = w_kz[c]<0 ? 0 : 1/(1 + dt*w_kz[c]*fabs(w[c]));
+    }
+  }
+#define FX(c) (w_nres ? w_fx[c] : 1.0)
+#define FY(c) (w_nres ? w_fy[c] : 1.0)
+#define FZ(c) (w_nres ? w_fz[c] : 1.0)
+  /* scheme 2, incremental pressure correction: the predictor carries the pressure gradient of the last step,
+   * u* = u~ - dt grad p^n, and the projection solves for the increment dp (p^{n+1} = p^n + dp). Without it the
+   * projection must restore every step all momentum the predictor lost in that step, and where that loss does not
+   * shrink with dt (strong panel resistance, flow drawn into the rack faces) the pressure scales with 1/dt. */
+  if(w_pout) {
+    int n = IJMAX*(kmax+2), c;
+    FOR_U_CELL if(flagu[IX(i,j,k)]<0) u[IX(i,j,k)] -= dt*(p[IX(i+1,j,k)]-p[IX(i,j,k)])/(x[IX(i+1,j,k)]-x[IX(i,j,k)]); END_FOR
+    FOR_V_CELL if(flagv[IX(i,j,k)]<0) v[IX(i,j,k)] -= dt*(p[IX(i,j+1,k)]-p[IX(i,j,k)])/(y[IX(i,j+1,k)]-y[IX(i,j,k)]); END_FOR
+    FOR_W_CELL if(flagw[IX(i,j,k)]<0) w[IX(i,j,k)] -= dt*(p[IX(i,j,k+1)]-p[IX(i,j,k)])/(z[IX(i,j,k+1)]-z[IX(i,j,k)]); END_FOR
+    if(!w_pn) { w_pn = (REAL*) calloc(n, sizeof(REAL)); if(!w_pn) return 1; }
+    for(c=0; c<n; c++) { w_pn[c] = p[c]; p[c] = 0; }
+  }
+  /* same coefficients as project(), scaled by the panel-loss factors of each face */
   FOR_EACH_CELL
     Dx = gx[IX(i,j,k)] - gx[IX(i-1,j,k)];
     Dy = gy[IX(i,j,k)] - gy[IX(i,j-1,k)];
     Dz = gz[IX(i,j,k)] - gz[IX(i,j,k-1)];
-    ae[IX(i,j,k)] = Dy*Dz/(x[IX(i+1,j,k)]-x[IX(i,j,k)]);
-    aw[IX(i,j,k)] = Dy*Dz/(x[IX(i,j,k)]-x[IX(i-1,j,k)]);
-    an[IX(i,j,k)] = Dx*Dz/(y[IX(i,j+1,k)]-y[IX(i,j,k)]);
-    as[IX(i,j,k)] = Dx*Dz/(y[IX(i,j,k)]-y[IX(i,j-1,k)]);
-    af[IX(i,j,k)] = Dx*Dy/(z[IX(i,j,k+1)]-z[IX(i,j,k)]);
-    ab[IX(i,j,k)] = Dx*Dy/(z[IX(i,j,k)]-z[IX(i,j,k-1)]);
-    b[IX(i,j,k)] = Dx*Dy*Dz/dt*((u[IX(i-1,j,k)]-u[IX(i,j,k)])/Dx
-                 + (v[IX(i,j-1,k)]-v[IX(i,j,k)])/Dy
-                 + (w[IX(i,j,k-1)]-w[IX(i,j,k)])/Dz);
+    ae[IX(i,j,k)] = FX(IX(i,j,k))*Dy*Dz/(x[IX(i+1,j,k)]-x[IX(i,j,k)]);
+    aw[IX(i,j,k)] = FX(IX(i-1,j,k))*Dy*Dz/(x[IX(i,j,k)]-x[IX(i-1,j,k)]);
+    an[IX(i,j,k)] = FY(IX(i,j,k))*Dx*Dz/(y[IX(i,j+1,k)]-y[IX(i,j,k)]);
+    as[IX(i,j,k)] = FY(IX(i,j-1,k))*Dx*Dz/(y[IX(i,j,k)]-y[IX(i,j-1,k)]);
+    af[IX(i,j,k)] = FZ(IX(i,j,k))*Dx*Dy/(z[IX(i,j,k+1)]-z[IX(i,j,k)]);
+    ab[IX(i,j,k)] = FZ(IX(i,j,k-1))*Dx*Dy/(z[IX(i,j,k)]-z[IX(i,j,k-1)]);
+    b[IX(i,j,k)] = Dx*Dy*Dz/dt*((FX(IX(i-1,j,k))*u[IX(i-1,j,k)]-FX(IX(i,j,k))*u[IX(i,j,k)])/Dx
+                 + (FY(IX(i,j-1,k))*v[IX(i,j-1,k)]-FY(IX(i,j,k))*v[IX(i,j,k)])/Dy
+                 + (FZ(IX(i,j,k-1))*w[IX(i,j,k-1)]-FZ(IX(i,j,k))*w[IX(i,j,k)])/Dz);
   END_FOR
   set_bnd_pressure(&para, var, p, BINDEX);
+  if(!w_src) w_src = (REAL*) calloc(IJMAX*(kmax+2), sizeof(REAL));
+  if(w_src) FOR_EACH_CELL w_src[IX(i,j,k)] = b[IX(i,j,k)]*dt; END_FOR
+  if(w_pout) w_outlet_coef(1);
   FOR_EACH_CELL
     ap[IX(i,j,k)] = ae[IX(i,j,k)] + aw[IX(i,j,k)] + as[IX(i,j,k)] + an[IX(i,j,k)]
                   + af[IX(i,j,k)] + ab[IX(i,j,k)];
@@ -236,6 +361,7 @@ static int w_project_cg(void) {
   END_FOR
   if(nf==0) return 0;
   bmean /= nf;   /* remove what the Neumann problem cannot satisfy (should be ~0) */
+  if(w_pout) bmean = 0;   /* fixed-pressure returns: the problem is not singular */
 
   /* r = b - A p, z = r / ap, d = z */
   rz = 0; rr = 0;
@@ -284,20 +410,31 @@ static int w_project_cg(void) {
   w_cg_iters = it;
   w_cg_res = bb > 0 ? sqrt(rr/bb) : 0;
   set_bnd_pressure(&para, var, p, BINDEX);
+  if(w_pout) w_outlet_coef(0);   /* p = 0 at the returns again, outlet faces corrected below */
 
-  /* same velocity correction as project() */
+  /* same velocity correction as project(), with the panel-loss factor: u = f (u* - dt dp/dx) */
   FOR_U_CELL
     if (flagu[IX(i,j,k)]>=0) continue;
-    u[IX(i,j,k)] -= dt*(p[IX(i+1,j,k)]-p[IX(i,j,k)]) / (x[IX(i+1,j,k)]-x[IX(i,j,k)]);
+    u[IX(i,j,k)] = FX(IX(i,j,k))*(u[IX(i,j,k)] - dt*(p[IX(i+1,j,k)]-p[IX(i,j,k)]) / (x[IX(i+1,j,k)]-x[IX(i,j,k)]));
   END_FOR
   FOR_V_CELL
     if (flagv[IX(i,j,k)]>=0) continue;
-    v[IX(i,j,k)] -= dt*(p[IX(i,j+1,k)]-p[IX(i,j,k)]) / (y[IX(i,j+1,k)]-y[IX(i,j,k)]);
+    v[IX(i,j,k)] = FY(IX(i,j,k))*(v[IX(i,j,k)] - dt*(p[IX(i,j+1,k)]-p[IX(i,j,k)]) / (y[IX(i,j+1,k)]-y[IX(i,j,k)]));
   END_FOR
   FOR_W_CELL
     if (flagw[IX(i,j,k)]>=0) continue;
-    w[IX(i,j,k)] -= dt*(p[IX(i,j,k+1)]-p[IX(i,j,k)]) / (z[IX(i,j,k+1)]-z[IX(i,j,k)]);
+    w[IX(i,j,k)] = FZ(IX(i,j,k))*(w[IX(i,j,k)] - dt*(p[IX(i,j,k+1)]-p[IX(i,j,k)]) / (z[IX(i,j,k+1)]-z[IX(i,j,k)]));
   END_FOR
+  if(w_pout) {
+    int n = IJMAX*(kmax+2), c;
+    w_outlet_coef(2);
+    for(c=0; c<n; c++) p[c] += w_pn[c];
+    set_bnd_pressure(&para, var, p, BINDEX);
+    w_outlet_coef(0);
+  }
+#undef FX
+#undef FY
+#undef FZ
   return 0;
 }
 
@@ -311,9 +448,9 @@ static int w_vel_step(void) {
   if(diffusion(&para, var, VX, 0, u, u0, BINDEX)!=0) return 1;
   if(diffusion(&para, var, VY, 0, v, v0, BINDEX)!=0) return 1;
   if(diffusion(&para, var, VZ, 0, w, w0, BINDEX)!=0) return 1;
-  if(bc.nb_outlet!=0 && mass_conservation(&para, var, BINDEX)!=0) return 1;
+  if(!w_pout && bc.nb_outlet!=0 && mass_conservation(&para, var, BINDEX)!=0) return 1;
   if(w_project_cg()!=0) return 1;
-  if(bc.nb_outlet!=0 && mass_conservation(&para, var, BINDEX)!=0) return 1;
+  if(!w_pout && bc.nb_outlet!=0 && mass_conservation(&para, var, BINDEX)!=0) return 1;
   return 0;
 }
 
@@ -394,6 +531,9 @@ int ffd_write_result(void) {
 void ffd_free(void) {
   if(!w_ready) return;
   w_free_cg();
+  w_free_res();
+  free(w_src); w_src = 0; free(w_pn); w_pn = 0;
+  free(w_ou); free(w_ov); free(w_ow); w_ou = w_ov = w_ow = 0; w_ohave = 0;
   free_data(var);
   free_index(BINDEX);
   free_para(&para);

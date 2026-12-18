@@ -13,7 +13,10 @@ export interface FfdExports {
   ffd_steps(): number;
   ffd_set_inlet_T(id: number, T: number): number;
   ffd_set_heat(idx: number, watts: number): number;
-  ffd_set_scheme(conservative: number): number;
+  /** Face resistance k = K / (2 dX), 1/m (axis 0/1/2 = u/v/w face at that index); k < 0 closes the face. */
+  ffd_set_resist?(axis: number, idx: number, k: number): number;
+  /** 0 upstream FFD, 1 conservative, 2 conservative with fixed-pressure returns. */
+  ffd_set_scheme(scheme: number): number;
   ffd_cg_iters(): number;
   ffd_cg_residual(): number;
   ffd_free(): void;
@@ -45,7 +48,31 @@ export interface RunOptions {
   inletT?: Array<[number, number]>;
   /** Converged projection and conservative upwind temperature advection (default true); false = upstream FFD. */
   conservative?: boolean;
+  /** Porous-panel face resistances [axis, face index, k] (containment leakage); needs the conservative scheme. */
+  resist?: Array<[number, number, number]>;
+  /** Returns as fixed-pressure boundaries in the projection (conservative scheme only). Without it the returns are
+   *  zero-gradient outlets rescaled to the supply flow every step, which leaves a pressure part that scales with 1/dt. */
+  pressureOutlets?: boolean;
+  /** Convergence window in physical time, s (replaces `window` steps when set): every monitor is compared with its
+   *  value this long ago, so the criterion does not change with the time step. */
+  windowTime?: number;
+  /** Rack pressure monitor: front and back sampling cells with area weights (racks only); air density for Pa. */
+  dpRacks?: Array<{ front: number[]; back: number[]; areas: number[] }>;
+  rho?: number;
+  /** Server intake rise above the rack front air (internal recirculation), K: the server inlet monitor. */
+  serverRise?: number;
+  /** Pressure criterion: rack Δp (minimum and mean) changed less than dpTol Pa + dpRel × |Δp| over the window. */
+  dpTol?: number; dpRel?: number;
+  /** Momentum criterion: RMS change of the velocity field over the window / RMS velocity below velTol. */
+  velTol?: number;
+  /** Conservation criterion: largest local continuity residual (net cell outflow / supply airflow) below contTol. */
+  contTol?: number;
 }
+
+/** One group of convergence criteria: met or not, with the monitored value(s) against the limit. */
+export interface ConvergenceGroup { ok: boolean; items: Array<{ name: string; value: number; limit: number; unit: string; ok: boolean }> }
+/** Convergence assessed separately: thermal (rack and server inlets), pressure (rack Δp), momentum (velocity field), conservation (local and global mass, energy). */
+export interface ConvergenceAssessment { thermal: ConvergenceGroup; pressure: ConvergenceGroup; momentum: ConvergenceGroup; conservation: ConvergenceGroup; window: number }
 
 export interface RunProgress {
   steps: number; time: number;
@@ -60,6 +87,16 @@ export interface RunProgress {
   tin?: number[];
   cg: number;
   ms: number;
+  /** Largest server inlet temperature (rack front + internal recirculation), °C, and its change over the window, K. */
+  serverMax?: number; dServer?: number;
+  /** Rack Δp minimum and mean, Pa, and their largest change over the window, Pa. */
+  dpMin?: number; dpMean?: number; dDp?: number;
+  /** RMS change of the velocity field over the window / RMS velocity. */
+  dU?: number;
+  /** Largest and RMS local continuity residual: net outflow of a fluid cell / supply airflow. */
+  contMax?: number; contRms?: number;
+  /** Relative residual of the pressure solve in the last step. */
+  cgRes?: number;
 }
 
 export interface RunResult {
@@ -73,13 +110,15 @@ export interface RunResult {
   steps: number; time: number;
   converged: boolean; stopped: boolean;
   history: RunProgress[];
+  /** Convergence by group at the end of the run (thermal, pressure, momentum, conservation). */
+  assessment?: ConvergenceAssessment;
   ms: number;
 }
 
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 /** Field indices in the solver's variable table (data_structure.h). */
-const FLAGP = 34, IP = 12;
+const FLAGP = 34, IP = 12, GX = 29, GY = 30, GZ = 31;
 
 export async function runSolver(
   x: FfdExports,
@@ -89,8 +128,13 @@ export async function runSolver(
   const dims: [number, number, number] = [x.ffd_dim(0), x.ffd_dim(1), x.ffd_dim(2)];
   const n = (dims[0] + 2) * (dims[1] + 2) * (dims[2] + 2);
   const field = (ptr: number) => new Float64Array(x.memory.buffer, ptr, n);   // re-made each time: memory may grow
-  x.ffd_set_scheme(o.conservative === false ? 0 : 1);
+  if (x.ffd_set_scheme(o.conservative === false ? 0 : o.pressureOutlets ? 2 : 1) !== (o.conservative === false ? 0 : o.pressureOutlets ? 2 : 1))
+    throw new Error('This solver build does not support fixed-pressure returns; reload the page.');
   for (const [id, T] of o.inletT ?? []) x.ffd_set_inlet_T(id, T);
+  if (o.resist?.length) {
+    if (!x.ffd_set_resist || o.conservative === false) throw new Error('This solver build cannot model the containment leakage (porous panels); reload the page.');
+    for (const [ax, idx, k] of o.resist) if (x.ffd_set_resist(ax, idx, k) !== 0) throw new Error('Containment leakage: a panel face is outside the grid.');
+  }
   const racks = o.racks ?? [];
   const coupleEvery = Math.max(1, o.coupleEvery ?? 10);
   const chunk = Math.max(coupleEvery, o.chunk ?? 50);
@@ -123,9 +167,46 @@ export async function runSolver(
     };
   };
 
+  /* monitors: geometry read once */
+  const IM = dims[0] + 2, IJ = IM * (dims[1] + 2);
+  const gx = field(x.ffd_get_var(GX)).slice(), gy = field(x.ffd_get_var(GY)).slice(), gz = field(x.ffd_get_var(GZ)).slice();
+  const flg = field(x.ffd_get_var(FLAGP)).slice();
+  const fluid: number[] = [];
+  for (let k = 1; k <= dims[2]; k++) for (let j = 1; j <= dims[1]; j++) for (let i = 1; i <= dims[0]; i++) { const c = i + IM * j + IJ * k; if (flg[c] < 0) fluid.push(c); }
+  const vs: number[] = [];                       // velocity sample: up to 6000 fluid cells spread over the domain
+  for (let m = 0, st = Math.max(1, fluid.length / 6000); m < fluid.length; m += st) vs.push(fluid[Math.floor(m)]);
+  const velSample = () => {
+    const U = field(x.ffd_get_U()), V = field(x.ffd_get_V()), W = field(x.ffd_get_W()), out = new Float32Array(vs.length * 3);
+    vs.forEach((c, m) => { out[3 * m] = (U[c] + U[c - 1]) / 2; out[3 * m + 1] = (V[c] + V[c - IM]) / 2; out[3 * m + 2] = (W[c] + W[c - IJ]) / 2; });
+    return out;
+  };
+  const continuity = (qRef: number) => {
+    const U = field(x.ffd_get_U()), V = field(x.ffd_get_V()), W = field(x.ffd_get_W());
+    let mx = 0, s2 = 0;
+    for (const c of fluid) {
+      const ax = (gy[c] - gy[c - IM]) * (gz[c] - gz[c - IJ]), ay = (gx[c] - gx[c - 1]) * (gz[c] - gz[c - IJ]), az = (gx[c] - gx[c - 1]) * (gy[c] - gy[c - IM]);
+      const r = Math.abs((U[c] - U[c - 1]) * ax + (V[c] - V[c - IM]) * ay + (W[c] - W[c - IJ]) * az) / qRef;
+      if (r > mx) mx = r; s2 += r * r;
+    }
+    return { max: mx, rms: Math.sqrt(s2 / Math.max(1, fluid.length)) };
+  };
+  const rho = o.rho ?? 1.2, rise = o.serverRise ?? 0;
+  const rackDp = () => {
+    if (!o.dpRacks?.length) return [] as number[];
+    const P = field(x.ffd_get_var(IP));
+    return o.dpRacks.map(r => { let s = 0, a = 0; r.front.forEach((c, n) => { s += (P[c] - P[r.back[n]]) * r.areas[n]; a += r.areas[n]; }); return (s / a) * rho; });
+  };
+  const nRack = o.dpRacks?.length ?? racks.length;
+  const dpTol = o.dpTol ?? 0.1, dpRel = o.dpRel ?? 0.05, velTol = o.velTol ?? 0.05, contTol = o.contTol ?? 1e-3;
+  const stats = (dp: number[]) => (dp.length ? { min: Math.min(...dp), mean: dp.reduce((a, b) => a + b, 0) / dp.length } : { min: NaN, mean: NaN });
+
   const history: RunProgress[] = [];
   const probe = (): number[] => (racks.length ? couple() : Array.from(field(x.ffd_get_T())));
-  const snaps: Array<{ steps: number; v: number[] }> = [{ steps: 0, v: probe() }];
+  type Snap = { steps: number; time: number; v: number[]; vel: Float32Array; dp: { min: number; mean: number } };
+  const snap = (steps: number, time: number, v: number[]): Snap => ({ steps, time, v, vel: velSample(), dp: stats(rackDp()) });
+  const snaps: Snap[] = [snap(0, x.ffd_time(), probe())];
+  const age = (a: Snap, b: Snap) => (o.windowTime ? b.time - a.time + 1e-9 >= o.windowTime : b.steps - a.steps >= window);
+  let last: { thermalOk: boolean; dpOk: boolean; velOk: boolean; consOk: boolean; dServer: number; dDp: number; dU: number; cont: number; imb: number; heat: number; dT: number } | null = null;
   let converged = false, stopped = false;
   const t0 = now();
 
@@ -139,11 +220,12 @@ export async function runSolver(
     }
     const cur = probe();
     const steps = x.ffd_steps();
-    snaps.push({ steps, v: cur });
-    // reference: the latest snapshot at least `window` steps back
+    const now_ = snap(steps, x.ffd_time(), cur);
+    snaps.push(now_);
+    // reference: the latest snapshot at least one window back (physical time when windowTime is set)
     let ref = snaps[0];
-    for (const s of snaps) if (steps - s.steps >= window) ref = s;
-    while (snaps.length > 2 && steps - snaps[1].steps >= window) snaps.shift();
+    for (const s of snaps) if (age(s, now_)) ref = s;
+    while (snaps.length > 2 && age(snaps[1], now_)) snaps.shift();
     let dT = 0, maxInlet = -Infinity;
     for (let m = 0; m < cur.length; m++) {
       const d = Math.abs(cur[m] - ref.v[m]);
@@ -152,12 +234,29 @@ export async function runSolver(
     }
     if (!Number.isFinite(dT)) throw new Error('FFD solution diverged.');
     const b = balance();
-    const p: RunProgress = { steps, time: x.ffd_time(), dT, imbalance: b.imbalance, heat: b.heat, maxInlet: racks.length ? maxInlet : NaN, tin: racks.length ? cur.slice() : undefined, cg: x.ffd_cg_iters(), ms: now() - t0 };
+    // server inlet: rack front + rise (racks only; equipment intakes excluded)
+    const sMax = (v: number[]) => (nRack ? Math.max(...v.slice(0, nRack)) + rise : NaN);
+    const serverMax = sMax(cur), dServer = Math.abs(serverMax - sMax(ref.v));
+    const dDp = Math.max(Math.abs(now_.dp.min - ref.dp.min), Math.abs(now_.dp.mean - ref.dp.mean));
+    let du2 = 0, u2 = 0;
+    for (let m = 0; m < now_.vel.length; m++) { const d = now_.vel[m] - ref.vel[m]; du2 += d * d; u2 += now_.vel[m] * now_.vel[m]; }
+    const dU = u2 > 0 ? Math.sqrt(du2 / u2) : 0;
+    const qRef = Math.max(1e-9, flux(o.supply).q || 1);
+    const cont = continuity(qRef);
+    const p: RunProgress = {
+      steps, time: x.ffd_time(), dT, imbalance: b.imbalance, heat: b.heat, maxInlet: racks.length ? maxInlet : NaN, tin: racks.length ? cur.slice() : undefined, cg: x.ffd_cg_iters(), ms: now() - t0,
+      serverMax, dServer, dpMin: now_.dp.min, dpMean: now_.dp.mean, dDp, dU, contMax: cont.max, contRms: cont.rms, cgRes: x.ffd_cg_residual(),
+    };
     history.push(p);
     hooks.progress?.(p);
-    const spanOk = steps - ref.steps >= window;
+    const spanOk = age(ref, now_);
     const heatOk = Number.isNaN(b.heat) || Math.abs(b.heat - 1) < heatTol;
-    if (spanOk && steps >= (o.minSteps ?? 0) && dT < tol && b.imbalance < maxImb && heatOk) { converged = true; break; }
+    const thermalOk = dT < tol && (!Number.isFinite(dServer) || dServer < tol);
+    const dpOk = !Number.isFinite(dDp) || dDp < dpTol + dpRel * Math.max(Math.abs(now_.dp.min), Math.abs(now_.dp.mean));
+    const velOk = dU < velTol;
+    const consOk = b.imbalance < maxImb && heatOk && cont.max < contTol;
+    last = { thermalOk, dpOk, velOk, consOk, dServer, dDp, dU, cont: cont.max, imb: b.imbalance, heat: b.heat, dT };
+    if (spanOk && steps >= (o.minSteps ?? 0) && thermalOk && dpOk && velOk && consOk) { converged = true; break; }
     if (hooks.yieldNow) await hooks.yieldNow();
     if (hooks.stopRequested?.()) { stopped = true; break; }
   }
@@ -170,15 +269,36 @@ export async function runSolver(
     flags: field(x.ffd_get_var(FLAGP)).slice(),
     rackTin: racks.length ? rackTin() : [],
     steps: x.ffd_steps(), time: x.ffd_time(), converged, stopped, history, ms: now() - t0,
+    assessment: assess(),
   };
+
+  function assess(): ConvergenceAssessment | undefined {
+    if (!last) return undefined;
+    const L = last, it = (name: string, value: number, limit: number, unit: string, ok: boolean) => ({ name, value, limit, unit, ok });
+    const fin = (v: number) => Number.isFinite(v);
+    const dpLim = dpTol + dpRel * Math.max(Math.abs(history.at(-1)?.dpMin ?? 0), Math.abs(history.at(-1)?.dpMean ?? 0));
+    const thermal = [it('Rack inlet change', L.dT, tol, 'K', L.dT < tol), ...(fin(L.dServer) ? [it('Server inlet change', L.dServer, tol, 'K', L.dServer < tol)] : [])];
+    const pressure = fin(L.dDp) ? [it('Rack Δp change', L.dDp, dpLim, 'Pa', L.dDp < dpLim)] : [];
+    const momentum = [it('Velocity field change', L.dU, velTol, '', L.dU < velTol)];
+    const conservation = [it('Local continuity', L.cont, contTol, '', L.cont < contTol), it('Mass imbalance', L.imb, maxImb, '', L.imb < maxImb),
+      ...(fin(L.heat) ? [it('Energy balance', Math.abs(L.heat - 1), heatTol, '', Math.abs(L.heat - 1) < heatTol)] : [])];
+    const g = (items: ConvergenceGroup['items']) => ({ ok: items.every(i => i.ok), items });
+    const span = snaps.length > 1 ? snaps[snaps.length - 1].time - snaps[0].time : 0;
+    return { thermal: g(thermal), pressure: g(pressure), momentum: g(momentum), conservation: g(conservation), window: o.windowTime ?? span };
+  }
 }
+
+/** Convergence window for the hall models, s of physical time (the same on every grid and time step). */
+export const WINDOW_TIME = 200;
 
 /** Run options for a generated hall model (rack coupling, ports, heat load). */
 export function modelRunOptions(m: {
   maxSteps: number; flow: { rho: number }; heatKW: number;
-  racks: Array<{ frontId: number; backId: number; cells: number[]; areas: number[]; dT: number }>;
+  racks: Array<{ frontId: number; backId: number; cells: number[]; areas: number[]; backCells?: number[]; dT: number }>;
+  blankLeak?: number; input?: { dT: number };
   equip?: Array<{ frontId: number; backId: number; cells: number[]; areas: number[]; dT: number }>;
   ports: Array<{ kind: 'supply' | 'return'; faces: FluxFace[] }>;
+  resist?: Array<[number, number, number]>;
 }): RunOptions {
   return {
     maxSteps: m.maxSteps,
@@ -187,5 +307,11 @@ export function modelRunOptions(m: {
     supply: m.ports.filter(p => p.kind === 'supply').flatMap(p => p.faces),
     returns: m.ports.filter(p => p.kind === 'return').flatMap(p => p.faces),
     heatLoad: (m.heatKW * 1000) / (m.flow.rho * 1006),
+    resist: m.resist,
+    pressureOutlets: true,
+    windowTime: WINDOW_TIME,
+    rho: m.flow.rho,
+    dpRacks: m.racks.every(r => r.backCells?.length) ? m.racks.map(r => ({ front: r.cells, back: r.backCells!, areas: r.areas })) : undefined,
+    serverRise: m.blankLeak && m.input ? (m.blankLeak / (1 - m.blankLeak)) * m.input.dT : 0,
   };
 }

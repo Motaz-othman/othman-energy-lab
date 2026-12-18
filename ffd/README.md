@@ -21,6 +21,10 @@ the binary, and the tool page must carry this credit:
 To update, copy the folder from a newer commit over `src/`, change the commit above, and
 rebuild. Do not edit `src/`; browser changes go in `wasm/`.
 
+**One upstream file is replaced in the build:** `wasm/advection_patched.c` is a copy of `src/advection.c` with
+one change (see "Semi-Lagrangian trace at inlets and outlets" below); `build.mjs` compiles it instead of
+`src/advection.c`. When updating `src/`, re-copy `advection.c` and re-apply the six marked lines.
+
 ## Browser wrapper
 
 `wasm/ffd_wasm.c` includes `src/ffd.c` (the solver state is static there) and exports a
@@ -35,7 +39,9 @@ step API, so the worker can run, check convergence and stop between steps:
 | `ffd_dim(axis)` | imax, jmax, kmax |
 | `ffd_set_inlet_T(id, T)` | inlet temperature by SCI inlet order (0-based); returns cells set |
 | `ffd_set_heat(idx, W)` | heat released in one cell (temperature source term), W |
-| `ffd_set_scheme(c)` | 0: upstream FFD steps (default); 1: corrected steps (below) |
+| `ffd_set_scheme(s)` | 0: upstream FFD steps (default); 1: corrected steps (below); 2: as 1 with the incremental pressure correction and fixed-pressure returns (2026-12-18, used by the tool) |
+| `ffd_set_resist(axis, idx, k)` | porous-panel resistance of one u/v/w face, k = K/(2 dX) in 1/m; k < 0 closes the face |
+| `ffd_proj_src()` | V·div(u*) of the last projection per cell, m³/s (diagnostics) |
 | `ffd_cg_iters()`, `ffd_cg_residual()` | pressure solver iterations and residual of the last step |
 | `ffd_get_var(n)` | any solver array by its index in `data_structure.h` (checks) |
 | `ffd_time()`, `ffd_steps()` | simulated time [s], steps done |
@@ -86,6 +92,44 @@ the IT load for all three containment options, against about 10 % with the upstr
 uses the upstream steps and still matches the native build exactly. The worker (`src/lib/airflowsim/ffd.worker.ts`) runs it with
 `@bjorn3/browser_wasi_shim` (in-memory files); `ffdclient.ts` gives progress, stop and
 cancel.
+
+## Numerical corrections of 2026-12-18 (`ffd_set_scheme(2)`)
+
+An external review found rack pressure differences that changed with the time step (−2.1 Pa at 1.0 s, −3.7 Pa at
+0.3 s) and a containment leakage area that changed with the grid. Investigation (scripts and data in the
+validation document) found four causes; each is fixed here, and the vendored `src/` is unchanged apart from the
+replaced `advection.c`.
+
+1. **Semi-Lagrangian trace at inlets and outlets** (`wasm/advection_patched.c`). Upstream
+   `set_x/y/z_location` snaps the departure point onto an inlet or outlet node whenever the next node in the trace
+   direction is one, even when the departure point lies inside the interval. A face next to a rack face (an FFD
+   inlet) therefore took the rack-face velocity after any step, whatever the time step: in a cold aisle two cells
+   wide the face velocity between the cells flipped between +0.39 and −0.41 m/s on alternate steps (a two-step
+   oscillation, also present with the upstream scheme 0). Because the flip did not shrink with the step, the
+   projection pressure needed to undo it scaled with 1/dt. The patch snaps only when the departure point is beyond
+   the boundary node. (The same snapping was the reason the temperature was moved to an upwind scheme in item 2
+   of the corrected steps.)
+2. **Incremental pressure correction.** The FFD projection is non-incremental: the predictor carries no pressure
+   gradient, so each step the projection must restore all the momentum the predictor lost in that step. Where that
+   loss does not shrink with dt (a strong panel resistance, flow drawn into a rack face) the pressure scales with
+   1/dt. Scheme 2 uses u* = ũ − dt ∇pⁿ and solves for the increment δp; at steady state δp → 0 and p satisfies the
+   discrete momentum balance whatever the step. Measured on the default hall (Quick): the summed projection source
+   Σ|V·div u*| at steady state fell from 61–147 m³/s to 1.2e-8 m³/s.
+3. **Fixed-pressure returns.** Returns were zero-gradient outlets rescaled to the supply flow by
+   `mass_conservation()` after every step. In scheme 2 they are Dirichlet boundaries of the pressure equation
+   (p = 0), their face velocity is corrected by the pressure gradient, and the corrected value is the next
+   predictor at that face (with −dt ∇pⁿ). `mass_conservation()` is not called.
+4. **Porous containment panels** (`ffd_set_resist`). Containment leakage used to be one-cell holes opened at a
+   regular share of the panel cells, so the open area changed with the grid (4.56 / 3.55 / 3.45 m² on Quick /
+   Standard / Fine for the default hall) and each hole was a bare cell. Panels are now fluid cells with a quadratic
+   loss on the faces a flow crosses, taken implicitly in the projection: u = (u* − dt ∂p/∂x) / (1 + dt k |u*|),
+   k = K_f/(2ΔX), K_f = K/2 per face, so the steady pressure drop across a panel is K ρ u²/2 for any dt. Faces along
+   a panel are closed, and panel faces carry no turbulent heat diffusion (heat crosses a panel only with the
+   leakage air; without this the eddy diffusivity leaked heat through the panels and raised the rack inlets by
+   3.6 K). K = (1/(C_d φ_eff) − 1)², C_d = 0.61, φ_eff = φ · A_physical / A_grid, so the open area φ · A_physical is
+   the same on every grid (3.12 m² for the default hall).
+
+Scheme 1 is kept unchanged for comparison except for item 1, which applies to every scheme.
 
 ## Build
 

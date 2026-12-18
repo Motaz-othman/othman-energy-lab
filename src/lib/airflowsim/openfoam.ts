@@ -1,8 +1,10 @@
 // OpenFOAM case from the same hall model, so the engineer can refine it in full CFD without drawing it again.
 // Mesh: blockMesh reproduces the tool's non-uniform grid exactly (one grading section per cell), topoSet +
-// subsetMesh remove the racks, containment panels and obstructions, and createPatch turns the exposed faces into
-// named patches (fan wall units, returns, rack fronts and backs). Solver: buoyantSimpleFoam, k-epsilon.
-// Target: OpenFOAM v2112 or newer from openfoam.com (outletMappedUniformInlet couples each rack back to its front).
+// subsetMesh remove the racks and obstructions, and createPatch turns the exposed faces into named patches (fan
+// wall units, returns, rack fronts and backs). Containment panels stay in the mesh as porous cell zones
+// (Darcy-Forchheimer, the same loss coefficient as the browser model). Boundary fields are kept in 0.orig and copied
+// to 0 only after the mesh is final, so subsetMesh and createPatch cannot overwrite them. Solver: buoyantSimpleFoam,
+// k-epsilon. Target: OpenFOAM v2112 or newer from openfoam.com; Allrun stops on other versions.
 import type { Box, FfdModel } from './ffdmodel';
 
 const K0 = 273.15;
@@ -98,11 +100,9 @@ boundary
 
   const solids: string[] = [];
   m.racks.forEach(r => solids.push(`    { name solid; type cellSet; action add; source boxToCell; box ${boxStr(r.box)}; } // rack ${r.id}`));
-  m.containment.forEach(b => solids.push(`    { name solid; type cellSet; action add; source boxToCell; box ${boxStr(b)}; } // containment`));
-  m.leaks.forEach(b => solids.push(`    { name solid; type cellSet; action subtract; source boxToCell; box ${boxStr(b)}; } // leakage opening`));
   (m.obstructions ?? []).forEach(b => solids.push(`    { name solid; type cellSet; action add; source boxToCell; box ${boxStr(b)}; } // column / tray`));
   files['system/topoSetDict.solids'] = head('dictionary', 'topoSetDict', 'system') + `
-// Racks, containment panels (minus the leakage openings) and obstructions are removed from the mesh.
+// Racks and obstructions are removed from the mesh (containment panels stay: porous zones, see constant/fvOptions).
 actions
 (
     { name solid; type cellSet; action new; source boxToCell; box (0 0 0) (0 0 0); }
@@ -114,8 +114,13 @@ ${solids.join('\n')}
 
   const sets = P.map(p => `    { name ${p.name}; type faceSet; action new; source boxToFace; box ${boxStr(p.box)}; }
     { name ${p.name}; type faceSet; action subset; source patchToFace; patch walls; }`);
+  const panels = m.leakPanels ?? [];
+  const shrink = (b: Box) => ({ x0: b.x0 + eps, y0: b.y0 + eps, z0: b.z0 + eps, x1: b.x1 - eps, y1: b.y1 - eps, z1: b.z1 - eps });   // cell centres only
+  panels.forEach((pn, n) => sets.push(`    { name panel_${n + 1}_c; type cellSet; action new; source boxToCell; box ${boxStr(shrink(pn.box))}; }
+    { name panel_${n + 1}; type cellZoneSet; action new; source setToCellZone; set panel_${n + 1}_c; }`));
   files['system/topoSetDict.patches'] = head('dictionary', 'topoSetDict', 'system') + `
 // Boundary faces of each opening: the faces inside a thin box, kept only where they lie on the "walls" patch.
+// Then one cell zone per containment panel (porous leakage, constant/fvOptions).
 actions
 (
 ${sets.join('\n')}
@@ -148,7 +153,7 @@ ${entries.map(([pat, body]) => `    ${pat}\n    {\n${bc(body)}\n    }`).join('\n
   const ent = (pairs: Array<[FoamPatch['kind'] | 'walls', string]>): Array<[string, string]> =>
     pairs.filter(([k]) => k === 'walls' || g(k)).map(([k, b]) => [k === 'walls' ? 'walls' : k === 'fwu' ? '"fwu_.*"' : k === 'return' ? '"return_.*"' : k === 'rackFront' ? '"rack_front_.*"' : '"rack_back_.*"', b]);
 
-  files['0/U'] = field('volVectorField', 'U', '[0 1 -1 0 0 0 0]', 'uniform (0 0 0)', ent([
+  files['0.orig/U'] = field('volVectorField', 'U', '[0 1 -1 0 0 0 0]', 'uniform (0 0 0)', ent([
     ['walls', 'type noSlip;'],
     ['fwu', `type flowRateInletVelocity; volumetricFlowRate constant ${n6(qF)}; value uniform (0 0 0);`],
     ['return', 'type pressureInletOutletVelocity; value uniform (0 0 0);'],
@@ -158,29 +163,59 @@ ${entries.map(([pat, body]) => `    ${pat}\n    {\n${bc(body)}\n    }`).join('\n
   const tBacks = P.filter(p => p.kind === 'rackBack').map(p => [p.name, `type outletMappedUniformInlet;
 outlets { ${p.front} { fraction 1; offset ${n6(inp.dT)}; timeDelay 0; } }
 value uniform ${n6(T0 + inp.dT)};`] as [string, string]);
-  files['0/T'] = field('volScalarField', 'T', '[0 0 0 1 0 0 0]', `uniform ${n6(T0)}`, [
-    ...ent([['walls', 'type zeroGradient;'], ['fwu', `type fixedValue; value uniform ${n6(T0)};`],
-      ['return', `type inletOutlet; inletValue uniform ${n6(T0)}; value uniform ${n6(T0)};`], ['rackFront', 'type zeroGradient;']]),
-    ...tBacks,
-  ]);
-  files['0/p_rgh'] = field('volScalarField', 'p_rgh', '[1 -1 -2 0 0 0 0]', 'uniform 1e5', ent([
+  const tCommon = ent([['walls', 'type zeroGradient;'], ['fwu', `type fixedValue; value uniform ${n6(T0)};`],
+    ['return', `type inletOutlet; inletValue uniform ${n6(T0)}; value uniform ${n6(T0)};`], ['rackFront', 'type zeroGradient;']]);
+  files['0.orig/T'] = field('volScalarField', 'T', '[0 0 0 1 0 0 0]', `uniform ${n6(T0)}`, [...tCommon, ...tBacks]);
+  // releases whose outletMappedUniformInlet has no "outlets" dictionary take one outlet patch and an offset
+  const tBacks1 = P.filter(p => p.kind === 'rackBack').map(p => [p.name, `type outletMappedUniformInlet;
+outletPatch ${p.front};
+offset ${n6(inp.dT)};
+value uniform ${n6(T0 + inp.dT)};`] as [string, string]);
+  files['system/T.outletPatch'] = field('volScalarField', 'T', '[0 0 0 1 0 0 0]', `uniform ${n6(T0)}`, [...tCommon, ...tBacks1]);
+  // porous containment panels: Darcy-Forchheimer, f = K / L across the panel (pressure drop K rho U^2 / 2 over the
+  // panel thickness L), closed along it (large Darcy coefficient), as in the browser model
+  const big = 1e8;
+  files['constant/fvOptions'] = head('dictionary', 'fvOptions', 'constant') + `
+// Containment leakage: ${Math.round((m.leakage?.phi ?? 0) * 100)} % of the physical panel area open (${n6(m.leakage?.aOpen ?? 0)} m²), Cd ${n6(m.leakage?.cd ?? 0.61)};
+// K = (1 / (Cd phi_eff) - 1)^2 on the panel face velocity, phi_eff from the physical / mesh panel area.
+${panels.map((pn, n) => {
+    const L = [pn.box.x1 - pn.box.x0, pn.box.y1 - pn.box.y0, pn.box.z1 - pn.box.z0][pn.axis];
+    const d = [0, 1, 2].map(a => (a === pn.axis ? 0 : big)), f = [0, 1, 2].map(a => (a === pn.axis ? pn.K / L : 0));
+    return `panel_${n + 1}
+{
+    type            explicitPorositySource;
+    explicitPorositySourceCoeffs
+    {
+        selectionMode   cellZone;
+        cellZone        panel_${n + 1};
+        type            DarcyForchheimer;
+        DarcyForchheimerCoeffs
+        {
+            d   ${vec(d[0], d[1], d[2])};
+            f   ${vec(f[0], f[1], f[2])};   // K = ${n6(pn.K)}, L = ${n6(L)} m
+            coordinateSystem { origin (0 0 0); e1 (1 0 0); e2 (0 1 0); }
+        }
+    }
+}
+`; }).join('')}`;
+  files['0.orig/p_rgh'] = field('volScalarField', 'p_rgh', '[1 -1 -2 0 0 0 0]', 'uniform 1e5', ent([
     ['walls', 'type fixedFluxPressure; value uniform 1e5;'], ['fwu', 'type fixedFluxPressure; value uniform 1e5;'],
     ['return', 'type prghPressure; p uniform 1e5; value uniform 1e5;'],
     ['rackFront', 'type fixedFluxPressure; value uniform 1e5;'], ['rackBack', 'type fixedFluxPressure; value uniform 1e5;'],
   ]));
-  files['0/p'] = field('volScalarField', 'p', '[1 -1 -2 0 0 0 0]', 'uniform 1e5', [['".*"', 'type calculated; value uniform 1e5;']]);
+  files['0.orig/p'] = field('volScalarField', 'p', '[1 -1 -2 0 0 0 0]', 'uniform 1e5', [['".*"', 'type calculated; value uniform 1e5;']]);
   const kIn = 1.5 * (0.05 * 1) ** 2, epsIn = 0.09 ** 0.75 * kIn ** 1.5 / 0.1;
   const turbIn = (f: string) => f === 'k' ? 'type turbulentIntensityKineticEnergyInlet; intensity 0.05; value uniform 0.00375;'
     : 'type turbulentMixingLengthDissipationRateInlet; mixingLength 0.1; value uniform 0.0012;';
   for (const [f, wall, init, dims] of [['k', 'kqRWallFunction', kIn, '[0 2 -2 0 0 0 0]'], ['epsilon', 'epsilonWallFunction', epsIn, '[0 2 -3 0 0 0 0]']] as const) {
-    files[`0/${f}`] = field('volScalarField', f, dims, `uniform ${n6(init)}`, ent([
+    files[`0.orig/${f}`] = field('volScalarField', f, dims, `uniform ${n6(init)}`, ent([
       ['walls', `type ${wall}; value uniform ${n6(init)};`], ['fwu', turbIn(f)],
       ['return', `type inletOutlet; inletValue uniform ${n6(init)}; value uniform ${n6(init)};`],
       ['rackFront', 'type zeroGradient;'], ['rackBack', turbIn(f)],
     ]));
   }
-  files['0/nut'] = field('volScalarField', 'nut', '[0 2 -1 0 0 0 0]', 'uniform 0', [['walls', 'type nutkWallFunction; value uniform 0;'], ['"(fwu|return|rack).*"', 'type calculated; value uniform 0;']]);
-  files['0/alphat'] = field('volScalarField', 'alphat', '[1 -1 -1 0 0 0 0]', 'uniform 0', [['walls', 'type compressible::alphatWallFunction; value uniform 0;'], ['"(fwu|return|rack).*"', 'type calculated; value uniform 0;']]);
+  files['0.orig/nut'] = field('volScalarField', 'nut', '[0 2 -1 0 0 0 0]', 'uniform 0', [['walls', 'type nutkWallFunction; value uniform 0;'], ['"(fwu|return|rack).*"', 'type calculated; value uniform 0;']]);
+  files['0.orig/alphat'] = field('volScalarField', 'alphat', '[1 -1 -1 0 0 0 0]', 'uniform 0', [['walls', 'type compressible::alphatWallFunction; value uniform 0;'], ['"(fwu|return|rack).*"', 'type calculated; value uniform 0;']]);
 
   // ---- constant
   files['constant/g'] = head('uniformDimensionedVectorField', 'g', 'constant') + `
@@ -239,6 +274,14 @@ runTimeModifiable true;
 // area-averaged air temperature on each rack front = rack inlet temperature (K)
 functions
 {
+    residuals
+    {
+        type            solverInfo;
+        libs            (utilityFunctionObjects);
+        fields          (U p_rgh h k epsilon);
+        writeControl    timeStep;
+        writeInterval   1;
+    }
 ${fronts.map(p => `    ${p.name}
     {
         type            surfaceFieldValue;
@@ -302,6 +345,14 @@ method          scotch;
 cd "\${0%/*}" || exit 1
 . \${WM_PROJECT_DIR:?}/bin/tools/RunFunctions
 
+# OpenFOAM v2112 or newer from openfoam.com (ESI) only
+case "\${WM_PROJECT_VERSION:-}" in
+    v[0-9][0-9][0-9][0-9]) [ "\${WM_PROJECT_VERSION#v}" -ge 2112 ] || { echo "This case needs OpenFOAM v2112 or newer (found $WM_PROJECT_VERSION)."; exit 1; } ;;
+    *) echo "This case is for OpenFOAM v2112 or newer from openfoam.com (ESI); found '\${WM_PROJECT_VERSION:-none}'. The openfoam.org releases need it adapted."; exit 1 ;;
+esac
+
+# mesh first, with no fields in 0, so subsetMesh and createPatch cannot rewrite the boundary conditions
+rm -rf 0
 runApplication blockMesh
 cp system/topoSetDict.solids system/topoSetDict
 runApplication -s solids topoSet
@@ -310,13 +361,26 @@ cp system/topoSetDict.patches system/topoSetDict
 runApplication -s patches topoSet
 runApplication createPatch -overwrite
 runApplication checkMesh
+restore0Dir
+
+# rack back temperature: the "outlets" form of outletMappedUniformInlet, or the single-outlet form where the
+# installed release does not have it
+H="\${FOAM_SRC:-$WM_PROJECT_DIR/src}/finiteVolume/fields/fvPatchFields/derived/outletMappedUniformInlet/outletMappedUniformInletFvPatchField.H"
+if [ -f "$H" ] && ! grep -q "outlets" "$H"; then
+    echo "outletMappedUniformInlet without an outlets dictionary: using the single-outlet form"
+    cp system/T.outletPatch 0/T
+fi
+
 runApplication buoyantSimpleFoam
 # parallel instead: runApplication decomposePar; runParallel buoyantSimpleFoam; runApplication reconstructPar
+
+# convergence: the residual controls in system/fvSolution end the run early when they are met
+if grep -q "SIMPLE solution converged" log.buoyantSimpleFoam; then echo "Converged (residual controls met)."; else echo "Residual controls NOT met within endTime: check log.buoyantSimpleFoam and postProcessing/residuals."; fi
 `;
   files['Allclean'] = `#!/bin/sh
 cd "\${0%/*}" || exit 1
 . \${WM_PROJECT_DIR:?}/bin/tools/CleanFunctions
-cleanCase0 2>/dev/null || cleanCase
+cleanCase0
 rm -f system/topoSetDict
 `;
 
@@ -338,10 +402,15 @@ tool; check it with your OpenFOAM version before relying on it.
 
 ## Requirements
 
-OpenFOAM v2112 or newer from openfoam.com (ESI). The rack back temperature uses \`outletMappedUniformInlet\`
-(back = area-average of the rack front + ΔT); older releases name its entries differently
-(\`outletPatch\`, \`fraction\`, \`offset\`). The OpenFOAM Foundation releases (openfoam.org) need the case
-adapted (foamRun, physicalProperties).
+OpenFOAM v2112 or newer from openfoam.com (ESI); \`Allrun\` checks \`WM_PROJECT_VERSION\` and stops otherwise.
+The rack back temperature uses \`outletMappedUniformInlet\` (back = flow-weighted average of the rack front + ΔT).
+\`0.orig/T\` uses its \`outlets { <front> { fraction 1; offset ΔT; timeDelay 0; } }\` form; where the installed
+source of that condition has no \`outlets\` dictionary, \`Allrun\` uses \`system/T.outletPatch\` (\`outletPatch\`,
+\`offset\`) instead. The OpenFOAM Foundation releases (openfoam.org) need the case adapted (foamRun,
+physicalProperties).
+
+**Not yet run by the tool's authors.** The case files are checked automatically for consistency (patch names,
+zones, field entries), but no OpenFOAM installation was available to execute them. Report problems.
 
 ## Run
 
@@ -351,8 +420,14 @@ chmod +x Allrun Allclean
 \`\`\`
 
 Steps: blockMesh (the browser grid, ${m.nx} x ${m.ny} x ${m.nz} cells) → topoSet + subsetMesh (remove racks,
-containment panels with the leakage openings left open, columns and trays) → topoSet + createPatch (named
-patches) → checkMesh → buoyantSimpleFoam (steady, k-epsilon, Boussinesq air about ${n6(tRef - K0)} °C).
+columns and trays) → topoSet + createPatch (named patches, one cell zone per containment panel) → checkMesh →
+restore0Dir (boundary fields from 0.orig, after the mesh is final) → buoyantSimpleFoam (steady, k-epsilon,
+Boussinesq air about ${n6(tRef - K0)} °C). Residuals are written to postProcessing/residuals; Allrun reports
+whether the residual controls in system/fvSolution were met.
+
+Containment leakage: each panel is a porous zone one cell thick (constant/fvOptions, Darcy-Forchheimer):
+pressure drop K ρ U² / 2 across it with the same K as the browser model, closed along it. The open area is
+${n6(m.leakage?.aOpen ?? 0)} m² (${Math.round((m.leakage?.phi ?? 0) * 100)} % of the physical panel area).
 Refine with \`refineMesh -overwrite\` before topoSet, or replace the grading in blockMeshDict, for a finer mesh.
 Rack inlet temperatures (area-averaged T on each rack front) are written to postProcessing/rack_front_*.
 

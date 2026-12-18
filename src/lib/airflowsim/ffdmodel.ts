@@ -29,7 +29,11 @@ export interface HallInput {
   fwBottom: number; fwTop: number;           // fan wall supply band, m above floor
   fwWidth: number | null;                    // null = full wall width
   containment: Containment;
+  /** Containment leakage (open share of the panel, roof and door area). */
   leakage: Leakage;
+  /** Rack-internal recirculation through missing blanking panels and cable gaps; absent (files saved before
+   *  2026-12-18) = the containment leakage level, as before. */
+  blanking?: Leakage;
   endDoors: boolean;
   cls: AshraeClass;
   /** Custom criterion (cls 'Custom'): maximum server inlet, and an optional recommended band, °C. */
@@ -90,6 +94,10 @@ export const GRID: Record<GridMode, { h: number; hz: number; dt: number; maxStep
 
 /** Open fraction of the containment surfaces (panels, roofs, doors) for each leakage level. */
 export const LEAK_FRACTION: Record<Leakage, number> = { low: 0.02, medium: 0.05, high: 0.1 };
+/** Discharge coefficient of the leakage openings (sharp-edged gaps). */
+export const LEAK_CD = 0.61;
+/** Containment leakage as modelled: open fraction, discharge coefficient, physical / grid / open panel area (m²), range of the panel loss coefficient. */
+export interface LeakageSummary { phi: number; cd: number; aPhys: number; aGrid: number; aOpen: number; kMin: number; kMax: number; panels: number }
 
 /** Share of the server airflow that recirculates inside the rack, from exhaust back to intake, through missing
  *  blanking panels and cable gaps (same leakage level). The server intake is then
@@ -163,8 +171,16 @@ export interface FfdModel {
   heatKW: number;
   ports: ModelPort[];
   containment: Box[];
-  /** Containment cells left open for leakage, as boxes (for drawing). */
+  /** Containment cells left open for leakage, as boxes (for drawing). Empty since 2026-12-18: leakage is a panel resistance. */
   leaks: Box[];
+  /** Containment leakage: the open area and the panel loss coefficients. */
+  leakage: LeakageSummary;
+  /** Panel face resistances for the solver: [axis, face index, k = K_f / (2 dX) in 1/m, or -1 = closed]. */
+  resist: Array<[number, number, number]>;
+  /** Each porous containment panel: extent, normal axis (0 x, 1 y, 2 z) and loss coefficient on the face velocity. */
+  leakPanels: Array<{ box: Box; axis: 0 | 1 | 2; K: number }>;
+  /** Fewest grid cells across a cold and across a hot aisle (between the rack faces). */
+  aisleCells: { cold: number; hot: number };
   /** Columns and cable trays, as boxes (for drawing). */
   obstructions: Box[];
   returnMode: 'hot-aisle ceiling' | 'ceiling over hot aisles';
@@ -511,14 +527,23 @@ export function buildModel(input: HallInput, mode: GridMode = 'quick'): FfdModel
     equip.push({ name, kind: e.kind, kW: e.kW, dT: dTc, frontId, backId, cells, areas, backCells, q, v: Math.abs(v), faceArea, box: boxOf(ir[0], ir[1], jr[0], jr[1], 1, kTop) });
   });
 
-  /* containment (thin solid layers) */
+  /* containment: porous panels one cell thick. The leakage is a quadratic pressure loss through each panel,
+     sized from the physical panel area so that the open (leakage) area does not depend on the grid. */
   const containment: Box[] = [];
   const cont = new Uint8Array(solid.length);
-  const mark = (ar: [number, number], bRange: [number, number], k0: number, k1: number) => {
+  const panels: Array<{ cells: number[]; axis: 0 | 1 | 2; aPhys: number; box: Box }> = [];
+  const rowLen = lay.a1 - lay.a0;
+  const mark = (ar: [number, number], bRange: [number, number], k0: number, k1: number, normal: 'a' | 'b' | 'z', aPhys: number) => {
     if (ar[1] < ar[0] || bRange[1] < bRange[0] || k1 < k0) return;
-    const r = ij(ar, bRange);
-    for (let i = r.i[0]; i <= r.i[1]; i++) for (let j = r.j[0]; j <= r.j[1]; j++) for (let k = k0; k <= k1; k++) cont[IX(i, j, k)] = 1;
-    containment.push(boxOf(r.i[0], r.i[1], r.j[0], r.j[1], k0, k1));
+    const r = ij(ar, bRange), cells: number[] = [];
+    for (let i = r.i[0]; i <= r.i[1]; i++) for (let j = r.j[0]; j <= r.j[1]; j++) for (let k = k0; k <= k1; k++) {
+      if (solid[IX(i, j, k)]) continue;
+      cont[IX(i, j, k)] = 1; cells.push(IX(i, j, k));
+    }
+    const axis = normal === 'z' ? 2 : (normal === 'a') === alongX ? 0 : 1;
+    const box = boxOf(r.i[0], r.i[1], r.j[0], r.j[1], k0, k1);
+    panels.push({ cells, axis, aPhys, box });
+    containment.push(box);
   };
   const rowA = aR(lay.a0, lay.a1);
   const aOut: [number, number][] = [[rowA[0] - 1, rowA[0] - 1], [rowA[1] + 1, rowA[1] + 1]];
@@ -530,16 +555,16 @@ export function buildModel(input: HallInput, mode: GridMode = 'quick'): FfdModel
       for (const rid of a.rows) {
         const row = rowById.get(rid)!, br = bR(row.b0, row.b1);
         const back = row.facing < 0 ? br[1] : br[0];
-        mark(rowA, [back, back], kRack + 1, nz);                     // panel above the rack backs
+        mark(rowA, [back, back], kRack + 1, nz, 'b', rowLen * (Lz - inp.rackH));   // panel above the rack backs
         lo = Math.min(lo, back); hi = Math.max(hi, back);
       }
       if (a.rows.length === 1) {                                     // lone row: close the far side
         const row = rowById.get(a.rows[0])!;
         const far = row.facing < 0 ? ab[1] : ab[0];
-        mark(rowA, [far, far], 1, nz);
+        mark(rowA, [far, far], 1, nz, 'b', rowLen * Lz);
         lo = Math.min(lo, far); hi = Math.max(hi, far);
       }
-      if (inp.endDoors) for (const o of aOut) mark(o, [lo, hi], 1, nz);
+      if (inp.endDoors) for (const o of aOut) mark(o, [lo, hi], 1, nz, 'a', (a.b1 - a.b0) * Lz);
     }
   } else if (inp.containment === 'cold') {
     const kRoof = kRack + 1;
@@ -549,34 +574,64 @@ export function buildModel(input: HallInput, mode: GridMode = 'quick'): FfdModel
       if (a.rows.length === 1) {                                     // outer aisle: side panel on the open side
         const row = rowById.get(a.rows[0])!;
         const side = row.facing < 0 ? ab[0] : ab[1];
-        mark(rowA, [side, side], 1, kRoof);
+        mark(rowA, [side, side], 1, kRoof, 'b', rowLen * inp.rackH);
       }
       for (const rid of a.rows) {
         const row = rowById.get(rid)!, br = bR(row.b0, row.b1);
         const front = row.facing < 0 ? br[0] : br[1];
         lo = Math.min(lo, front); hi = Math.max(hi, front);
       }
-      mark(rowA, [ab[0], ab[1]], kRoof, kRoof);                      // roof at rack top
+      mark(rowA, [ab[0], ab[1]], kRoof, kRoof, 'z', rowLen * (a.b1 - a.b0));   // roof at rack top
       // doors: perpendicular rows keep the end facing the fan wall open (it is the supply inlet); with two fan walls both ends stay open
-      if (inp.endDoors && alongX && sides === 1) mark(aOut[1], [lo, hi], 1, kRoof);
+      if (inp.endDoors && alongX && sides === 1) mark(aOut[1], [lo, hi], 1, kRoof, 'a', (a.b1 - a.b0) * inp.rackH);
     }
   }
-  // leakage: open a regular share of the containment cells
-  const leaks: Box[] = [];
-  const contCells: number[] = [];
-  for (let k = 1; k <= nz; k++) for (let j = 1; j <= ny; j++) for (let i = 1; i <= nx; i++)
-    if (cont[IX(i, j, k)] && !solid[IX(i, j, k)]) contCells.push(IX(i, j, k));
+  // leakage: each panel has the open fraction phi of its physical area (low / medium / high). On the grid the panel's
+  // face area differs from the physical one, so the grid porosity is phi_eff = phi * A_phys / A_grid: the open area
+  // phi * A_phys, and with it the flow at a given pressure difference, is the same on every grid. Loss coefficient on the
+  // panel face velocity: K = (1 / (Cd phi_eff) - 1)^2 (sharp-edged openings, Cd = LEAK_CD), split K/2 on each of the
+  // two faces a flow crosses; faces between two panel cells (along the panel) are closed.
   const fLeak = inp.containment === 'none' ? 0 : LEAK_FRACTION[inp.leakage];
-  if (fLeak > 0 && contCells.length) {
-    const nOpen = Math.max(1, Math.round(contCells.length * fLeak)), step = contCells.length / nOpen;
-    for (let m = 0; m < nOpen; m++) {
-      const c = contCells[Math.floor(m * step + step / 2)];
-      cont[c] = 0;
-      const k = Math.floor(c / IJMAX), j = Math.floor((c % IJMAX) / IMAX), i = c % IMAX;
-      leaks.push(boxOf(i, i, j, j, k, k));
+  const blanking = inp.blanking ?? inp.leakage, fBlank = BLANK_FRACTION[blanking];
+  const Kc = new Float64Array(solid.length);
+  const leakPanels: Array<{ box: Box; axis: 0 | 1 | 2; K: number }> = [];
+  const leakage: LeakageSummary = { phi: fLeak, cd: LEAK_CD, aPhys: 0, aGrid: 0, aOpen: 0, kMin: Infinity, kMax: 0, panels: panels.length };
+  const cA = [(i: number, j: number, k: number) => dy(j) * dz(k), (i: number, j: number, k: number) => dx(i) * dz(k), (i: number, j: number, k: number) => dx(i) * dy(j)];
+  for (const pn of panels) {
+    if (!pn.cells.length || fLeak <= 0) continue;
+    let aGrid = 0;
+    for (const c of pn.cells) { const k = Math.floor(c / IJMAX), j = Math.floor((c % IJMAX) / IMAX), i = c % IMAX; aGrid += cA[pn.axis](i, j, k); }
+    const phiEff = Math.min(1, (fLeak * pn.aPhys) / aGrid), K = (1 / (LEAK_CD * phiEff) - 1) ** 2;
+    for (const c of pn.cells) Kc[c] = K;
+    leakPanels.push({ box: pn.box, axis: pn.axis, K });
+    leakage.aPhys += pn.aPhys; leakage.aGrid += aGrid; leakage.aOpen += fLeak * pn.aPhys;
+    leakage.kMin = Math.min(leakage.kMin, K); leakage.kMax = Math.max(leakage.kMax, K);
+  }
+  if (!Number.isFinite(leakage.kMin)) leakage.kMin = 0;
+  const ctr = (f: number[], n: number) => (f[n - 1] + f[n]) / 2;
+  const resist: Array<[number, number, number]> = [];
+  const nDim = [nx, ny, nz];
+  for (let k = 1; k <= nz; k++) for (let j = 1; j <= ny; j++) for (let i = 1; i <= nx; i++) {
+    const c = IX(i, j, k);
+    if (!(Kc[c] > 0)) continue;
+    const at = [i, j, k];
+    for (let ax = 0; ax < 3; ax++) for (const d of [-1, 1]) {
+      const q = at.slice(); q[ax] += d;
+      if (q[ax] < 1 || q[ax] > nDim[ax]) continue;                      // wall
+      const nb = IX(q[0], q[1], q[2]);
+      if (solid[nb]) continue;                                            // rack or block: the face is closed anyway
+      const lo = d < 0 ? q : at;                                          // the face is stored at the lower cell
+      const face = IX(lo[0], lo[1], lo[2]), f = [fx, fy, fz][ax];
+      if (Kc[nb] > 0) { if (d > 0) resist.push([ax, face, -1]); continue; }   // along the panel: closed (each face once)
+      const dist = ctr(f, lo[ax] + 1) - ctr(f, lo[ax]);
+      resist.push([ax, face, Kc[c] / 2 / (2 * dist)]);
     }
   }
-  for (const c of contCells) if (cont[c] && !solid[c]) solid[c] = 2;
+  const leaks: Box[] = [];
+  const aisleCells = { cold: Infinity, hot: Infinity };
+  for (const a of lay.aisles) { if (!a.rows.length) continue; const ab = bR(a.b0, a.b1); aisleCells[a.kind] = Math.min(aisleCells[a.kind], ab[1] - ab[0] + 1); }
+  if (!Number.isFinite(aisleCells.cold)) aisleCells.cold = NaN;
+  if (!Number.isFinite(aisleCells.hot)) aisleCells.hot = NaN;
 
   /* returns */
   const ports: ModelPort[] = [{ name: 'Fan wall supply', kind: 'supply', faces: supplyFaces, area: supplyFaces.reduce((s, f) => s + f.area, 0), box: { x0: 0, x1: sides === 2 ? Lx : 0, y0: fwY0, y1: fwY0 + fwW, z0: inp.fwBottom, z1: inp.fwTop } }];
@@ -598,7 +653,7 @@ export function buildModel(input: HallInput, mode: GridMode = 'quick'): FfdModel
 
   /* obstructions: columns (floor to ceiling) and cable trays (one cell layer 0.3 m above the racks), only in free room cells */
   const obstructions: Box[] = [];
-  const free = (c: number) => !solid[c] && !keep.has(c);
+  const free = (c: number) => !solid[c] && !keep.has(c) && !cont[c];
   for (const b of colBoxes) {
     const ir = cellRange(fx, b.x0, b.x1), jr = cellRange(fy, b.y0, b.y1);
     if (ir[1] < ir[0] || jr[1] < jr[0]) continue;
@@ -700,8 +755,8 @@ export function buildModel(input: HallInput, mode: GridMode = 'quick'): FfdModel
     inp.autoSize ? `Hall sized to the layout: ${(inp.fwClear ?? 3).toFixed(1)} m clear in front of ${sides === 2 ? 'each fan wall' : 'the fan wall'}, ${(inp.endClear ?? 1.2).toFixed(1)} m at the other row ends and sides (${Lx.toFixed(1)} × ${Ly.toFixed(1)} m).` : '',
     returnMode === 'hot-aisle ceiling' ? 'Return: through the ceiling above each contained hot aisle (to the return plenum or duct).'
       : `Return: ceiling grilles above each hot aisle, over the length of the rows (${inp.plenum ? 'to the return plenum' : 'ducted back to the fan wall'}); never next to the fan wall.`,
-    `Blanking-panel leakage (${inp.leakage}): ${Math.round(BLANK_FRACTION[inp.leakage] * 100)} % of the server airflow recirculates inside each rack, raising the server intake by ${(BLANK_FRACTION[inp.leakage] / (1 - BLANK_FRACTION[inp.leakage]) * inp.dT).toFixed(2)} K above the air in front of the rack.`,
-    inp.containment === 'none' ? 'No containment.' : `Containment: thin solid panels; ${Math.round(fLeak * 100)} % of the panel area left open for leakage (${inp.leakage}).`,
+    `Rack-internal recirculation (blanking panels, ${blanking}): ${Math.round(fBlank * 100)} % of the server airflow recirculates inside each rack, raising the server intake by ${(fBlank / (1 - fBlank) * inp.dT).toFixed(2)} K above the air in front of the rack. Set independently of the containment leakage.`,
+    inp.containment === 'none' ? 'No containment.' : `Containment leakage (${inp.leakage}): ${Math.round(fLeak * 100)} % of the physical panel, roof and door area open (${leakage.aOpen.toFixed(2)} m² of ${leakage.aPhys.toFixed(1)} m²), as a pressure loss through porous panels one grid cell thick, K = ${leakage.kMin.toFixed(0)}${leakage.kMax - leakage.kMin > 0.5 ? `–${leakage.kMax.toFixed(0)}` : ''} on the panel face velocity (openings with Cd ${LEAK_CD}). The open area is kept the same on every grid.`,
     inp.containment === 'cold' ? (alongX ? (sides === 2 ? 'Cold-aisle containment: both aisle ends face a fan wall and stay open as supply inlets.' : 'Cold-aisle containment: the aisle end facing the fan wall stays open as the supply inlet.') : 'Cold-aisle containment in the parallel layout: the aisle ends stay open as the supply inlets.') : '',
     `Air density ${flow.rho.toFixed(3)} kg/m³: moist air at ${(inp.tRho ?? inp.tSup).toFixed(1)} °C, ${(inp.rh ?? 50).toFixed(0)} % RH and ${inp.altitude.toFixed(0)} m site elevation (standard atmosphere).`,
     'Walls, floor and ceiling adiabatic; no heat gains other than the racks.',
@@ -711,7 +766,7 @@ export function buildModel(input: HallInput, mode: GridMode = 'quick'): FfdModel
 
   return {
     input: inp, mode, flow, warnings, qEach, equip, heatKW, Lx, Ly, Lz, nx, ny, nz, cells: nx * ny * nz, fx, fy, fz,
-    dt: G.dt, maxSteps: G.maxSteps, units, racks, ports, containment, leaks, obstructions, returnMode, blankLeak: BLANK_FRACTION[inp.leakage],
+    dt: G.dt, maxSteps: G.maxSteps, units, racks, ports, containment, leaks, leakage, leakPanels, resist, aisleCells, obstructions, returnMode, blankLeak: fBlank,
     reach: lay.reach, sides, running: nRunning, standby: nStandby,
     files: { 'input.ffd': ffd, 'hall.cfd': cfd, 'hall.dat': dat },
     assumptions,
