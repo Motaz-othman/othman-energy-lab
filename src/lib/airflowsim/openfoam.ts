@@ -101,8 +101,11 @@ boundary
   const solids: string[] = [];
   m.racks.forEach(r => solids.push(`    { name solid; type cellSet; action add; source boxToCell; box ${boxStr(r.box)}; } // rack ${r.id}`));
   (m.obstructions ?? []).forEach(b => solids.push(`    { name solid; type cellSet; action add; source boxToCell; box ${boxStr(b)}; } // column / tray`));
+  // sealed containment: impermeable panels, removed from the mesh like the racks
+  if (m.sealed) (m.containment ?? []).forEach(b => solids.push(`    { name solid; type cellSet; action add; source boxToCell; box ${boxStr(b)}; } // sealed containment`));
   files['system/topoSetDict.solids'] = head('dictionary', 'topoSetDict', 'system') + `
-// Racks and obstructions are removed from the mesh (containment panels stay: porous zones, see constant/fvOptions).
+// Racks and obstructions are removed from the mesh (containment panels stay as porous zones, see constant/fvOptions,
+// unless the containment is sealed: then they are removed too).
 actions
 (
     { name solid; type cellSet; action new; source boxToCell; box (0 0 0) (0 0 0); }

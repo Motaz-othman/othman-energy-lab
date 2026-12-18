@@ -21,7 +21,7 @@ const src = readdirSync(join(here, 'src'))
 const files = [join(here, 'wasm', 'ffd_wasm.c'), join(here, 'wasm', 'advection_patched.c'), ...src];
 
 const EXPORTS = ['ffd_init', 'ffd_step', 'ffd_get_T', 'ffd_get_U', 'ffd_get_V', 'ffd_get_W',
-  'ffd_get_coord', 'ffd_dim', 'ffd_time', 'ffd_steps', 'ffd_set_inlet_T', 'ffd_set_heat', 'ffd_set_resist', 'ffd_set_scheme', 'ffd_get_var', 'ffd_cg_iters', 'ffd_t_sweeps_last', 'ffd_cg_residual', 'ffd_proj_src', 'ffd_write_result', 'ffd_free'];
+  'ffd_get_coord', 'ffd_dim', 'ffd_time', 'ffd_steps', 'ffd_set_inlet_T', 'ffd_set_heat', 'ffd_set_resist', 'ffd_set_inlet_band', 'ffd_set_scheme', 'ffd_get_var', 'ffd_cg_iters', 'ffd_t_sweeps_last', 'ffd_cg_residual', 'ffd_proj_src', 'ffd_write_result', 'ffd_free'];
 
 let out, args;
 if (native) {

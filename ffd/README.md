@@ -42,6 +42,7 @@ step API, so the worker can run, check convergence and stop between steps:
 | `ffd_set_scheme(s)` | 0: upstream FFD steps (default); 1: corrected steps (below); 2: as 1 with the incremental pressure correction and fixed-pressure returns (2026-12-18, used by the tool) |
 | `ffd_set_resist(axis, idx, k)` | porous-panel resistance of one u/v/w face, k = K/(2 dX) in 1/m; k < 0 closes the face |
 | `ffd_proj_src()` | V·div(u*) of the last projection per cell, m³/s (diagnostics) |
+| `ffd_set_inlet_band(id, zlo, zhi, factor, T)` | boundary cells of inlet `id` with centre in [zlo, zhi): velocity = factor × its value at the first call, temperature T (skipped when NaN); pressure-driven rack gaps |
 | `ffd_cg_iters()`, `ffd_cg_residual()` | pressure solver iterations and residual of the last step |
 | `ffd_get_var(n)` | any solver array by its index in `data_structure.h` (checks) |
 | `ffd_time()`, `ffd_steps()` | simulated time [s], steps done |

@@ -513,6 +513,36 @@ int ffd_set_inlet_T(int id, double T) {
   return count;
 }
 
+/* Rack faces by height band (pressure-driven rack gaps): for the boundary cells of inlet id whose centre lies in
+   [zlo, zhi), the boundary velocity becomes factor x its value at the first call, and the boundary temperature T
+   (T is ignored when it is NaN). Returns the number of cells changed, -1 on a bad id. */
+static REAL *w_v0x = 0, *w_v0y = 0, *w_v0z = 0;
+static void w_free_band(void) { free(w_v0x); free(w_v0y); free(w_v0z); w_v0x = w_v0y = w_v0z = 0; }
+int ffd_set_inlet_band(int id, double zlo, double zhi, double factor, double T) {
+  int n, count = 0;
+  int imax = geom.imax, jmax = geom.jmax;
+  int IMAX = imax+2, IJMAX = (imax+2)*(jmax+2);
+  if(!w_ready || id<0 || id>=bc.nb_inlet) return -1;
+  if(!w_v0x) {
+    int size = (geom.imax+2)*(geom.jmax+2)*(geom.kmax+2);
+    w_v0x = (REAL*)malloc(size*sizeof(REAL)); w_v0y = (REAL*)malloc(size*sizeof(REAL)); w_v0z = (REAL*)malloc(size*sizeof(REAL));
+    if(!w_v0x || !w_v0y || !w_v0z) { w_free_band(); return -2; }
+    memcpy(w_v0x, var[VXBC], size*sizeof(REAL)); memcpy(w_v0y, var[VYBC], size*sizeof(REAL)); memcpy(w_v0z, var[VZBC], size*sizeof(REAL));
+  }
+  for(n=0; n<geom.index; n++) {
+    int i = BINDEX[0][n], j = BINDEX[1][n], k = BINDEX[2][n];
+    int c = IX(i, j, k);
+    REAL zc;
+    if(BINDEX[4][n]!=id || var[FLAGP][c]!=INLET) continue;
+    zc = k>0 ? 0.5*(var[GZ][IX(i,j,k)] + var[GZ][IX(i,j,k-1)]) : var[GZ][c];
+    if(zc < zlo || zc >= zhi) continue;
+    var[VXBC][c] = factor*w_v0x[c]; var[VYBC][c] = factor*w_v0y[c]; var[VZBC][c] = factor*w_v0z[c];
+    if(T == T) var[TEMPBC][c] = T;
+    count++;
+  }
+  return count;
+}
+
 /* Heat released in one cell, W (the solver's temperature source term) */
 int ffd_set_heat(int idx, double watts) {
   int n;
@@ -533,6 +563,7 @@ void ffd_free(void) {
   w_free_cg();
   w_free_res();
   free(w_src); w_src = 0; free(w_pn); w_pn = 0;
+  w_free_band();
   free(w_ou); free(w_ov); free(w_ow); w_ou = w_ov = w_ow = 0; w_ohave = 0;
   free_data(var);
   free_index(BINDEX);

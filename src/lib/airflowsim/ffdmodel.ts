@@ -14,7 +14,10 @@ import { flowCheck, rackFlow, type AshraeClass, type Containment, type FlowCheck
 export type GridMode = 'quick' | 'standard' | 'fine';
 export type Orientation = 'perpendicular' | 'parallel';
 export type FanWallSide = 'x0' | 'y0';
+/** Rack-gap level (missing blanking panels, cable openings). */
 export type Leakage = 'low' | 'medium' | 'high';
+/** Containment leakage: 'sealed' = no intentional leakage, impermeable panels. */
+export type ContLeakage = 'sealed' | Leakage;
 
 export interface HallInput {
   L: number; W: number; H: number;          // hall length (x), width (y), ceiling height, m
@@ -30,10 +33,14 @@ export interface HallInput {
   fwWidth: number | null;                    // null = full wall width
   containment: Containment;
   /** Containment leakage (open share of the panel, roof and door area). */
-  leakage: Leakage;
+  leakage: ContLeakage;
   /** Rack-internal recirculation through missing blanking panels and cable gaps; absent (files saved before
    *  2026-12-18) = the containment leakage level, as before. */
   blanking?: Leakage;
+  /** Rack gaps: 'fixed' = a fixed share of the server airflow recirculates inside the rack (default);
+   *  'pressure' = orifice flow through the gap area, driven by the local cold-to-hot pressure difference in each
+   *  height band, both ways (bypass or recirculation). */
+  rackGaps?: 'fixed' | 'pressure';
   endDoors: boolean;
   cls: AshraeClass;
   /** Custom criterion (cls 'Custom'): maximum server inlet, and an optional recommended band, °C. */
@@ -82,7 +89,7 @@ export const DEFAULT_INPUT: HallInput = {
   rows: 4, racksPerRow: 10, rackW: 0.6, rackD: 1.2, rackH: 2.2,
   pRackKW: 10, dT: 12, orientation: 'perpendicular', coldAisle: 1.2, hotAisle: 1.2,
   fanWall: 'x0', unitsRun: 3, unitsStandby: 1, qUnit: 10, tSup: 20, fwBottom: 0.1, fwTop: 3.6, fwWidth: null,
-  containment: 'hot', leakage: 'medium', endDoors: true, cls: 'A1', altitude: 0, qMax: 12.5, capKW: 150,
+  containment: 'hot', leakage: 'medium', endDoors: true, cls: 'A1', altitude: 0, qMax: null, capKW: null,
 };
 
 /** Target cell size (horizontal, vertical) in m, time step in s and step cap for each grid mode. */
@@ -93,7 +100,7 @@ export const GRID: Record<GridMode, { h: number; hz: number; dt: number; maxStep
 };
 
 /** Open fraction of the containment surfaces (panels, roofs, doors) for each leakage level. */
-export const LEAK_FRACTION: Record<Leakage, number> = { low: 0.02, medium: 0.05, high: 0.1 };
+export const LEAK_FRACTION: Record<ContLeakage, number> = { sealed: 0, low: 0.02, medium: 0.05, high: 0.1 };
 /** Discharge coefficient of the leakage openings (sharp-edged gaps). */
 export const LEAK_CD = 0.61;
 /** Containment leakage as modelled: open fraction, discharge coefficient, physical / grid / open panel area (m²), range of the panel loss coefficient. */
@@ -103,6 +110,13 @@ export interface LeakageSummary { phi: number; cd: number; aPhys: number; aGrid:
  *  blanking panels and cable gaps (same leakage level). The server intake is then
  *  T_front + f/(1 − f)·ΔT; the room still receives the rack airflow at T_front + ΔT (energy conserved). */
 export const BLANK_FRACTION: Record<Leakage, number> = { low: 0.02, medium: 0.05, high: 0.1 };
+/** Rack-gap level when not set: follows the containment leakage; sealed containment says nothing about the racks,
+ *  so it falls back to the default level. */
+export const blankingOf = (inp: Pick<HallInput, 'blanking' | 'leakage'>): Leakage => inp.blanking ?? (inp.leakage === 'sealed' ? 'medium' : inp.leakage);
+/** Pressure-driven rack gaps: open area as a share of the rack face (opening area, not airflow). */
+export const GAP_AREA: Record<Leakage, number> = { low: 0.005, medium: 0.02, high: 0.05 };
+/** Discharge coefficient of the rack gaps and the linear branch below this pressure difference, Pa. */
+export const GAP_CD = 0.61, GAP_DP0 = 0.05;
 
 /** Equipment block in the model frame: x from the (first) fan wall, y along it; lx, ly, h its size, m. */
 export interface EquipInput {
@@ -182,8 +196,14 @@ export interface FfdModel {
   /** Columns and cable trays, as boxes (for drawing). */
   obstructions: Box[];
   returnMode: 'hot-aisle ceiling' | 'ceiling over hot aisles';
-  /** Rack-internal recirculation fraction (blanking-panel leakage). */
+  /** Rack-internal recirculation fraction (blanking-panel leakage); 0 with pressure-driven rack gaps. */
   blankLeak: number;
+  /** Pressure-driven rack gaps: open area as a share of each rack face, discharge coefficient, linear branch, Pa. */
+  gap?: { share: number; cd: number; dp0: number; level: Leakage };
+  /** Requested airflow per running unit and whether the entered unit maximum limits it, m³/s. */
+  qWant: number; capped: boolean;
+  /** Containment panels impermeable (sealed). */
+  sealed: boolean;
   /** Largest distance from a rack to the nearest fan wall, m. */
   reach: number;
   /** Number of fan walls (1 or 2). */
@@ -324,6 +344,12 @@ export function checkInput(input: HallInput): string[] {
   const g = layout(inp);
   if (g.b0 < 0) e.push(`The rows and aisles need ${g.total.toFixed(1)} m across the rows; the hall has ${g.bSpan.toFixed(1)} m. Switch on "Size hall to layout" or enlarge the hall.`);
   if (g.a0 < 0.6) e.push(`The rows (${g.rowLen.toFixed(1)} m long) need at least 0.6 m clear at each end; the hall has ${g.aSpan.toFixed(1)} m. Switch on "Size hall to layout" or enlarge the hall.`);
+  if (e.length) return e;
+  // sealed hot-aisle containment with end doors encloses the hot aisles completely: the room's only outlet is then
+  // through the racks, which draw a fixed airflow, so (1) the supply would have to equal the rack airflow exactly and
+  // (2) the room pressure is set by nothing in the model (it is undetermined: verified, it drifts without bound).
+  // Not solvable in this screening model; open paths remain with open end doors or cold-aisle containment.
+  if (inp.containment === 'hot' && inp.leakage === 'sealed' && inp.endDoors) e.push('Sealed hot-aisle containment with end doors encloses the hot aisles completely. The racks draw a fixed airflow, so the room pressure would be set only by leakage through the racks, which this screening model cannot resolve. Choose a containment leakage level (Low is closest to sealed), or model the aisle without end doors.');
   return e;
 }
 
@@ -351,14 +377,9 @@ export function unitStates(inp: HallInput, side: 0 | 1): Array<{ running: boolea
   return st;
 }
 
-export function buildModel(input: HallInput, mode: GridMode = 'quick'): FfdModel {
-  const errs = checkInput(input);
-  if (errs.length) throw new Error(errs.join(' '));
-  const inp = resolveInput(input);
-  const G = GRID[mode];
-  const lay = layout(inp);
-  const { Lx, Ly, alongX, sides } = lay;
-  const Lz = inp.H;
+/** Supply and rack airflow of a resolved input: running units, airflow per unit (requested and delivered, when a
+ *  unit maximum is entered), rack and equipment demand. Shared by the model and the input checks. */
+export function hallAirflow(inp: HallInput, sides: number) {
   const states = [unitStates(inp, 0), unitStates(inp, 1)].slice(0, sides);
   const nRunning = states.flat().filter(u => u.running).length, nStandby = states.flat().filter(u => !u.running && !u.failed).length;
   const fc = flowCheck({ racks: inp.rows * inp.racksPerRow, pRackW: inp.pRackKW * 1000, dTserverK: inp.dT, unitsRunning: nRunning, qUnit: inp.qUnit, tSupC: inp.tSup, altM: inp.altitude, rh: inp.rh, tRhoC: inp.tRho });
@@ -372,11 +393,24 @@ export function buildModel(input: HallInput, mode: GridMode = 'quick'): FfdModel
   const warnings: string[] = [];
   const qMax = inp.qMax ?? Infinity, want = inp.fanControl === 'demand' ? ((inp.margin ?? 1) * fc.qReq) / Math.max(1, nRunning) : inp.qUnit;
   const qEach = Math.min(qMax, want);
-  if (want > qMax + 1e-9) warnings.push(`Each running unit would need ${want.toFixed(2)} m³/s; it is capped at its maximum ${qMax.toFixed(2)} m³/s.`);
+  if (want > qMax + 1e-9) warnings.push(`Unit maximum airflow applies: requested ${want.toFixed(2)} m³/s per running unit, delivered ${qMax.toFixed(2)} m³/s.`);
   // ratio rounded to 1e-9 so that "match demand" at margin 1.0 reads exactly 1 (no false shortage from rounding)
   const flow: FlowCheck = { ...fc, qSup: nRunning * qEach, ar: fc.qReq > 0 ? Math.round(((nRunning * qEach) / fc.qReq) * 1e9) / 1e9 : Infinity };
   const heatKW = rackKWsum * airF + eqKW;
   if (inp.capKW != null && inp.capKW > 0 && heatKW > nRunning * inp.capKW + 1e-9) warnings.push(`Cooling load ${heatKW.toFixed(0)} kW exceeds the ${nRunning} running units' capacity (${nRunning} × ${inp.capKW.toFixed(0)} = ${(nRunning * inp.capKW).toFixed(0)} kW).`);
+  const qRackOnly = qRacks;
+  return { states, nRunning, nStandby, fc, airF, rho, kwOf, rackKWsum, qRacks: qRackOnly, eqs, eqKW, qEq, nR, warnings, qMax, want, qEach, capped: want > qMax + 1e-9, flow, heatKW };
+}
+
+export function buildModel(input: HallInput, mode: GridMode = 'quick'): FfdModel {
+  const errs = checkInput(input);
+  if (errs.length) throw new Error(errs.join(' '));
+  const inp = resolveInput(input);
+  const G = GRID[mode];
+  const lay = layout(inp);
+  const { Lx, Ly, alongX, sides } = lay;
+  const Lz = inp.H;
+  const { states, nRunning, nStandby, fc, airF, rho, kwOf, rackKWsum, qRacks, eqs, eqKW, nR, warnings, qMax, want, qEach, flow, heatKW } = hallAirflow(inp, sides);
   const nUnits = inp.unitsRun + inp.unitsStandby;
   // fan wall units at their real width, side by side in the middle of the wall (older files: shared wall width)
   const fwW = inp.unitW ? Math.min(Ly, nUnits * inp.unitW) : Math.min(Ly, inp.fwWidth ?? Ly), fwY0 = (Ly - fwW) / 2;
@@ -590,7 +624,10 @@ export function buildModel(input: HallInput, mode: GridMode = 'quick'): FfdModel
   // panel face velocity: K = (1 / (Cd phi_eff) - 1)^2 (sharp-edged openings, Cd = LEAK_CD), split K/2 on each of the
   // two faces a flow crosses; faces between two panel cells (along the panel) are closed.
   const fLeak = inp.containment === 'none' ? 0 : LEAK_FRACTION[inp.leakage];
-  const blanking = inp.blanking ?? inp.leakage, fBlank = BLANK_FRACTION[blanking];
+  const blanking = blankingOf(inp), gapMode = inp.rackGaps === 'pressure', fBlank = gapMode ? 0 : BLANK_FRACTION[blanking];
+  // sealed containment: no intentional leakage, the panels are impermeable solid blocks (adiabatic, like the racks)
+  const sealed = inp.containment !== 'none' && inp.leakage === 'sealed';
+  if (sealed) for (const pn of panels) for (const c of pn.cells) solid[c] = 2;
   const Kc = new Float64Array(solid.length);
   const leakPanels: Array<{ box: Box; axis: 0 | 1 | 2; K: number }> = [];
   const leakage: LeakageSummary = { phi: fLeak, cd: LEAK_CD, aPhys: 0, aGrid: 0, aOpen: 0, kMin: Infinity, kMax: 0, panels: panels.length };
@@ -753,8 +790,9 @@ export function buildModel(input: HallInput, mode: GridMode = 'quick'): FfdModel
     inp.autoSize ? `Hall sized to the layout: ${(inp.fwClear ?? 3).toFixed(1)} m clear in front of ${sides === 2 ? 'each fan wall' : 'the fan wall'}, ${(inp.endClear ?? 1.2).toFixed(1)} m at the other row ends and sides (${Lx.toFixed(1)} × ${Ly.toFixed(1)} m).` : '',
     returnMode === 'hot-aisle ceiling' ? 'Return: through the ceiling above each contained hot aisle (to the return plenum or duct).'
       : `Return: ceiling grilles above each hot aisle, over the length of the rows (${inp.plenum ? 'to the return plenum' : 'ducted back to the fan wall'}); never next to the fan wall.`,
-    `Rack-internal recirculation (blanking panels, ${blanking}): ${Math.round(fBlank * 100)} % of the server airflow recirculates inside each rack, raising the server intake by ${(fBlank / (1 - fBlank) * inp.dT).toFixed(2)} K above the air in front of the rack. Set independently of the containment leakage.`,
-    inp.containment === 'none' ? 'No containment.' : `Containment leakage (${inp.leakage}): ${Math.round(fLeak * 100)} % of the physical panel, roof and door area open (${leakage.aOpen.toFixed(2)} m² of ${leakage.aPhys.toFixed(1)} m²), as a pressure loss through porous panels one grid cell thick, K = ${leakage.kMin.toFixed(0)}${leakage.kMax - leakage.kMin > 0.5 ? `–${leakage.kMax.toFixed(0)}` : ''} on the panel face velocity (openings with Cd ${LEAK_CD}). The open area is kept the same on every grid.`,
+    gapMode ? `Rack gaps (pressure-driven, ${blanking}): open area ${(GAP_AREA[blanking] * 100).toFixed(1)} % of each rack face (opening area, not airflow), split over the bottom, middle and top third. The flow through each part follows the local cold-to-hot pressure difference (orifice, C_d ${GAP_CD}), cold to hot as bypass or hot to cold as recirculation into the server intake. Replaces the fixed internal recirculation share.`
+      : `Rack-internal recirculation (blanking panels, ${blanking}): ${Math.round(fBlank * 100)} % of the server airflow recirculates inside each rack, raising the server intake by ${(fBlank / (1 - fBlank) * inp.dT).toFixed(2)} K above the air in front of the rack. A fixed share, not driven by the local pressure difference; set independently of the containment leakage.`,
+    inp.containment === 'none' ? 'No containment.' : sealed ? 'Containment sealed: no intentional leakage; panels, roof and doors are impermeable solid blocks, one cell thick, adiabatic.' : `Containment leakage (${inp.leakage}): ${Math.round(fLeak * 100)} % of the physical panel, roof and door area open (${leakage.aOpen.toFixed(2)} m² of ${leakage.aPhys.toFixed(1)} m²), as a pressure loss through porous panels one grid cell thick, K = ${leakage.kMin.toFixed(0)}${leakage.kMax - leakage.kMin > 0.5 ? `–${leakage.kMax.toFixed(0)}` : ''} on the panel face velocity (openings with Cd ${LEAK_CD}). The open area is kept the same on every grid.`,
     inp.containment === 'cold' ? (alongX ? (sides === 2 ? 'Cold-aisle containment: both aisle ends face a fan wall and stay open as supply inlets.' : 'Cold-aisle containment: the aisle end facing the fan wall stays open as the supply inlet.') : 'Cold-aisle containment in the parallel layout: the aisle ends stay open as the supply inlets.') : '',
     `Air density ${flow.rho.toFixed(3)} kg/m³: moist air at ${(inp.tRho ?? inp.tSup).toFixed(1)} °C, ${(inp.rh ?? 50).toFixed(0)} % RH and ${inp.altitude.toFixed(0)} m site elevation (standard atmosphere).`,
     'Walls, floor and ceiling adiabatic; no heat gains other than the racks.',
@@ -765,6 +803,7 @@ export function buildModel(input: HallInput, mode: GridMode = 'quick'): FfdModel
   return {
     input: inp, mode, flow, warnings, qEach, equip, heatKW, Lx, Ly, Lz, nx, ny, nz, cells: nx * ny * nz, fx, fy, fz,
     dt: G.dt, maxSteps: G.maxSteps, units, racks, ports, containment, leaks, leakage, leakPanels, resist, aisleCells, obstructions, returnMode, blankLeak: fBlank,
+    ...(gapMode ? { gap: { share: GAP_AREA[blanking], cd: GAP_CD, dp0: GAP_DP0, level: blanking } } : {}), qWant: want, capped: want > qMax + 1e-9, sealed,
     reach: lay.reach, sides, running: nRunning, standby: nStandby,
     files: { 'input.ffd': ffd, 'hall.cfd': cfd, 'hall.dat': dat },
     assumptions,

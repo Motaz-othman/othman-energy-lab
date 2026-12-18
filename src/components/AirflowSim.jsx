@@ -2,11 +2,11 @@
 // Every result comes from the FFD simulation (src/lib/airflowsim), run in a Web Worker; SI inside, I-P at the edges.
 import { Component, Fragment, createContext, lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { DEFAULT_INPUT, GRID, LEAK_FRACTION, buildModel, checkInput, resolveInput, rackId, serverCount } from '../lib/airflowsim/ffdmodel';
+import { DEFAULT_INPUT, GRID, LEAK_FRACTION, buildModel, checkInput, resolveInput, rackId, serverCount, blankingOf } from '../lib/airflowsim/ffdmodel';
 import { modelRunOptions, WINDOW_TIME } from '../lib/airflowsim/ffdrunner';
 import { numericalAssessment, aisleText, MIN_AISLE_CELLS } from '../lib/airflowsim/assessment';
 import { runFfd, FfdCancelled } from '../lib/airflowsim/ffdclient';
-import { makeField, summarise, CSS_GRADIENT, T_LO, T_HI, sampleT, sampleVel, rackPressureBands, PRESSURE_BANDS } from '../lib/airflowsim/field';
+import { makeField, summarise, CSS_GRADIENT, T_LO, T_HI, sampleT, sampleVel, rackPressureBands, PRESSURE_BANDS, gapSummary } from '../lib/airflowsim/field';
 import { CLASSES, flowCheck, limitsOf, rciRating } from '../lib/airflowsim/metrics';
 import { UNITS } from '../lib/airflowsim/units';
 import { VALIDATION } from '../lib/airflowsim/validation';
@@ -76,8 +76,9 @@ const TIPS = {
   'Discharge from / to': 'Height of the unit discharge face above the floor.',
   'Supply opening width': 'Older projects: one shared supply opening along the wall.',
   'Containment': 'None, cold-aisle or hot-aisle containment (also in the toolbar).',
-  'Leakage': 'Open share of the containment panels, roofs and doors (low 2 %, medium 5 %, high 10 %), modelled as a pressure loss through the panels; the open area is the same on every grid. Rack blanking is set separately under Advanced.',
-  'Blanking gaps': 'Share of the server airflow that recirculates inside each rack through missing blanking panels and cable gaps (low 2 %, medium 5 %, high 10 %). Independent of the containment leakage.',
+  'Leakage': 'Open share of the containment panels, roofs and doors (0 = sealed, low 2 %, medium 5 %, high 10 %), modelled as a pressure loss through the panels; the open area is the same on every grid. Sealed: impermeable panels. Rack gaps are set separately under Advanced.',
+  'Blanking gaps': 'Missing blanking panels and cable gaps in the racks. Fixed share: that share of the server airflow recirculates inside each rack (low 2 %, medium 5 %, high 10 % of the airflow). Pressure-driven: the open area of each rack face (low 0.5 %, medium 2 %, high 5 % of the face area). Independent of the containment leakage.',
+  'Rack gaps': 'Fixed: a constant recirculation share raises every server intake. Pressure-driven: the flow through the gap area follows the local cold-to-hot pressure difference at the bottom, middle and top of each rack, either way (bypass or recirculation); replaces the fixed share. Screening option, not yet validated.',
   'End-of-row doors': 'Doors at the ends of contained aisles.',
   'Supply air': 'Air temperature leaving the fan wall units.',
   'Pass criterion': 'ASHRAE A1 / A2 inlet ranges, or a custom maximum server inlet with an optional recommended band.',
@@ -473,18 +474,21 @@ export default function AirflowSim() {
           {inp.unitW > 0 && inp.fwTop > inp.fwBottom && <p className="af-check">Unit face {fL(inp.unitW, sys === 'SI' ? 2 : 1)} × {fL(inp.fwTop - inp.fwBottom, sys === 'SI' ? 2 : 1)} · discharge {fV((preview?.qEach ?? inp.qUnit) / (inp.unitW * (inp.fwTop - inp.fwBottom)))}</p>}
         </>}
         {at('advanced') && !inp.unitW && <NumR sys={sys} id="aFwW" label="Supply opening width" q="L" v={inp.fwWidth} on={set('fwWidth')} empty="full" />}
-        {preview && <p className="af-check">Each running unit {fQ(preview.qEach)} · {preview.units.filter((u) => u.running).length} running{inp.capKW ? ` · capacity ${fmtN(preview.units.filter((u) => u.running).length * inp.capKW, 0)} kW` : ''}</p>}
+        {preview && <p className="af-check">Each running unit {preview.capped ? <>requested {fQ(preview.qWant)} · delivered <b>{fQ(preview.qEach)}</b> (unit maximum)</> : fQ(preview.qEach)} · {preview.units.filter((u) => u.running).length} running{inp.capKW ? ` · capacity ${fmtN(preview.units.filter((u) => u.running).length * inp.capKW, 0)} kW` : ''}</p>}
         {(preview?.warnings ?? []).map((w) => <p key={w} className="af-check bad">▲ {w}</p>)}
         {flow && <p className={`af-check${flow.ar < 1 ? ' bad' : ''}`}>Need {fQ(flow.qReq)} · supply {fQ(flow.qSup)} · ratio <b>{fmtN(flow.ar, 2)}</b> {flow.ar < 1 ? '▲ less air than the racks draw' : '✓'}</p>}
       </Sec>
 
-      <Sec n={4} title="Containment" err={secErr[4]} sum={`${CONT.find(([c]) => c === inp.containment)[1]}${inp.containment !== 'none' ? ` · ${inp.leakage} leakage` : ''}`}>
+      <Sec n={4} title="Containment" err={secErr[4]} sum={`${CONT.find(([c]) => c === inp.containment)[1]}${inp.containment !== 'none' ? (inp.leakage === 'sealed' ? ' · sealed' : ` · ${inp.leakage} leakage`) : ''}`}>
         <SegR label="Containment" v={inp.containment} on={set('containment')} opts={[['none', 'None'], ['cold', 'Cold'], ['hot', 'Hot']]} />
         {at('detailed') && <>
-          <SegR label="Leakage" v={inp.leakage} on={set('leakage')} opts={[['low', 'Low'], ['medium', 'Med'], ['high', 'High']]} />
+          <SegR label="Leakage" v={inp.leakage} on={set('leakage')} opts={[['sealed', '0'], ['low', 'Low'], ['medium', 'Med'], ['high', 'High']]} />
           <SegR label="End-of-row doors" v={inp.endDoors ? 'y' : 'n'} on={(v) => set('endDoors')(v === 'y')} opts={[['y', 'Yes'], ['n', 'No']]} />
         </>}
-        {at('advanced') && <SegR label="Blanking gaps" v={inp.blanking ?? inp.leakage} on={set('blanking')} opts={[['low', 'Low'], ['medium', 'Med'], ['high', 'High']]} />}
+        {at('advanced') && <>
+          <SegR label="Blanking gaps" v={blankingOf(inp)} on={set('blanking')} opts={[['low', 'Low'], ['medium', 'Med'], ['high', 'High']]} />
+          <SegR label="Rack gaps" v={inp.rackGaps ?? 'fixed'} on={set('rackGaps')} opts={[['fixed', 'Fixed'], ['pressure', 'Pressure']]} />
+        </>}
       </Sec>
 
       <Sec n={5} title="Operating conditions" err={secErr[5]} sum={`${fT(inp.tSup, 0)} · ${inp.cls === 'Custom' ? `max ${fT(inp.customMax ?? 27, 0)}` : inp.cls}${(inp.unitsOff ?? []).length || (inp.unitFail ?? 'none') !== 'none' ? ' · failure' : ''}`}>
@@ -1293,6 +1297,8 @@ function WsResults({ pre, rec, stale, busy, fT, fdT, fP, fQ, locate, sel, onExpo
         <tr><th>Energy · mass balance</th><td>{ck.map((x) => pct(x.v, x.name === 'Mass balance' ? 2 : 1)).join(' · ')}</td></tr>
         {grpRows.map(([k, v]) => <tr key={k}><th>Convergence, {k.toLowerCase()}</th><td className={v === 'met' ? '' : 's-warn'}>{v}</td></tr>)}
         <tr><th>Cells across aisles</th><td className={na.resolved ? '' : 's-warn'}>{aisleText(na)}</td></tr>
+        {model.capped && <tr><th>Airflow per unit</th><td>requested {fQ(model.qWant)} · delivered {fQ(model.qEach)}</td></tr>}
+        {gapRows(rec).map(([k, v, u]) => <tr key={k}><th>{k}</th><td>{v} {u.replace(/ \(pressure-driven\)$/, '')}</td></tr>)}
       </tbody></table></details>
     {pbRows.length > 0 && <details className="ws-more"><summary>Rack static pressures</summary>
       <table className="ws-kv ws-pbt"><tbody>
@@ -1643,7 +1649,8 @@ function bcRows(m, { fT, fdT, fQ, fV }) {
     [`Rack fronts (${m.racks.length})`, 'outlet, fixed flow', `q = ${fQ(rq)} each · ${fQ(rq * m.racks.length)} total`],
     [`Rack backs (${m.racks.length})`, 'inlet, fixed flow', `q = ${fQ(rq)} each · T = T front + ${fdT(inp.dT, 0)}`],
     [`Returns (${rets.length}) · ${m.returnMode}`, 'outlet, fixed pressure (p = 0)', `A = ${fmtN(rets.reduce((s, p) => s + p.area, 0), 1)} m² · Q = ${fQ(m.flow.qSup)}`],
-    inp.containment !== 'none' && ['Containment panels', 'porous baffle', `${fmtN(LEAK_FRACTION[inp.leakage] * 100, 0)} % open area (leakage ${inp.leakage}, ${fmtN(m.leakage?.aOpen ?? 0, 2)} m²); K ${fmtN(m.leakage?.kMin ?? 0, 0)}–${fmtN(m.leakage?.kMax ?? 0, 0)}`],
+    inp.containment !== 'none' && inp.leakage === 'sealed' && ['Containment panels', 'solid wall', 'sealed: impermeable, adiabatic'],
+    inp.containment !== 'none' && inp.leakage !== 'sealed' && ['Containment panels', 'porous baffle', `${fmtN(LEAK_FRACTION[inp.leakage] * 100, 0)} % open area (leakage ${inp.leakage}, ${fmtN(m.leakage?.aOpen ?? 0, 2)} m²); K ${fmtN(m.leakage?.kMin ?? 0, 0)}–${fmtN(m.leakage?.kMax ?? 0, 0)}`],
     m.obstructions.length > 0 && [`Columns / trays (${m.obstructions.length})`, 'wall, blocked cells', '–'],
     ['Walls, floor, ceiling', 'wall, noSlip', 'T: zeroGradient (adiabatic)'],
   ].filter(Boolean);
@@ -1723,7 +1730,7 @@ function partLabel(model, rec, t, fT, fP) {
   if (!model || !t) return '';
   if (t.kind === 'rack') { const r = model.racks[t.id]; const k = rec?.sum?.racks[t.id]; return `${r.id} · rack (fixed-flow front and back)${k ? ` · inlet ${fT(k.tIn)}` : ''}${rec?.sum?.dP && Number.isFinite(rec.sum.dP[t.id]) ? ` · Δp ${fP(rec.sum.dP[t.id])}` : ''}`; }
   if (t.kind === 'unit') { const u = model.units[t.id]; return u.running ? `${u.name} · velocity inlet · ${fmtN(u.v, 2)} m/s` : `${u.name} · ${u.failed ? 'failed' : 'standby'} · wall (closed)`; }
-  if (t.kind === 'cont') return `Containment panel · porous baffle, ${fmtN(LEAK_FRACTION[model.input.leakage] * 100, 0)} % open`;
+  if (t.kind === 'cont') return model.input.leakage === 'sealed' ? 'Containment panel · sealed, impermeable' : `Containment panel · porous baffle, ${fmtN(LEAK_FRACTION[model.input.leakage] * 100, 0)} % open`;
   if (t.kind === 'obs') return 'Column / cable tray · wall';
   if (t.kind === 'equip') { const q = model.equip?.[t.id]; return q ? `${q.name} · ${q.kind} · ${fmtN(q.kW, 1)} kW to room air (fixed-flow intake and exhaust)` : ''; }
   return '';
@@ -1832,7 +1839,7 @@ function inputTable(inp0, sys) {
     ...(inp.fanControl === 'demand' ? [] : [['Airflow per unit', v('Q', inp.qUnit), u('Q').label]]),
     ['Max airflow per unit', inp.qMax ? v('Q', inp.qMax) : 'no cap', inp.qMax ? u('Q').label : ''], ['Cooling capacity per unit', inp.capKW ?? 'not checked', inp.capKW ? 'kW' : ''], ['Supply air temperature', v('T', inp.tSup), u('T').label],
     ['Unit width', inp.unitW ? v('L', inp.unitW) : 'shared wall width', inp.unitW ? u('L').label : ''], ['Unit discharge, above floor', `${v('L', inp.fwBottom)}–${v('L', inp.fwTop)}`, u('L').label], ...(inp.unitW ? [] : [['Fan wall width', v('L', inp.fwWidth), inp.fwWidth == null ? '' : u('L').label]]),
-    ['Containment', CONT_SHORT[inp.containment], ''], ['Leakage', inp.leakage, ''], ['Blanking gaps', inp.blanking ?? inp.leakage, ''], ['End-of-row doors', inp.endDoors ? 'yes' : 'no', ''], ['Pass criterion', limitsOf(inp).name, ''],
+    ['Containment', CONT_SHORT[inp.containment], ''], ['Leakage', inp.leakage, ''], ['Blanking gaps', blankingOf(inp), ''], ['Rack gap model', (inp.rackGaps ?? 'fixed') === 'pressure' ? 'pressure-driven' : 'fixed share', ''], ['End-of-row doors', inp.endDoors ? 'yes' : 'no', ''], ['Pass criterion', limitsOf(inp).name, ''],
   ];
 }
 
@@ -1850,11 +1857,23 @@ function resultTable(rec, sys) {
     ['Cold-to-hot pressure, min', pa(Math.min(...sum.dP)), paU], ['Cold-to-hot pressure, max', pa(Math.max(...sum.dP)), paU],
     ['Racks with hot side above cold side', rec.inp.containment === 'none' ? 'n/a (no containment)' : sum.lowDP.length, ''],
     ['Airflow supplied', +uQ.fromSI(model.flow.qSup).toFixed(DEC[sys].Q), uQ.label], ['Airflow needed', +uQ.fromSI(model.flow.qReq).toFixed(DEC[sys].Q), uQ.label], ['Airflow ratio', +model.flow.ar.toFixed(3), ''],
+    ...(model.capped ? [['Airflow per unit, requested', +uQ.fromSI(model.qWant).toFixed(DEC[sys].Q), uQ.label], ['Airflow per unit, delivered (unit maximum)', +uQ.fromSI(model.qEach).toFixed(DEC[sys].Q), uQ.label]] : []),
+    ...gapRows(rec),
     ['Return air temperature', t(sum.tRet), uT.label], ['Farthest rack from a fan wall', +UNITS[sys].L.fromSI(model.reach).toFixed(1), UNITS[sys].L.label],
     ['Energy balance (returns / rack heat)', +(sum.heat * 100).toFixed(1), `% – ${Math.abs(sum.heat - 1) <= CHECK_TOL ? 'pass' : 'FAIL'} (limit 2 %)`],
     ['Mass imbalance (supply vs return)', +(sum.imbalance * 100).toFixed(2), `% – ${sum.imbalance <= CHECK_TOL ? 'pass' : 'FAIL'} (limit 2 %)`],
     ['Grid', `${rec.mode}: ${model.nx} × ${model.ny} × ${model.nz}`, `${model.cells} cells`],
   ];
+}
+
+/** Pressure-driven rack gaps: opening area (input) and the resulting airflow, bypass and recirculation separately. */
+function gapRows(rec) {
+  const g = gapSummary(rec.model, rec.result);
+  if (!g) return [];
+  return [['Rack gaps, opening area', +(g.openShare * 100).toFixed(1), '% of rack face (pressure-driven)'],
+    ['Rack gaps, bypass cold → hot', +(g.bypassShare * 100).toFixed(2), '% of rack airflow'],
+    ['Rack gaps, recirculation hot → cold', +(g.recircShare * 100).toFixed(2), '% of rack airflow'],
+    ['Rack gaps, largest recirculation', g.worst.id ? +(g.worst.pct * 100).toFixed(2) : 0, g.worst.id ? `% (${g.worst.id})` : '%']];
 }
 
 /** Design basis of the report: the general engineering assumptions behind every scenario. */
@@ -1864,7 +1883,7 @@ function basisRows(rec, sys) {
     ['Purpose', 'Screening of the airflow and rack inlet temperatures in a data hall with a fan wall; not for detailed design.'],
     ['Validation status', VALIDATION ? 'Compared with public benchmark data (see the tool page).' : 'Not yet validated against public measured data.'],
     ['Pass criterion', `${L.name}; verdict PASS when every rack inlet is within ${L.band ? 'the recommended range' : 'the maximum'}`],
-    ['Server inlet', `Air in front of the rack face averaged over each server's height (${serverCount(inp)} servers per rack), plus blanking-panel leakage`],
+    ['Server inlet', `Air in front of the rack face averaged over each server's height (${serverCount(inp)} servers per rack)${(inp.rackGaps ?? 'fixed') === 'pressure' ? ', mixed with the hot air recirculating through the rack gaps of its height band (pressure-driven)' : ', plus the fixed rack-gap recirculation rise'}`],
     ['Air properties', `Moist air ρ = ${m.flow.rho.toFixed(4)} kg/m³ (${t(inp.tRho ?? inp.tSup)}, ${inp.rh ?? 50} % RH, ${fmtN(UNITS[sys].L.fromSI(inp.altitude), 0)} ${UNITS[sys].L.label}); cp = 1006 J/(kg·K)`],
     ['Rack airflow', 'q = air-cooled load / (ρ · cp · server ΔT), per rack; liquid-cooled share not in the room air'],
     ['Fan wall', inp.fanControl === 'demand' ? 'Match demand: units that are on share the rack airflow × margin, each up to its maximum' : 'Fixed airflow per running unit; standby units off'],

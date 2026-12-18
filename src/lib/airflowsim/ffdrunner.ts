@@ -1,7 +1,7 @@
 // Solver loop shared by the browser worker and the Node tests: steps FFD through the step API, couples the
 // rack faces (back = front + ΔT), checks convergence and reports progress.
 
-import { serverProbes, serverRise } from './servers';
+import { serverProbes, serverRise, gapSpec } from './servers';
 import type { FfdModel } from './ffdmodel';
 
 export interface FfdExports {
@@ -18,6 +18,7 @@ export interface FfdExports {
   ffd_set_heat(idx: number, watts: number): number;
   /** Face resistance k = K / (2 dX), 1/m (axis 0/1/2 = u/v/w face at that index); k < 0 closes the face. */
   ffd_set_resist?(axis: number, idx: number, k: number): number;
+  ffd_set_inlet_band?(id: number, zlo: number, zhi: number, factor: number, T: number): number;
   /** 0 upstream FFD, 1 conservative, 2 conservative with fixed-pressure returns. */
   ffd_set_scheme(scheme: number): number;
   ffd_cg_iters(): number;
@@ -30,8 +31,21 @@ export interface RackCoupling { front: number; back: number; cells: number[]; ar
 /** A boundary face: velocity array index, component, sign (+1 = flow into the room for supply, out for returns), area, and the room cell whose temperature it carries. */
 export interface FluxFace { idx: number; comp: 'U' | 'V' | 'W'; sign: 1 | -1; area: number; cell: number }
 
+/** Pressure-driven rack gaps (see docs, "Pressure-driven rack gaps"): one entry per rack. Each band is a height
+ *  range of the rack face with its server airflow qs (m³/s, the face cells whose centre lies in [zlo, zhi)), its gap
+ *  area (m²) and the sampling of the first fluid cell in front (fc, weights fw) and behind (bc, same weights). */
+export interface GapSpec {
+  cd: number; dp0: number; relax: number;
+  racks: Array<{ front: number; back: number; dT: number; q: number; bands: Array<{ zlo: number; zhi: number; qs: number; area: number; fc: number[]; fw: number[]; bc: number[] }> }>;
+}
+/** Gap flow of one band at the last coupling: q > 0 cold → hot (bypass), q < 0 hot → cold (recirculation), m³/s. */
+export interface GapBand { zlo: number; zhi: number; dp: number; q: number; qs: number; area: number; tf: number; th: number }
+export interface GapResult { tIn: number; q: number; bands: GapBand[] }
+
 export interface RunOptions {
   maxSteps: number;
+  /** Pressure-driven rack gaps; without it the rack faces keep their fixed flow. */
+  gaps?: GapSpec;
   /** Steps between rack couplings (default 10). */
   coupleEvery?: number;
   /** Steps between progress messages and convergence checks (default 50). */
@@ -117,6 +131,8 @@ export interface RunResult {
   history: RunProgress[];
   /** Convergence by group at the end of the run (thermal, pressure, momentum, conservation). */
   assessment?: ConvergenceAssessment;
+  /** Pressure-driven rack gaps at the end of the run (racks in model order), when enabled. */
+  gaps?: GapResult[];
   ms: number;
 }
 
@@ -149,11 +165,51 @@ export async function runSolver(
     const T = field(x.ffd_get_T());
     return racks.map(r => { let s = 0, a = 0; r.cells.forEach((c, m) => { s += T[c] * r.areas[m]; a += r.areas[m]; }); return s / a; });
   };
+  /* pressure-driven rack gaps: orifice flow per band from the local cold-to-hot pressure difference, both ways */
+  const G = o.gaps;
+  if (G && !x.ffd_set_inlet_band) throw new Error('This solver build cannot model pressure-driven rack gaps; reload the page.');
+  const gapQ = G ? G.racks.map(r => r.bands.map(() => 0)) : [];
+  let gapRes: GapResult[] = [];
+  const gapLaw = (dp: number, a: number) => {
+    if (!(a > 0) || !Number.isFinite(dp)) return 0;
+    const k = G!.cd * a * Math.sqrt(2 / (o.rho ?? 1.2));
+    return Math.abs(dp) >= G!.dp0 ? Math.sign(dp) * k * Math.sqrt(Math.abs(dp)) : (k * Math.sqrt(G!.dp0) * dp) / G!.dp0;
+  };
+  const coupleGaps = (first: boolean) => {
+    const T = field(x.ffd_get_T()), P = field(x.ffd_get_var(IP)), rho = o.rho ?? 1.2;
+    const samp = (cells: number[], w: number[], F: Float64Array) => { let v = 0; cells.forEach((c, q) => { v += w[q] * F[c]; }); return v; };
+    gapRes = G!.racks.map((r, m) => {
+      const bands: GapBand[] = r.bands.map((b, k) => {
+        const dp = (samp(b.fc, b.fw, P) - samp(b.bc, b.fw, P)) * rho;
+        const target = gapLaw(dp, b.area);
+        let q = first ? 0 : gapQ[m][k] + G!.relax * (target - gapQ[m][k]);
+        if (q < -b.qs) q = -b.qs;                                    // recirculation cannot exceed the server flow of the band
+        gapQ[m][k] = q;
+        return { zlo: b.zlo, zhi: b.zhi, dp, q, qs: b.qs, area: b.area, tf: samp(b.fc, b.fw, T), th: samp(b.bc, b.fw, T) };
+      });
+      // server intake: room air plus recirculated hot air (hot -> cold bands); exhaust = intake + server rise
+      let qs = 0, h = 0;
+      for (const b of bands) { const rc = Math.max(0, -b.q); qs += b.qs; h += (b.qs - rc) * b.tf + rc * b.th; }
+      const tIn = qs > 0 ? h / qs : bands[0]?.tf ?? NaN, tEx = tIn + r.dT;
+      for (const b of bands) {
+        if (!(b.qs > 0)) continue;
+        const net = b.qs + b.q;                                      // face flow of the band, front out = back in
+        const tb = b.q >= 0 ? (b.qs * tEx + b.q * b.tf) / net : net > 1e-12 ? (b.qs * tEx + b.q * b.th) / net : tEx;
+        x.ffd_set_inlet_band!(r.front, b.zlo, b.zhi, net / b.qs, tIn);
+        x.ffd_set_inlet_band!(r.back, b.zlo, b.zhi, net / b.qs, tb);
+      }
+      return { tIn, q: bands.reduce((a, b) => a + b.q, 0), bands };
+    });
+  };
   const couple = () => {
     const tin = rackTin();
-    racks.forEach((r, m) => { x.ffd_set_inlet_T(r.front, tin[m]); x.ffd_set_inlet_T(r.back, tin[m] + r.dT); });
+    racks.forEach((r, m) => { if (G && m < G.racks.length) return; x.ffd_set_inlet_T(r.front, tin[m]); x.ffd_set_inlet_T(r.back, tin[m] + r.dT); });
+    if (G) coupleGaps(false);
     return tin;
   };
+  if (G) coupleGaps(true);
+  const gapTotal = () => gapRes.reduce((a, r) => a + r.bands.reduce((s, b) => s + Math.abs(b.q), 0), 0);
+  const gapRef = G ? G.racks.reduce((a, r) => a + r.q, 0) : 0;
   const flux = (faces: FluxFace[] | undefined) => {
     let q = 0, qt = 0;
     if (!faces?.length) return { q, qt };
@@ -203,6 +259,7 @@ export async function runSolver(
   };
   // which monitors are required: those the run options ask for
   const needServer = !!o.servers?.length, needDp = !!o.dpRacks?.length, needHeat = !!(o.heatLoad && o.heatLoad > 0);
+  const gapTol = 0.01;   // rack gap flow: total change over the window below 1 % of the rack airflow
   const dpTol = o.dpTol ?? 0.1, dpRel = o.dpRel ?? 0.05, velTol = o.velTol ?? 0.05, contTol = o.contTol ?? 1e-3;
   const stats = (dp: number[]) => (dp.length ? { min: Math.min(...dp), mean: dp.reduce((a, b) => a + b, 0) / dp.length } : { min: NaN, mean: NaN });
 
@@ -213,11 +270,11 @@ export async function runSolver(
     const T = field(x.ffd_get_T());
     return o.servers.map(p => { let t = 0; p.cells.forEach((c, q) => { t += p.w[q] * T[c]; }); return t; });
   };
-  type Snap = { steps: number; time: number; v: number[]; vel: Float32Array; dp: { min: number; mean: number }; srv: number[] };
-  const snap = (steps: number, time: number, v: number[]): Snap => ({ steps, time, v, vel: velSample(), dp: stats(rackDp()), srv: serverT() });
+  type Snap = { steps: number; time: number; v: number[]; vel: Float32Array; dp: { min: number; mean: number }; srv: number[]; gap: number };
+  const snap = (steps: number, time: number, v: number[]): Snap => ({ steps, time, v, vel: velSample(), dp: stats(rackDp()), srv: serverT(), gap: gapTotal() });
   const snaps: Snap[] = [snap(0, x.ffd_time(), probe())];
   const age = (a: Snap, b: Snap) => (o.windowTime ? b.time - a.time + 1e-9 >= o.windowTime : b.steps - a.steps >= window);
-  let last: { thermalOk: boolean; dpOk: boolean; velOk: boolean; consOk: boolean; dServer: number; dDp: number; dU: number; cont: number; imb: number; heat: number; dT: number } | null = null;
+  let last: { thermalOk: boolean; dpOk: boolean; velOk: boolean; consOk: boolean; dServer: number; dDp: number; dU: number; cont: number; imb: number; heat: number; dT: number; dGap: number } | null = null;
   let converged = false, stopped = false;
   const t0 = now();
 
@@ -252,6 +309,7 @@ export async function runSolver(
     for (let m = 0; m < now_.srv.length && Number.isFinite(dServer); m++) dServer = Math.max(dServer, Math.abs(now_.srv[m] - ref.srv[m]));
     if (now_.srv.some(v => !Number.isFinite(v))) dServer = NaN;
     const dDp = Math.max(Math.abs(now_.dp.min - ref.dp.min), Math.abs(now_.dp.mean - ref.dp.mean));
+    const dGap = G ? Math.abs(now_.gap - ref.gap) / Math.max(1e-12, gapRef) : NaN;
     let du2 = 0, u2 = 0;
     for (let m = 0; m < now_.vel.length; m++) { const d = now_.vel[m] - ref.vel[m]; du2 += d * d; u2 += now_.vel[m] * now_.vel[m]; }
     const dU = u2 > 0 ? Math.sqrt(du2 / u2) : 0;
@@ -268,10 +326,10 @@ export async function runSolver(
     const below = (v: number, lim: number) => Number.isFinite(v) && v < lim;
     const heatOk = !needHeat || below(Math.abs(b.heat - 1), heatTol);
     const thermalOk = below(dT, tol) && (!needServer || below(dServer, tol));
-    const dpOk = !needDp || below(dDp, dpTol + dpRel * Math.max(Math.abs(now_.dp.min), Math.abs(now_.dp.mean)));
+    const dpOk = (!needDp || below(dDp, dpTol + dpRel * Math.max(Math.abs(now_.dp.min), Math.abs(now_.dp.mean)))) && (!G || below(dGap, gapTol));
     const velOk = below(dU, velTol);
     const consOk = below(b.imbalance, maxImb) && heatOk && below(cont.max, contTol);
-    last = { thermalOk, dpOk, velOk, consOk, dServer, dDp, dU, cont: cont.max, imb: b.imbalance, heat: b.heat, dT };
+    last = { thermalOk, dpOk, velOk, consOk, dServer, dDp, dU, cont: cont.max, imb: b.imbalance, heat: b.heat, dT, dGap };
     if (spanOk && steps >= (o.minSteps ?? 0) && thermalOk && dpOk && velOk && consOk) { converged = true; break; }
     if (hooks.yieldNow) await hooks.yieldNow();
     if (hooks.stopRequested?.()) { stopped = true; break; }
@@ -286,6 +344,7 @@ export async function runSolver(
     rackTin: racks.length ? rackTin() : [],
     steps: x.ffd_steps(), time: x.ffd_time(), converged, stopped, history, ms: now() - t0,
     assessment: assess(),
+    ...(G ? { gaps: gapRes } : {}),
   };
 
   function assess(): ConvergenceAssessment | undefined {
@@ -294,7 +353,7 @@ export async function runSolver(
     const ok = (v: number, lim: number) => Number.isFinite(v) && v < lim;
     const dpLim = dpTol + dpRel * Math.max(Math.abs(history.at(-1)?.dpMin ?? 0), Math.abs(history.at(-1)?.dpMean ?? 0));
     const thermal = [it('Rack inlet change', L.dT, tol, 'K', ok(L.dT, tol)), ...(needServer ? [it('Server inlet change', L.dServer, tol, 'K', ok(L.dServer, tol))] : [])];
-    const pressure = needDp ? [it('Rack Δp change', L.dDp, dpLim, 'Pa', ok(L.dDp, dpLim))] : [];
+    const pressure = [...(needDp ? [it('Rack Δp change', L.dDp, dpLim, 'Pa', ok(L.dDp, dpLim))] : []), ...(G ? [it('Rack gap flow change', L.dGap, gapTol, '', ok(L.dGap, gapTol))] : [])];
     const momentum = [it('Velocity field change', L.dU, velTol, '', ok(L.dU, velTol))];
     const conservation = [it('Local continuity', L.cont, contTol, '', ok(L.cont, contTol)), it('Mass imbalance', L.imb, maxImb, '', ok(L.imb, maxImb)),
       ...(needHeat ? [it('Energy balance', Math.abs(L.heat - 1), heatTol, '', ok(Math.abs(L.heat - 1), heatTol))] : [])];
@@ -313,6 +372,7 @@ export function modelRunOptions(m: {
   racks: Array<{ frontId: number; backId: number; cells: number[]; areas: number[]; backCells?: number[]; dT: number }>;
   blankLeak?: number; input?: FfdModel['input'];
   nx?: number; ny?: number; fz?: number[];
+  gap?: FfdModel['gap'];
   equip?: Array<{ frontId: number; backId: number; cells: number[]; areas: number[]; dT: number }>;
   ports: Array<{ kind: 'supply' | 'return'; faces: FluxFace[] }>;
   resist?: Array<[number, number, number]>;
@@ -331,5 +391,6 @@ export function modelRunOptions(m: {
     dpRacks: m.racks.every(r => r.backCells?.length) ? m.racks.map(r => ({ front: r.cells, back: r.backCells!, areas: r.areas })) : undefined,
     servers: m.input && m.nx && m.ny && m.fz ? serverProbes({ racks: m.racks as FfdModel['racks'], nx: m.nx, ny: m.ny, fz: m.fz, input: m.input }).map(p => ({ cells: p.cells, w: p.w })) : undefined,
     serverRise: m.input ? serverRise({ input: m.input, blankLeak: m.blankLeak }) : 0,
+    gaps: m.gap && m.input && m.nx && m.ny && m.fz ? gapSpec({ racks: m.racks as FfdModel['racks'], nx: m.nx, ny: m.ny, fz: m.fz, input: m.input, gap: m.gap }) : undefined,
   };
 }
