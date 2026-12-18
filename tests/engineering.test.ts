@@ -1,8 +1,10 @@
 // Engineering assessment (Phase 1): the false PASS paths found in the Phase 0 audit must not return PASS.
 // Synthetic results (no solver run): a converged, well-balanced default hall, changed one item at a time.
 import { describe, it, expect } from 'vitest';
-import { engineeringAssessment, rackGroups, worstStatus, ENG, type EngKey } from '../src/lib/airflowsim/engineering';
-import { DEFAULT_INPUT, type HallInput } from '../src/lib/airflowsim/ffdmodel';
+import { engineeringAssessment, rackGroups, worstStatus, marginsOf, simInput, DEFAULT_MARGINS, MARGIN_KEYS, type EngKey } from '../src/lib/airflowsim/engineering';
+import { DEFAULT_INPUT, checkInput, type HallInput } from '../src/lib/airflowsim/ffdmodel';
+import { projectJson, readProject } from '../src/lib/airflowsim/exports';
+const ENG = { airflowMargin: DEFAULT_MARGINS.airflow };
 
 const ids = Array.from({ length: 4 }, (_, r) => Array.from({ length: 10 }, (_, p) => `R${r + 1}-${String(p + 1).padStart(2, '0')}`)).flat();
 const groups = (ok: boolean) => ({ ok, items: [{ name: 'x', value: 0, limit: 1, ok }] });
@@ -34,11 +36,19 @@ function setup(o: { inp?: Partial<HallInput>; tIn?: (id: string) => number; ar?:
 const st = (a: ReturnType<typeof setup>, k: EngKey) => a.items.find((x) => x.key === k)!.status;
 
 describe('engineering assessment: false PASS prevention', () => {
-  it('baseline: converged, ample margins -> PASS on every assessed item, capacity and failure not assessed', () => {
+  it('baseline without a unit capacity: every assessed item PASS, capacity NOT ASSESSED, overall CHECK (not PASS)', () => {
     const a = setup();
     expect(st(a, 'thermal')).toBe('pass'); expect(st(a, 'airflow')).toBe('pass'); expect(st(a, 'numerical')).toBe('pass');
     expect(st(a, 'capacity')).toBe('na'); expect(st(a, 'failure')).toBe('na');
-    expect(a.overall).toBe('pass');
+    expect(a.overall).toBe('check');
+  });
+  it('with an adequate unit capacity the same hall is PASS overall', () => {
+    const a = setup({ inp: { capKW: 200 } });
+    expect(st(a, 'capacity')).toBe('pass'); expect(a.overall).toBe('pass');
+  });
+  it('missing capacity does not lift FAIL or INCONCLUSIVE', () => {
+    expect(setup({ ar: 0.9 }).overall).toBe('fail');
+    expect(setup({ converged: false }).overall).toBe('inconclusive');
   });
   it('capacity below the load FAILS even with acceptable temperatures (audit C1)', () => {
     const a = setup({ inp: { capKW: 100 } });   // 3 x 100 = 300 kW < 400 kW
@@ -91,5 +101,69 @@ describe('engineering assessment: false PASS prevention', () => {
   it('helpers: worst status and rack grouping', () => {
     expect(worstStatus(['pass', 'check', 'na'])).toBe('check'); expect(worstStatus(['check', 'inconclusive'])).toBe('inconclusive'); expect(worstStatus(['inconclusive', 'fail'])).toBe('fail');
     expect(rackGroups(['R3-08', 'R3-09', 'R3-10', 'R2-10'])).toBe('row 3: 3 racks, R3-08 to R3-10; row 2: R2-10');
+  });
+});
+
+describe('screening margins: defaults, boundaries and inputs', () => {
+  const lim = 27, cap = { capKW: 200 };
+  it('defaults are the agreed preliminary policies', () => {
+    expect(DEFAULT_MARGINS).toEqual({ thermal: 2, airflow: 0.05, capacity: 0.1, recirc: 0.1, bypass: 0.2 });
+    expect(marginsOf({})).toEqual(DEFAULT_MARGINS);
+  });
+  it('thermal: 2 K margin boundary (inside the margin CHECK, at or beyond PASS)', () => {
+    expect(st(setup({ inp: cap, tIn: () => lim - 2.01 }), 'thermal')).toBe('pass');
+    expect(st(setup({ inp: cap, tIn: () => lim - 2 }), 'thermal')).toBe('pass');
+    expect(st(setup({ inp: cap, tIn: () => lim - 1.99 }), 'thermal')).toBe('check');
+    expect(st(setup({ inp: cap, tIn: () => lim }), 'thermal')).toBe('check');
+    expect(st(setup({ inp: cap, tIn: () => lim + 0.01 }), 'thermal')).toBe('check');       // above recommended, within allowable
+    expect(st(setup({ inp: cap, tIn: () => 32.01 }), 'thermal')).toBe('fail');
+    expect(st(setup({ inp: cap, tIn: () => 32 }), 'thermal')).toBe('check');
+  });
+  it('thermal: low side boundary (recommended minimum 18 C + margin, allowable 15 C)', () => {
+    expect(st(setup({ inp: cap, tIn: () => 20 }), 'thermal')).toBe('pass');
+    expect(st(setup({ inp: cap, tIn: () => 19.99 }), 'thermal')).toBe('check');
+    expect(st(setup({ inp: cap, tIn: () => 17.99 }), 'thermal')).toBe('check');
+    expect(st(setup({ inp: cap, tIn: () => 14.99 }), 'thermal')).toBe('fail');
+  });
+  it('airflow: ratio 1.00 is CHECK (no margin), 0.999 FAIL, 1.05 PASS', () => {
+    expect(st(setup({ ar: 0.999 }), 'airflow')).toBe('fail');
+    expect(st(setup({ ar: 1.0 }), 'airflow')).toBe('check');
+    expect(st(setup({ ar: 1.049 }), 'airflow')).toBe('check');
+    expect(st(setup({ ar: 1.05 }), 'airflow')).toBe('pass');
+  });
+  it('capacity: 100 % CHECK, above 100 % FAIL, 90 % PASS (3 running units)', () => {
+    expect(st(setup({ inp: { capKW: 400 / 3 } }), 'capacity')).toBe('check');
+    expect(st(setup({ inp: { capKW: 400 / 3 - 0.1 } }), 'capacity')).toBe('fail');
+    expect(st(setup({ inp: { capKW: 400 / 2.7 } }), 'capacity')).toBe('pass');      // load = 90 % of capacity
+    expect(st(setup({ inp: { capKW: 400 / 2.71 } }), 'capacity')).toBe('check');    // just above 90 %
+  });
+  it('recirculation and bypass: CHECK above the threshold, never FAIL on their own', () => {
+    expect(st(setup({ recircWorst: 0.1 }), 'recirculation')).toBe('pass');
+    expect(st(setup({ recircWorst: 0.1001 }), 'recirculation')).toBe('check');
+    expect(st(setup({ recircWorst: 0.9 }), 'recirculation')).toBe('check');
+    expect(st(setup({ bypass: 0.2 }), 'recirculation')).toBe('pass');
+    expect(st(setup({ bypass: 0.2001 }), 'recirculation')).toBe('check');
+    expect(st(setup({ bypass: 0.9 }), 'recirculation')).toBe('check');
+  });
+  it('margins set in the inputs change the assessment', () => {
+    const a = setup({ inp: { ...cap, engThermalK: 0.5 }, tIn: () => 26.4 });
+    expect(st(a, 'thermal')).toBe('pass'); expect(a.margins.thermal).toBe(0.5);
+    expect(st(setup({ inp: { engAirflowPct: 10 }, ar: 1.08 }), 'airflow')).toBe('check');
+    expect(st(setup({ inp: { capKW: 160, engCapacityPct: 20 } }), 'capacity')).toBe('check');   // 83 % > 80 %
+    expect(st(setup({ inp: { engRecircPct: 30 }, recircWorst: 0.25 }), 'recirculation')).toBe('pass');
+    expect(st(setup({ inp: { engBypassPct: 5 }, bypass: 0.08 }), 'recirculation')).toBe('check');
+  });
+  it('out-of-range margins: input check errors; assessment falls back to the default', () => {
+    expect(checkInput({ ...DEFAULT_INPUT, engThermalK: 11 })).toContain('Thermal margin: 0 to 10 K.');
+    expect(checkInput({ ...DEFAULT_INPUT, engAirflowPct: -1 })).toContain('Airflow margin: 0 to 50 %.');
+    expect(checkInput({ ...DEFAULT_INPUT, engBypassPct: 101 })).toContain('Bypass threshold: 0 to 100 %.');
+    expect(marginsOf({ engThermalK: 11 }).thermal).toBe(2);
+  });
+  it('margins are not simulation inputs, and they round-trip through the project file', () => {
+    const inp = { ...DEFAULT_INPUT, engThermalK: 1.5, engAirflowPct: 8, engCapacityPct: 15, engRecircPct: 12, engBypassPct: 25 };
+    expect(simInput(inp)).toEqual(DEFAULT_INPUT);
+    const back = readProject(projectJson(inp, 'quick')).input;
+    for (const k of MARGIN_KEYS) expect(back[k]).toBe(inp[k]);
+    expect(MARGIN_KEYS.some((k) => k in readProject(projectJson(DEFAULT_INPUT, 'quick')).input)).toBe(false);   // older files: defaults
   });
 });

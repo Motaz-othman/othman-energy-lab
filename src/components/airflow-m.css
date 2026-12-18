@@ -299,7 +299,7 @@
 .af-m.inview .m-appn { display: block; }
 .af-m .m-tbs { max-width: 46%; }
 .af-m .m-res .ws-asmt thead th:first-child { width: auto; }
-.af-m .m-res .ws-asmt thead th:last-child { width: 84px; }
+.af-m .m-res .ws-asmt thead th:last-child { width: 108px; }
 .af-m .ws-anno .ws-andet, .af-m .ws-anno .ws-ana button { min-height: 34px; padding: 4px 10px; font-size: 14px; }
 @media (max-width: 374px) {
   .af-m .m-tbb { padding: 0 7px; }

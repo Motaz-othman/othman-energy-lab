@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { DEFAULT_INPUT, GRID, LEAK_FRACTION, buildModel, checkInput, resolveInput, rackId, serverCount, blankingOf } from '../lib/airflowsim/ffdmodel';
 import { modelRunOptions, WINDOW_TIME } from '../lib/airflowsim/ffdrunner';
 import { numericalAssessment, aisleText, MIN_AISLE_CELLS } from '../lib/airflowsim/assessment';
+import { engineeringAssessment, marginsOf, simInput, STATUS_TEXT, DEFAULT_MARGINS } from '../lib/airflowsim/engineering';
 import { runFfd, FfdCancelled } from '../lib/airflowsim/ffdclient';
 import { makeField, summarise, CSS_GRADIENT, T_LO, T_HI, sampleT, sampleVel, rackPressureBands, PRESSURE_BANDS, gapSummary } from '../lib/airflowsim/field';
 import { CLASSES, flowCheck, limitsOf, rciRating } from '../lib/airflowsim/metrics';
@@ -87,6 +88,11 @@ const TIPS = {
   'Unit failure': 'One running unit off on the first fan wall, with or without the standby unit starting. Or click units on the plan.',
   'Site altitude': 'Sets the air pressure, and so the air density.',
   'Relative humidity': 'For the moist-air density (default 50 %).',
+  'Thermal margin': 'Preliminary screening policy: PASS needs every server and rack inlet at least this far inside the recommended range (default 2 K). Changes the assessment only, no rerun.',
+  'Airflow margin': 'Preliminary screening policy: PASS needs the running supply at least this much above the required airflow (default 5 %). Below the requirement is FAIL.',
+  'Capacity margin': 'Preliminary screening policy: PASS needs the heat load at least this far below the running units\' capacity (default 10 %). Above the capacity is FAIL.',
+  'Recirc. threshold': 'Preliminary screening policy: CHECK when the worst rack draws more exhaust air than this (default 10 %).',
+  'Bypass threshold': 'Preliminary screening policy: CHECK when more supply air than this returns without passing a rack (default 20 %).',
   'Density temperature': 'Temperature for the air density (default: the supply air).',
   'Turbulence model': 'Chen zero-equation (default) or constant eddy viscosity, for comparison.',
   'Fine grid': 'Adds the 0.2 m Fine grid and a Quick vs Fine comparison of the rack inlets. Fine runs take minutes.',
@@ -101,7 +107,8 @@ function Tip({ k, t }) {
 }
 const FAIL = { none: 'None', standby: 'One unit failed, standby starts', nostandby: 'One unit failed, no standby' };
 const DEC = { SI: { L: 2, T: 1, dT: 1, Q: 2, V: 2, P: 1 }, IP: { L: 1, T: 1, dT: 1, Q: 0, V: 0, P: 1 } };
-const keyOf = (inp, mode) => JSON.stringify(inp) + '|' + mode;
+const keyOf = (inp, mode) => JSON.stringify(simInput(inp)) + '|' + mode;
+const sameSim = (a, b) => JSON.stringify(simInput(a)) === JSON.stringify(simInput(b));
 const fmtN = (v, d) => (Number.isFinite(v) ? v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
 const pct = (v, d = 0) => (Number.isFinite(v) ? `${fmtN(v * 100, d)} %` : '–');
 /** Pressure: Pa (SI) or in. w.g. (I-P). */
@@ -278,7 +285,7 @@ export default function AirflowSim() {
   const est = (m) => (counts[m] ? estimate(counts[m], m, GRID[m].maxSteps, speed) : null);
 
   // the run shown: same inputs (this grid mode first, then any), else the latest run marked as out of date
-  const exact = runs.find((r) => r.key === keyOf(inp, mode)) || runs.find((r) => JSON.stringify(r.inp) === JSON.stringify(inp));
+  const exact = runs.find((r) => r.key === keyOf(inp, mode)) || runs.find((r) => sameSim(r.inp, inp));
   const rec = exact || runs[0] || null;
   const stale = rec && !exact;
   const model = rec && !stale ? rec.model : preview || rec?.model;
@@ -336,10 +343,10 @@ export default function AirflowSim() {
   const onGrid = () => guarded(async () => {
     const [q, f] = await simulateMany([{ inp, mode: 'quick', name: 'Quick' }, { inp, mode: 'fine', name: 'Fine' }], 'Grid check');
     const d = q.sum.racks.map((r, n) => Math.abs(r.tIn - f.sum.racks[n].tIn));
-    setGridChk({ inp: JSON.stringify(inp), q, f, dMax: f.sum.res.maxInlet - q.sum.res.maxInlet, dRack: Math.max(...d) });
+    setGridChk({ inp: JSON.stringify(simInput(inp)), q, f, dMax: f.sum.res.maxInlet - q.sum.res.maxInlet, dRack: Math.max(...d) });
   });
   // scenario manager
-  const recOf = (x) => runs.find((r) => r.key === keyOf(x.inp, mode)) || runs.find((r) => JSON.stringify(r.inp) === JSON.stringify(x.inp)) || (x.rec && JSON.stringify(x.rec.inp) === JSON.stringify(x.inp) ? x.rec : null);
+  const recOf = (x) => runs.find((r) => r.key === keyOf(x.inp, mode)) || runs.find((r) => sameSim(r.inp, x.inp)) || (x.rec && sameSim(x.rec.inp, x.inp) ? x.rec : null);
   const nextId = () => Math.max(...scen.map((x) => x.id)) + 1;
   const TYPE_NAME = { normal: 'Normal', failure: 'Unit failure', load: 'Custom loads', density: 'Density search', mitigation: 'Mitigation' };
   const onAdd = (type) => {
@@ -506,6 +513,11 @@ export default function AirflowSim() {
         {at('advanced') && <>
           <PlainR id="aRh" label="Relative humidity" unit="%" v={inp.rh ?? null} on={(v) => set('rh')(v)} empty="50" />
           <NumR sys={sys} id="aTrho" label="Density temperature" q="T" v={inp.tRho ?? null} on={(v) => set('tRho')(v)} empty="supply" />
+          <NumR sys={sys} id="aMgT" label="Thermal margin" q="dT" v={inp.engThermalK ?? DEFAULT_MARGINS.thermal} on={(v) => set('engThermalK')(v ?? null)} empty={String(DEFAULT_MARGINS.thermal)} />
+          <PlainR id="aMgQ" label="Airflow margin" unit="%" v={inp.engAirflowPct ?? DEFAULT_MARGINS.airflow * 100} on={(v) => set('engAirflowPct')(v)} />
+          <PlainR id="aMgC" label="Capacity margin" unit="%" v={inp.engCapacityPct ?? DEFAULT_MARGINS.capacity * 100} on={(v) => set('engCapacityPct')(v)} />
+          <PlainR id="aMgR" label="Recirc. threshold" unit="%" v={inp.engRecircPct ?? DEFAULT_MARGINS.recirc * 100} on={(v) => set('engRecircPct')(v)} />
+          <PlainR id="aMgB" label="Bypass threshold" unit="%" v={inp.engBypassPct ?? DEFAULT_MARGINS.bypass * 100} on={(v) => set('engBypassPct')(v)} />
         </>}
         {at('detailed') && flow && <p className="af-check">ρ = {fmtN(flow.rho, 3)} kg/m³ (moist air, {fmtN(inp.rh ?? 50, 0)} % RH, {fT(inp.tRho ?? inp.tSup)}, {fL(inp.altitude, 0)})</p>}
       </Sec>
@@ -740,7 +752,7 @@ export default function AirflowSim() {
               {lay.res ? <aside className="ws-res" aria-label="Results">
                 <div className="ws-ph"><h2>Results</h2><span className="ws-phs">{rec ? `S${scen.indexOf(cur) + 1} ${cur.name}` : ''}</span>
                   <button type="button" className="ws-ib" onClick={() => setLay((l) => ({ ...l, res: false }))} title="Collapse the results panel" aria-label="Collapse the results panel"><svg viewBox="0 0 16 16"><path d="M6 3l5 5-5 5" /></svg></button></div>
-                <WsResults onShowDp={() => { setPrevView((pv) => pv ?? { view, sCut, eCut, zCut, fld, layer, zm }); setFld('p'); setLayer('dp'); setView('plan'); setSel(null); }} pre={{ itKW, nRacks: inp.rows * inp.racksPerRow, flow, cells: counts[mode], h: GRID[mode].h, modeName: MODES.find(([m]) => m === mode)[1], warn: preview?.warnings ?? [] }} rec={rec} stale={stale} busy={busy} fT={fT} fdT={fdT} fP={fP} fQ={fQ} locate={locate} sel={sel} onExport={() => setMenu('export')} est={est(mode)} mode={mode} problems={problems} />
+                <WsResults mg={marginsOf(inp)} onShowDp={() => { setPrevView((pv) => pv ?? { view, sCut, eCut, zCut, fld, layer, zm }); setFld('p'); setLayer('dp'); setView('plan'); setSel(null); }} pre={{ itKW, nRacks: inp.rows * inp.racksPerRow, flow, cells: counts[mode], h: GRID[mode].h, modeName: MODES.find(([m]) => m === mode)[1], warn: preview?.warnings ?? [] }} rec={rec} stale={stale} busy={busy} fT={fT} fdT={fdT} fP={fP} fQ={fQ} locate={locate} sel={sel} onExport={() => setMenu('export')} est={est(mode)} mode={mode} problems={problems} />
               </aside> : <button type="button" className="ws-rail r" onClick={() => setLay((l) => ({ ...l, res: true }))} title="Show the results panel"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5" /></svg><span>Results</span></button>}
             </div>
             <div className="ws-split h" onPointerDown={drag('con')} onDoubleClick={() => setLay((l) => ({ ...l, conH: null, con: 'compact' }))} role="separator" aria-orientation="horizontal" aria-label="Resize the diagnostics console" />
@@ -853,7 +865,7 @@ export default function AirflowSim() {
           {/* Results */}
           <section className={`m-ws ws-res m-res${mTab === 'results' ? ' on' : ''}`} aria-label="Engineering results" aria-hidden={mTab !== 'results'}>
             <div className="m-ph"><h2>Engineering results</h2><span className="ws-phs">{rec ? `S${scen.indexOf(cur) + 1} ${cur.name}` : ''}</span></div>
-            <WsResults narrow onShowDp={mShowDp} pre={{ itKW, nRacks: inp.rows * inp.racksPerRow, flow, cells: counts[mode], h: GRID[mode].h, modeName: MODES.find(([m]) => m === mode)[1], warn: preview?.warnings ?? [] }} rec={rec} stale={stale} busy={busy} fT={fT} fdT={fdT} fP={fP} fQ={fQ} locate={mLocate} sel={sel} onExport={() => setSheet('export')} est={est(mode)} mode={mode} problems={problems} />
+            <WsResults narrow mg={marginsOf(inp)} onShowDp={mShowDp} pre={{ itKW, nRacks: inp.rows * inp.racksPerRow, flow, cells: counts[mode], h: GRID[mode].h, modeName: MODES.find(([m]) => m === mode)[1], warn: preview?.warnings ?? [] }} rec={rec} stale={stale} busy={busy} fT={fT} fdT={fdT} fP={fP} fQ={fQ} locate={mLocate} sel={sel} onExport={() => setSheet('export')} est={est(mode)} mode={mode} problems={problems} />
           </section>
         </div>
 
@@ -1179,7 +1191,7 @@ function WsLegend({ kind, conv, lo, hi, bands, auto, rng, setRng, lock, setLock,
 
 /** Results panel: before a run a design summary (preliminary checks); after a run the conclusion, essential temperatures and indicators.
  *  Detail goes into expandable sections; the export button stays at the bottom of the panel. */
-function WsResults({ pre, rec, stale, busy, fT, fdT, fP, fQ, locate, sel, onExport, est, mode, problems, onShowDp, narrow = false }) {
+function WsResults({ pre, rec, stale, busy, fT, fdT, fP, fQ, locate, sel, onExport, est, mode, problems, onShowDp, narrow = false, mg }) {
   const foot = <div className="ws-resf"><button type="button" className="ws-expb" onClick={onExport} disabled={!rec || stale}>Export report<svg className="ws-dd" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" /></svg></button></div>;
   if (!rec) {
     const f = pre.flow;
@@ -1228,34 +1240,36 @@ function WsResults({ pre, rec, stale, busy, fT, fdT, fP, fQ, locate, sel, onExpo
   const CAT = { thermal: 'Thermal', pressure: 'Pressure', airflow: 'Airflow', model: 'Model' };
   const minDP = sum.dP?.length ? Math.min(...sum.dP) : NaN, maxDP = sum.dP?.length ? Math.max(...sum.dP) : NaN;
   const na = numericalAssessment(model, result);
+  const eng = engineeringAssessment(model, result, sum, mg ?? marginsOf(inp)), th = eng.items.find((x) => x.key === 'thermal');
+  const tgo = /below/.test(th.finding) ? minIn && { kind: 'rack', id: minIn.id } : find.go ?? (hotS ? { kind: 'server', rack: hotS.rack, n: hotS.n } : r.worst && { kind: 'rack', id: r.worst.id });
+  const findT = find.c !== 'ok' && find.k !== 'Supply airflow' && (th.status === 'fail') === (find.c === 'bad');
+  const tgl = tgo && `Locate ${tgo.kind === 'server' ? `${tgo.rack} #${tgo.n}` : tgo.id}`;
   const pbRows = pressureBands({ ...rec, result, sum, inp }, model, 5);
-  const cont = inp.containment !== 'none', numOk = na.converged && ckOk;
-  const presChk = cont && (lowN > 0 || !na.pressureOk);
-  const presFind = !cont ? 'Not assessed, no containment' : lowN > 0 || na.pressureOk ? `${fP(minDP)} minimum` : !na.resolved ? 'Aisle under-resolved' : 'Δp not converged';
-  const numFind = numOk ? 'Converged' : na.legacy ? 'Earlier solver version' : !result.converged ? (na.failed.length ? `${na.failed.join(', ')} not converged` : 'Not converged') : 'Balance outside 2 %';
+  const cont = inp.containment !== 'none';
   const grpRows = na.groups.map((g) => [g.label, g.ok === null ? 'not monitored' : g.ok ? 'met' : `not met: ${g.items.filter((x) => !x.ok).map((x) => x.name.toLowerCase()).join(', ')}`]);
   const KV = ({ rows }) => <table className="ws-kv ws-akv"><tbody>{rows.map(([k, v]) => <tr key={k}><th>{k}</th><td>{v}</td></tr>)}</tbody></table>;
   const hotR = sum.racks.map((k, n) => ({ id: model.racks[n].id, t: k.tIn })).sort((p, q) => q.t - p.t).slice(0, 5);
   const hotSv = [...S].sort((p, q) => q.tIn - p.tIn).slice(0, 5);
-  const V = { pass: ['Pass', 'ok'], warning: ['Above recommended', 'warn'], fail: ['Fail', 'bad'] };
   const isSel = (x) => sel && (x.kind === 'rack' ? sel.kind === 'rack' && sel.id === x.id : sel.kind === 'server' && sel.rack === x.rack && sel.n === x.n);
   const Row = ({ k, sub, v, t }) => { const [a, cl] = st(t); return <tr><th>{k}{sub && <small>{sub}</small>}</th><td className={cl === 'ok' ? '' : `s-${cl}`}>{v}</td><td className={`ws-st s-${cl}`}>{a}</td></tr>; };
   const flag = (bad, warn, txt) => (bad ? <td className="ws-st s-bad">{txt}</td> : warn ? <td className="ws-st s-warn">{txt}</td> : <td className="ws-st" />);
   return <><div className={`ws-resb${stale ? ' stale' : ''}`}>
     {stale && <div className="ws-outd" role="status"><b>Results outdated — rerun required</b><span>Inputs changed after this run.</span></div>}
-    <h3 className="ws-rh ws-rh0">Engineering assessment<Tip k="Engineering assessment" t={`${lims} Pressure: cold-to-hot static pressure difference at each rack (contained halls). Numerical: solver convergence and energy / mass balance; convergence alone does not mean acceptable performance.`} /></h3>
-    <table className="ws-asmt"><thead><tr><th>Assessment</th>{!narrow && <th>Finding</th>}<th>Status</th></tr></thead><tbody>
-      <tr><th>{narrow ? 'Thermal performance' : 'Thermal'}</th>{!narrow && <td>{find.f}</td>}<td className={`ws-st s-${find.c}`}>{find.s}</td></tr>
-      <tr><th>{narrow ? 'Pressure differential' : 'Pressure'}</th>{!narrow && <td>{presFind}</td>}<td className={`ws-st s-${!cont ? 'na' : presChk ? 'warn' : 'ok'}`}>{!cont ? 'N/A' : presChk ? 'CHECK' : 'PASS'}</td></tr>
-      <tr><th>{narrow ? 'Numerical convergence' : 'Numerical'}</th>{!narrow && <td>{numFind}</td>}<td className={`ws-st s-${numOk ? 'ok' : 'warn'}`}>{numOk ? 'PASS' : 'CHECK'}</td></tr>
+    <h3 className="ws-rh ws-rh0">Engineering assessment<Tip k="Engineering assessment" t={`Seven items assessed independently; overall = the worst. ${lims} Screening margins (preliminary policies, Advanced settings): ${marginText(eng.margins)}. INCONCLUSIVE: run not converged. NOT ASSESSED: input missing or not in this scenario; without a unit capacity the overall result is at most CHECK.`} /></h3>
+    <table className="ws-asmt ws-asmt7"><thead><tr><th>Assessment</th><th>Status</th></tr></thead><tbody>
+      {eng.items.map((x) => <tr key={x.key}><th>{x.label}{!narrow && <span className="ws-af">{x.finding}</span>}</th><td className={`ws-st s-${ST_CLS[x.status]}`}>{STATUS_TEXT[x.status]}</td></tr>)}
     </tbody></table>
-    {find.c !== 'ok' && <section className={`ws-adet f-therm f-${find.c}`} role={find.c === 'bad' ? 'alert' : undefined}>
-      <h4>{narrow ? 'Thermal performance' : find.h}</h4>
-      {narrow ? <KV rows={find.kv} /> : <p>{find.t}.</p>}
-      {find.go && !stale && <span className="ws-fbtn"><button type="button" className="ws-sbtn" onClick={() => locate(find.go)}>{find.gl}</button></span>}
+    {eng.items.filter((x) => ['capacity', 'airflow', 'failure'].includes(x.key) && x.status === 'fail').map((x) => <section key={x.key} className="ws-adet f-therm f-bad" role="alert">
+      <h4>{x.label}</h4><p>{x.deficiency}</p>
+    </section>)}
+    {th.status !== 'pass' && <section className={`ws-adet f-therm f-${th.status === 'fail' ? 'bad' : 'warn'}`} role={th.status === 'fail' ? 'alert' : undefined}>
+      <h4>{narrow || !findT ? th.label : find.h}</h4>
+      {narrow ? <KV rows={findT ? find.kv : [['Finding', th.finding], ...(th.location ? [['Location', cap1(th.location)]] : [])]} /> : <p>{th.deficiency ?? th.finding}{th.location ? ` ${cap1(th.location)}.` : ''}</p>}
+      {th.status === 'inconclusive' && <p className="ws-anote">Run not converged: not a PASS until it converges.</p>}
+      {tgo && !stale && <span className="ws-fbtn"><button type="button" className="ws-sbtn" onClick={() => locate(tgo)}>{tgl}</button></span>}
     </section>}
     {lowN > 0 && <section className="ws-adet f-pres f-warn">
-      <h4>Pressure differential</h4>
+      <h4>Airflow distribution</h4>
       {narrow ? <KV rows={[['Minimum Δp', fP(minDP)], ['Affected racks', `${lowN} / ${model.racks.length}`]]} /> : <p>Negative cold-to-hot pressure differential at {lowN} of {model.racks.length} racks.</p>}
       {!stale && <span className="ws-fbtn"><button type="button" className="ws-sbtn" onClick={onShowDp}>Show on plan</button>{worstDp && <button type="button" className="ws-sbtn" onClick={() => locate({ kind: 'rack', id: worstDp }, 'dp')}>Locate {worstDp}</button>}</span>}
       <details className="ws-guide2"><summary>Affected racks and engineering guidance</summary>
@@ -1264,12 +1278,12 @@ function WsResults({ pre, rec, stale, busy, fT, fdT, fP, fQ, locate, sel, onExpo
       </details>
     </section>}
     {cont && lowN === 0 && !na.pressureOk && <section className="ws-adet f-pres f-warn">
-      <h4>Pressure differential</h4>
+      <h4>Airflow distribution</h4>
       {narrow ? <KV rows={[['Minimum Δp', fP(minDP)], ...(na.resolved ? [] : [['Cells across aisle', `${Math.min(na.aisleCells?.cold || 99, na.aisleCells?.hot || 99)} (minimum ${MIN_AISLE_CELLS})`]]), ...(na.groups[1].ok === false ? [['Δp convergence', 'not met']] : [])]} />
         : <p>{!na.resolved ? `The grid has fewer than ${MIN_AISLE_CELLS} cells across an aisle (${aisleText(na)}): read the rack pressure difference as a trend and confirm it on a finer grid.` : 'The rack pressure difference did not settle within the convergence window.'}</p>}
     </section>}
-    {!numOk && <section className="ws-adet f-num f-warn">
-      <h4>Numerical convergence</h4>
+    {!eng.reliable && <section className="ws-adet f-num f-warn">
+      <h4>Numerical reliability</h4>
       {narrow ? <KV rows={na.legacy ? [['Solver version', 'before 2026-12-18'], ['Steps', String(result.steps)]] : [...grpRows.filter((x) => x[1] !== 'met'), ...ck.filter((x) => !x.ok).map((x) => [x.name, `${pct(x.v, 2)} (limit 2 %)`]), ['Steps', String(result.steps)]]} />
         : <p>{na.legacy ? 'This result comes from an earlier solver version that checked only the rack inlet change and the global balances: run again for the full convergence assessment.' : !result.converged ? `Convergence criteria not met after ${result.steps} steps: ${grpRows.filter((x) => x[1] !== 'met').map((x) => `${x[0]} ${x[1]}`).join('; ')}.` : `Balance check outside 2 %: ${ck.filter((x) => !x.ok).map((x) => `${x.name} ${pct(x.v, 2)}`).join(', ')}.`}</p>}
       <p className="ws-anote">Treat the results as indicative until the run converges.</p>
@@ -1292,8 +1306,6 @@ function WsResults({ pre, rec, stale, busy, fT, fdT, fP, fQ, locate, sel, onExpo
     </li>)}</ol></div>}
     <details className="ws-more"><summary>Calculation details</summary>
       <table className="ws-kv"><tbody>
-        <tr><th>Rack inlets</th><td className={`s-${V[sum.rackVerdict ?? r.verdict][1]}`}>{V[sum.rackVerdict ?? r.verdict][0]}</td></tr>
-        {S.length > 0 && <tr><th>Server inlets</th><td className={`s-${V[sum.serverVerdict ?? r.verdict][1]}`}>{V[sum.serverVerdict ?? r.verdict][0]}</td></tr>}
         <tr><th>Supply / required airflow</th><td>{fQ(flow.qSup)} / {fQ(flow.qReq)}</td></tr>
         <tr><th>Solution</th><td>{result.converged ? `converged · ${result.steps} steps` : `not converged · ${result.steps} steps`}{rec.example ? ' · precomputed worked example' : ''}</td></tr>
         <tr><th>Energy · mass balance</th><td>{ck.map((x) => pct(x.v, x.name === 'Mass balance' ? 2 : 1)).join(' · ')}</td></tr>
@@ -1405,7 +1417,7 @@ function WsConsole({ tab, setTab, state, setState, busy, rec, model, problems, w
           <li>The rack pressure difference depends on the time step and the grid: at the default Quick step it can be several pascals less negative than with small steps, so it understates the recirculation risk. Read it as a trend; the temperatures are much less sensitive.</li></ul>
       </div>}
       {tab === 'analysis' && <div className="ws-an">
-        {gridChk && <GridCheck g={gridChk} fT={fT} fdT={fdT} stale={gridChk.inp !== JSON.stringify(curInp)} />}
+        {gridChk && <GridCheck g={gridChk} fT={fT} fdT={fdT} stale={gridChk.inp !== JSON.stringify(simInput(curInp))} />}
         {compare && <CompareTable compare={compare} fT={fT} onShow={onShowCont} current={curInp} />}
       </div>}
     </div>}
@@ -1801,16 +1813,26 @@ function GridCheck({ g, fT, fdT, stale }) {
 /* ---------------------------------------------------------------- results: one datasheet */
 
 const VERDICT = { pass: 'PASS', warning: 'WARNING', fail: 'FAIL' };
+/** Engineering assessment of a run with the margins of the given (current) inputs: the one source for the results
+ *  panel, the report and the Excel export. */
+const engOf = (rec, inp) => engineeringAssessment(rec.model, rec.result, rec.sum, marginsOf(inp ?? rec.inp));
+const ST_CLS = { pass: 'ok', check: 'warn', fail: 'bad', inconclusive: 'warn', na: 'na' };
+const cap1 = (t) => (t ? t[0].toUpperCase() + t.slice(1) : t);
+/** Assessment rows for the report and Excel: item, status, finding. */
+const engRows = (e) => e.items.map((x) => [x.label, STATUS_TEXT[x.status], x.finding]);
+/** Detail of every item that is not PASS (and assessed): deficiency, location, consequence, investigation, uncertainty. */
+const engDetail = (e) => e.items.filter((x) => x.status !== 'pass' && x.status !== 'na' && x.deficiency).map((x) => ({ x, parts: [['Deficiency', x.deficiency], ['Location', x.location && cap1(x.location)], ['Consequence', x.consequence], ['Recommended investigation', x.action], ['Uncertainty', x.uncertainty]].filter(([, v]) => v) }));
+const marginText = (mg) => `thermal ${mg.thermal.toFixed(1)} K, airflow ${(mg.airflow * 100).toFixed(0)} %, cooling capacity ${(mg.capacity * 100).toFixed(0)} %, recirculation ${(mg.recirc * 100).toFixed(0)} %, bypass ${(mg.bypass * 100).toFixed(0)} %`;
 
 function CompareTable({ compare, fT, onShow, current }) {
   return <div className="af-sheet af-compare">
     <div className="af-shead"><h3>Containment compared</h3><span>{compare.mode} grid · same hall, loads and airflow</span></div>
     <div className="af-tw"><table className="af-dt">
-      <thead><tr><th>Containment</th><th>Max inlet</th><th>RCI HI</th><th>RTI</th><th>Recirc.</th><th>Verdict</th><th>Conv.</th><th></th></tr></thead>
+      <thead><tr><th>Containment</th><th>Max inlet</th><th>RCI HI</th><th>RTI</th><th>Recirc.</th><th>Assessment</th><th>Conv.</th><th></th></tr></thead>
       <tbody>{compare.rows.map(({ cont, rec }) => {
         const r = rec.sum.res;
         return <tr key={cont}><th scope="row">{CONT_SHORT[cont]}</th><td>{fT(r.maxInlet)}</td><td>{fmtN(Math.max(0, r.rciHi), 0)} %</td><td>{fmtN(r.rti, 0)} %</td><td>{pct(r.recircAvg)}</td>
-          <td><span className={`af-stamp s-${r.verdict}`}>{VERDICT[r.verdict]}</span></td><td>{rec.result.converged ? 'yes' : 'no'}</td>
+          <td>{(() => { const o = engOf(rec).overall; return <span className={`af-stamp s-${o === 'pass' ? 'pass' : o === 'fail' ? 'fail' : 'warning'}`}>{STATUS_TEXT[o]}</span>; })()}</td><td>{rec.result.converged ? 'yes' : 'no'}</td>
           <td><button type="button" className="af-link" onClick={() => onShow(cont)} aria-pressed={current.containment === cont}>Show</button></td></tr>;
       })}</tbody>
     </table></div>
@@ -1845,12 +1867,12 @@ function inputTable(inp0, sys) {
   ];
 }
 
-function resultTable(rec, sys) {
+function resultTable(rec, sys, inp) {
   const { sum, model, result } = rec, r = sum.res, uT = UNITS[sys].T, uQ = UNITS[sys].Q;
   const t = (c) => +uT.fromSI(c).toFixed(1);
   const pa = (x) => (sys === 'SI' ? +x.toFixed(2) : +(x / 249.089).toFixed(4)), paU = sys === 'SI' ? 'Pa' : 'in. w.g.';
   return [
-    ['Verdict', VERDICT[r.verdict], ''], ['Converged', result.converged ? 'yes' : 'no', `${result.steps} steps`],
+    ['Overall assessment', STATUS_TEXT[engOf(rec, inp).overall], ''], ['Converged', result.converged ? 'yes' : 'no', `${result.steps} steps`],
     ...numericalAssessment(model, result).groups.map((g) => [`Convergence, ${g.label.toLowerCase()}`, g.ok === null ? 'not monitored' : g.ok ? 'met' : 'NOT met', '']),
     ['Pressure result', rec.inp.containment === 'none' ? 'n/a (no containment)' : numericalAssessment(model, result).pressureOk ? 'converged, aisles resolved' : 'CHECK: trend only', aisleText(numericalAssessment(model, result))],
     ['Max rack inlet', t(r.maxInlet), `${uT.label} (${r.worst?.id ?? ''})`], ['Min rack inlet', t(Math.min(...sum.racks.map((k) => k.tIn))), uT.label],
@@ -1880,12 +1902,13 @@ function gapRows(rec) {
 }
 
 /** Design basis of the report: the general engineering assumptions behind every scenario. */
-function basisRows(rec, sys) {
+function basisRows(rec, sys, inp0) {
   const inp = rec.inp, m = rec.model, uT = UNITS[sys].T, L = limitsOf(inp), t = (c) => `${fmtN(uT.fromSI(c), 1)} ${uT.label}`;
   return [
     ['Purpose', 'Screening of the airflow and rack inlet temperatures in a data hall with a fan wall; not for detailed design.'],
     ['Validation status', VALIDATION ? 'Compared with public benchmark data (see the tool page).' : 'Not yet validated against public measured data.'],
-    ['Pass criterion', `${L.name}; verdict PASS when every rack inlet is within ${L.band ? 'the recommended range' : 'the maximum'}`],
+    ['Pass criterion', `${L.name}; inlet verdict PASS when every rack inlet is within ${L.band ? 'the recommended range' : 'the maximum'}`],
+    ['Engineering assessment', `Seven items assessed independently: cooling capacity, airflow sufficiency, thermal compliance (server and rack inlets, upper and lower limits), airflow distribution, recirculation and bypass, equipment failure, numerical reliability. Overall = the worst item; INCONCLUSIVE when the run is not converged; at most CHECK when no unit capacity is entered. Screening margins (preliminary policies): ${marginText(marginsOf(inp0 ?? inp))}.`],
     ['Server inlet', `Air in front of the rack face averaged over each server's height (${serverCount(inp)} servers per rack)${(inp.rackGaps ?? 'fixed') === 'pressure' ? ', mixed with the hot air recirculating through the rack gaps of its height band (pressure-driven)' : ', plus the fixed rack-gap recirculation rise'}`],
     ['Air properties', `Moist air ρ = ${m.flow.rho.toFixed(4)} kg/m³ (${t(inp.tRho ?? inp.tSup)}, ${inp.rh ?? 50} % RH, ${fmtN(UNITS[sys].L.fromSI(inp.altitude), 0)} ${UNITS[sys].L.label}); cp = 1006 J/(kg·K)`],
     ['Rack airflow', 'q = air-cooled load / (ρ · cp · server ΔT), per rack; liquid-cooled share not in the room air'],
@@ -1923,7 +1946,7 @@ function kpiRows(list, sys) {
   const uT = UNITS[sys].T, uQ = UNITS[sys].Q, K = list.map((x) => kpis(x.rec)), t = (c) => +uT.fromSI(c).toFixed(1);
   return [
     ['Type', ...list.map((x) => TYPE_LABEL[x.s.type])],
-    ['Verdict', ...list.map((x) => VERDICT[x.rec.sum.res.verdict])],
+    ['Assessment', ...list.map((x) => STATUS_TEXT[engOf(x.rec, x.s.inp).overall])],
     [`Max rack inlet (${uT.label})`, ...K.map((k) => t(k.maxInlet))], [`Max server inlet (${uT.label})`, ...K.map((k) => t(k.maxServer))],
     ['RCI HI (%)', ...K.map((k) => +Math.max(0, k.rciHi).toFixed(1))], ['RTI (%)', ...K.map((k) => +k.rti.toFixed(1))],
     ['Airflow ratio', ...K.map((k) => +k.ar.toFixed(3))], ['Units running', ...K.map((k) => k.running)], [`Airflow per unit (${uQ.label})`, ...K.map((k) => +uQ.fromSI(k.qEach).toFixed(DEC[sys].Q))],
@@ -1945,7 +1968,9 @@ function sheets(list, active, sys, meta, kind = 'full') {
       [{ v: 'Run', b: true }, { v: 'Rack load (kW)', b: true }, { v: `Max server inlet (${uT.label})`, b: true }, { v: 'Status', b: true }], ...x.s.search.history.map((h, i) => [i + 1, +h.kW.toFixed(1), +uT.fromSI(h.tMax).toFixed(1), h.pass ? 'PASS' : 'FAIL']));
     const diff = n > 0 ? inputDiff(inp, ref.rec.inp, sys) : [];
     return { name: sheetName(n + 1, x.s.name), head: [0], widths: [36, 18, 18, 18, 16, 16], rows: [[`S${n + 1}. ${x.s.name} – ${TYPE_LABEL[x.s.type]}`], [REPORT_FOOT], ...(r.example ? [[`Results source: precomputed worked example (generated ${r.example.generated}, solver build ${r.example.build}, identical inputs)`]] : []),
-      [{ v: 'Result', b: true }, { v: 'Value', b: true }, { v: 'Unit', b: true }], ...resultTable(r, sys),
+      [{ v: 'Engineering assessment', b: true }, { v: 'Status', b: true }, { v: 'Finding', b: true }], ...engRows(engOf(r, x.s.inp)),
+      ...(full ? engDetail(engOf(r, x.s.inp)).flatMap(({ x: it, parts }) => parts.map(([k, v]) => [it.label, k, v])) : []),
+      [], [{ v: 'Result', b: true }, { v: 'Value', b: true }, { v: 'Unit', b: true }], ...resultTable(r, sys, x.s.inp),
       ...(diff.length ? [[], [{ v: `Inputs changed vs ${ref.s.name}`, b: true }, { v: ref.s.name, b: true }, { v: x.s.name, b: true }, { v: 'Unit', b: true }], ...diff] : []),
       [], [{ v: 'Hottest servers', b: true }], [{ v: 'No.', b: true }, { v: 'Rack', b: true }, { v: 'Server', b: true }, { v: 'Height', b: true }, { v: `Inlet (${uT.label})`, b: true }, { v: 'Load (kW)', b: true }], ...hottestServers(r, sys, full ? 10 : 5),
       ...(full ? [[], [{ v: 'Rack', b: true }, { v: 'Row', b: true }, { v: 'Position', b: true }, { v: `Inlet (${uT.label})`, b: true }, { v: `Cold-to-hot (${paU})`, b: true }],
@@ -1954,7 +1979,7 @@ function sheets(list, active, sys, meta, kind = 'full') {
   });
   return [
     { name: 'Cover', head: [0, 8], widths: [24, 16, 50, 20], rows: [['Data Hall Airflow Simulation – report'], [REPORT_FOOT], [], ...coverRows(meta), [], [], ['Revision', 'Date', 'Description', 'Prepared by'], ...(meta.history.length ? meta.history.map((h) => [h.rev, h.date, h.desc, h.by]) : [[meta.rev || '–', meta.date, 'Issue', meta.by || '']]), [], ['oenergylab.com']] },
-    { name: 'Design basis', head: [0, 2], widths: [24, 110], rows: [['Design basis and assumptions'], [REPORT_FOOT], ['Item', 'Basis'], ...basisRows(active.rec, sys), [], [{ v: 'Input (active scenario)', b: true }, { v: 'Value', b: true }, { v: 'Unit', b: true }], ...inputTable(active.rec.inp, sys)] },
+    { name: 'Design basis', head: [0, 2], widths: [24, 110], rows: [['Design basis and assumptions'], [REPORT_FOOT], ['Item', 'Basis'], ...basisRows(active.rec, sys, active.s.inp), [], [{ v: 'Input (active scenario)', b: true }, { v: 'Value', b: true }, { v: 'Unit', b: true }], ...inputTable(active.rec.inp, sys)] },
     ...(list.length > 1 ? [{ name: 'Scenarios', head: [0, 2], widths: [30, ...list.map(() => 20)], rows: [['Scenarios compared'], [REPORT_FOOT], ['Parameter', ...list.map((x) => x.s.name)], ...kpiRows(list, sys)] }] : []),
     ...scen,
     ...(full ? [{ name: 'Assumptions', head: [0], widths: [120], rows: [['Model assumptions (active scenario)'], ...active.rec.model.assumptions.map((a) => [a]), [], [REPORT_FOOT], ['Solver based on the open-source Fast Fluid Dynamics program (Purdue University / University of Miami), distributed with the LBNL Modelica Buildings Library.']] }] : []),
@@ -2055,15 +2080,18 @@ async function openReport(list, active, sys, meta, opts = {}) {
 <div class="disc"><b>${esc(REPORT_FOOT)}.</b> ${esc(REPORT_NOTE.replace(/^Screening model[^.]*\.\s*/, ''))} ${list.length} scenario(s): ${list.map((x) => esc(x.s.name)).join(', ')}.${list.some((x) => x.rec?.example) ? ' Results marked as the worked example are a precomputed run of the same solver with identical inputs.' : ''}</div>
 <div class="rh"><h3>Revision history</h3>${tb(hist.map((h) => [h.rev, h.date, h.desc, h.by]), ['Rev', 'Date', 'Description', 'Prepared by'])}</div></section>`;
   const verdictCls = (v) => (v === 'pass' ? 'pass' : v === 'warning' ? 'warn' : 'fail');
+  const engCls = (o) => (o === 'pass' ? 'pass' : o === 'fail' ? 'fail' : 'warn');
   const tbv = (rows, head) => `<table><thead><tr>${head.map((x) => `<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((x, i) => `<td${i > 0 && typeof x === 'number' ? ' class="v"' : ''}>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
   let fn = 0;
   const scenHtml = list.map((x, n) => {
     const r = x.rec, ref = list[0], diff = n > 0 ? inputDiff(r.inp, ref.rec.inp, sys) : [];
     const base = x.s.type === 'mitigation' ? list.find((y) => y.s.id === x.s.baseId) : null;
     let h = `<h2 class="newp">${n + 3}. Scenario S${n + 1}: ${esc(x.s.name)} – ${esc(TYPE_LABEL[x.s.type])}</h2>
-<div class="disc ${verdictCls(r.sum.res.verdict)}"><b>${VERDICT[r.sum.res.verdict]}</b> · max rack inlet ${tF(r.sum.res.maxInlet)} · max server inlet ${tF(kpis(r).maxServer)} · criterion ${esc(limitsOf(r.inp).name)} · ${r.result.converged ? `converged in ${r.result.steps} steps` : 'NOT converged'}</div>
+<div class="disc ${engCls(engOf(r, x.s.inp).overall)}"><b>${STATUS_TEXT[engOf(r, x.s.inp).overall]}</b> · max rack inlet ${tF(r.sum.res.maxInlet)} · max server inlet ${tF(kpis(r).maxServer)} · criterion ${esc(limitsOf(r.inp).name)} · ${r.result.converged ? `converged in ${r.result.steps} steps` : 'NOT converged'}</div>
 ${full && diff.length ? `<h3>Inputs changed vs S1 ${esc(ref.s.name)}</h3>${tb(diff, ['Input', ref.s.name, x.s.name, 'Unit'])}` : ''}
-<h3>Results</h3>${tbv(resultTable(r, sys), ['Result', 'Value', 'Unit'])}
+<h3>Engineering assessment</h3>${tbv(engRows(engOf(r, x.s.inp)), ['Assessment', 'Status', 'Finding'])}
+${full && engDetail(engOf(r, x.s.inp)).length ? `<ul class="engd">${engDetail(engOf(r, x.s.inp)).map(({ x: it, parts }) => `<li><b>${esc(it.label)}: ${STATUS_TEXT[it.status]}.</b> ${parts.map(([k, v]) => `${esc(k)}: ${esc(v)}`).join(' · ')}</li>`).join('')}</ul>` : ''}
+<h3>Results</h3>${tbv(resultTable(r, sys, x.s.inp), ['Result', 'Value', 'Unit'])}
 ${fig(++fn, `${x.s.name}: temperature, plan at 1.2 m`, mapImage(r, 'plan', 1.2, sys, 1))}
 ${full && r.sum.worstRow?.length ? `<h3>Rack inlets, hottest row (row ${r.sum.worstRow[0].row + 1})</h3>${inletChartSvg([{ name: x.s.name, vals: r.sum.worstRow.map((k) => k.tIn) }], r.sum.worstRow.map((k) => k.id), limitsOf(r.inp), sys)}${(() => { const sm = serverMapSvg(r, r.sum.worstRow[0].row, sys); return sm ? `<figure>${sm}<figcaption>Figure ${++fn}. ${esc(x.s.name)}: server inlet temperatures on the rack fronts, row ${r.sum.worstRow[0].row + 1}</figcaption></figure>` : ''; })()}` : ''}
 <h3>Hottest servers</h3>${tbv(hottestServers(r, sys, full ? 10 : 5), ['No.', 'Rack', 'Server', 'Height', `Inlet (${uTl})`, 'Load (kW)'])}`;
@@ -2082,11 +2110,11 @@ ${full && r.sum.worstRow?.length ? `<h3>Rack inlets, hottest row (row ${r.sum.wo
     return `<h2 class="newp">${sn++}. Scenario comparison</h2>${tbv(kpiRows(cmpL, sys), ['Parameter', ...cmpL.map((y) => y.s.name)])}
 ${same ? `<h3>Rack inlet temperature, all racks</h3>${inletChartSvg(cmpL.map((y) => ({ name: y.s.name, vals: y.rec.sum.racks.map((k) => k.tIn) })), ids, limitsOf(ref.rec.inp), sys)}` : ''}
 ${cmpL.slice(1).map((y) => fig(++fn, `ΔT = ${y.s.name} − ${ref.s.name}, plan at 1.2 m (blue cooler, red warmer, ±4 K)`, mapImage(y.rec, 'plan', 1.2, sys, 0, null, { kind: 'dT', at: (a, b2, c) => sampleT(y.rec.field, a, b2, c) - sampleT(ref.rec.field, a, b2, c), lo: -4, hi: 4, bands: 16 }))).join('')}`; })() : '';
-  const contHtml = opts.compare ? `<h2>${sn++}. Containment comparison</h2><p class="sub">${esc(opts.compare.mode)} grid; same hall, loads and airflow.</p>${tbv(opts.compare.rows.map(({ cont, rec: c }) => [CONT_SHORT[cont], tF(c.sum.res.maxInlet), `${fmtN(Math.max(0, c.sum.res.rciHi), 0)} %`, `${fmtN(c.sum.res.rti, 0)} %`, `${fmtN(c.sum.res.recircAvg * 100, 0)} %`, VERDICT[c.sum.res.verdict], c.result.converged ? 'yes' : 'no']), ['Containment', 'Max inlet', 'RCI HI', 'RTI', 'Recirculation', 'Verdict', 'Converged'])}` : '';
+  const contHtml = opts.compare ? `<h2>${sn++}. Containment comparison</h2><p class="sub">${esc(opts.compare.mode)} grid; same hall, loads and airflow.</p>${tbv(opts.compare.rows.map(({ cont, rec: c }) => [CONT_SHORT[cont], tF(c.sum.res.maxInlet), `${fmtN(Math.max(0, c.sum.res.rciHi), 0)} %`, `${fmtN(c.sum.res.rti, 0)} %`, `${fmtN(c.sum.res.recircAvg * 100, 0)} %`, STATUS_TEXT[engOf(c).overall], c.result.converged ? 'yes' : 'no']), ['Containment', 'Max inlet', 'RCI HI', 'RTI', 'Recirculation', 'Assessment', 'Converged'])}` : '';
   const findings = list.map((x, n) => { const r = x.rec, k = kpis(r), lim = limitsOf(r.inp), low = r.sum.lowDP?.length ?? 0;
-    return `<li><b>S${n + 1} ${esc(x.s.name)}: ${VERDICT[r.sum.res.verdict]}</b> · max server inlet ${tF(k.maxServer)} (limit ${tF(lim.recMax)} recommended, ${tF(lim.allMax)} allowable) · hottest rack ${esc(r.sum.res.worst?.id ?? '–')} · RCI HI ${fmtN(Math.max(0, k.rciHi), 0)} % · airflow ratio ${fmtN(k.ar, 2)}${low ? ` · ${low} rack${low > 1 ? 's' : ''} with the hot side above the cold side` : ''}${r.result.converged ? '' : ` · <b>not converged</b>${numericalAssessment(r.model, r.result).failed.length ? ` (${numericalAssessment(r.model, r.result).failed.join(', ').toLowerCase()})` : ''}`}${r.inp.containment !== 'none' && !numericalAssessment(r.model, r.result).pressureOk ? ` · rack pressure: trend only (${numericalAssessment(r.model, r.result).resolved ? 'not converged' : 'aisle under-resolved'})` : ''}</li>`; }).join('');
+    return `<li><b>S${n + 1} ${esc(x.s.name)}: ${STATUS_TEXT[engOf(r, x.s.inp).overall]}</b> · max server inlet ${tF(k.maxServer)} (limit ${tF(lim.recMax)} recommended, ${tF(lim.allMax)} allowable) · hottest rack ${esc(r.sum.res.worst?.id ?? '–')} · RCI HI ${fmtN(Math.max(0, k.rciHi), 0)} % · airflow ratio ${fmtN(k.ar, 2)}${low ? ` · ${low} rack${low > 1 ? 's' : ''} with the hot side above the cold side` : ''}${r.result.converged ? '' : ` · <b>not converged</b>${numericalAssessment(r.model, r.result).failed.length ? ` (${numericalAssessment(r.model, r.result).failed.join(', ').toLowerCase()})` : ''}`}${r.inp.containment !== 'none' && !numericalAssessment(r.model, r.result).pressureOk ? ` · rack pressure: trend only (${numericalAssessment(r.model, r.result).resolved ? 'not converged' : 'aisle under-resolved'})` : ''}</li>`; }).join('');
   const findHtml = `<div class="disc find"><h3>Summary of findings</h3><ul>${findings}</ul></div>`;
-  const bodyHtml0 = `<h2>1. Design basis and assumptions</h2>${tb(basisRows(rec, sys), ['Item', 'Basis'])}<p class="sub">Detailed model assumptions in Appendix B; every input of each scenario in its section and in Appendix A.</p>
+  const bodyHtml0 = `<h2>1. Design basis and assumptions</h2>${tb(basisRows(rec, sys, active.s.inp), ['Item', 'Basis'])}<p class="sub">Detailed model assumptions in Appendix B; every input of each scenario in its section and in Appendix A.</p>
 <h2>2. Scenarios</h2>${list.length > 1 ? tbv(kpiRows(list, sys), ['Parameter', ...list.map((x, n) => `S${n + 1} ${x.s.name}`)]) : `<p>One scenario: ${esc(list[0].s.name)}.</p>`}
 ${rec.sum.hints.length ? `<h3>Engineering observations and recommended actions (${esc(active.s.name)})</h3><ol>${rec.sum.hints.map((h) => `<li>${esc(h.text)}</li>`).join('')}</ol>` : ''}
 ${scenHtml}${full ? cmpHtml + contHtml : ''}`;

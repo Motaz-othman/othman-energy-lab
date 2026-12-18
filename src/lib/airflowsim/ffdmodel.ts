@@ -70,6 +70,9 @@ export interface HallInput {
   qMax?: number | null; capKW?: number | null; margin?: number;
   /** Units switched off (failed), by index: side × (units per side) + position along the wall. */
   unitsOff?: number[];
+  /** Screening margins of the engineering assessment (preliminary policies, engineering.ts); unset = default
+   *  (2 K, 5 %, 10 %, 10 %, 20 %). They change the assessment only, never the simulation. */
+  engThermalK?: number | null; engAirflowPct?: number | null; engCapacityPct?: number | null; engRecircPct?: number | null; engBypassPct?: number | null;
   /** Load of single racks, kW, by rack id (e.g. "R2-05"); racks not listed carry pRackKW. */
   rackKW?: Record<string, number>;
   /** Air-cooled share of the rack load, % (hybrid racks; the rest goes to liquid cooling and is not in the room). Default 100. */
@@ -332,6 +335,11 @@ export function checkInput(input: HallInput): string[] {
   if (!(inp.pRackKW >= 0)) e.push('Load per rack must be zero or more.');
   if (inp.cls === 'Custom' && !((inp.customMax ?? 27) > 15 && (inp.customMax ?? 27) < 60)) e.push('Custom maximum server inlet: 15 to 60 °C.');
   if (inp.rh != null && !(inp.rh >= 0 && inp.rh <= 100)) e.push('Relative humidity: 0 to 100 %.');
+  if (inp.engThermalK != null && !(inp.engThermalK >= 0 && inp.engThermalK <= 10)) e.push('Thermal margin: 0 to 10 K.');
+  if (inp.engAirflowPct != null && !(inp.engAirflowPct >= 0 && inp.engAirflowPct <= 50)) e.push('Airflow margin: 0 to 50 %.');
+  if (inp.engCapacityPct != null && !(inp.engCapacityPct >= 0 && inp.engCapacityPct <= 50)) e.push('Capacity margin: 0 to 50 %.');
+  if (inp.engRecircPct != null && !(inp.engRecircPct >= 0 && inp.engRecircPct <= 100)) e.push('Recirculation threshold: 0 to 100 %.');
+  if (inp.engBypassPct != null && !(inp.engBypassPct >= 0 && inp.engBypassPct <= 100)) e.push('Bypass threshold: 0 to 100 %.');
   if (inp.rackH >= inp.H - 0.2) e.push('Racks must be at least 0.2 m lower than the ceiling.');
   if (!(inp.fwTop > inp.fwBottom && inp.fwBottom >= 0 && inp.fwTop <= inp.H)) e.push('Fan wall unit discharge must lie between the floor and the ceiling.');
   if (inp.unitW != null && !(inp.unitW >= 0.5 && inp.unitW <= 6)) e.push('Unit width: 0.5 to 6 m.');

@@ -4,6 +4,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { SCEN_TYPES, kpis, rackIds } from '../lib/airflowsim/scenarios';
 import { sampleT } from '../lib/airflowsim/field';
+import { engineeringAssessment, marginsOf, STATUS_TEXT } from '../lib/airflowsim/engineering';
+const overallOf = (x) => engineeringAssessment(x.rec.model, x.rec.result, x.rec.sum, marginsOf(x.s.inp ?? x.rec.inp)).overall;
 import { drawView, viewHeight } from './airflowDraw.js';
 
 const TYPE = Object.fromEntries(SCEN_TYPES);
@@ -119,7 +121,7 @@ export function ScenarioCompare({ list, z, lim, fT, fdT, fQ, fP, sys, onRunMissi
         <tbody>{rows.map(([name, f, v, u]) => <tr key={name}><td>{name}</td>{K.map((k, n) => <td key={n} className="v">{f(k)}</td>)}
           {K.slice(1).map((k, n) => { const d = v(k) - v(K[0]); const worse = (u === 'T' && d > 0.05) || (name === 'RCI HI' && d < -0.5); const better = (u === 'T' && d < -0.05) || (name === 'RCI HI' && d > 0.5);
             return <td key={`d${n}`} className={`v ${worse ? 'x-fail' : better ? 'x-ok' : ''}`}>{delta(d, u)}</td>; })}</tr>)}
-          <tr><td>Verdict</td>{ran.map((x) => <td key={x.s.id} className={`st x-${x.rec.sum.res.verdict === 'pass' ? 'ok' : x.rec.sum.res.verdict === 'warning' ? 'check' : 'fail'}`}>{x.rec.sum.res.verdict.toUpperCase()}</td>)}{ran.slice(1).map((x) => <td key={`d${x.s.id}`} />)}</tr>
+          <tr><td>Assessment</td>{ran.map((x) => { const o = overallOf(x); return <td key={x.s.id} className={`st x-${o === 'pass' ? 'ok' : o === 'fail' ? 'fail' : 'check'}`}>{STATUS_TEXT[o]}</td>; })}{ran.slice(1).map((x) => <td key={`d${x.s.id}`} />)}</tr>
         </tbody></table>
       <div className="af-chartbar"><b>Rack inlets, all racks</b></div>
       <InletChart ran={ran} list={list} lim={lim} fT={fT} />

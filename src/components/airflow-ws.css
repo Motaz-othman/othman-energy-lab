@@ -536,11 +536,18 @@ body.ws-dragging, body.ws-dragging * { user-select: none !important; }
 .af-ws .ws-ana { gap: 6px; margin-top: 6px; }
 .af-ws .ws-ana button { margin: 0; }
 .af-ws .ws-asmt tbody th { padding-right: 6px; }
-.ws-asmt thead th:last-child { width: 50px; }
+.ws-asmt thead th:last-child { width: 94px; }
 .af-ws .ws-asmt th:last-child, .af-ws .ws-asmt td:last-child { padding-left: 4px; }
-.af-m .m-res .ws-asmt thead th:last-child { width: 84px; }
+.af-m .m-res .ws-asmt thead th:last-child { width: 108px; }
 .af-ws .ws-asmt tbody td:not(.ws-st) { font-size: 13px; }
-.ws-asmt thead th:first-child { width: 78px; }
+.ws-asmt thead th:first-child { width: 88px; }
 .af-ws .ws-asmt thead th:first-child { padding-right: 6px; }
 .af-m .m-res .ws-asmt thead th:first-child { width: auto; }
 .af-ws .ws-more .ws-kv td { white-space: normal; overflow-wrap: anywhere; }
+
+/* seven-item engineering assessment (2026-12-18): finding under the item, status on the right */
+.af-ws .ws-asmt.ws-asmt7 thead th:first-child { width: auto; }
+.af-ws .ws-asmt.ws-asmt7 thead th:last-child { width: 96px; }
+.af-ws .ws-asmt.ws-asmt7 tbody th { font-weight: 600; }
+.af-ws .ws-asmt.ws-asmt7 .ws-af { display: block; font-weight: 400; font-size: 12.5px; color: var(--ws-ink); margin-top: 1px; line-height: 1.35; }
+.af-m .m-res .ws-asmt.ws-asmt7 thead th:last-child { width: 112px; }

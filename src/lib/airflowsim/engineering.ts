@@ -8,29 +8,47 @@
 //          inconclusive the run is not numerically reliable (not converged, balances off, earlier solver version)
 //                       and the result is not a clear failure
 //          na           not assessed (input not entered, or not applicable to this scenario)
-// Overall: the worst assessed item, in the order fail > inconclusive > check > pass.
+// Overall: the worst assessed item, in the order fail > inconclusive > check > pass; CHECK at least when the cooling
+// capacity is not assessed (no unit capacity entered), so a missing capacity can never end in an overall PASS.
 //
-// The margins are engineering margins (a policy), not a numerical uncertainty: no uncertainty value from a single
-// benchmark is applied here. PROPOSED values, to be confirmed in the Phase 1 review.
+// The margins and thresholds are PRELIMINARY SCREENING POLICIES (engineering margins agreed 2026-12-18), not numerical
+// uncertainty values: no uncertainty from a single benchmark is applied. Each can be changed under Advanced settings.
 import { limitsOf, type HallResults, type RackResult } from './metrics';
 import { numericalAssessment, type NumericalAssessment } from './assessment';
 import type { FfdModel, HallInput } from './ffdmodel';
 import type { RunResult } from './ffdrunner';
 
-export const ENG = {
-  /** Thermal: PASS needs every inlet at least this far inside the pass limit (recommended range), K. */
-  thermalMargin: 1.0,
-  /** Airflow: PASS needs running supply / required airflow of at least 1 + this. */
-  airflowMargin: 0.05,
-  /** Capacity: PASS needs the load at or below (1 − this) × the running capacity. */
-  capacityMargin: 0.1,
-  /** Recirculation: CHECK when the worst rack draws more than this share of exhaust air. */
-  recircCheck: 0.1,
-  /** Bypass: CHECK when more than this share of the supply returns without passing a rack. */
-  bypassCheck: 0.2,
-  /** Energy and mass balance tolerance for a reliable run. */
-  balanceTol: 0.02,
-} as const;
+/** Screening margins and thresholds (preliminary policies). */
+export interface Margins {
+  /** Thermal: PASS needs every inlet at least this far inside the recommended range, K. */
+  thermal: number;
+  /** Airflow: PASS needs running supply / required airflow of at least 1 + this (fraction). */
+  airflow: number;
+  /** Capacity: PASS needs the load at or below (1 − this) × the running capacity (fraction). */
+  capacity: number;
+  /** Recirculation: CHECK when the worst rack draws more than this share of exhaust air (fraction). */
+  recirc: number;
+  /** Bypass: CHECK when more than this share of the supply returns without passing a rack (fraction). */
+  bypass: number;
+}
+export const DEFAULT_MARGINS: Margins = { thermal: 2.0, airflow: 0.05, capacity: 0.1, recirc: 0.1, bypass: 0.2 };
+/** Energy and mass balance tolerance for a reliable run (same as the balance checks of the results). */
+export const BALANCE_TOL = 0.02;
+/** Input fields of the margins (K and %), unset = default; they change the assessment only, never the simulation. */
+export const MARGIN_KEYS = ['engThermalK', 'engAirflowPct', 'engCapacityPct', 'engRecircPct', 'engBypassPct'] as const;
+const okNum = (v: unknown, lo: number, hi: number) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+export function marginsOf(inp: Partial<Record<(typeof MARGIN_KEYS)[number], number | null>>): Margins {
+  const d = DEFAULT_MARGINS;
+  return {
+    thermal: okNum(inp.engThermalK, 0, 10) ? inp.engThermalK! : d.thermal,
+    airflow: okNum(inp.engAirflowPct, 0, 50) ? inp.engAirflowPct! / 100 : d.airflow,
+    capacity: okNum(inp.engCapacityPct, 0, 50) ? inp.engCapacityPct! / 100 : d.capacity,
+    recirc: okNum(inp.engRecircPct, 0, 100) ? inp.engRecircPct! / 100 : d.recirc,
+    bypass: okNum(inp.engBypassPct, 0, 100) ? inp.engBypassPct! / 100 : d.bypass,
+  };
+}
+/** Input without the assessment policies: two inputs that differ only in the margins give the same simulation. */
+export function simInput<T extends object>(inp: T): T { const o: Record<string, unknown> = { ...inp }; for (const k of MARGIN_KEYS) delete o[k]; return o as T; }
 
 export type EngStatus = 'pass' | 'check' | 'fail' | 'inconclusive' | 'na';
 export type EngKey = 'capacity' | 'airflow' | 'thermal' | 'distribution' | 'recirculation' | 'failure' | 'numerical';
@@ -46,7 +64,7 @@ export interface EngItem {
   key: EngKey; label: string; status: EngStatus; finding: string;
   deficiency?: string; location?: string; consequence?: string; action?: string; uncertainty?: string;
 }
-export interface EngAssessment { items: EngItem[]; overall: EngStatus; reliable: boolean; numerical: NumericalAssessment }
+export interface EngAssessment { items: EngItem[]; overall: EngStatus; reliable: boolean; numerical: NumericalAssessment; margins: Margins }
 
 const RANK: Record<EngStatus, number> = { na: -1, pass: 0, check: 1, inconclusive: 2, fail: 3 };
 export const worstStatus = (s: EngStatus[]): EngStatus => s.reduce<EngStatus>((w, x) => (RANK[x] > RANK[w] ? x : w), 'pass');
@@ -64,10 +82,10 @@ export function rackGroups(ids: string[], max = 3): string {
 type Sum = { racks: RackResult[]; servers?: Array<{ rack: string; n: number; tIn: number }>; dP: number[]; lowDP: string[]; res: HallResults; farEndHot: boolean };
 type Model = Pick<FfdModel, 'flow' | 'heatKW' | 'running' | 'standby' | 'units' | 'qEach' | 'capped' | 'aisleCells' | 'racks'> & { input: HallInput };
 
-export function engineeringAssessment(m: Model, r: Pick<RunResult, 'converged' | 'assessment' | 'history'>, s: Sum): EngAssessment {
+export function engineeringAssessment(m: Model, r: Pick<RunResult, 'converged' | 'assessment' | 'history'>, s: Sum, mg: Margins = marginsOf(m.input as never)): EngAssessment {
   const inp = m.input, lim = limitsOf(inp), na = numericalAssessment(m, r);
   const hl = r.history[r.history.length - 1];
-  const balOk = !!hl && Math.abs(hl.heat - 1) <= ENG.balanceTol && hl.imbalance <= ENG.balanceTol;
+  const balOk = !!hl && Math.abs(hl.heat - 1) <= BALANCE_TOL && hl.imbalance <= BALANCE_TOL;
   const reliable = na.converged && balOk;
   const notRel = 'The run is not numerically reliable (see Numerical reliability): the values may change on a converged run.';
   const f1 = (v: number) => v.toFixed(1), f2 = (v: number) => v.toFixed(2);
@@ -76,13 +94,13 @@ export function engineeringAssessment(m: Model, r: Pick<RunResult, 'converged' |
   /* 1. cooling capacity: from the inputs; the solver supplies air at the set temperature whatever the capacity,
         so the temperatures can never show a capacity shortfall */
   const cap = inp.capKW != null && inp.capKW > 0 ? m.running * inp.capKW : null, load = m.heatKW;
-  if (cap == null) items.push({ key: 'capacity', label: ENG_LABEL.capacity, status: 'na', finding: 'Unit cooling capacity not entered',
+  if (cap == null) items.push({ key: 'capacity', label: ENG_LABEL.capacity, status: 'na', finding: 'Unit capacity not entered',
     consequence: 'The simulation supplies air at the set temperature regardless of capacity: the temperatures do not show a capacity shortfall.', action: 'Enter the cooling capacity per unit to assess it.' });
   else {
-    const use = load / cap, st: EngStatus = use > 1 + 1e-9 ? 'fail' : use > 1 - ENG.capacityMargin ? 'check' : 'pass';
-    items.push({ key: 'capacity', label: ENG_LABEL.capacity, status: st, finding: `${load.toFixed(0)} kW load / ${cap.toFixed(0)} kW running capacity (${(100 * use).toFixed(0)} %)`,
+    const use = load / cap, st: EngStatus = use > 1 + 1e-9 ? 'fail' : use > 1 - mg.capacity ? 'check' : 'pass';
+    items.push({ key: 'capacity', label: ENG_LABEL.capacity, status: st, finding: `Load ${(100 * use).toFixed(0)} % of capacity (${load.toFixed(0)} / ${cap.toFixed(0)} kW)`,
       ...(st === 'pass' ? {} : {
-        deficiency: st === 'fail' ? `Heat load exceeds the capacity of the ${m.running} running units by ${(load - cap).toFixed(0)} kW.` : `Less than ${(100 * ENG.capacityMargin).toFixed(0)} % capacity margin (${(100 * (1 - use)).toFixed(0)} %).`,
+        deficiency: st === 'fail' ? `Heat load exceeds the capacity of the ${m.running} running units by ${(load - cap).toFixed(0)} kW.` : `Less than ${(100 * mg.capacity).toFixed(0)} % capacity margin (${(100 * (1 - use)).toFixed(0)} %).`,
         location: 'Fan wall (all running units)',
         consequence: st === 'fail' ? 'The units cannot hold the supply temperature: the supply air, and every rack inlet, will be warmer than simulated.' : 'Little margin for load growth, fouling or high ambient conditions.',
         action: st === 'fail' ? 'Add running units or select units with more capacity; reassess the redundancy.' : 'Confirm the unit capacity at the design conditions.' }) });
@@ -90,9 +108,9 @@ export function engineeringAssessment(m: Model, r: Pick<RunResult, 'converged' |
 
   /* 2. airflow sufficiency: running supply against the rack and equipment demand; standby units are the redundancy */
   const ar = m.flow.ar, qs = m.flow.qSup, qr = m.flow.qReq;
-  const arSt: EngStatus = ar < 1 - 1e-9 ? 'fail' : ar < 1 + ENG.airflowMargin ? 'check' : 'pass';
+  const arSt: EngStatus = ar < 1 - 1e-9 ? 'fail' : ar < 1 + mg.airflow ? 'check' : 'pass';
   const withSb = inp.fanControl !== 'demand' && m.standby > 0 ? ((m.running + m.standby) * m.qEach) / qr : NaN;
-  items.push({ key: 'airflow', label: ENG_LABEL.airflow, status: arSt, finding: `Supply / required airflow ${f2(ar)}${m.capped ? ' (unit maximum applies)' : ''}`,
+  items.push({ key: 'airflow', label: ENG_LABEL.airflow, status: arSt, finding: `Supply / required ${f2(ar)}${m.capped ? ' (unit maximum)' : ''}`,
     ...(arSt === 'pass' ? {} : {
       deficiency: arSt === 'fail' ? `Running units supply ${f2(qs)} m³/s against ${f2(qr)} m³/s required (${(100 * (1 - ar)).toFixed(0)} % short).` : `Supply exceeds the demand by only ${(100 * (ar - 1)).toFixed(1)} %.`,
       location: 'Fan wall (all running units)',
@@ -106,27 +124,27 @@ export function engineeringAssessment(m: Model, r: Pick<RunResult, 'converged' |
   const racksWhere = (pred: (t: number) => boolean) => [...new Set(pts.filter((p) => pred(p.t)).map((p) => p.rack))];
   const overAll = racksWhere((t) => t > lim.allMax), underAll = racksWhere((t) => t < lim.allMin);
   const overRec = racksWhere((t) => t > lim.recMax), underRec = racksWhere((t) => t < lim.recMin);
-  const nearHi = racksWhere((t) => t > lim.recMax - ENG.thermalMargin), nearLo = racksWhere((t) => t < lim.recMin + ENG.thermalMargin);
+  const nearHi = racksWhere((t) => t > lim.recMax - mg.thermal), nearLo = racksWhere((t) => t < lim.recMin + mg.thermal);
   const exceed = Math.max(hi.t - lim.allMax, lim.allMin - lo.t);
   let th: EngItem;
   if (overAll.length || underAll.length) {
-    const high = overAll.length > 0, st: EngStatus = reliable || exceed > ENG.thermalMargin ? 'fail' : 'inconclusive';
-    th = { key: 'thermal', label: ENG_LABEL.thermal, status: st, finding: high ? `${hi.where} ${f1(hi.t)} °C, above allowable ${f1(lim.allMax)} °C` : `${lo.where} ${f1(lo.t)} °C, below allowable ${f1(lim.allMin)} °C`,
+    const high = overAll.length > 0, st: EngStatus = reliable || exceed > mg.thermal ? 'fail' : 'inconclusive';
+    th = { key: 'thermal', label: ENG_LABEL.thermal, status: st, finding: high ? `${f1(hi.t)} °C at ${hi.where}, above allowable` : `${f1(lo.t)} °C at ${lo.where}, below allowable`,
       deficiency: high ? `Inlets above the allowable maximum at ${overAll.length} rack(s); peak ${f1(hi.t)} °C at ${hi.where}.` : `Inlets below the allowable minimum at ${underAll.length} rack(s); lowest ${f1(lo.t)} °C.`,
       location: rackGroups(high ? overAll : underAll),
       consequence: high ? 'IT equipment outside its allowable inlet range: throttling, alarms or shutdown.' : 'Supply air too cold for the equipment class; condensation risk at low dew-point margin.',
       action: high ? 'Investigate the airflow and containment around the affected rows with detailed CFD; check supply airflow and temperature.' : 'Raise the supply air temperature into the recommended range.',
       uncertainty: reliable ? undefined : notRel };
   } else if (overRec.length || underRec.length) {
-    th = { key: 'thermal', label: ENG_LABEL.thermal, status: reliable ? 'check' : 'inconclusive', finding: overRec.length ? `${hi.where} ${f1(hi.t)} °C, above recommended ${f1(lim.recMax)} °C` : `${lo.where} ${f1(lo.t)} °C, below recommended ${f1(lim.recMin)} °C`,
+    th = { key: 'thermal', label: ENG_LABEL.thermal, status: reliable ? 'check' : 'inconclusive', finding: overRec.length ? `${f1(hi.t)} °C at ${hi.where}, above recommended` : `${f1(lo.t)} °C at ${lo.where}, below recommended`,
       deficiency: `Inlets outside the recommended range (within allowable) at ${(overRec.length || underRec.length)} rack(s).`, location: rackGroups(overRec.length ? overRec : underRec),
       consequence: 'Operation in the allowable range only: reduced reliability margin and higher server fan power.', action: 'Review the supply temperature, airflow and containment for the affected rows.', uncertainty: reliable ? undefined : notRel };
   } else if (nearHi.length || nearLo.length) {
-    th = { key: 'thermal', label: ENG_LABEL.thermal, status: reliable ? 'check' : 'inconclusive', finding: nearHi.length ? `${hi.where} ${f1(hi.t)} °C: ${f2(lim.recMax - hi.t)} K below the recommended ${f1(lim.recMax)} °C (margin ${f1(ENG.thermalMargin)} K)` : `${lo.where} ${f1(lo.t)} °C: ${f2(lo.t - lim.recMin)} K above the recommended ${f1(lim.recMin)} °C (margin ${f1(ENG.thermalMargin)} K)`,
-      deficiency: `Less than ${f1(ENG.thermalMargin)} K margin to the recommended limit at ${(nearHi.length || nearLo.length)} rack(s).`, location: rackGroups(nearHi.length ? nearHi : nearLo),
+    th = { key: 'thermal', label: ENG_LABEL.thermal, status: reliable ? 'check' : 'inconclusive', finding: nearHi.length ? `${f1(hi.t)} °C at ${hi.where}: ${f1(lim.recMax - hi.t)} K margin, below ${f1(mg.thermal)} K` : `${f1(lo.t)} °C at ${lo.where}: ${f1(lo.t - lim.recMin)} K margin, below ${f1(mg.thermal)} K`,
+      deficiency: `Less than ${f1(mg.thermal)} K margin to the recommended limit at ${(nearHi.length || nearLo.length)} rack(s).`, location: rackGroups(nearHi.length ? nearHi : nearLo),
       consequence: 'A small change in load, airflow or supply temperature takes these racks outside the recommended range.', action: 'Confirm on the Standard or Fine grid; consider more margin in the supply temperature or airflow.', uncertainty: reliable ? 'Screening model: inlet temperatures differ by grid and time step (see the validation document).' : notRel };
   } else {
-    th = { key: 'thermal', label: ENG_LABEL.thermal, status: reliable ? 'pass' : 'inconclusive', finding: `Peak inlet ${f1(hi.t)} °C at ${hi.where}; all within ${f1(lim.recMin)}–${f1(lim.recMax)} °C`, ...(reliable ? {} : { uncertainty: notRel }) };
+    th = { key: 'thermal', label: ENG_LABEL.thermal, status: reliable ? 'pass' : 'inconclusive', finding: `Peak ${f1(hi.t)} °C at ${hi.where}; margin ${f1(Math.min(lim.recMax - hi.t, lo.t - lim.recMin))} K`, ...(reliable ? {} : { uncertainty: notRel }) };
   }
   items.push(th);
 
@@ -136,40 +154,40 @@ export function engineeringAssessment(m: Model, r: Pick<RunResult, 'converged' |
     const low = s.lowDP, minDP = s.dP.length ? Math.min(...s.dP) : NaN;
     const unres = !na.resolved, pNot = na.groups.find((g) => g.key === 'pressure')?.ok === false;
     const unc = [unres ? `fewer than 4 grid cells across an aisle: read the rack pressure difference as a trend` : '', pNot ? 'rack pressure not settled' : '', 'rack pressure is sensitive to the time step (see the validation document)'].filter(Boolean).join('; ');
-    const st: EngStatus = !reliable && !low.length ? 'inconclusive' : low.length ? 'check' : 'pass';
-    items.push({ key: 'distribution', label: ENG_LABEL.distribution, status: st, finding: low.length ? `Negative Δp at ${low.length} of ${s.racks.length} racks (minimum ${f1(minDP)} Pa)` : `Cold side above hot side at every rack (minimum ${f1(minDP)} Pa)`,
+    const st: EngStatus = low.length ? 'check' : !reliable ? 'inconclusive' : unres || pNot ? 'check' : 'pass';
+    items.push({ key: 'distribution', label: ENG_LABEL.distribution, status: st, finding: low.length ? `Negative Δp at ${low.length} / ${s.racks.length} racks, min ${f1(minDP)} Pa` : `Δp positive at all racks, min ${f1(minDP)} Pa`,
       ...(st === 'pass' ? {} : {
-        deficiency: low.length ? `Hot side at or above the cold side at ${low.length} rack(s).` : 'Rack pressure differences not reliable.', location: low.length ? rackGroups(low) : undefined,
+        deficiency: low.length ? `Hot side at or above the cold side at ${low.length} rack(s).` : !reliable ? 'Rack pressure differences not reliable.' : 'Rack pressure difference not resolved: read it as a trend.', location: low.length ? rackGroups(low) : undefined,
         consequence: low.length ? 'Hot air can leak back to the cold side through rack and containment openings; the margin shrinks as load or leakage grows.' : undefined,
-        action: low.length ? 'Investigate a positive cold-to-hot pressure control setpoint, slightly more supply air and sealing of rack and containment openings; confirm on a finer grid.' : 'Rerun until converged.',
+        action: low.length ? 'Investigate a positive cold-to-hot pressure control setpoint, slightly more supply air and sealing of rack and containment openings; confirm on a finer grid.' : !reliable ? 'Rerun until converged.' : 'Confirm the rack pressure difference on a finer grid.',
         uncertainty: unc }) });
   } else {
     const far = s.farEndHot && s.res.maxInlet > lim.recMax;
-    items.push({ key: 'distribution', label: ENG_LABEL.distribution, status: far ? (reliable ? 'check' : 'inconclusive') : reliable ? 'pass' : 'inconclusive', finding: far ? 'Inlet temperatures rise toward the far end of the rows' : 'No far-end temperature rise above the recommended range',
+    items.push({ key: 'distribution', label: ENG_LABEL.distribution, status: far ? (reliable ? 'check' : 'inconclusive') : reliable ? 'pass' : 'inconclusive', finding: far ? 'Inlets rise toward the row ends' : 'No far-end rise above recommended',
       ...(far ? { deficiency: 'Supply air does not reach the far end of the rows.', location: rackGroups(s.racks.filter((k) => k.tIn > lim.recMax).map((k) => k.id)), consequence: 'Far-end racks leave the recommended range first as the load increases.', action: 'Investigate aisle containment or end-of-row doors.' } : {}) });
   }
 
   /* 5. recirculation and bypass (containment effectiveness) */
   const rw = s.res.recircWorst, bp = s.res.bypass;
-  const recRacks = s.racks.filter((k) => (k.tIn - inp.tSup) / (k.tIn + inp.dT - inp.tSup) > ENG.recircCheck).map((k) => k.id);
-  const rcSt: EngStatus = rw > ENG.recircCheck || bp > ENG.bypassCheck ? (reliable ? 'check' : 'inconclusive') : reliable ? 'pass' : 'inconclusive';
-  items.push({ key: 'recirculation', label: ENG_LABEL.recirculation, status: rcSt, finding: `Recirculation up to ${(100 * rw).toFixed(0)} % · bypass ${(100 * bp).toFixed(0)} %`,
+  const recRacks = s.racks.filter((k) => (k.tIn - inp.tSup) / (k.tIn + inp.dT - inp.tSup) > mg.recirc).map((k) => k.id);
+  const rcSt: EngStatus = rw > mg.recirc || bp > mg.bypass ? (reliable ? 'check' : 'inconclusive') : reliable ? 'pass' : 'inconclusive';
+  items.push({ key: 'recirculation', label: ENG_LABEL.recirculation, status: rcSt, finding: `Recirculation ${(100 * rw).toFixed(0)} % max · bypass ${(100 * bp).toFixed(0)} %`,
     ...(rcSt === 'pass' ? {} : {
-      deficiency: [rw > ENG.recircCheck ? `Up to ${(100 * rw).toFixed(0)} % exhaust air at the rack inlets (${recRacks.length} rack(s) above ${(100 * ENG.recircCheck).toFixed(0)} %).` : '', bp > ENG.bypassCheck ? `${(100 * bp).toFixed(0)} % of the supply returns without passing a rack.` : ''].filter(Boolean).join(' ') || 'Not reliable.',
+      deficiency: [rw > mg.recirc ? `Up to ${(100 * rw).toFixed(0)} % exhaust air at the rack inlets (${recRacks.length} rack(s) above ${(100 * mg.recirc).toFixed(0)} %).` : '', bp > mg.bypass ? `${(100 * bp).toFixed(0)} % of the supply returns without passing a rack.` : ''].filter(Boolean).join(' ') || 'Not reliable.',
       location: recRacks.length ? rackGroups(recRacks) : undefined,
-      consequence: rw > ENG.recircCheck ? 'Hot air reaches the rack inlets: containment or blanking is not effective.' : 'Supply air wasted: higher fan energy and lower return temperature.',
+      consequence: rw > mg.recirc ? 'Hot air reaches the rack inlets: containment or blanking is not effective.' : 'Supply air wasted: higher fan energy and lower return temperature.',
       action: cont ? 'Investigate containment leakage, end doors, blanking panels and cable openings.' : 'Investigate aisle containment, blanking panels and end-of-row doors.',
       uncertainty: reliable ? 'Recirculation and bypass come from temperatures and include the assumed blanking leakage.' : notRel }) });
 
   /* 6. equipment failure: only for a scenario with failed units; the result of that scenario */
   const failed = m.units.filter((u) => u.failed).map((u) => u.name);
-  if (!failed.length) items.push({ key: 'failure', label: ENG_LABEL.failure, status: 'na', finding: `No failed unit in this scenario · ${m.standby} standby unit(s)`, action: 'Add a unit failure scenario to assess the redundancy.' });
+  if (!failed.length) items.push({ key: 'failure', label: ENG_LABEL.failure, status: 'na', finding: `No failed unit · ${m.standby} standby`, action: 'Add a unit failure scenario to assess the redundancy.' });
   else {
     const dep = items.filter((x) => ['capacity', 'airflow', 'thermal'].includes(x.key));
     let st = worstStatus(dep.map((x) => x.status));
     if (st === 'pass' && m.standby === 0) st = 'check';
     const bad = dep.filter((x) => x.status !== 'pass' && x.status !== 'na').map((x) => x.label.toLowerCase());
-    items.push({ key: 'failure', label: ENG_LABEL.failure, status: st, finding: `${failed.join(', ')} failed · ${m.running} running, ${m.standby} standby left`,
+    items.push({ key: 'failure', label: ENG_LABEL.failure, status: st, finding: `${failed.join(', ')} failed · ${m.standby} standby left`,
       ...(st === 'pass' ? {} : {
         deficiency: bad.length ? `With ${failed.join(', ')} failed: ${bad.join(', ')} not met.` : 'Redundancy used up: no standby unit left.',
         location: failed.join(', '), consequence: st === 'fail' ? 'The hall does not survive this failure.' : 'A further failure is not covered.',
@@ -178,8 +196,10 @@ export function engineeringAssessment(m: Model, r: Pick<RunResult, 'converged' |
 
   /* 7. numerical reliability: convergence by group and the conservation balances */
   items.push({ key: 'numerical', label: ENG_LABEL.numerical, status: reliable ? 'pass' : 'inconclusive',
-    finding: reliable ? 'Converged; energy and mass balance within 2 %' : na.legacy ? 'Earlier solver version' : !na.converged ? (na.failed.length ? `${na.failed.join(', ')} not converged` : 'Not converged') : 'Balance outside 2 %',
+    finding: reliable ? 'Converged; balances within 2 %' : na.legacy ? 'Earlier solver version' : !na.converged ? (na.failed.length ? `${na.failed.join(', ')} not converged` : 'Not converged') : 'Balance outside 2 %',
     ...(reliable ? {} : { deficiency: 'Convergence or conservation criteria not met.', consequence: 'Results may change on a converged run; a PASS cannot be given.', action: 'Rerun with more steps or a finer grid; investigate oscillation.' }) });
 
-  return { items, overall: worstStatus(items.map((x) => x.status)), reliable, numerical: na };
+  let overall = worstStatus(items.map((x) => x.status));
+  if (overall === 'pass' && items.some((x) => x.key === 'capacity' && x.status === 'na')) overall = 'check';
+  return { items, overall, reliable, numerical: na, margins: mg };
 }

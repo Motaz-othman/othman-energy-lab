@@ -1,4 +1,4 @@
-# Airflow Simulator engineering enhancement: Phase 0 and Phase 1
+# Airflow Simulator engineering enhancement: Phases 0 to 2
 
 Branch `airflow-engineering` (from production `d6c474b`). Development branch only: nothing here is merged or
 published. Screening disclaimer unchanged: the tool is a screening model; verify detailed design with full CFD.
@@ -122,43 +122,67 @@ temperature hotspot (D1, expectation not met: to investigate, not to adjust).
 5. PASS needs no margin: an inlet 0.1 K under the recommended limit passes.
 6. Recirculation, bypass and failure scenarios have no status of their own.
 
-### Proposed approach (implemented as a tested module; not yet connected to the interface)
+### Approach and changes implemented
 
 `src/lib/airflowsim/engineering.ts` assesses seven items independently and returns, for every CHECK / FAIL /
 INCONCLUSIVE, the observed deficiency, the affected location (rows and racks), the engineering consequence, the
-recommended investigation and the relevant uncertainty.
+recommended investigation and the relevant uncertainty. The results panel, the report and the Excel export all call
+the same function with the same margins, so the three always agree (checked in the browser: identical statuses in
+the panel, the PDF report and the workbook for the default hall, a changed margin and a capacity shortfall).
 
 | Item | Basis | FAIL | CHECK | INCONCLUSIVE | NOT ASSESSED |
 |---|---|---|---|---|---|
-| Cooling capacity | Load (IT air share + equipment) vs running units × capacity | load > capacity | load > 90 % of capacity | – | capacity not entered |
-| Airflow sufficiency | Running supply / required | ratio < 1.00 (standby is redundancy, not duty) | ratio < 1.05 | – | – |
-| Thermal compliance | Every server and rack inlet, upper **and lower** limits | any inlet outside allowable | outside recommended, or within 1.0 K of it | run not reliable and not a gross failure (exceedance ≤ 1 K) | – |
-| Airflow distribution | Rack cold-to-hot Δp (contained), far-end rise (open) | – | negative Δp at any rack; far-end rise | run not reliable | – |
-| Recirculation and bypass | Worst rack recirculation, bypass | – | recirculation > 10 % or bypass > 20 % | run not reliable | – |
+| Cooling capacity | Load (IT air share + equipment) vs running units × capacity | load > capacity | load above (1 − capacity margin) × capacity | – | capacity not entered |
+| Airflow sufficiency | Running supply / required | ratio < 1.00 (standby is redundancy, not duty) | ratio below 1 + airflow margin | – | – |
+| Thermal compliance | Every server and rack inlet, upper **and lower** limits | any inlet outside allowable | outside recommended, or closer to it than the thermal margin | run not reliable and the exceedance is within the thermal margin | – |
+| Airflow distribution | Rack cold-to-hot Δp (contained), far-end rise (open) | – | negative Δp at any rack; aisles under-resolved; far-end rise | run not reliable | – |
+| Recirculation and bypass | Worst rack recirculation, bypass | – (only through another requirement) | above the recirculation or bypass threshold | run not reliable | – |
 | Equipment failure | Scenario with failed units: capacity, airflow, thermal after the failure | any of those FAIL | any CHECK, or no standby left | – | no failed unit in the scenario |
 | Numerical reliability | Convergence groups and energy / mass balance (2 %) | – | – | not converged, balance off, earlier version | – |
 
-Overall: the worst assessed item (FAIL > INCONCLUSIVE > CHECK > PASS). A non-converged run can therefore never
-give PASS, and acceptable temperatures can never hide a capacity or airflow deficiency. The margins (1.0 K, 5 %
-airflow, 10 % capacity, 10 % recirculation, 20 % bypass) are engineering margins, a policy, not numerical
-uncertainty values; they are proposals for review. No correction factor, artificial leakage or solver change.
+**Overall** = the worst assessed item (FAIL > INCONCLUSIVE > CHECK > PASS), and at least CHECK when the unit
+cooling capacity is not entered. A missing capacity never stops the simulation. A non-converged run can never give
+PASS, and acceptable temperatures can never hide a capacity or airflow deficiency.
+
+**Screening margins: preliminary screening policies** (defaults agreed 2026-12-18; Advanced settings, Operating
+conditions). They are engineering margins, not numerical uncertainty values, and they change the assessment only:
+changing one re-assesses the existing result without a rerun.
+
+| Policy | Default | Range |
+|---|---|---|
+| Thermal margin | 2 K | 0–10 K |
+| Airflow margin | 5 % | 0–50 % |
+| Cooling capacity margin | 10 % | 0–50 % |
+| Recirculation threshold | 10 % | 0–100 % |
+| Bypass threshold | 20 % | 0–100 % |
+
+The margins are saved in the project file; files without them use the defaults. No correction factor, artificial
+leakage or solver change.
+
+Interface: the three assessment rows are replaced by seven compact rows in the same table (item and its short finding
+on the left, status on the right; on phones item and status only). The detail sections keep their form: thermal,
+airflow distribution (formerly "pressure differential") and numerical reliability as before, plus a one-line section
+for a FAIL in capacity, airflow or equipment failure. The report adds an "Engineering assessment" table per scenario
+and, in the full report, the deficiency, location, consequence, investigation and uncertainty of every item that is
+not PASS; the Excel scenario sheets carry the same rows. "Verdict" in the scenario comparisons is now the overall
+assessment. The inlet-only verdict rows in Calculation details were removed (they disagreed with the margin rule).
 
 Manual unit failure selection and the existing worst-case helper (both end units and the middle unit) stay as they
 are; no automatic search over failure combinations.
 
-### Before and after (same 17 runs)
+### Before and after (same 17 runs, final margins)
 
 | Case | Current panel (thermal), overall | Capacity | Airflow | Thermal | Distribution | Recirc./bypass | Failure | Numerical | **Proposed overall** |
 |---|---|---|---|---|---|---|---|---|---|
 | B0 | PASS, pass | – | P | P | C | P | – | P | **CHECK** |
 | C1 | PASS, pass | **F** | P | P | C | P | – | P | **FAIL** |
 | C2 | PASS, pass | – | P | P | C | P | – | P | **CHECK** |
-| A1 | PASS, warning | – | **F** | P | C | C | – | P | **FAIL** |
-| A2 | FAIL, fail | – | **F** | P | C | C | – | P | **FAIL** |
+| A1 | PASS, warning | – | **F** | C | C | C | – | P | **FAIL** |
+| A2 | FAIL, fail | – | **F** | C | C | C | – | P | **FAIL** |
 | T0 | PASS, pass | – | P | C | C | P | – | P | **CHECK** |
 | T1 | ABOVE REC., warning | – | P | C | C | P | – | P | **CHECK** |
 | T2 | ABOVE REC., warning | – | P | C | C | P | – | P | **CHECK** |
-| T3 | PASS, fail | – | P | **F** | P | P | – | P | **FAIL** |
+| T3 | PASS, fail | – | P | **F** | C | P | – | P | **FAIL** |
 | N1 | PASS, pass | – | P | I | C | I | – | I | **INCONCLUSIVE** |
 | F1 | PASS, pass | – | P | P | C | P | C | P | **CHECK** |
 | F2 | FAIL, fail | – | **F** | **F** | C | C | **F** | P | **FAIL** |
@@ -170,35 +194,29 @@ are; no automatic search over failure combinations.
 
 P = PASS, C = CHECK, **F** = FAIL, I = INCONCLUSIVE, – = not assessed. All four confirmed false PASS cases
 (C1, A1, T3, N1) and the no-margin case (T0) no longer give PASS. No case that was FAIL before is less severe
-now. The default hall (B0) reads CHECK overall because of the negative rack Δp on Quick, which the panel already
-shows today as "Pressure CHECK"; capacity and failure read NOT ASSESSED until a capacity or a failed unit is entered.
+now. The default hall (B0) reads CHECK overall: no unit capacity entered, and negative rack Δp on Quick (already
+shown today as "Pressure CHECK").
 
 ### Regression tests
 
-New `tests/engineering.test.ts` (15 tests): one test per false PASS path (C1, A1, T3, T0, N1), margins, energy
-balance, gross versus marginal exceedance in a non-converged run (L1), pressure location and uncertainty,
-recirculation and bypass, failure scenarios, helpers. Full suite: 152 passed, 2 skipped (15 files; was 137 before this phase). Production build: passes.
-The audit runs (17 cases, solver on the Quick grid) are a development harness and are not committed yet; they
-become the start of the Phase 5 benchmark set.
+- `tests/engineering.test.ts` (26 tests, synthetic results): every false PASS path (C1, A1, T3, T0, N1); threshold
+  boundaries for all five margins, on both sides of each limit (thermal high and low side, airflow 0.999 / 1.000 /
+  1.05, capacity 90 % and 100 %, recirculation and bypass at and just above the threshold); missing capacity
+  (overall CHECK, does not lift FAIL or INCONCLUSIVE); margins set in the inputs; out-of-range margins; margins not
+  part of the simulation input and saved in the project file; non-convergence with gross and marginal exceedance;
+  failure scenarios.
+- `tests/engineering.solver.test.ts` (8 tests, solver on the Quick grid): default hall, C1, C2, A1, T3, N1, F1
+  (one unit failed, redundancy used up), F2 (adjacent failures, located by row).
+- Full suite: **171 passed, 2 skipped** (16 files; 137 before Phase 1). Production build passes. Browser: panel,
+  report and Excel identical in three states; no clipped text at 1366 px or 390 px; no console errors.
 
 ### Remaining limitations
 
-- The module is not yet connected to the results panel, report and Excel export (awaiting review of the statuses
-  and margins; see the proposal below).
 - A concentrated high-density rack (case D1, one 60 kW rack) does not show as a temperature hotspot: with the room
   as the cold plenum its inlet stays cold. Its effect shows as negative Δp around it (distribution CHECK). Whether
   that is physically right, or the model under-predicts local starvation, needs an independent CFD comparison
   (Phase 3 / Phase 5).
-- The sealed hot aisle with closed end doors is still stopped before the run (Phase 2: coupled pressure solution).
-  In the new scheme it would show INCONCLUSIVE (unsupported configuration) instead of only an input error.
+- The sealed hot aisle with closed end doors is still stopped before the run (Phase 2 item: coupled pressure
+  solution).
 - The default Quick result shows the distribution CHECK (negative Δp at 11 racks) that comes with the time-step
   sensitivity above; Phase 2 addresses the cause.
-
-## Proposed next steps (for approval)
-
-1. Connect the seven-item assessment to the existing Engineering assessment table (same table, seven rows instead
-   of three; the detail sections keep their current form), to the report and to the Excel export. No other
-   interface change.
-2. Phase 2 (before any solver replacement): multigrid-preconditioned pressure solve (speed and a converged
-   pressure at a smaller step), automatic time step from the local Courant number with the result checked against
-   the small-step limit, coupled rack-leakage pressure solution for sealed containment.
