@@ -1149,12 +1149,12 @@ function WsResults({ pre, rec, stale, busy, fT, fdT, fP, fQ, locate, sel, onExpo
   // status text only when a value is outside the recommended range
   const st = (t) => (t > c.allMax ? ['FAIL', 'bad'] : t > c.recMax ? ['ABOVE REC.', 'warn'] : t < c.recMin ? ['BELOW REC.', 'warn'] : ['', 'ok']);
   const find = (() => {
-    if (sAllow.length) { const w = [...sAllow].sort((p, q) => q.tIn - p.tIn)[0]; return { c: 'bad', h: 'Server inlet limit exceeded', t: `${sAllow.length} server inlet${sAllow.length > 1 ? 's' : ''} above allowable ${fT(c.allMax, 1)}`, go: { kind: 'server', rack: w.rack, n: w.n }, gl: `Locate ${w.rack} #${w.n}` }; }
-    if (kAllow.length) { const w = r.worst; return { c: 'bad', h: 'Rack inlet limit exceeded', t: `${kAllow.length} rack inlet${kAllow.length > 1 ? 's' : ''} above allowable ${fT(c.allMax, 1)}`, go: w && { kind: 'rack', id: w.id }, gl: w && `Locate ${w.id}` }; }
-    if (flow.ar < 1 && model.standby === 0) return { c: 'bad', h: 'Supply airflow below rack demand', t: `Airflow ratio ${fmtN(flow.ar, 2)} with no standby unit` };
+    if (sAllow.length) { const w = [...sAllow].sort((p, q) => q.tIn - p.tIn)[0]; return { c: 'bad', s: 'FAIL', k: 'Server inlet temperature', h: 'Server inlet limit exceeded', t: `${sAllow.length} server inlet${sAllow.length > 1 ? 's' : ''} above allowable ${fT(c.allMax, 1)}`, go: { kind: 'server', rack: w.rack, n: w.n }, gl: `Locate ${w.rack} #${w.n}` }; }
+    if (kAllow.length) { const w = r.worst; return { c: 'bad', s: 'FAIL', k: 'Rack inlet temperature', h: 'Rack inlet limit exceeded', t: `${kAllow.length} rack inlet${kAllow.length > 1 ? 's' : ''} above allowable ${fT(c.allMax, 1)}`, go: w && { kind: 'rack', id: w.id }, gl: w && `Locate ${w.id}` }; }
+    if (flow.ar < 1 && model.standby === 0) return { c: 'bad', s: 'FAIL', k: 'Supply airflow', sub: 'supply ≥ rack demand', h: 'Supply airflow below rack demand', t: 'Below rack demand with no standby unit' };
     if (sRec.length || kRec.length) { const w = hotS && sRec.length ? { kind: 'server', rack: hotS.rack, n: hotS.n } : r.worst && { kind: 'rack', id: r.worst.id };
-      return { c: 'warn', h: 'Above the recommended range', t: `${sRec.length} server and ${kRec.length} rack inlet${kRec.length === 1 ? '' : 's'} above ${fT(c.recMax, 1)}; all within allowable`, go: w, gl: w && `Locate ${w.kind === 'server' ? `${w.rack} #${w.n}` : w.id}` }; }
-    return { c: 'ok', h: 'All inlets within the recommended range', t: `${cn} ${fT(c.recMin, 0)}–${fT(c.recMax, 0)}` };
+      return { c: 'warn', s: 'ABOVE REC.', k: 'Inlet temperature', h: 'Above the recommended range', t: `${sRec.length} server and ${kRec.length} rack inlet${kRec.length === 1 ? '' : 's'} above ${fT(c.recMax, 1)}; all within allowable`, go: w, gl: w && `Locate ${w.kind === 'server' ? `${w.rack} #${w.n}` : w.id}` }; }
+    return { c: 'ok', s: 'PASS', k: 'Inlet temperature', h: 'All inlets within the recommended range', t: `All inlets within ${fT(c.recMin, 0)}–${fT(c.recMax, 0)}` };
   })();
   const hl = result.history[result.history.length - 1], ck = checks(hl), ckOk = ck.every((x) => x.ok);
   const lowList = inp.containment === 'none' ? [] : sum.lowDP.map((id) => ({ id, dp: sum.dP[model.racks.findIndex((k) => k.id === id)] })).sort((a, b) => a.dp - b.dp);
@@ -1170,22 +1170,27 @@ function WsResults({ pre, rec, stale, busy, fT, fdT, fP, fQ, locate, sel, onExpo
   const flag = (bad, warn, txt) => (bad ? <td className="ws-st s-bad">{txt}</td> : warn ? <td className="ws-st s-warn">{txt}</td> : <td className="ws-st" />);
   return <><div className={`ws-resb${stale ? ' stale' : ''}`}>
     {stale && <div className="ws-outd" role="status"><b>Results outdated — rerun required</b><span>Inputs changed after this run.</span></div>}
-    <div className={`ws-find c-${find.c}`} role={find.c === 'bad' ? 'alert' : undefined}>
-      <em>Thermal</em><b>{find.h}</b><span>{find.t}</span>
-      {find.go && !stale && <button type="button" onClick={() => locate(find.go)}>{find.gl} →</button>}
+    <h3 className="ws-rh ws-rh0">Assessment</h3>
+    <div className="ws-asm">
+      <div className={`ws-ar f-${find.c}`} role={find.c === 'bad' ? 'alert' : undefined}>
+        <span className="ws-ak">{find.k}<small>{find.sub ?? cn}</small></span><span className={`ws-st s-${find.c}`}>{find.s}</span>
+        <span className="ws-av">{find.t}</span>
+        {find.go && !stale && <span className="ws-fbtn"><button type="button" className="ws-sbtn" onClick={() => locate(find.go)}>{find.gl}</button></span>}
+      </div>
+      {inp.containment !== 'none' && <div className={`ws-ar f-pres f-${lowN > 0 ? 'warn' : 'ok'}`}>
+        <span className="ws-ak">Cold-to-hot Δp<small>hot side below cold side at every rack</small></span><span className={`ws-st s-${lowN > 0 ? 'warn' : 'ok'}`}>{lowN > 0 ? 'NEGATIVE' : 'PASS'}</span>
+        <span className="ws-av">{lowN > 0 ? `${lowN} of ${model.racks.length} racks below ${fP(0)}` : `Positive at all ${model.racks.length} racks`}</span>
+        {lowN > 0 && !stale && <span className="ws-fbtn"><button type="button" className="ws-sbtn" onClick={onShowDp}>Show on plan</button>{worstDp && <button type="button" className="ws-sbtn" onClick={() => locate({ kind: 'rack', id: worstDp }, 'dp')}>Locate {worstDp}</button>}</span>}
+        {lowN > 0 && <details className="ws-guide2"><summary>Affected racks and engineering guidance</summary>
+          <div className="ws-dprk">{lowList.map((x) => <button key={x.id} type="button" onClick={() => locate({ kind: 'rack', id: x.id }, 'dp')} disabled={stale}>{x.id} <small>{fP(x.dp)}</small></button>)}</div>
+          {dpHint && <dl className="ws-ora"><dt>Risk</dt><dd>{dpHint.risk}</dd><dt>Action</dt><dd>{dpHint.act}</dd></dl>}
+        </details>}
+      </div>}
+      {(!result.converged || !ckOk) && <div className="ws-ar f-warn">
+        <span className="ws-ak">{!result.converged ? 'Convergence' : 'Energy · mass balance'}<small>{!result.converged ? `inlet change limit ${fdT(0.1, 1)}` : 'limit 2 %'}</small></span><span className="ws-st s-warn">CHECK</span>
+        <span className="ws-av">{!result.converged ? `Not met · inlet change ${fdT(hl?.dT ?? NaN, 2)}; treat the results as indicative` : ck.filter((x) => !x.ok).map((x) => `${x.name} ${pct(x.v, 2)}`).join(' · ')}</span>
+      </div>}
     </div>
-    {lowN > 0 && <div className="ws-find c-warn">
-      <em>Pressure</em><b>Negative cold-to-hot pressure differential</b><span>{lowN} of {model.racks.length} racks · minimum {fP(minDP)}</span>
-      {!stale && <span className="ws-fbtn"><button type="button" onClick={onShowDp}>Show on plan →</button>{worstDp && <button type="button" onClick={() => locate({ kind: 'rack', id: worstDp }, 'dp')}>Locate {worstDp} →</button>}</span>}
-      <details className="ws-guide2"><summary>Affected racks and engineering guidance</summary>
-        <div className="ws-dprk">{lowList.map((x) => <button key={x.id} type="button" onClick={() => locate({ kind: 'rack', id: x.id }, 'dp')} disabled={stale}>{x.id} <small>{fP(x.dp)}</small></button>)}</div>
-        {dpHint && <dl className="ws-ora"><dt>Risk</dt><dd>{dpHint.risk}</dd><dt>Action</dt><dd>{dpHint.act}</dd></dl>}
-      </details>
-    </div>}
-    {(!result.converged || !ckOk) && <div className="ws-find c-warn">
-      <em>Numerical</em><b>{!result.converged ? 'Convergence criteria not met' : 'Balance check outside 2 %'}</b>
-      <span>{!result.converged ? `${result.steps} steps · inlet change ${fdT(hl?.dT ?? NaN, 2)} (limit ${fdT(0.1, 1)}); treat the results as indicative` : ck.filter((x) => !x.ok).map((x) => `${x.name} ${pct(x.v, 2)}`).join(' · ')}</span>
-    </div>}
     <h3 className="ws-rh">Inlet temperatures<Tip k="Inlet temperatures" t={`${lims} Server inlet: air in front of each server layer. Rack inlet: average over the rack face. The overall verdict is the worse of the two.`} /></h3>
     <table className="ws-kv"><tbody>
       {hotS && <Row k="Peak server inlet" sub={`${hotS.rack} · #${hotS.n}`} v={fT(hotS.tIn)} t={hotS.tIn} />}

@@ -165,10 +165,12 @@
 .af-m .m-res .ws-rh { font-size: 17px; margin: 18px 0 4px; }
 .af-m .m-res .ws-kv th, .af-m .m-res .ws-kv td { font-size: 15px; padding: 9px 0; }
 .af-m .m-res .ws-kv th small { font-size: 13px; }
-.af-m .m-res .ws-find { padding: 12px 14px; }
-.af-m .m-res .ws-find b, .af-m .m-res .ws-find strong { font-size: 16px; }
-.af-m .m-res .ws-find span { font-size: 14.5px; }
-.af-m .m-res .ws-fbtn button, .af-m .m-res .ws-find > button { min-height: 40px; font-size: 15px; }
+.af-m .m-res .ws-ar { padding: 10px 0 11px; }
+.af-m .m-res .ws-ak, .af-m .m-res .ws-av { font-size: 15px; }
+.af-m .m-res .ws-ak small { font-size: 13px; }
+.af-m .m-res .ws-ar > .ws-st { font-size: 12.5px; }
+.af-m .m-res .ws-sbtn { min-height: 40px; padding: 6px 14px; font-size: 14.5px; }
+.af-m .m-res .ws-guide2 > summary { min-height: 36px; align-items: center; font-size: 14px; }
 .af-m .m-res .ws-dprk button { min-height: 40px; font-size: 14px; }
 .af-m .m-res .ws-hot button { min-height: 44px; font-size: 15px; }
 .af-m .m-res details > summary { min-height: 40px; display: flex; align-items: center; font-size: 15px; }
