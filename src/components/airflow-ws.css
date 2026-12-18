@@ -519,3 +519,26 @@ body.ws-dragging, body.ws-dragging * { user-select: none !important; }
 .ws-adet .ws-dprk small { color: var(--ws-ink2); }
 .af-ws .ws-asmt th, .af-ws .ws-asmt td, .af-ws .ws-asmt tbody tr:nth-child(n) td { background: none; border: 0; border-bottom: 1px solid var(--ws-line); box-shadow: none; }
 .af-ws .ws-asmt thead th { border-bottom: 1px solid #c9d1db; }
+
+/* final refinements: assessment fits the panel; neutral rack inspection */
+.ws-asmt { table-layout: fixed; }
+.af-ws .ws-asmt tbody th { width: auto; white-space: normal; }
+.af-ws .ws-asmt tbody td { white-space: normal; overflow-wrap: anywhere; }
+.af-ws .ws-asmt td.ws-st { white-space: nowrap; overflow-wrap: normal; }
+.ws-anno { box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
+.af-ws .ws-anv { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 8px; padding-left: 0; border-left: 0; margin: 3px 0 2px; }
+.af-ws .ws-anv b { font-size: 17px; font-weight: 600; }
+.af-ws .ws-anv span { font-size: 12.5px; font-weight: 500; }
+.af-ws .ws-andet, .af-ws .ws-ana button { display: inline-block; margin: 6px 0 0; padding: 2px 8px; border: 1px solid #c3cbd5; border-radius: 2px; background: #fff; color: var(--ws-ink); font-size: 12.5px; font-weight: 500; text-decoration: none; }
+.af-ws .ws-andet:hover, .af-ws .ws-ana button:hover { border-color: #8a96a5; background: #f4f6f8; text-decoration: none; }
+.af-ws .ws-ana { gap: 6px; margin-top: 6px; }
+.af-ws .ws-ana button { margin: 0; }
+.af-ws .ws-asmt tbody th { padding-right: 6px; }
+.ws-asmt thead th:last-child { width: 50px; }
+.af-ws .ws-asmt th:last-child, .af-ws .ws-asmt td:last-child { padding-left: 4px; }
+.af-m .m-res .ws-asmt thead th:last-child { width: 84px; }
+.af-ws .ws-asmt tbody td:not(.ws-st) { font-size: 13px; }
+.ws-asmt thead th:first-child { width: 78px; }
+.af-ws .ws-asmt thead th:first-child { padding-right: 6px; }
+.af-m .m-res .ws-asmt thead th:first-child { width: auto; }
+.af-ws .ws-more .ws-kv td { white-space: normal; overflow-wrap: anywhere; }

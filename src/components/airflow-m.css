@@ -286,3 +286,25 @@
   .af-m.vmax .m-view > .m-canvas { grid-row: 1 / -1; grid-column: 1 / -1; }
 }
 @media (prefers-reduced-motion: reduce) { .m-status.s-run i { animation: none; } }
+
+/* final refinements: status line + tooltip, app name in the toolbar when the header is folded */
+.m-status .m-stb { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0; height: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.m-status .m-stb:disabled { opacity: 1; color: inherit; }
+.m-status b + span::before { content: '· '; }
+.m-status .af-tip { flex: none; margin-left: 2px; }
+.m-status .af-tip > button { min-width: 32px; min-height: 30px; font-size: 14px; color: var(--ws-ink2); }
+.m-status .af-tipb { left: auto; right: 0; }
+.m-tbn { display: flex; flex-direction: column; justify-content: center; min-width: 0; line-height: 1.15; }
+.m-appn { display: none; font-size: 11px; font-weight: 600; color: var(--ws-ink2); white-space: nowrap; letter-spacing: 0; }
+.af-m.inview .m-appn { display: block; }
+.af-m .m-tbs { max-width: 46%; }
+.af-m .m-res .ws-asmt thead th:first-child { width: auto; }
+.af-m .m-res .ws-asmt thead th:last-child { width: 84px; }
+.af-m .ws-anno .ws-andet, .af-m .ws-anno .ws-ana button { min-height: 34px; padding: 4px 10px; font-size: 14px; }
+@media (max-width: 374px) {
+  .af-m .m-tbb { padding: 0 7px; }
+  .af-m .m-tbb:first-child { padding-left: 2px; }
+  .af-m .m-run { padding: 0 12px; }
+  .m-tb { gap: 4px; }
+}
+@media (orientation: landscape) and (max-height: 540px) { .af-m .m-appn { display: block; } }
