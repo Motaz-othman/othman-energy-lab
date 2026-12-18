@@ -5,6 +5,12 @@ below is done and its errors are published here. The page keeps its screening di
 "Screening model – verify detailed design with full CFD." `src/lib/airflowsim/validation.ts` keeps
 `VALIDATION = null`, so no "± x K, from validation" band is shown.
 
+| Item | Status |
+|---|---|
+| Numerical verification (time step, grid, convergence) | done for the default hall, see "Numerical verification 2026-12-18" |
+| OpenFOAM execution of the exported case | **pending**: export checked by automated tests only, never run (no OpenFOAM installation) |
+| Experimental validation | **pending**: no comparison with measurements yet (cases listed below) |
+
 ## What has been checked
 
 | Check | Result |
@@ -74,6 +80,21 @@ patch alone leaves the temperatures unchanged (Quick 20.645 °C before and after
    each group; a run saved by an earlier version is shown as not assessed.
 7. Rack pressure in the assessment passes only when the pressure group converged and both aisles have at
    least 4 cells across; otherwise CHECK ("aisle under-resolved" or "Δp not converged").
+8. (Final review) The server inlet monitor reads every server's own inlet: the same sampling of the temperature
+   field as the reported server inlets (`servers.ts`), compared server by server over the window. Before, it
+   used the hottest rack-average inlet plus the fixed blanking rise, which cannot see a change in the vertical
+   profile. The refactored sampling gives the same server inlets as before to 1e-14 K (checked on all grids).
+9. (Final review) A required monitor that returns NaN or ±Infinity fails its criterion. Before, a non-finite
+   server or rack-Δp change was skipped and could let the run be declared converged. Required means: requested
+   by the run (server probes, rack pressure sampling, heat load); rack inlet change, velocity change, local
+   continuity and mass imbalance are always required. Regression test: a run with NaN or infinite monitors is
+   never converged.
+10. (Final review) Cold-side and hot-side static pressure at matching elevations for every rack (bottom, middle
+    and top third of the rack face; first cell in front of and behind the rack, same sampling as the server
+    inlets). The reference is the return openings, which the solver holds at p = 0, so all readings are gauge
+    pressures against the return air path (checked: |p| < 0.5 Pa in the return cells). They are shown under
+    "Rack static pressures" in the assessment (5 racks with the lowest Δp), in report appendix A.7 and in the
+    Excel scenario sheet (all racks).
 
 ### Effective leakage area per grid (medium, 5 %)
 
@@ -89,24 +110,53 @@ about 2.4 m³/s, crosses the containment). How hot air reaches the inlets at hig
 
 ### Time-step study (Quick, fixed 300 s of air time)
 
-| dt | Rack max before | Rack max after | Min Δp before | Min Δp after | Mean Δp after | Two-step Δp oscillation after |
-|---|---|---|---|---|---|---|
-| 1.0 s | 20.646 °C | 20.632 °C | −2.086 Pa | −0.581 Pa | +0.366 Pa | 0.003 Pa |
-| 0.5 s | 20.646 | 21.081 | −2.876 | −2.411 | −1.005 | 0.000 |
-| 0.3 s | 20.645 | 21.230 | −3.653 | −3.508 | −1.669 | 0.000 |
-| 0.2 s | – | 21.302 | −4.513 | −4.256 | −2.069 | 0.000 |
-| 0.1 s | 20.642 | 21.359 | −5.967 | −4.873 | −2.468 | 0.000 |
+| dt | Rack max before | Rack max after | Server max after | Min Δp before | Min Δp after | Mean Δp after | Racks with Δp < 0 after | Two-step Δp oscillation after |
+|---|---|---|---|---|---|---|---|---|
+| 1.0 s (default) | 20.646 °C | 20.632 °C | 20.632 °C | −2.086 Pa | −0.581 Pa | +0.366 Pa | 11 / 40 | 0.003 Pa |
+| 0.5 s | 20.646 | 21.081 | 21.374 | −2.876 | −2.411 | −1.005 | 34 / 40 | 0.000 |
+| 0.3 s | 20.645 | 21.230 | 21.553 | −3.653 | −3.508 | −1.669 | 40 / 40 | 0.000 |
+| 0.2 s | – | 21.302 | 21.632 | −4.513 | −4.256 | −2.069 | 40 / 40 | 0.000 |
+| 0.1 s | 20.642 | 21.359 | 21.729 | −5.967 | −4.873 | −2.468 | 40 / 40 | 0.000 |
+| 0.05 s | – | 21.395 | 21.781 | – | −5.294 | −2.761 | 40 / 40 | – |
+
+The 0.05 s row was obtained independently by the reviewer (−5.294 Pa, 21.781 °C) and reproduced here exactly
+(6,000 steps, 191 s run time). Rows "before" are commit 28d4200.
 
 Before: the two-step oscillation reached 1.0 Pa at 0.1 s and the pressure grew without bound as 1/dt. After: no
-oscillation, the projection source vanishes at steady state (1.2e-8 m³/s), and Δp converges as dt → 0
-(differences 1.8, 1.1, 0.75, 0.62 Pa between successive steps; first-order trend; Richardson estimate from 0.2
-and 0.1 s: min −5.5 Pa, mean −2.9 Pa). The remaining dependence is the steady-state numerical diffusion of
-semi-Lagrangian advection, which depends on the Courant number C = u dt/Δx (≈ u Δx (1 − C)/2 for C < 1): a
-spatial discretisation error controlled by dt, not a time-integration error, and it also moves the rack inlet by
-0.7 K between 1.0 and 0.1 s. It shrinks with the grid; the tool's grids keep C roughly constant (Quick 1.0 s at
-0.5 m, Standard 0.5 s at 0.3 m, Fine 0.3 s at 0.2 m). No correction factor is applied.
+oscillation, the projection source vanishes at steady state (1.2e-8 m³/s), and Δp converges as dt → 0, but
+slowly: successive differences 1.83, 1.10, 0.75, 0.62, 0.42 Pa. From 0.2, 0.1 and 0.05 s the observed order is
+about 0.55, and the extrapolated limit on this grid is about −6.2 Pa (minimum) and 21.84 °C (server maximum).
+That makes the 0.05 s result still about 0.9 Pa from the limit, so the extrapolation is indicative only.
 
-### Three-grid verification
+The remaining dependence is the steady-state numerical diffusion of semi-Lagrangian advection. It depends on
+the Courant number C = u dt/Δx (≈ u Δx (1 − C)/2 for C < 1): a spatial discretisation error controlled by dt,
+not a time-integration error. It shrinks with the grid; the tool's grids keep C roughly constant (Quick 1.0 s
+at 0.5 m, Standard 0.5 s at 0.3 m, Fine 0.3 s at 0.2 m). No correction factor is applied.
+
+#### Pressure uncertainty: production settings versus small time steps
+
+The two sensitivities are different and are reported separately.
+
+- **Production-setting sensitivity** (the step the tool actually uses). On Quick, the minimum rack Δp at the
+  default 1.0 s is −0.58 Pa against −5.29 Pa at 0.05 s: a difference of **4.71 Pa**, and about 5.6 Pa against
+  the extrapolated limit. The default step also finds a negative Δp at only 11 of 40 racks, against 40 of 40 at
+  0.3 s and below. The temperatures move much less: the server maximum moves by 1.15 K (20.63 → 21.78 °C).
+  The error has a consistent sign: larger steps give **less negative** Δp and cooler inlets. In other words,
+  the production Quick setting understates the recirculation risk. On Standard (0.5 s) and Fine (0.3 s) no
+  small-step runs were made. Taking the Quick step series as a guide, the shift from 0.5 s and 0.3 s to 0.05 s
+  is 2.9 Pa and 1.8 Pa. The production comparison below agrees: Standard and Fine differ from each other by
+  1.0 Pa and from Quick by 2.4–3.4 Pa.
+- **Small-time-step sensitivity** (how well the solution has settled once dt is small). Between 0.1 and 0.05 s
+  the minimum Δp still moves by 0.42 Pa and the server maximum by 0.05 K. The estimated remaining distance to
+  the dt → 0 limit is about 0.9 Pa and 0.06 K.
+
+For design use, then, the rack pressure difference at production settings is a **trend indicator** only.
+Its sign is reliable only where it is clearly negative on Standard or Fine. A PASS on Quick, or a small positive
+margin (below about 3 Pa) on Standard or Fine, does not show that the cold side is above the hot side. Inlet
+temperatures spread over 1.35 K (server maximum) and 0.87 K (rack maximum) between the production settings of
+Quick and Fine on this hall (below). Once the step is small, they change by less than 0.1 K.
+
+### Three-grid verification at a constant step (0.3 s)
 
 Constant dt 0.3 s as requested by the review (Courant number then rises as the grid is refined), and Standard
 also at its default 0.5 s (about the same Courant number as Quick at 1.0 s). Every run converged in every group
@@ -129,8 +179,34 @@ The differences do not shrink monotonically (server inlet: +0.09 K Quick → Sta
 so the solution is not shown to be in the asymptotic range and no Richardson extrapolation is claimed; the Fine
 result is not assumed to be exact. At 0.3 s the Courant number changes with the grid, which mixes the
 dt-dependence above into the comparison: Standard at 0.5 s gives a rack Δp 0.7 Pa less negative than at 0.3 s.
-For design use: temperatures are grid-consistent within about 0.5 K on this hall; rack Δp within about 0.5 Pa
-between Standard and Fine, with a further dt-dependent uncertainty of the order of 1 Pa (time-step study).
+At this constant step the temperatures agree within about 0.5 K across the three grids on this hall, and the
+minimum rack Δp within 0.5 Pa. This comparison holds the step fixed, so it does not describe the production
+settings (next table). The time-step sensitivity above comes on top of it.
+
+**Extra-fine grid (0.15 m, 0.3 s): run in progress; the result will be added here.**
+
+### Comparison at the production settings (Quick 1.0 s, Standard 0.5 s, Fine 0.3 s)
+
+The default step of each grid, as a user runs it. Each run used the default step cap and stopped when all four
+groups had converged (server monitor per server, final-review version). These are the numbers a user sees, so
+this spread is the relevant grid-plus-step uncertainty of a single run.
+
+| Grid, default step | Cells | Cells across cold / hot aisle | Steps / air time at convergence | Rack max | Server max | Min Δp | Mean Δp | Racks with Δp < 0 | Largest server change over the window |
+|---|---|---|---|---|---|---|---|---|---|
+| Quick 0.5 m, 1.0 s | 4,950 | 2 / 3 | 250 / 250 s | 20.632 °C | 20.632 °C | −0.581 Pa | +0.366 Pa | 11 / 40 | 1.6e-6 K |
+| Standard 0.3 m, 0.5 s | 25,432 | 4 / 4 | 500 / 250 s | 21.262 | 21.547 | −2.987 | −1.792 | 40 / 40 | 0.060 K |
+| Fine 0.2 m, 0.3 s | 70,686 | 6 / 6 | 850 / 255 s | 21.501 | 21.984 | −3.967 | −2.588 | 40 / 40 | 0.084 K |
+
+All three runs converged in all four groups, energy balance 99.99–100.00 %. The Fine result is the same as in
+the constant-step study, because 0.3 s is its default.
+
+The server inlet maximum spreads over **1.35 K** (20.63 → 21.98 °C) and the minimum rack Δp over **3.39 Pa**
+(−0.58 → −3.97 Pa). The number of racks with a negative Δp goes from 11 on Quick to 40 on Standard and Fine.
+On Quick at 1.0 s every server inlet is the supply temperature plus the blanking rise (20.00 + 0.63 °C): the
+coarse grid with its large step shows no recirculation at the rack fronts at all. Most of the Quick → Standard
+change comes from the step, not the grid: Quick at 0.3 s already gives 21.55 °C and −3.51 Pa (table above).
+Quick at its default step therefore suits a first layout check of temperatures only. Pressure, and a margin
+smaller than about 1.5 K to a temperature limit, need Standard or Fine.
 
 ### Convergence assessment (Quick, default step)
 
@@ -138,18 +214,99 @@ Converged in 300 s of air time: rack inlet change 0.009 K, server inlet 0.006 K,
 field change 0.16 %, largest local continuity residual 1.3e-8 of the supply, mass imbalance 6e-7, energy balance
 3e-6. A run stopped at 120 s (shorter than the window) is reported as not converged by every group.
 
+With the per-server monitor (final review) the same run converges at 250 s: the largest change of any single
+server inlet is 1.6e-6 K and the rack Δp change is 7.6e-4 Pa. Standard (0.5 s) converges at 250 s with a server
+change of 0.060 K. A run whose server or pressure monitors return NaN or Infinity is not converged
+(`tests/numerics.test.ts`).
+
 ### Limitations (updated)
 
 - The rack pressure difference is sampled in the first cell in front of and behind each rack. With fewer than
   4 cells across an aisle (Quick: 2 across the 1.2 m cold aisle) it is shown as CHECK; read it as a trend.
-- Semi-Lagrangian advection keeps a Courant-number dependent numerical diffusion; pressure differences of the
-  order of 1 Pa move with dt and the grid at that level.
+- Semi-Lagrangian advection keeps a Courant-number dependent numerical diffusion. At production settings the
+  minimum rack Δp moves by up to 4.7 Pa with the step (Quick 1.0 s against 0.05 s) and by 3.4 Pa between the
+  grids. The error makes Δp less negative, so it understates the recirculation risk. Rack Δp is a trend
+  indicator (see "Pressure uncertainty").
+- Rack gaps (missing blanking panels, cable openings) are a fixed recirculation share, not driven by the local
+  pressure difference; a pressure-driven, bidirectional method is proposed below and not implemented.
 - Panels are porous zones one cell thick: momentum diffusion across a panel is not suppressed (only heat
   diffusion is), and the leakage is spread uniformly over each panel rather than at real gaps (door edges,
   cable cut-outs).
 - The OpenFOAM export has been checked for consistency (automated tests of patch names, zones, field entries,
   mesh-preparation order) but not executed: no OpenFOAM installation was available. `tests/openfoam.run.test.ts`
-  runs it where OpenFOAM v2112+ is installed (`OPENFOAM_RUN=1`).
+  runs it where OpenFOAM v2112+ is installed (`OPENFOAM_RUN=1`). **OpenFOAM execution remains pending.**
+- **Experimental validation remains pending** (cases below).
+
+### Proposed method: pressure-driven rack-gap leakage (not implemented)
+
+Status: proposal for review. Nothing below is in the solver yet.
+
+**Today.** Two leakage paths are modelled, and they are kept separate:
+
+- *Containment leakage* (panels, doors, roof joints). This is pressure-driven: porous panels with an orifice loss
+  sized from the physical open area (see "Changes", item 4).
+- *Rack gaps* (missing blanking panels, gaps beside and under the equipment, cable openings). These are a fixed
+  share f of the server airflow that recirculates inside the rack (Advanced input "Blanking gaps"). The server
+  intake is raised by f/(1 − f) × ΔT_server, whatever the local pressure difference. With f = 5 %, ΔT = 12 K the
+  rise is 0.63 K on every rack, including racks where the cold side is above the hot side, where the real flow
+  through a gap would run cold → hot (bypass) and would not heat the intake.
+
+**Why change it.** The new cold- and hot-side readings at matching elevations ("Rack static pressures") show
+that the sign of the difference changes along the rack height. Default hall, Quick grid, converged: rack R2-03
+has −1.07 Pa (bottom third), −0.80 Pa (middle) and +0.12 Pa (top). Averaged over all racks the difference rises
+from +0.11 Pa at the bottom to +0.80 Pa at the top. A single fixed share cannot represent hot air entering low
+on the rack while cold air leaves high on the same rack.
+
+**Proposed physics.**
+
+1. *Openings.* Each rack has a gap area A_gap (m²), given as a share of the rack face (for example good 0.5 %,
+   typical 2 %, poor 5 %) or as a number of open rack units (each 0.0445 m × the rack's inner width). The area
+   is spread over the same height bands used for the server inlets (uniform by default, or at the open
+   rack-unit positions when given). Discharge coefficient C_d = 0.61, the same as the containment leakage.
+2. *Driving pressure.* For band k: Δp_k = p_cold,k − p_hot,k. These are the band-averaged static pressures of
+   the first fluid cell in front of and behind the rack, at the same elevation, from the same field and with the
+   same reference as the diagnostics. The solver is Boussinesq: the buoyancy of the warmer hot-aisle air acts in
+   the momentum equation, so the stack component of the difference is already part of p at equal heights. No
+   separate hydrostatic term is added. (Order of magnitude: ρ g ΔT/T ≈ 0.48 Pa per metre for a 12 K difference.)
+3. *Flow law, both directions.* Q_k = sign(Δp_k) · C_d · A_k · √(2 |Δp_k| / ρ). For |Δp_k| below
+   Δp_0 = 0.05 Pa the law is replaced by the linear branch Q_k = C_d A_k √(2 Δp_0/ρ) · Δp_k / Δp_0. This keeps
+   the derivative finite at zero, so the coupling cannot oscillate on a sign change.
+   - Q_k > 0 (cold → hot): cold air bypasses the servers. It leaves the front face at the local front
+     temperature, enters the back face with no heat added, and dilutes the exhaust.
+   - Q_k < 0 (hot → cold): exhaust air re-enters at the front face of band k at the local back temperature. The
+     intake of the servers in that band becomes the flow-weighted mix of the front air and the re-entering
+     exhaust.
+4. *Coupling.* The gap flow is applied with the existing rack coupling (every 10 steps) as an additional face
+   velocity on the rack front and back cells of each band: the front outflow and the back inflow change by the
+   same Q_k, so mass is conserved through the rack. Δp_k is under-relaxed (factor 0.3 between couplings), and the
+   convergence monitors get one more item: the change of total gap flow over the window, below 1 % of the rack
+   airflow.
+5. *Energy.* The heat a rack adds stays its IT load. Gap flow only moves air between the faces, so the global
+   energy balance check stays unchanged and still has to close within 2 %.
+6. *Interaction with the existing inputs.* When pressure-driven gaps are switched on, the fixed internal
+   recirculation share is switched off, so the same gap is not counted twice. Containment leakage stays as it is.
+
+**Order of magnitude (default rack: 0.6 × 2.2 m face, 10 kW, ΔT 12 K, 0.69 m³/s).** With 2 % gap area
+(0.026 m²) spread over the height, a uniform −3 Pa gives 0.036 m³/s hot → cold, 5.2 % of the rack airflow. At
+−0.6 Pa it gives 2.3 %; at +1 Pa it gives 2.9 % bypass and no intake heating. Today's medium share (5 %) is of
+the same order but has no sign and no height dependence.
+
+**Verification before release.**
+
+1. Unit tests of the flow law, including both branches, the sign change, and continuity at Δp_0.
+2. With A_gap = 0 the result is identical to a run with no blanking recirculation.
+3. A rack with a prescribed uniform Δp reproduces the orifice flow, and a reversed Δp reverses it.
+4. Mass and energy balances close; no oscillation of Q_k at steady state (the same test as the rack Δp
+   oscillation test).
+5. Time-step and grid study as in this section. The flow follows √Δp, so the Δp sensitivity reported here
+   enters the leakage directly (a factor 2 in Δp is a factor 1.4 in flow). This is the main open risk and has to
+   be quantified before the feature is offered.
+6. A comparison with published measurements of blanking-panel effects, when a suitable data set with
+   documented gap areas and pressure readings is found.
+
+**Limits of the method.** The vertical resolution is limited by the cells across the rack height (Quick has about 6
+cells over 2.2 m). Jets through individual gaps and leakage inside the rack between servers are not resolved,
+and the server fans' response to back pressure is ignored: rack airflow stays fixed.
 
 ### Planned experimental case: fan-wall free cooling
 

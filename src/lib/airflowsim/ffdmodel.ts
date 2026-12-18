@@ -114,9 +114,7 @@ export interface EquipInput {
   facing?: '-x' | '+x';
 }
 
-/** Servers per rack: from the rack units per server when given (42 U rack), else the count (default 10). */
-export const serverCount = (inp: Pick<HallInput, 'servers' | 'ruPerServer'>) =>
-  inp.ruPerServer && inp.ruPerServer > 0 ? Math.max(1, Math.floor(42 / inp.ruPerServer)) : Math.max(1, Math.round(inp.servers ?? 10));
+export { serverCount } from './servers';
 
 export const rackId = (r: number, p: number) => `R${r + 1}-${String(p + 1).padStart(2, '0')}`;
 

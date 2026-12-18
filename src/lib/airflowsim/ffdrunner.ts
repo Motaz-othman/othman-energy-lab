@@ -1,6 +1,9 @@
 // Solver loop shared by the browser worker and the Node tests: steps FFD through the step API, couples the
 // rack faces (back = front + ΔT), checks convergence and reports progress.
 
+import { serverProbes, serverRise } from './servers';
+import type { FfdModel } from './ffdmodel';
+
 export interface FfdExports {
   memory: WebAssembly.Memory;
   ffd_init(): number;
@@ -59,7 +62,9 @@ export interface RunOptions {
   /** Rack pressure monitor: front and back sampling cells with area weights (racks only); air density for Pa. */
   dpRacks?: Array<{ front: number[]; back: number[]; areas: number[] }>;
   rho?: number;
-  /** Server intake rise above the rack front air (internal recirculation), K: the server inlet monitor. */
+  /** Server inlet monitor: each server's inlet as a weighted sum of temperature cells (see field.ts serverProbes),
+   *  plus the intake rise from rack-internal recirculation, K. Without probes there is no server monitor. */
+  servers?: Array<{ cells: number[]; w: number[] }>;
   serverRise?: number;
   /** Pressure criterion: rack Δp (minimum and mean) changed less than dpTol Pa + dpRel × |Δp| over the window. */
   dpTol?: number; dpRel?: number;
@@ -196,14 +201,20 @@ export async function runSolver(
     const P = field(x.ffd_get_var(IP));
     return o.dpRacks.map(r => { let s = 0, a = 0; r.front.forEach((c, n) => { s += (P[c] - P[r.back[n]]) * r.areas[n]; a += r.areas[n]; }); return (s / a) * rho; });
   };
-  const nRack = o.dpRacks?.length ?? racks.length;
+  // which monitors are required: those the run options ask for
+  const needServer = !!o.servers?.length, needDp = !!o.dpRacks?.length, needHeat = !!(o.heatLoad && o.heatLoad > 0);
   const dpTol = o.dpTol ?? 0.1, dpRel = o.dpRel ?? 0.05, velTol = o.velTol ?? 0.05, contTol = o.contTol ?? 1e-3;
   const stats = (dp: number[]) => (dp.length ? { min: Math.min(...dp), mean: dp.reduce((a, b) => a + b, 0) / dp.length } : { min: NaN, mean: NaN });
 
   const history: RunProgress[] = [];
   const probe = (): number[] => (racks.length ? couple() : Array.from(field(x.ffd_get_T())));
-  type Snap = { steps: number; time: number; v: number[]; vel: Float32Array; dp: { min: number; mean: number } };
-  const snap = (steps: number, time: number, v: number[]): Snap => ({ steps, time, v, vel: velSample(), dp: stats(rackDp()) });
+  const serverT = (): number[] => {
+    if (!o.servers?.length) return [];
+    const T = field(x.ffd_get_T());
+    return o.servers.map(p => { let t = 0; p.cells.forEach((c, q) => { t += p.w[q] * T[c]; }); return t; });
+  };
+  type Snap = { steps: number; time: number; v: number[]; vel: Float32Array; dp: { min: number; mean: number }; srv: number[] };
+  const snap = (steps: number, time: number, v: number[]): Snap => ({ steps, time, v, vel: velSample(), dp: stats(rackDp()), srv: serverT() });
   const snaps: Snap[] = [snap(0, x.ffd_time(), probe())];
   const age = (a: Snap, b: Snap) => (o.windowTime ? b.time - a.time + 1e-9 >= o.windowTime : b.steps - a.steps >= window);
   let last: { thermalOk: boolean; dpOk: boolean; velOk: boolean; consOk: boolean; dServer: number; dDp: number; dU: number; cont: number; imb: number; heat: number; dT: number } | null = null;
@@ -235,8 +246,11 @@ export async function runSolver(
     if (!Number.isFinite(dT)) throw new Error('FFD solution diverged.');
     const b = balance();
     // server inlet: rack front + rise (racks only; equipment intakes excluded)
-    const sMax = (v: number[]) => (nRack ? Math.max(...v.slice(0, nRack)) + rise : NaN);
-    const serverMax = sMax(cur), dServer = Math.abs(serverMax - sMax(ref.v));
+    // server inlets: every server's own sampling of the temperature field (not the rack average)
+    const serverMax = now_.srv.length ? Math.max(...now_.srv) + rise : NaN;
+    let dServer = now_.srv.length && ref.srv.length === now_.srv.length ? 0 : NaN;
+    for (let m = 0; m < now_.srv.length && Number.isFinite(dServer); m++) dServer = Math.max(dServer, Math.abs(now_.srv[m] - ref.srv[m]));
+    if (now_.srv.some(v => !Number.isFinite(v))) dServer = NaN;
     const dDp = Math.max(Math.abs(now_.dp.min - ref.dp.min), Math.abs(now_.dp.mean - ref.dp.mean));
     let du2 = 0, u2 = 0;
     for (let m = 0; m < now_.vel.length; m++) { const d = now_.vel[m] - ref.vel[m]; du2 += d * d; u2 += now_.vel[m] * now_.vel[m]; }
@@ -250,11 +264,13 @@ export async function runSolver(
     history.push(p);
     hooks.progress?.(p);
     const spanOk = age(ref, now_);
-    const heatOk = Number.isNaN(b.heat) || Math.abs(b.heat - 1) < heatTol;
-    const thermalOk = dT < tol && (!Number.isFinite(dServer) || dServer < tol);
-    const dpOk = !Number.isFinite(dDp) || dDp < dpTol + dpRel * Math.max(Math.abs(now_.dp.min), Math.abs(now_.dp.mean));
-    const velOk = dU < velTol;
-    const consOk = b.imbalance < maxImb && heatOk && cont.max < contTol;
+    // every required measurement must be finite to pass (NaN < x is false; the checks below also reject ±Infinity)
+    const below = (v: number, lim: number) => Number.isFinite(v) && v < lim;
+    const heatOk = !needHeat || below(Math.abs(b.heat - 1), heatTol);
+    const thermalOk = below(dT, tol) && (!needServer || below(dServer, tol));
+    const dpOk = !needDp || below(dDp, dpTol + dpRel * Math.max(Math.abs(now_.dp.min), Math.abs(now_.dp.mean)));
+    const velOk = below(dU, velTol);
+    const consOk = below(b.imbalance, maxImb) && heatOk && below(cont.max, contTol);
     last = { thermalOk, dpOk, velOk, consOk, dServer, dDp, dU, cont: cont.max, imb: b.imbalance, heat: b.heat, dT };
     if (spanOk && steps >= (o.minSteps ?? 0) && thermalOk && dpOk && velOk && consOk) { converged = true; break; }
     if (hooks.yieldNow) await hooks.yieldNow();
@@ -275,13 +291,13 @@ export async function runSolver(
   function assess(): ConvergenceAssessment | undefined {
     if (!last) return undefined;
     const L = last, it = (name: string, value: number, limit: number, unit: string, ok: boolean) => ({ name, value, limit, unit, ok });
-    const fin = (v: number) => Number.isFinite(v);
+    const ok = (v: number, lim: number) => Number.isFinite(v) && v < lim;
     const dpLim = dpTol + dpRel * Math.max(Math.abs(history.at(-1)?.dpMin ?? 0), Math.abs(history.at(-1)?.dpMean ?? 0));
-    const thermal = [it('Rack inlet change', L.dT, tol, 'K', L.dT < tol), ...(fin(L.dServer) ? [it('Server inlet change', L.dServer, tol, 'K', L.dServer < tol)] : [])];
-    const pressure = fin(L.dDp) ? [it('Rack Δp change', L.dDp, dpLim, 'Pa', L.dDp < dpLim)] : [];
-    const momentum = [it('Velocity field change', L.dU, velTol, '', L.dU < velTol)];
-    const conservation = [it('Local continuity', L.cont, contTol, '', L.cont < contTol), it('Mass imbalance', L.imb, maxImb, '', L.imb < maxImb),
-      ...(fin(L.heat) ? [it('Energy balance', Math.abs(L.heat - 1), heatTol, '', Math.abs(L.heat - 1) < heatTol)] : [])];
+    const thermal = [it('Rack inlet change', L.dT, tol, 'K', ok(L.dT, tol)), ...(needServer ? [it('Server inlet change', L.dServer, tol, 'K', ok(L.dServer, tol))] : [])];
+    const pressure = needDp ? [it('Rack Δp change', L.dDp, dpLim, 'Pa', ok(L.dDp, dpLim))] : [];
+    const momentum = [it('Velocity field change', L.dU, velTol, '', ok(L.dU, velTol))];
+    const conservation = [it('Local continuity', L.cont, contTol, '', ok(L.cont, contTol)), it('Mass imbalance', L.imb, maxImb, '', ok(L.imb, maxImb)),
+      ...(needHeat ? [it('Energy balance', Math.abs(L.heat - 1), heatTol, '', ok(Math.abs(L.heat - 1), heatTol))] : [])];
     const g = (items: ConvergenceGroup['items']) => ({ ok: items.every(i => i.ok), items });
     const span = snaps.length > 1 ? snaps[snaps.length - 1].time - snaps[0].time : 0;
     return { thermal: g(thermal), pressure: g(pressure), momentum: g(momentum), conservation: g(conservation), window: o.windowTime ?? span };
@@ -295,7 +311,8 @@ export const WINDOW_TIME = 200;
 export function modelRunOptions(m: {
   maxSteps: number; flow: { rho: number }; heatKW: number;
   racks: Array<{ frontId: number; backId: number; cells: number[]; areas: number[]; backCells?: number[]; dT: number }>;
-  blankLeak?: number; input?: { dT: number };
+  blankLeak?: number; input?: FfdModel['input'];
+  nx?: number; ny?: number; fz?: number[];
   equip?: Array<{ frontId: number; backId: number; cells: number[]; areas: number[]; dT: number }>;
   ports: Array<{ kind: 'supply' | 'return'; faces: FluxFace[] }>;
   resist?: Array<[number, number, number]>;
@@ -312,6 +329,7 @@ export function modelRunOptions(m: {
     windowTime: WINDOW_TIME,
     rho: m.flow.rho,
     dpRacks: m.racks.every(r => r.backCells?.length) ? m.racks.map(r => ({ front: r.cells, back: r.backCells!, areas: r.areas })) : undefined,
-    serverRise: m.blankLeak && m.input ? (m.blankLeak / (1 - m.blankLeak)) * m.input.dT : 0,
+    servers: m.input && m.nx && m.ny && m.fz ? serverProbes({ racks: m.racks as FfdModel['racks'], nx: m.nx, ny: m.ny, fz: m.fz, input: m.input }).map(p => ({ cells: p.cells, w: p.w })) : undefined,
+    serverRise: m.input ? serverRise({ input: m.input, blankLeak: m.blankLeak }) : 0,
   };
 }

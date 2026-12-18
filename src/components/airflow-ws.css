@@ -264,6 +264,8 @@ body.ws-dragging, body.ws-dragging * { user-select: none !important; }
 .ws-kv th small { display: block; font-size: 12px; color: var(--ws-ink2); }
 .ws-kv td { padding: 5px 0 5px 8px; text-align: right; font-size: 14.5px; font-weight: 600; white-space: nowrap; vertical-align: top; }
 .ws-kv td:last-child:not(:first-of-type) { width: 1%; font-size: 11.5px; letter-spacing: .02em; padding-top: 7px; }
+.af-ws .ws-more .ws-kv.ws-pbt td, .af-ws .ws-more .ws-kv.ws-pbt td:last-child:not(:first-of-type) { width: auto; font-size: 13.5px; letter-spacing: 0; padding-top: 5px; white-space: nowrap; word-break: normal; overflow-wrap: normal; }
+.af-ws .ws-more .ws-kv.ws-pbt td:last-child:not(:first-of-type) { padding-left: 10px; }
 .ws-kv tr { border-bottom: 1px solid #eef1f4; }
 .ws-as td { font-size: 13px !important; white-space: normal !important; letter-spacing: 0 !important; width: auto !important; }
 .af-ws .s-ok { color: #3c4a5a; } .af-ws .s-warn { color: var(--ws-warn); } .af-ws .s-bad { color: var(--ws-bad); }

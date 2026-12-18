@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { WASI, File, OpenFile, ConsoleStdout, PreopenDirectory } from '@bjorn3/browser_wasi_shim';
 import { buildModel, DEFAULT_INPUT, GRID, type GridMode } from '../src/lib/airflowsim/ffdmodel';
 import { runSolver, modelRunOptions, type FfdExports } from '../src/lib/airflowsim/ffdrunner';
-import { rackDP } from '../src/lib/airflowsim/field';
+import { rackDP, serverInlets, rackPressureBands } from '../src/lib/airflowsim/field';
 import { numericalAssessment } from '../src/lib/airflowsim/assessment';
 
 const wasm = readFileSync('public/airflow/ffd.wasm');
@@ -61,12 +61,44 @@ describe('numerics (Quick grid, default hall)', () => {
     expect(a.conservation.items.map(i => i.name)).toEqual(expect.arrayContaining(['Local continuity', 'Mass imbalance', 'Energy balance']));
     const na = numericalAssessment(full.m, full.res);
     expect(na.converged).toBe(true); expect(na.legacy).toBe(false);
+    // the server monitor reads every server's own inlet (not the rack average plus a fixed rise)
+    const last = full.res.history.at(-1)!, srv = serverInlets(full.m, full.res.T);
+    expect(last.serverMax).toBeCloseTo(Math.max(...srv.map(v => v.tIn)), 9);
+    expect(a.thermal.items.map(i => i.name)).toContain('Server inlet change');
+    // cold- and hot-side static pressure at the same elevations, gauge vs the returns (held at p = 0)
+    const pb = rackPressureBands(full.m, full.res.P), dp = rackDP(full.m, full.res);
+    expect(pb).toHaveLength(full.m.racks.length);
+    pb.forEach((r, i) => {
+      expect(r.bands).toHaveLength(3);
+      r.bands.forEach(b => expect(b.dp).toBeCloseTo(b.cold - b.hot, 12));
+      expect(Math.abs(mean(r.bands.map(b => b.dp)) - dp[i])).toBeLessThan(0.3);
+    });
+    const ret = modelRunOptions(full.m).returns.map(f => full.res.P[f.cell] * full.m.flow.rho);
+    expect(Math.max(...ret.map(Math.abs))).toBeLessThan(0.5);
     full.x.ffd_free();
     // 120 s of air time is shorter than the 200 s window: no group may claim convergence of the run
     const short = await run(GRID.quick.dt, 120);
     expect(short.res.converged).toBe(false);
     expect(numericalAssessment(short.m, short.res).converged).toBe(false);
     short.x.ffd_free();
+  }, 900000);
+
+  it('a required measurement that is NaN or Infinity can never satisfy its convergence criterion', async () => {
+    // same run as above (converges in 300 s), but the server and rack-pressure monitors return NaN / Infinity
+    const base = buildModel(DEFAULT_INPUT, 'quick'), o = modelRunOptions(base);
+    const bad = await run(GRID.quick.dt, 400, 'quick', {
+      servers: o.servers!.map(p => ({ cells: p.cells, w: p.w.map(() => NaN) })),
+      dpRacks: o.dpRacks!.map(r => ({ ...r, areas: r.areas.map(() => 0) })),
+    });
+    const a = bad.res.assessment!;
+    expect(bad.res.converged).toBe(false);
+    expect(a.thermal.ok).toBe(false); expect(a.pressure.ok).toBe(false);
+    expect(a.thermal.items.find(i => i.name === 'Server inlet change')!.ok).toBe(false);
+    expect(a.momentum.ok && a.conservation.ok).toBe(true);
+    bad.x.ffd_free();
+    const inf = await run(GRID.quick.dt, 400, 'quick', { servers: o.servers!.map(p => ({ cells: p.cells, w: p.w.map(() => Infinity) })) });
+    expect(inf.res.converged).toBe(false); expect(inf.res.assessment!.thermal.ok).toBe(false);
+    inf.x.ffd_free();
   }, 900000);
 
   it('a result without group monitors (earlier solver version) never passes the numerical assessment', () => {

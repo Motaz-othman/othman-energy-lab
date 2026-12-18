@@ -6,7 +6,7 @@ import { DEFAULT_INPUT, GRID, LEAK_FRACTION, buildModel, checkInput, resolveInpu
 import { modelRunOptions, WINDOW_TIME } from '../lib/airflowsim/ffdrunner';
 import { numericalAssessment, aisleText, MIN_AISLE_CELLS } from '../lib/airflowsim/assessment';
 import { runFfd, FfdCancelled } from '../lib/airflowsim/ffdclient';
-import { makeField, summarise, CSS_GRADIENT, T_LO, T_HI, sampleT, sampleVel } from '../lib/airflowsim/field';
+import { makeField, summarise, CSS_GRADIENT, T_LO, T_HI, sampleT, sampleVel, rackPressureBands, PRESSURE_BANDS } from '../lib/airflowsim/field';
 import { CLASSES, flowCheck, limitsOf, rciRating } from '../lib/airflowsim/metrics';
 import { UNITS } from '../lib/airflowsim/units';
 import { VALIDATION } from '../lib/airflowsim/validation';
@@ -1222,6 +1222,7 @@ function WsResults({ pre, rec, stale, busy, fT, fdT, fP, fQ, locate, sel, onExpo
   const CAT = { thermal: 'Thermal', pressure: 'Pressure', airflow: 'Airflow', model: 'Model' };
   const minDP = sum.dP?.length ? Math.min(...sum.dP) : NaN, maxDP = sum.dP?.length ? Math.max(...sum.dP) : NaN;
   const na = numericalAssessment(model, result);
+  const pbRows = pressureBands({ ...rec, result, sum, inp }, model, 5);
   const cont = inp.containment !== 'none', numOk = na.converged && ckOk;
   const presChk = cont && (lowN > 0 || !na.pressureOk);
   const presFind = !cont ? 'Not assessed, no containment' : lowN > 0 || na.pressureOk ? `${fP(minDP)} minimum` : !na.resolved ? 'Aisle under-resolved' : 'Δp not converged';
@@ -1293,6 +1294,12 @@ function WsResults({ pre, rec, stale, busy, fT, fdT, fP, fQ, locate, sel, onExpo
         {grpRows.map(([k, v]) => <tr key={k}><th>Convergence, {k.toLowerCase()}</th><td className={v === 'met' ? '' : 's-warn'}>{v}</td></tr>)}
         <tr><th>Cells across aisles</th><td className={na.resolved ? '' : 's-warn'}>{aisleText(na)}</td></tr>
       </tbody></table></details>
+    {pbRows.length > 0 && <details className="ws-more"><summary>Rack static pressures</summary>
+      <table className="ws-kv ws-pbt"><tbody>
+        <tr><th>Reference</th><td colSpan={2}>Returns at 0 Pa (gauge)</td></tr>
+        <tr><th>Rack · height</th><td>Cold / hot</td><td>Δp</td></tr>
+        {pbRows.flatMap((x) => x.bands.map((b, k) => <tr key={`${x.rack}${k}`}><th>{x.rack} {PRESSURE_BANDS === 3 ? BAND_NAME[k] : `band ${k + 1}`}<small>{b.z0.toFixed(1)}–{b.z1.toFixed(1)} m</small></th><td>{fP(b.cold)} / {fP(b.hot)}</td><td className={b.dp < 0 ? 's-warn' : ''}>{fP(b.dp)}</td></tr>))}
+      </tbody></table></details>}
     <details className="ws-more"><summary>Additional indicators</summary>
       <table className="ws-kv"><tbody>
         <tr><th>Recirculation avg / worst</th><td>{pct(r.recircAvg)} / {pct(r.recircWorst)}</td></tr>
@@ -1382,11 +1389,12 @@ function WsConsole({ tab, setTab, state, setState, busy, rec, model, problems, w
           <li>Buoyancy by the Boussinesq approximation; turbulence by the {(curInp.turbulence ?? 'CHEN') === 'CHEN' ? 'Chen zero-equation (mixing length)' : 'constant eddy viscosity'} model.</li>
           <li>Racks as fixed-flow boundaries: air drawn at the front, returned at the back at the server air ΔT. Servers are layers of the rack front; a server inlet is the air temperature in front of its layer.</li>
           <li>Fan wall units as velocity inlets at the supply temperature; walls, floor and ceiling adiabatic; containment panels as porous baffles one cell thick: a pressure loss sized from the physical leakage area (the same on every grid), adiabatic, closed along the panel.</li>
-          <li>Convergence: rack inlet change below 0.1 K over 200 steps, mass imbalance below 1 %, energy balance within 2 %.</li></ul>
+          <li>Convergence over {WINDOW_TIME} s of air time, assessed separately: thermal (rack and individual server inlet change below 0.1 K), pressure (rack Δp change below 0.1 Pa + 5 %), momentum (velocity field change below 5 %), conservation (local continuity, mass imbalance below 1 %, energy balance within 2 %). A monitor that returns no finite value fails its criterion.</li></ul>
         <h4>Limitations</h4>
         <ul><li>{REPORT_NOTE}</li><li>Steady operation only; no transient failure ride-through, no radiation, no humidity or condensation model.</li>
           <li>Quick grid resolves aisles with a few cells: check sensitive layouts with the Fine grid (Analysis › Grid sensitivity).</li>
-          <li>Rack internals are not modelled; missing blanking panels and cable gaps enter as the internal recirculation share (Advanced).</li></ul>
+          <li>Rack internals are not modelled; missing blanking panels and cable gaps enter as a fixed internal recirculation share (Advanced), not driven by the local pressure difference.</li>
+          <li>The rack pressure difference depends on the time step and the grid: at the default Quick step it can be several pascals less negative than with small steps, so it understates the recirculation risk. Read it as a trend; the temperatures are much less sensitive.</li></ul>
       </div>}
       {tab === 'analysis' && <div className="ws-an">
         {gridChk && <GridCheck g={gridChk} fT={fT} fdT={fdT} stale={gridChk.inp !== JSON.stringify(curInp)} />}
@@ -1875,6 +1883,20 @@ function hottestServers(rec, sys, n = 10) {
   const uT = UNITS[sys].T, N = serverCount(rec.inp);
   return [...(rec.sum.servers ?? [])].sort((a, b) => b.tIn - a.tIn).slice(0, n).map((x, i) => [i + 1, x.rack, `${x.n} / ${N}`, `${x.z0.toFixed(2)}–${x.z1.toFixed(2)} m`, +uT.fromSI(x.tIn).toFixed(1), +x.kW.toFixed(2)]);
 }
+/** Cold- and hot-side static pressure by height band (gauge vs the returns); racks with the lowest Δp first. */
+const BAND_NAME = ['bottom', 'middle', 'top'];
+const PRESSURE_REF = 'Gauge, relative to the return openings (held at 0 Pa)';
+function pressureBands(rec, model, n) {
+  const P = rec.result?.P, m = model ?? rec.model;
+  if (!P || !m || rec.inp.containment === 'none' || numericalAssessment(m, rec.result).legacy) return [];
+  const pb = rackPressureBands(m, P), order = m.racks.map((_, i) => i).sort((a, b) => rec.sum.dP[a] - rec.sum.dP[b]);
+  return order.slice(0, n ?? order.length).map((i) => pb[i]);
+}
+const bandLabel = (b, k) => `${PRESSURE_BANDS === 3 ? BAND_NAME[k] : `band ${k + 1}`} ${b.z0.toFixed(1)}–${b.z1.toFixed(1)} m`;
+function pressureBandRows(rec, sys) {
+  const pa = (v) => (sys === 'SI' ? +v.toFixed(2) : +(v / 249.089).toFixed(4));
+  return pressureBands(rec).flatMap((r) => r.bands.map((b, k) => [r.rack, bandLabel(b, k), pa(b.cold), pa(b.hot), pa(b.dp)]));
+}
 function kpiRows(list, sys) {
   const uT = UNITS[sys].T, uQ = UNITS[sys].Q, K = list.map((x) => kpis(x.rec)), t = (c) => +uT.fromSI(c).toFixed(1);
   return [
@@ -1905,7 +1927,8 @@ function sheets(list, active, sys, meta, kind = 'full') {
       ...(diff.length ? [[], [{ v: `Inputs changed vs ${ref.s.name}`, b: true }, { v: ref.s.name, b: true }, { v: x.s.name, b: true }, { v: 'Unit', b: true }], ...diff] : []),
       [], [{ v: 'Hottest servers', b: true }], [{ v: 'No.', b: true }, { v: 'Rack', b: true }, { v: 'Server', b: true }, { v: 'Height', b: true }, { v: `Inlet (${uT.label})`, b: true }, { v: 'Load (kW)', b: true }], ...hottestServers(r, sys, full ? 10 : 5),
       ...(full ? [[], [{ v: 'Rack', b: true }, { v: 'Row', b: true }, { v: 'Position', b: true }, { v: `Inlet (${uT.label})`, b: true }, { v: `Cold-to-hot (${paU})`, b: true }],
-      ...r.sum.racks.map((k, i) => [k.id, k.row + 1, k.pos + 1, +uT.fromSI(k.tIn).toFixed(2), sys === 'SI' ? +r.sum.dP[i].toFixed(2) : +(r.sum.dP[i] / 249.089).toFixed(4)]), ...extra] : [])] };
+      ...r.sum.racks.map((k, i) => [k.id, k.row + 1, k.pos + 1, +uT.fromSI(k.tIn).toFixed(2), sys === 'SI' ? +r.sum.dP[i].toFixed(2) : +(r.sum.dP[i] / 249.089).toFixed(4)]),
+      ...(pressureBandRows(r, sys).length ? [[], [{ v: `Rack static pressures by height (${PRESSURE_REF.toLowerCase()})`, b: true }], [{ v: 'Rack', b: true }, { v: 'Height', b: true }, { v: `Cold side (${paU})`, b: true }, { v: `Hot side (${paU})`, b: true }, { v: `Δp (${paU})`, b: true }], ...pressureBandRows(r, sys)] : []), ...extra] : [])] };
   });
   return [
     { name: 'Cover', head: [0, 8], widths: [24, 16, 50, 20], rows: [['Data Hall Airflow Simulation – report'], [REPORT_FOOT], [], ...coverRows(meta), [], [], ['Revision', 'Date', 'Description', 'Prepared by'], ...(meta.history.length ? meta.history.map((h) => [h.rev, h.date, h.desc, h.by]) : [[meta.rev || '–', meta.date, 'Issue', meta.by || '']]), [], ['oenergylab.com']] },
@@ -2076,7 +2099,7 @@ ${fig('A2', 'Velocity magnitude, plan at 1.2 m (blue low, red high; 1st–99th p
 ${fig('A3', 'Static pressure, plan at 1.2 m (relative to the room mean; blue low, red high)', mapImage(rec, 'plan', 1.2, sys, 0, 'p'))}
 ${fig('A4', 'Temperature, section across the rows through the hottest rack', mapImage(rec, 'section', sec, sys, 0.5))}
 ${fig('A5', 'Temperature, elevation along the hottest row', mapImage(rec, 'elevation', el, sys, 0.5))}
-<h3>A.6 Rack inlets and cold-to-hot pressure</h3>${tb(rec.sum.racks.map((r, n) => [r.id, r.row + 1, r.pos + 1, `${uT.fromSI(r.tIn).toFixed(1)} ${uT.label}`, fPa(sys, rec.sum.dP[n])]), ['Rack', 'Row', 'Position', 'Inlet', 'Cold-to-hot pressure'])}
+<h3>A.6 Rack inlets and cold-to-hot pressure</h3>${tb(rec.sum.racks.map((r, n) => [r.id, r.row + 1, r.pos + 1, `${uT.fromSI(r.tIn).toFixed(1)} ${uT.label}`, fPa(sys, rec.sum.dP[n])]), ['Rack', 'Row', 'Position', 'Inlet', 'Cold-to-hot pressure'])}${pressureBands(rec).length ? `<h3>A.7 Rack static pressures by height</h3><p>${esc(PRESSURE_REF)}. First cell in front of and behind each rack, averaged over the bottom, middle and top third of the rack face; racks with the lowest cold-to-hot difference first.</p>${tb(pressureBands(rec).flatMap((r) => r.bands.map((b, k) => [r.rack, bandLabel(b, k), fPa(sys, b.cold), fPa(sys, b.hot), fPa(sys, b.dp)])), ['Rack', 'Height', 'Cold side', 'Hot side', 'Cold − hot'])}` : ''}
 <h2>Appendix B. Model assumptions – ${esc(active.s.name)}</h2><ul>${m.assumptions.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>
 <p class="sub">Solver based on the open-source Fast Fluid Dynamics program (Purdue University / University of Miami), distributed with the LBNL Modelica Buildings Library.</p>` : `<p class="sub">Summary report. The full report adds input changes, rack and server charts, scenario and containment comparison, mesh, boundary conditions, solver convergence, field plots and model assumptions.</p>`}
 </td></tr></tbody><tfoot><tr><td><div class="spacer"></div></td></tr></tfoot></table>
