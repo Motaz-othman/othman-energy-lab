@@ -54,8 +54,8 @@ the estimates are more likely low than high. All other figures are complete runs
 Quick meets every target with room to spare. Standard misses the 40-rack target by 25 % (75 s against 60 s),
 meets the 100-rack target (131 s against 3 min), is at the 300-rack target (about 10 min) and misses the 504-rack
 target (about 20 min against 15 min). The cost per cell grows with the hall (2.3 to 4.8 µs per cell and step on
-Quick and Standard at 40 racks, 8 to 11 µs at 300 to 504 racks on Standard) because the CG iteration count grows
-with the grid. The speed of Quick rests on its 1.0 s time step, which is also the main source of its
+Quick and Standard at 40 racks, 8 to 11 µs at 300 to 504 racks on Standard): more CG iterations on the larger grids, and
+memory traffic once the fields no longer fit the cache (not separated further). The speed of Quick rests on its 1.0 s time step, which is also the main source of its
 pressure error (see the next table): faster *and* more accurate needs a cheaper pressure solve, not a larger step.
 
 ### Numerical baseline (from the published validation document)
@@ -72,7 +72,7 @@ negative cold-to-hot difference depend on the time step. Under the engineering p
 "−4 versus −0.6 Pa, same sign" case: it does not reverse the finding, but it changes how many racks are flagged,
 so it is a Phase 2 item (time-step sensitivity), not a reporting item.
 
-### Audit of the current assessment (17 synthetic cases, Quick grid)
+### Audit of the current assessment (18 synthetic cases, Quick grid: 17 run, 1 stopped by the input check)
 
 Each case had its expected engineering outcome written down before it was run. "Current" is what the results
 panel shows today (copy of its logic), and the report's overall verdict.
