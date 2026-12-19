@@ -102,7 +102,7 @@ html[data-kind=home] .oel-foot{margin-top:0}
 #oel-search::backdrop{background:#071624bf}
 #oel-search .oel-srow{display:flex;align-items:center;justify-content:space-between}
 #oel-search label{font-size:20px;font-weight:700;margin:0}
-#oel-close{font:29px/1 inherit;width:44px;height:44px;background:none;border:0;cursor:pointer;color:inherit}
+#oel-close{font-family:inherit;font-size:29px;line-height:1;padding:0;width:44px;height:44px;background:none;border:0;cursor:pointer;color:inherit}
 #oel-q{font:16px Manrope,"Segoe UI",Arial,sans-serif;width:100%;padding:12px;margin:12px 0;border:1px solid #7893a4;border-radius:0;color:#0b2539;background:#fff}
 #oel-count{color:#506a77;font-size:13px}
 #oel-matches{list-style:none;padding:0;margin:12px 0 0;overflow:auto;max-height:48vh}
