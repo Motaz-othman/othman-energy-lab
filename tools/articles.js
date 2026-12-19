@@ -351,11 +351,6 @@ ${ARTICLES.map(a=>`  <a class="card acard2" href="${a.slug}/index.html"><div cla
 `;
   fs.writeFileSync(path.join(ROOT,'articles','index.html'),html);
 }
-// home page articles: refresh the cards between the markers
-{ const f=path.join(ROOT,'index.html'); let h=fs.readFileSync(f,'utf8');
-  const cards=ARTICLES.map(a=>`
-      <a class="card acard" href="articles/${a.slug}/index.html"><div class="photo" aria-hidden="true">${pic(a,'')}</div><span class="atag">${a.tool[0]}</span><h3>${a.title}</h3><p>${esc(a.desc)}</p><span class="open">Read article →</span></a>`).join('')+'\n    ';
-  h=h.replace(/<div class="agrid">[\s\S]*?(?:<\/div>)+\n    <a class="allart"/,`<div class="agrid">${cards}</div></div>\n    <a class="allart"`);
-  fs.writeFileSync(f,h); }
+// the home page (src/pages/index.astro) lists the articles itself at build time, from articles/<slug>/index.html
 module.exports=ARTICLES;
 if(require.main===module) console.log(`articles: ${ARTICLES.length} + index`);

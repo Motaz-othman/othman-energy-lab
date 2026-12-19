@@ -1,0 +1,235 @@
+---
+// Home page. Content is read from the published site at build time (src/lib/home/content.mjs): a new tool, article,
+// lesson or benchmark city appears here at the next build. Editorial names and order: src/data/home-curation.json.
+import '../styles/home.css';
+import { loadTools, loadArticles, loadLearning, loadBenchmarks, curation } from '../lib/home/content.mjs';
+
+const tools = loadTools();
+const articles = loadArticles(tools);
+const learning = loadLearning();
+const path = learning[0];
+const lesson = path?.lessons[0];
+const bench = loadBenchmarks();
+const ARTICLES_SHOWN = 6;
+
+const order = curation.groups;
+const byOrder = (a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99) || a.localeCompare(b);
+const toolGroups = [...new Set(tools.map(t => t.group))].sort(byOrder);
+// type filters only when a type has more than one entry
+const TYPE_ORDER = ['Calculator', 'Simulation', 'Benchmark'];
+const toolTypes = [...new Set(tools.map(t => t.type))].sort((a, b) => (TYPE_ORDER.indexOf(a) + 1 || 99) - (TYPE_ORDER.indexOf(b) + 1 || 99)).filter(ty => tools.filter(t => t.type === ty).length > 1).map(ty => ty + 's');
+const articleGroups = [...new Set(articles.map(a => a.group))].sort(byOrder);
+
+// first city: Dubai when present (the plant video shows Dubai too)
+const firstCity = bench.cities.find(c => c.id === 'dubai') || bench.cities[0];
+const rows = bench.plants.map((p, i) => [p.name, firstCity.E[i]]).filter(r => r[1] != null).sort((a, b) => a[1] - b[1]);
+const maxE = rows[rows.length - 1][1];
+const json = v => JSON.stringify(v).replace(/</g, '\\u003c');
+
+const ICON = {
+  calc: '<rect x="4" y="3" width="16" height="18"/><path d="M8 7h8M8 12h2M14 12h2M8 16h2M14 16h2"/>',
+  sim: '<path d="M3 8c4-4 7 4 11 0s5-2 7 0M3 13c4-4 7 4 11 0s5-2 7 0M3 18c4-4 7 4 11 0s5-2 7 0"/>',
+  path: '<circle cx="5" cy="18" r="2"/><circle cx="12" cy="6" r="2"/><circle cx="19" cy="16" r="2"/><path d="M6.4 16.4 10.8 7.8M13.3 7.6l4.6 6.8"/>',
+  doc: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h7"/>',
+  bench: '<path d="M4 20h16M7 17V9M12 17V5M17 17v-5"/>',
+};
+const typeIcon = { Simulation: 'sim', Calculator: 'calc', Benchmark: 'bench' };
+const svg = (k, s = 16) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" aria-hidden="true">${ICON[k] || ICON.calc}</svg>`;
+
+const title = 'Othman Energy Lab · Choose the right system. Save energy. Save money.';
+const desc = 'Free engineering tools for data center cooling: hourly simulation over 8,760 hours of measured weather, seven cooling plants ranked by energy, peak power, water and CO₂, and tank sizing for peak shaving and ride-through.';
+const ld = {"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://www.oenergylab.com/#org","name":"Othman Energy Lab","url":"https://www.oenergylab.com/","logo":"https://www.oenergylab.com/shared/img/apple-touch-icon.png","email":"Mutaz.othman@outlook.com","slogan":"Code-based. Beyond the minimum.","founder":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"description":"Engineering tools and analysis that guide engineers and clients to the right cooling and energy system for critical and high-demand buildings: less energy, lower cost and a cleaner planet."},{"@type":"WebSite","@id":"https://www.oenergylab.com/#website","name":"Othman Energy Lab","url":"https://www.oenergylab.com/","publisher":{"@id":"https://www.oenergylab.com/#org"},"inLanguage":"en"},{"@type":"Person","@id":"https://www.oenergylab.com/about/#mutaz-othman","name":"Mutaz Othman","honorificPrefix":"Eng.","jobTitle":"Mechanical Design Engineer, Mission-Critical and High-Demand Buildings","description":"Mechanical design engineer with 11 years of experience in the GCC, designing HVAC and cooling systems for mission-critical facilities (data centers, healthcare) and high-demand buildings such as malls and high-rise towers. Founder of Othman Energy Lab.","url":"https://www.oenergylab.com/about/","sameAs":["https://www.linkedin.com/in/mutaz-othman-48aa1556/"],"worksFor":{"@id":"https://www.oenergylab.com/#org"},"knowsAbout":["Data center cooling","HVAC design","Chilled water plants","Liquid cooling","Thermal energy storage","ASHRAE 90.1","ASHRAE 90.4","Energy efficiency","Healthcare HVAC","High-rise building HVAC"]}]};
+const year = new Date().getFullYear();
+---
+<!DOCTYPE html>
+<html lang="en" data-style="own">
+<head>
+<!-- Google tag (gtag.js) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=GTM-WMV8R23W"></script>
+<script is:inline>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-FSNWF5QMP9');
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title>
+<meta name="description" content={desc}>
+<link rel="icon" href="/shared/img/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/shared/img/apple-touch-icon.png">
+<meta name="theme-color" content="#071624">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Othman Energy Lab">
+<meta property="og:title" content={title}>
+<meta property="og:description" content="Free engineering tools for data center cooling: hourly simulation over 8,760 hours of measured weather, seven cooling plants ranked by energy, peak power, water and CO₂.">
+<meta property="og:url" content="https://www.oenergylab.com/">
+<meta property="og:image" content="https://www.oenergylab.com/shared/img/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<link rel="canonical" href="https://www.oenergylab.com/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="author" content="Mutaz Othman">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700&display=swap">
+<link rel="preload" as="image" href="/shared/img/home/airflow-3d.webp" fetchpriority="high">
+<script type="application/ld+json" set:html={json(ld)}></script>
+</head>
+<body id="top">
+<a class="skip" href="#main">Skip to content</a>
+<header class="dark"><div class="wrap row">
+  <a class="brand" href="/" aria-label="Othman Energy Lab home"><img alt="" src="/shared/img/logo.png?v=2" width="39" height="39">Othman Energy Lab</a>
+  <button id="menu" type="button" aria-expanded="false" aria-label="Open menu" aria-controls="nav"><span aria-hidden="true"></span></button>
+  <nav id="nav" aria-label="Main">
+    <a href="#directory">Tools &amp; simulations</a>
+    <a href="#benchmarks">Benchmarks</a>
+    <a href="#learn">Learn</a>
+    <a href="#articles">Articles</a>
+    <a href="/about/">About</a>
+  </nav>
+  <button class="search" type="button" aria-label="Search all resources" aria-keyshortcuts="/"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 7 7"/></svg></button>
+</div></header>
+
+<main id="main">
+<div class="dark"><div class="hero"><div class="wrap">
+  <div class="stage">
+    <div class="intro">
+      <p class="tag">HVAC · Data centers · Energy</p>
+      <div class="switch" role="group" aria-label="Hero example"><button type="button" aria-pressed="true">Airflow</button><button type="button" aria-pressed="false">Cooling plant</button></div>
+      <h1>Energy Performance<span>&amp; Engineering<br>Simulation</span></h1>
+      <p>Explore engineering tools, simulations and design guides for HVAC systems and data centers.</p>
+      <a class="cta" href="#directory">Explore tools <span class="arrow" aria-hidden="true">→</span></a>
+      <a class="secondary" href="#learn">Browse learning resources ↓</a>
+    </div>
+    <div hidden class="plant"><video aria-label="Cooling plant operating example in Dubai: valves, pumps, chillers and the cooling tower change state month by month over a year" controls loop muted playsinline preload="none" poster="/shared/img/home/plant-sim.jpg" src="/shared/img/home/plant-sim.mp4" width="1280" height="664"></video></div>
+    <div class="scene" id="iso" role="img" aria-label="3D airflow and temperature in a 400 kW open data hall with a fan wall: streamlines from 20 °C supply air to over 38 °C rack exhaust. Drag to rotate.">
+      <img class="poster" src="/shared/img/home/airflow-3d.webp" alt="" width="1400" height="929" fetchpriority="high" decoding="async">
+    </div>
+  </div>
+  <div class="controls">
+    <a class="simlink" href="/data-centers/airflow-simulation/">Open airflow simulation ↗</a>
+    <span id="caption" data-air="400 kW data hall · precomputed example" data-plant={`Dubai · ${bench.basis.MW} MW IT`} aria-live="polite">400 kW data hall · precomputed example</span>
+    <div class="actions" hidden><button id="motion" type="button" aria-pressed="false">Play flow</button><button id="layer" type="button" aria-pressed="false">Show contours</button><button id="reset" type="button">Reset view</button></div>
+    <div class="key" aria-label="Air temperature scale, 20 to over 38 °C">20<i></i>38+ °C</div>
+  </div>
+</div></div></div>
+
+<nav class="wrap discover" aria-label="Browse by kind">
+  {curation.discover.map(d => (
+    <a href={d.href} data-filter={d.filter}><span><span class="dl"><Fragment set:html={svg(d.icon, 22)} />{d.label}</span> <i aria-hidden="true">→</i></span><small>{d.note}</small></a>
+  ))}
+</nav>
+
+<section class="section wrap catalog" id="directory" aria-labelledby="h-dir">
+  <p class="tag">Engineering solutions</p>
+  <div class="row heading"><h2 id="h-dir">Tools &amp; simulations</h2><button type="button" class="search findall">Search all resources <span aria-hidden="true">⌕</span></button></div>
+  <div class="filters" role="group" aria-label="Filter tools">
+    {['All', ...toolGroups, ...toolTypes].map((f, i) => <button type="button" data-filter={f} aria-pressed={String(i === 0)}>{f}</button>)}
+  </div>
+  <div class="directory">
+    {tools.map(t => (
+      <a class="entry" data-name={t.name} data-type={t.type} data-group={t.group} href={t.href}>
+        <small><Fragment set:html={svg(typeIcon[t.type], 13)} />{t.type}</small><b>{t.name}</b><p>{t.blurb}</p><i aria-hidden="true">→</i>
+      </a>
+    ))}
+  </div>
+  <div id="recent" hidden></div>
+</section>
+
+<section class="section pale" id="benchmarks" aria-labelledby="h-bench">
+  <div class="wrap grid">
+    <div>
+      <p class="tag">Climate benchmarks</p>
+      <h2 id="h-bench">Which cooling plant uses less energy?</h2>
+      <p>Compare {bench.plants.length} cooling systems under the same IT load. Change the city to see how local weather shifts the ranking.</p>
+      <label for="city">Weather location</label>
+      <select id="city">{bench.cities.map(c => <option value={c.id} selected={c.id === firstCity.id}>{c.name}</option>)}</select>
+      <a id="compare" class="text" href={`/data-centers/cooling-plant/?city=${firstCity.id}`}>Open this city in the selector →</a>
+      <a class="text quiet" href="/data-centers/benchmarks/">All {bench.cities.length} cities, full table →</a>
+    </div>
+    <figure class="chart">
+      <figcaption class="row"><span>Annual cooling electricity · <span id="benchCity">{firstCity.name}</span></span><span>GWh / year</span></figcaption>
+      <div id="bars" aria-live="polite">
+        {rows.map(([n, e]) => <div class="bar"><span>{n}</span><i style={`width:${(100 * e / maxE).toFixed(1)}%`}></i><b>{(e / 1000).toFixed(2)}</b></div>)}
+      </div>
+      <p>{bench.basis.MW} MW IT capacity · {Math.round(bench.basis.lf * 100)}% load · {bench.basis.water === 'plenty' ? 'Unrestricted water availability' : 'Limited water'}<br>Precomputed annual estimates for preliminary comparison.</p>
+    </figure>
+  </div>
+  <script type="application/json" id="bench-data" set:html={json({ plants: bench.plants, cities: bench.cities })}></script>
+</section>
+
+{path && (
+<section class="dark learning" id="learn" aria-labelledby="h-learn">
+  <div class="wrap learn">
+    <img src="/shared/img/articles/ashrae-90-4-mlc.jpg" alt="Server racks on a raised floor in a data hall" width="960" height="640" loading="lazy" decoding="async">
+    <div>
+      <p class="tag">Learning path · {path.group}</p>
+      <h2 id="h-learn"><a href={path.href}>{path.title} <span aria-hidden="true">→</span></a></h2>
+      <p>{path.lead}</p>
+      {lesson && (<>
+        <a class="chapter" href={lesson.href} data-title={lesson.title}><strong id="continue">Step {lesson.n} · {lesson.title}</strong><small>Estimated {lesson.minutes} min read →</small></a>
+        <div class="topics" aria-label={`Step ${lesson.n} topics`}>
+          {lesson.topics.map(t => <a data-topic={t.label} href={`${lesson.href}#${t.id}`}>{t.label}</a>)}
+        </div>
+      </>)}
+    </div>
+  </div>
+  {path.roadmap.length > 0 && (
+  <div class="wrap">
+    <ol class="steps" aria-label={`${path.title}: ${path.roadmap.length} steps`}>
+      {path.roadmap.map(s => s.lesson
+        ? <li class="on"><a href={s.lesson.href}><span class="n">Step {s.n}</span><span class="t">{s.title}</span><span class="st">Lesson · {s.lesson.minutes} min</span></a></li>
+        : <li><span class="n">Step {s.n}</span><span class="t">{s.title}</span><span class="st">In preparation</span></li>)}
+    </ol>
+  </div>)}
+</section>)}
+
+<section class="wrap section catalog" id="articles" aria-labelledby="h-art">
+  <p class="tag">Technical library</p>
+  <div class="row heading"><h2 id="h-art">Articles &amp; worked examples</h2><a class="text" href="/articles/">Article index →</a></div>
+  <div class="filters" role="group" aria-label="Filter articles">
+    {['All', ...articleGroups].map((f, i) => <button type="button" data-filter={f} aria-pressed={String(i === 0)}>{f}</button>)}
+  </div>
+  <div class="articles">
+    {articles.map((a, i) => (
+      <a class:list={['entry', { wide: a.wide }]} data-name={a.title} data-type="Article" data-group={a.group} href={a.href}>
+        {a.img ? <img src={a.img} alt="" width={a.w} height={a.h} loading="lazy" decoding="async"> : <span class="noimg" aria-hidden="true"></span>}
+        <small>{a.group} &nbsp;·&nbsp; {a.minutes} min read</small>
+        <h3>{a.title}</h3>
+      </a>
+    ))}
+  </div>
+  {articles.length > ARTICLES_SHOWN && <button type="button" class="text" id="more" data-total={articles.length} aria-expanded="false">Show all {articles.length} articles ↓</button>}
+</section>
+
+<section id="about" class="pale section" aria-labelledby="h-about">
+  <div class="wrap grid">
+    <div><p class="tag">About the lab</p><h2 id="h-about">Othman Energy Lab</h2></div>
+    <div><p>Mechanical design engineer Mutaz Othman created the lab to help engineers evaluate cooling strategies during early design. The tools bring together HVAC calculations, data center simulations and climate comparisons.</p>
+    <a class="text" href="/about/#founder">Meet the founder →</a> <a class="text quiet" href="/contact/">Send your project data →</a></div>
+  </div>
+</section>
+</main>
+
+<dialog id="search" aria-labelledby="searchLabel">
+  <div class="row"><label id="searchLabel" for="query">Search all resources</label><button id="closeSearch" type="button" aria-label="Close search">×</button></div>
+  <input type="search" id="query" placeholder="Try airflow, duct sizing or storage" autocomplete="off" aria-controls="matches" aria-describedby="count">
+  <div id="count" role="status"></div>
+  <ul id="matches" aria-label="Results"></ul>
+</dialog>
+
+<footer class="dark"><div class="wrap">
+  <div class="cols">
+    <div><a class="brand" href="#top"><img alt="" src="/shared/img/logo.png?v=2" width="39" height="39" loading="lazy">Othman Energy Lab</a>
+    <p>Engineering simulation and design resources for HVAC, energy and data centers.</p></div>
+    <section aria-label="Engineering"><b>Engineering</b><a href="#directory">Tools &amp; simulations</a><a href="/data-centers/">Data centers</a><a href="/hvac/">HVAC</a><a href="/data-centers/benchmarks/">Climate benchmarks</a></section>
+    <section aria-label="Othman Energy Lab"><b>Othman Energy Lab</b><a href="/about/">About</a><a href="/learn/">Learning paths</a><a href="/articles/">Articles</a><a href="/contact/">Contact</a></section>
+  </div>
+  <div class="end">© {year} Othman Energy Lab<a href="#top">Back to top ↑</a></div>
+</div></footer>
+
+<script>import '../scripts/home/home.js';</script>
+<script is:inline src="/shared/js/site.js" defer></script>
+</body>
+</html>

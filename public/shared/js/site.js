@@ -1,6 +1,7 @@
 ﻿// ---------- engineering style: loaded in every page head (class="eng" on <html>); ?style=old shows the previous style ----------
 (function(){
   const de=document.documentElement;
+  if(de.dataset.style==='own') return;   // the home page carries its own stylesheet
   if(new URLSearchParams(location.search).get('style')==='old'){ de.classList.remove('eng'); return; }
   de.classList.add('eng');
   if(document.querySelector('link[href*="theme-eng.css"]')) return;   // already in the head (all pages)
