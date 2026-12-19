@@ -31,6 +31,7 @@ const I = [
  ['/learn/', 'Learning paths for data center cooling design.', 'learn data center cooling design'],
  ['/learn/data-center-cooling-roadmap/', 'The steps to design a data center cooling system, from brief to construction package.', 'data center cooling design process; data center mechanical design steps'],
  ['/learn/data-center-cooling-roadmap/step-1-basis-of-design/', 'What goes into a data center cooling basis of design.', 'data center basis of design; data center cooling design criteria; rack density air liquid split'],
+ ['/learn/data-center-cooling-roadmap/step-2-air-distribution-containment/', 'How to size data hall air distribution and containment.', 'hot and cold aisle containment design; fan wall sizing N+1; data center bypass and recirculation airflow'],
  ['/about/', 'Who is behind Othman Energy Lab.', 'Othman Energy Lab; Mutaz Othman'],
  ['/contact/', 'How to contact Othman Energy Lab.', 'Othman Energy Lab contact'],
 ];

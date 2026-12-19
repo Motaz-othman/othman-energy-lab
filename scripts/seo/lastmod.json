@@ -1,6 +1,6 @@
 {
   "/": {
-    "hash": "956466b6c1fe7e1e",
+    "hash": "6e426374b2b59ecb",
     "lastmod": "2026-12-19"
   },
   "/about/": {
@@ -92,15 +92,19 @@
     "lastmod": "2026-12-19"
   },
   "/learn/": {
-    "hash": "fc2ddc8cb8aa0c98",
+    "hash": "f7a1d5d03ff21112",
     "lastmod": "2026-12-19"
   },
   "/learn/data-center-cooling-roadmap/": {
-    "hash": "15f5909f7d20674e",
+    "hash": "a463270df3fd64bf",
     "lastmod": "2026-12-19"
   },
   "/learn/data-center-cooling-roadmap/step-1-basis-of-design/": {
-    "hash": "34644dba5216beb7",
+    "hash": "14a72f012f0eb59a",
+    "lastmod": "2026-12-19"
+  },
+  "/learn/data-center-cooling-roadmap/step-2-air-distribution-containment/": {
+    "hash": "a4a2194976aef17b",
     "lastmod": "2026-12-19"
   }
 }

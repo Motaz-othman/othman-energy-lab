@@ -53,9 +53,14 @@
 .lfig{margin:6px 0 16px}
 .lfig img{display:block;width:100%;height:auto;background:#fff;border:1px solid var(--border);border-radius:10px}
 .lfig figcaption{font-size:13px;color:var(--muted);margin-top:6px}
-@media (min-width:820px){.lfig{float:right;width:46%;margin:4px 0 14px 26px}}
+@media (min-width:820px){.lfig{float:right;width:46%;margin:4px 0 14px 26px}.lfig.wide{float:none;width:auto;margin:10px 0 18px}}
+.lcalc{border-left:4px solid var(--brand);background:var(--surface);border-radius:0 10px 10px 0;padding:6px 18px 12px;margin:18px 0;clear:both}
+.lcalc .lin{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:4px 14px}
+.lcalc input:invalid{border-color:#c0392b}
+.lcalc output{display:block;margin:12px 0;font-size:15px;line-height:1.6;color:var(--text)}
 .lnav{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:34px 0 8px;padding-top:18px;border-top:1px solid var(--border);clear:both}
 .lnav span{color:var(--muted);font-size:14.5px;align-self:center}
+.lnav>div{display:flex;gap:12px;flex-wrap:wrap}
 </style>
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"TechArticle","headline":"Step 1: Basis of Design and Loads","description":"Data center cooling basis of design: IT load and phasing, rack density and air / liquid split, climate and free cooling, redundancy, ASHRAE limits and targets.","url":"https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-1-basis-of-design/","mainEntityOfPage":"https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-1-basis-of-design/","inLanguage":"en","learningResourceType":"Lesson","isPartOf":{"@type":"LearningResource","name":"Data Center Cooling Design Roadmap","url":"https://www.oenergylab.com/learn/data-center-cooling-roadmap/"},"author":{"@type":"Person","@id":"https://www.oenergylab.com/about/#mutaz-othman","name":"Mutaz Othman","url":"https://www.oenergylab.com/about/"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Learn","item":"https://www.oenergylab.com/learn/"},{"@type":"ListItem","position":3,"name":"Data Center Cooling Design Roadmap","item":"https://www.oenergylab.com/learn/data-center-cooling-roadmap/"},{"@type":"ListItem","position":4,"name":"Step 1: Basis of Design and Loads","item":"https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-1-basis-of-design/"}]}]}</script>
 </head>
@@ -202,7 +207,7 @@
 <p class="eq">T<sub>TCS supply</sub> = T<sub>FWS supply</sub> + approach<sub>CDU</sub></p>
 <p>The CDU approach is typically 2–4 K.</p>
 <p><b>Rule:</b> every water supply temperature must stay above the room dew point.</p>
-<div class="lex"><b>Example:</b> for the liquid racks, facility water at 30 °C (W32) plus a 3 K approach gives a TCS supply of 33 °C, within the vendor’s 25–45 °C range.</div>
+<div class="lex"><b>Example:</b> for the liquid racks, facility water at 30 °C (W32) plus the project’s 5 K CDU approach gives a TCS supply of 35 °C, within the vendor’s 25–45 °C range.</div>
 <div class="tw"><table>
 <tr><th>Class</th><th>Max. facility water supply</th><th>Typical main cooling equipment</th><th>Typical supplemental equipment</th></tr>
 <tr><td>W17</td><td>17 °C</td><td>Chiller / cooling tower</td><td>Water-side economizer (cooling tower)</td></tr>
@@ -263,7 +268,7 @@
 <li><b>Setting only an annual PUE target.</b> Add a peak MW target and a water target, because those are what the utility and the water supplier will ask about.</li>
 </ol>
 
-  <div class="lnav"><a class="btn" href="../">← Back to the roadmap</a><span>Next: Step 2, air cooling distribution and containment (coming soon)</span></div>
+  <div class="lnav"><div><a class="btn" href="../">← Back to the roadmap</a></div><a class="btn primary" href="../step-2-air-distribution-containment/">Step 2: Air Distribution and Containment →</a></div>
 </article>
 </main>
 <footer class="sitefoot" data-root="../../../"></footer>
