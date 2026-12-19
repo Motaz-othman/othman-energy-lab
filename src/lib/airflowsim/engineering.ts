@@ -194,15 +194,25 @@ export function engineeringAssessment(m: Model, r: Pick<RunResult, 'converged' |
         action: st === 'fail' ? 'Add redundancy (standby units or capacity) or limit the load; assess the critical failure with the worst-case helper.' : 'Confirm the redundancy strategy.' }) });
   }
 
-  /* 7. numerical reliability: convergence by group and the conservation balances; with the automatic time step the
-        estimated time-step error of the peak server inlet (two converged stages, first order in dt) must stay
-        within the thermal margin, otherwise CHECK */
-  const ts = r.timeStep, eT = ts?.switched && Number.isFinite(ts.errServer) ? Math.abs(ts.errServer) : NaN;
+  /* 7. numerical reliability: convergence by group and the conservation balances. Time step: every run is refined (converged
+        again at the automatic step); a run stopped before the refined stage converges reports the screening result, CHECK.
+        (With a conditional trigger, an option for studies, the screening result is kept below the trigger.) With a refined result the estimated time-step error
+        of the peak server inlet (two converged stages, first order in dt) must stay within the thermal margin. */
+  const ts = r.timeStep, pb = ts?.probe, eT = ts?.switched && Number.isFinite(ts.errServer) ? Math.abs(ts.errServer) : NaN;
   const tsBig = reliable && eT > mg.thermal;
-  items.push({ key: 'numerical', label: ENG_LABEL.numerical, status: reliable ? (tsBig ? 'check' : 'pass') : 'inconclusive',
-    ...(Number.isFinite(eT) ? { uncertainty: `Estimated time-step error of the peak server inlet ${f2(eT)} K (time step ${ts!.dt0} s and ${ts!.dt} s, first order in the time step).` } : {}),
+  const pbOpen = reliable && !!pb && !pb.complete;
+  const shift = pb && Number.isFinite(pb.dServer) ? `peak server inlet moved ${f2(pb.dServer)} K, peak rack inlet ${f2(pb.dRack)} K, largest single inlet ${f2(Math.max(pb.localServer, pb.localRack))} K in ${pb.air} s at ${pb.dt} s` : '';
+  const tsNote = !pb ? '' : !pb.complete ? '' : pb.refined ? `; refined at ${pb.dt} s` : `; time-step check ${f2(Math.max(Math.abs(pb.dServer), Math.abs(pb.dRack), pb.localServer, pb.localRack))} K`;
+  const unc = [
+    ...(pb && shift ? [`Time-step refinement: ${shift}${pb.trigger > 0 ? ` (refinement trigger ${pb.trigger} K)` : ''}${pb.refined ? (pb.complete ? '; refined result reported' : '; refinement not completed, screening result reported') : '; screening result kept'}. A sensitivity check, not an error bound.`] : []),
+    ...(Number.isFinite(eT) ? [`Estimated time-step error of the peak server inlet ${f2(eT)} K (time step ${ts!.dt0} s and ${ts!.dt} s, first order in the time step; indicative only).`] : []),
+  ];
+  items.push({ key: 'numerical', label: ENG_LABEL.numerical, status: reliable ? (tsBig || pbOpen ? 'check' : 'pass') : 'inconclusive',
+    ...(unc.length ? { uncertainty: unc.join(' ') } : {}),
     ...(tsBig ? { deficiency: 'Time-step error larger than the thermal margin.', consequence: 'The peak inlet temperature may be under-predicted by more than the margin.', action: 'Rerun on a finer grid or review the thermal margin.' } : {}),
-    finding: reliable ? `Converged; balances within 2 %${Number.isFinite(eT) ? `; time-step error ${f2(eT)} K` : ''}` : na.legacy ? 'Earlier solver version' : !na.converged ? (na.failed.length ? `${na.failed.join(', ')} not converged` : 'Not converged') : 'Balance outside 2 %',
+    ...(pbOpen && !tsBig ? { deficiency: 'Time-step refinement not completed.',
+      consequence: 'The result is at the model time step and may under-predict the peak inlet temperature.', action: 'Rerun to completion without stopping.' } : {}),
+    finding: reliable ? `Converged; balances within 2 %${tsNote}${Number.isFinite(eT) ? `; time-step error ${f2(eT)} K` : ''}${pbOpen ? '; time-step refinement not completed' : ''}` : na.legacy ? 'Earlier solver version' : !na.converged ? (na.failed.length ? `${na.failed.join(', ')} not converged` : 'Not converged') : 'Balance outside 2 %',
     ...(reliable ? {} : { deficiency: 'Convergence or conservation criteria not met.', consequence: 'Results may change on a converged run; a PASS cannot be given.', action: 'Rerun with more steps or a finer grid; investigate oscillation.' }) });
 
   let overall = worstStatus(items.map((x) => x.status));

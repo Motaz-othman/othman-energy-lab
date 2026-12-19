@@ -190,3 +190,27 @@ describe('automatic time step: time-step error estimate in numerical reliability
     expect(st(setup({ timeStep: ts(5), converged: false }), 'numerical')).toBe('inconclusive');
   });
 });
+
+describe('refinement probe in numerical reliability', () => {
+  const pb = (o: Record<string, unknown>) => ({ dt: 0.2, air: 30, trigger: 0.2, time: 30, ms: 1000, dServer: 0.05, dRack: 0.03, localServer: 0.08, localRack: 0.04, zones: 0, refined: false, complete: true, ...o });
+  const ts = (probe: Record<string, unknown>, switched = false, errServer = NaN) => ({ dt0: 1, dt: switched ? 0.2 : 1, pct: 90, c0: 5, c0max: 7.6, c: 5, cmax: 7.6, switched, errServer, errDp: NaN, stage1: { steps: 250, time: 250, serverMax: 20.6, dpMin: -0.6 }, probe });
+  const num = (a: ReturnType<typeof setup>) => a.items.find((x) => x.key === 'numerical')!;
+  it('below the trigger: PASS, screening result kept and reported as a sensitivity check', () => {
+    const n = num(setup({ timeStep: ts(pb({})) }));
+    expect(n.status).toBe('pass'); expect(n.finding).toMatch(/time-step check 0.08 K/); expect(n.uncertainty).toMatch(/screening result kept.*not an error bound/);
+  });
+  it('refined and complete: PASS with the refined estimate', () => {
+    const n = num(setup({ timeStep: ts(pb({ dServer: 0.7, refined: true }), true, 0.25) }));
+    expect(n.status).toBe('pass'); expect(n.finding).toMatch(/refined at 0.2 s; time-step error 0.25 K/); expect(n.uncertainty).toMatch(/refined result reported/);
+  });
+  it('refinement not completed (first 30 s or later): CHECK, never PASS', () => {
+    const a = setup({ timeStep: ts(pb({ dServer: 0.7, refined: true, complete: false })) });
+    expect(num(a).status).toBe('check'); expect(num(a).deficiency).toMatch(/not completed/); expect(a.overall).not.toBe('pass');
+    expect(num(a).uncertainty).toMatch(/refinement not completed, screening result reported/); expect(num(a).uncertainty).not.toMatch(/refined result reported/);
+    const b = setup({ timeStep: ts(pb({ dServer: NaN, dRack: NaN, complete: false })) });
+    expect(num(b).status).toBe('check'); expect(num(b).finding).toMatch(/time-step refinement not completed/);
+  });
+  it('not converged stays INCONCLUSIVE whatever the probe', () => {
+    expect(num(setup({ timeStep: ts(pb({})), converged: false })).status).toBe('inconclusive');
+  });
+});

@@ -1,4 +1,4 @@
-// Phase 2 regression: multigrid preconditioner (default) and automatic time step (option, not enabled by default) (Quick grid, default hall, synthetic).
+// Phase 2 regression: multigrid preconditioner (default) and automatic time step without the refinement probe (Quick grid, default hall, synthetic).
 // - multigrid gives the same converged solution as Jacobi CG (to the pressure tolerance) with far fewer iterations;
 // - the automatic time step switches only after convergence, meets its Courant target, keeps the physical-time
 //   budget and reproduces a direct run at the chosen time step;
@@ -40,7 +40,7 @@ describe('Phase 2: multigrid and automatic time step', () => {
   }, 120_000);
 
   it('automatic time step: switches after convergence, meets the Courant target, matches a direct run', async () => {
-    const a = await run((o) => ({ ...o, autoDt: AUTO_DT }));
+    const a = await run((o) => ({ ...o, autoDt: AUTO_DT, probe: undefined }));
     const ts = a.r.timeStep!;
     expect(a.r.converged).toBe(true);
     expect(ts.switched).toBe(true);
@@ -53,14 +53,14 @@ describe('Phase 2: multigrid and automatic time step', () => {
     expect(ts.errServer).toBeGreaterThan(0);                          // smaller step: higher, less diffused peak
     expect(a.srv).toBeGreaterThan(ts.stage1.serverMax);
     // direct run from rest at the chosen step: the same converged state
-    const d = await run((o) => ({ ...o, autoDt: undefined, maxSteps: Math.round(800 / ts.dt) }), ts.dt);
+    const d = await run((o) => ({ ...o, autoDt: undefined, probe: undefined, maxSteps: Math.round(800 / ts.dt) }), ts.dt);
     expect(d.r.converged).toBe(true);
     expect(Math.abs(d.srv - a.srv)).toBeLessThan(0.05);
     expect(Math.abs(Math.min(...d.s.dP) - Math.min(...a.s.dP))).toBeLessThan(0.3);
   }, 240_000);
 
   it('not converged at the model time step: no switch, no estimate, not converged', async () => {
-    const a = await run((o) => ({ ...o, autoDt: AUTO_DT, maxSteps: 60 }));
+    const a = await run((o) => ({ ...o, autoDt: AUTO_DT, probe: undefined, maxSteps: 60 }));
     expect(a.r.converged).toBe(false);
     expect(a.r.timeStep).toBeUndefined();
     expect(a.r.steps).toBe(60);

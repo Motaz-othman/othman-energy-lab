@@ -3,6 +3,7 @@
 
 import { serverProbes, serverRise, gapSpec } from './servers';
 import type { FfdModel } from './ffdmodel';
+import { limitsOf } from './metrics';
 
 export interface FfdExports {
   memory: WebAssembly.Memory;
@@ -96,6 +97,13 @@ export interface RunOptions {
    *  Courant number of the converged field equals `courant`, the convergence window restarts and the run converges
    *  again. The two converged states give an estimate of the remaining time-step error (first order in dt). */
   autoDt?: { courant: number; pct: number; minRatio?: number };
+  /** Time-step refinement (with autoDt): after convergence at the model time step, run `air` s of air time at the
+   *  automatic time step and refine (converge again at that step) if any server or rack inlet (the peak included)
+   *  moved by `trigger` K or more (trigger 0: always, the default); otherwise the converged screening result is
+   *  returned unchanged. `zones` = [allowable
+   *  minimum, recommended minimum, recommended maximum, allowable maximum] °C for the thermal-zone count.
+   *  `diagnostic` (studies only) always refines and keeps the field at the end of the probe. */
+  probe?: { air: number; trigger: number; zones?: number[]; diagnostic?: boolean };
   /** Pressure preconditioner when the build supports it: 0 Jacobi (earlier default), 1 aggregation multigrid. */
   precond?: number;
 }
@@ -109,8 +117,26 @@ export interface TimeStepInfo {
   stage1: { steps: number; time: number; serverMax: number; dpMin: number };
   /** Estimated time-step error of the final result (limit dt → 0 minus result): server inlet K, minimum rack Δp Pa. */
   errServer: number; errDp: number;
-  /** false: the model time step already meets the Courant target (single stage, no estimate). */
+  /** false: the result is at the model time step (it already meets the Courant target, or the probe kept the
+   *  screening result); no estimate. */
   switched: boolean;
+  /** Refinement probe, when requested and the model time step is above the Courant target. */
+  probe?: ProbeInfo;
+}
+
+/** Refinement probe: response of the converged screening field to `air` s at the automatic time step `dt`. */
+export interface ProbeInfo {
+  dt: number; air: number; trigger: number;
+  /** Air time actually run, s, and its computing time, ms. */
+  time: number; ms: number;
+  /** Change of the largest server inlet and of the largest rack inlet, K (signed). */
+  dServer: number; dRack: number;
+  /** Largest change of any single server or rack inlet, K. */
+  localServer: number; localRack: number;
+  /** Servers and racks whose thermal zone (below allowable, below recommended, recommended, allowable, above allowable) changed. */
+  zones: number;
+  /** Refinement triggered; complete = the probe and (when triggered) the refined run finished and converged. */
+  refined: boolean; complete: boolean;
 }
 
 /** One group of convergence criteria: met or not, with the monitored value(s) against the limit. */
@@ -162,6 +188,8 @@ export interface RunResult {
   gaps?: GapResult[];
   /** Automatic time step (when requested and supported by the solver build). */
   timeStep?: TimeStepInfo;
+  /** Studies only (probe.diagnostic): the screening state and the state at the end of the probe. */
+  diag?: { screen?: Omit<RunResult, 'diag' | 'converged' | 'stopped' | 'timeStep' | 'ms'>; probe?: Omit<RunResult, 'diag' | 'converged' | 'stopped' | 'timeStep' | 'ms'> };
   ms: number;
 }
 
@@ -309,6 +337,22 @@ export async function runSolver(
   const t0 = now();
   const A = o.autoDt && x.ffd_set_dt && x.ffd_courant ? o.autoDt : undefined;
   let maxSteps = o.maxSteps, timeStep: TimeStepInfo | undefined;
+  /* refinement probe: screening result kept aside, probe start state */
+  const PR = A && o.probe ? o.probe : undefined;
+  type Base = Omit<RunResult, 'converged' | 'stopped' | 'timeStep' | 'diag' | 'ms'>;
+  let screen: Base | undefined, probeState: Base | undefined, keepScreen = false;
+  let p0: { time: number; ms: number; srv: number[]; rack: number[]; serverMax: number; maxInlet: number } | undefined;
+  const collect = (): Base => ({
+    dims,
+    T: field(x.ffd_get_T()).slice(), U: field(x.ffd_get_U()).slice(), V: field(x.ffd_get_V()).slice(), W: field(x.ffd_get_W()).slice(),
+    P: field(x.ffd_get_var(IP)).slice(),
+    x: field(x.ffd_get_coord(0)).slice(), y: field(x.ffd_get_coord(1)).slice(), z: field(x.ffd_get_coord(2)).slice(),
+    flags: field(x.ffd_get_var(FLAGP)).slice(),
+    rackTin: racks.length ? rackTin() : [],
+    steps: x.ffd_steps(), time: x.ffd_time(), history: history.slice(),
+    assessment: assess(),
+    ...(G ? { gaps: gapRes.map(g => ({ ...g, bands: g.bands.map(b => ({ ...b })) })) } : {}),
+  });
 
   while (x.ffd_steps() < maxSteps) {
     const end = Math.min(maxSteps, x.ffd_steps() + chunk);
@@ -354,6 +398,21 @@ export async function runSolver(
     };
     history.push(p);
     hooks.progress?.(p);
+    if (PR && p0 && timeStep && !timeStep.probe && now_.time - p0.time + 1e-9 >= PR.air) {
+      // end of the probe: response of the peak inlets, local inlets and thermal zones to the smaller time step
+      const zone = (t: number) => (PR.zones ?? []).reduce((z, lim) => z + (t > lim ? 1 : 0), 0);
+      const srv = now_.srv.map(v => v + rise), rk = cur.map(v => v + rise);
+      const big = (a: number[], b: number[]) => a.reduce((mx, v, m) => Math.max(mx, Math.abs(v - b[m])), 0);
+      const zones = srv.filter((v, m) => zone(v) !== zone(p0!.srv[m])).length + rk.filter((v, m) => zone(v) !== zone(p0!.rack[m])).length;
+      const dServer = serverMax - p0.serverMax, dRack = maxInlet - p0.maxInlet;
+      const localServer = big(srv, p0.srv), localRack = big(rk, p0.rack);
+      // |change of the maximum| <= largest local change, so the local test also covers the peak inlets
+      const refined = Math.max(Math.abs(dServer), Math.abs(dRack), localServer, localRack) >= PR.trigger;
+      timeStep.probe = { dt: timeStep.dt, air: PR.air, trigger: PR.trigger, time: now_.time - p0.time, ms: p.ms - p0.ms, dServer, dRack,
+        localServer, localRack, zones, refined, complete: !refined };
+      if (PR.diagnostic) probeState = collect();
+      else if (!refined) { keepScreen = true; break; }
+    }
     const spanOk = age(ref, now_);
     // every required measurement must be finite to pass (NaN < x is false; the checks below also reject ±Infinity)
     const below = (v: number, lim: number) => Number.isFinite(v) && v < lim;
@@ -372,6 +431,10 @@ export async function runSolver(
         const stage1 = { steps, time: x.ffd_time(), serverMax, dpMin: now_.dp.min };
         timeStep = { dt0, dt: dt0, pct: A.pct, c0, c0max, c: c0, cmax: c0max, stage1, errServer: NaN, errDp: NaN, switched: false };
         if (dt < 0.8 * dt0) {
+          if (PR) {
+            screen = collect();
+            p0 = { time: now_.time, ms: p.ms, srv: now_.srv.map(v => v + rise), rack: cur.map(v => v + rise), serverMax, maxInlet };
+          }
           x.ffd_set_dt!(dt);
           timeStep.dt = dt; timeStep.switched = true;
           maxSteps = steps + Math.ceil(((o.maxSteps - steps) * dt0) / dt);   // the same physical-time budget
@@ -385,8 +448,18 @@ export async function runSolver(
     if (hooks.stopRequested?.()) { stopped = true; break; }
   }
 
+  if (screen && timeStep && (keepScreen || !converged)) {
+    // probe below the trigger: the converged screening result stands. Probe or refinement stopped / not converged:
+    // the screening result is returned with the probe marked incomplete (numerical item CHECK).
+    if (!timeStep.probe) timeStep.probe = { dt: timeStep.dt, air: PR!.air, trigger: PR!.trigger, time: x.ffd_time() - p0!.time, ms: now() - t0 - p0!.ms,
+      dServer: NaN, dRack: NaN, localServer: NaN, localRack: NaN, zones: 0, refined: false, complete: false };
+    else if (!keepScreen) timeStep.probe.complete = false;
+    timeStep.dt = timeStep.dt0; timeStep.switched = false;
+    return { ...screen, converged: true, stopped, timeStep, ...(PR?.diagnostic ? { diag: { screen, probe: probeState } } : {}), ms: now() - t0 };
+  }
   if (timeStep) {
     timeStep.c = x.ffd_courant!(timeStep.pct); timeStep.cmax = x.ffd_courant!(0);
+    if (timeStep.probe?.refined && converged) timeStep.probe.complete = true;
     const h = history.at(-1);
     if (timeStep.switched && converged && h) {
       const k = timeStep.dt / (timeStep.dt0 - timeStep.dt);
@@ -394,18 +467,7 @@ export async function runSolver(
       timeStep.errDp = ((h.dpMin ?? NaN) - timeStep.stage1.dpMin) * k;
     }
   }
-  return {
-    dims,
-    T: field(x.ffd_get_T()).slice(), U: field(x.ffd_get_U()).slice(), V: field(x.ffd_get_V()).slice(), W: field(x.ffd_get_W()).slice(),
-    P: field(x.ffd_get_var(IP)).slice(),
-    x: field(x.ffd_get_coord(0)).slice(), y: field(x.ffd_get_coord(1)).slice(), z: field(x.ffd_get_coord(2)).slice(),
-    flags: field(x.ffd_get_var(FLAGP)).slice(),
-    rackTin: racks.length ? rackTin() : [],
-    steps: x.ffd_steps(), time: x.ffd_time(), converged, stopped, history, ms: now() - t0,
-    assessment: assess(),
-    ...(G ? { gaps: gapRes } : {}),
-    ...(timeStep ? { timeStep } : {}),
-  };
+  return { ...collect(), converged, stopped, ms: now() - t0, ...(timeStep ? { timeStep } : {}), ...(PR?.diagnostic ? { diag: { screen, probe: probeState } } : {}) };
 
   function assess(): ConvergenceAssessment | undefined {
     if (!last) return undefined;
@@ -425,9 +487,17 @@ export async function runSolver(
 
 /** Convergence window for the hall models, s of physical time (the same on every grid and time step). */
 export const WINDOW_TIME = 200;
-/** Automatic time step (Phase 2, under review, NOT enabled by default): 90th-percentile Courant number 1 in the
- *  converged field. Pass `autoDt: AUTO_DT` to use it (see docs/airflow-engineering-phase0-1.md, Phase 2). */
+/** Automatic time step target: 90th-percentile Courant number 1 in the converged field (Phase 2). */
 export const AUTO_DT = { courant: 1, pct: 90 };
+/** Time-step refinement (Phase 3 policy): every run converges at the model step (screening), then at the AUTO_DT
+ *  step, and the refined result is reported. trigger 0 = always refine; the response of the inlets over the first
+ *  30 s at the refined step is recorded for information. A run stopped before the refined stage converges reports the
+ *  screening result with the numerical item CHECK. A conditional trigger (refine only above trigger K) was evaluated
+ *  and not adopted: it refined 84 to 97 % of the cases and saved little (docs/airflow-engineering-phase0-1.md,
+ *  Phase 3); it stays available as an option for studies. */
+export const PROBE = { air: 30, trigger: 0 };
+/** Grids on which the time-step refinement runs by default: all. */
+export const PROBE_GRIDS: readonly string[] = ['quick', 'standard', 'fine'];
 
 /** Run options for a generated hall model (rack coupling, ports, heat load). */
 export function modelRunOptions(m: {
@@ -439,7 +509,11 @@ export function modelRunOptions(m: {
   equip?: Array<{ frontId: number; backId: number; cells: number[]; areas: number[]; dT: number }>;
   ports: Array<{ kind: 'supply' | 'return'; faces: FluxFace[] }>;
   resist?: Array<[number, number, number]>;
+  mode?: string;
 }): RunOptions {
+  const lim = m.input ? limitsOf(m.input) : undefined;
+  const probe = m.mode && PROBE_GRIDS.includes(m.mode)
+    ? { autoDt: AUTO_DT, probe: { ...PROBE, ...(lim ? { zones: [lim.allMin, lim.recMin, lim.recMax, lim.allMax] } : {}) } } : {};
   return {
     maxSteps: m.maxSteps,
     // racks first, then equipment: rackTin keeps the rack order, equipment intakes follow
@@ -451,6 +525,7 @@ export function modelRunOptions(m: {
     pressureOutlets: true,
     windowTime: WINDOW_TIME,
     precond: 1,   // aggregation multigrid preconditioner (Phase 2); same solution as Jacobi CG within the CG tolerance
+    ...probe,
     rho: m.flow.rho,
     dpRacks: m.racks.every(r => r.backCells?.length) ? m.racks.map(r => ({ front: r.cells, back: r.backCells!, areas: r.areas })) : undefined,
     servers: m.input && m.nx && m.ny && m.fz ? serverProbes({ racks: m.racks as FfdModel['racks'], nx: m.nx, ny: m.ny, fz: m.fz, input: m.input }).map(p => ({ cells: p.cells, w: p.w })) : undefined,

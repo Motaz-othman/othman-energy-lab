@@ -1,4 +1,4 @@
-# Airflow Simulator engineering enhancement: Phases 0 to 2
+# Airflow Simulator engineering enhancement: Phases 0 to 3
 
 Branch `airflow-engineering` (from production `d6c474b`). Development branch only: nothing here is merged or
 published. Screening disclaimer unchanged: the tool is a screening model; verify detailed design with full CFD.
@@ -145,8 +145,12 @@ cooling capacity is not entered. A missing capacity never stops the simulation. 
 PASS, and acceptable temperatures can never hide a capacity or airflow deficiency.
 
 **Screening margins: preliminary screening policies** (defaults agreed 2026-12-18; Advanced settings, Operating
-conditions). They are engineering margins, not numerical uncertainty values, and they change the assessment only:
-changing one re-assesses the existing result without a rerun.
+conditions). They are engineering screening policies, not numerical uncertainty values, and they change the
+assessment only: changing one re-assesses the existing result without a rerun. In particular the 2 K thermal margin
+is a screening policy chosen by engineering judgement. It is not derived from an uncertainty analysis and is not
+claimed to cover the numerical (mesh, time step, convergence) and physical (turbulence and boundary modelling, server
+and leakage data, real operating conditions) uncertainties of a result. Known numerical errors are reported
+separately (numerical reliability item, time-step check) and are not assumed to be absorbed by the margin.
 
 | Policy | Default | Range |
 |---|---|---|
@@ -225,6 +229,7 @@ shown today as "Pressure CHECK").
 
 Status: multigrid **implemented and enabled** (development branch). Automatic time step **implemented as an option,
 not enabled**. Refinement policy **proposed, not implemented**: for review. Nothing is merged or published.
+(Superseded by Phase 3: every run is now refined; the probe proposed here was implemented, evaluated and not adopted.)
 
 ### Changes implemented
 
@@ -346,7 +351,7 @@ leakage; 100, 300 and five 504-rack halls):
 | R1 always refine | 8 | 23 | 15 | 0 | 0 | 0 % |
 | R2 proximity: thermal margin < 2 × margin, recirc > 6 %, bypass > 12 % | 8 | 22 | 15 | 1 (S220 recirculation) | 1 | 1 % |
 | R3 size > 100 racks or R2 | 8 | 22 | 15 | 1 | 1 | 1 % |
-| **R4 probe shift ≥ 0.2 K** (10 % of the thermal margin) | 8 | 18 | 10 | **0** | 0 | 9 % |
+| **R4 probe shift ≥ 0.2 K** | 8 | 18 | 10 | **0** | 0 | 9 % |
 | R5 R4 or size > 100 racks | 8 | 19 | 11 | 0 | 0 | 4 % |
 
 R2 triggers almost always: with 20 °C supply the margin to the lower recommended limit is about 2.6 K in every case.
@@ -381,7 +386,8 @@ screening time. "Unnecessary" refinements are numerically real (0.3 to 2.7 K shi
 
 - The automatic step makes runs slower (Quick 40 racks: 2.5 → 11.7 s with multigrid). It is not enabled.
 - Quick, C90 = 1, large halls: about 0.75 to 1.5 K remains. Large halls also show about 1 K mesh dependence
-  between Quick and Standard at small steps. The 2 K thermal margin absorbs this but not with much to spare.
+  between Quick and Standard at small steps. These residual errors are reported, not assumed to be covered by the
+  2 K thermal margin, which is a screening policy (see "Screening margins").
 - The probe follows the largest server and rack inlets; it does not follow recirculation directly. Thresholds are
   derived from 23 cases and checked on 13; more cases (other hall shapes, raised floor) are needed before relying on it.
 - Standard and Fine probe behaviour is inferred from the 40 and 504-rack runs, not tested with the probe itself.
@@ -396,3 +402,136 @@ screening time. "Unnecessary" refinements are numerically real (0.3 to 2.7 K shi
   margin), boundary equal to the margin PASS, no switch or no estimate unchanged, not converged INCONCLUSIVE.
 - Worked example regenerated (multigrid). Full suite: **178 passed, 2 skipped**. Production build passes. Browser:
   panel, report and Excel identical; time step shown as before; no clipping; no console errors.
+
+## Phase 3: time-step refinement policy (implemented)
+
+Status: **implemented** (development branch): every run in every grid mode is refined. Nothing is merged or
+published.
+
+### Final policy by mode
+
+| Mode | Policy | Reason |
+|---|---|---|
+| Quick | converge at the model step (1 s), then at the automatic step (C90 = 1), report the refined result | 13 of 36 development and 2 of 13 hold-out cases change a verdict between the two; a conditional trigger refined 34 / 36 and 9 / 13 cases and saved little |
+| Standard | same | 5 of 33 development and 1 of 6 hold-out cases change a verdict; the shifts are smaller (0.23 to 0.34 K for the cases that need it), so a fixed trigger has little margin (0.3 K already misses 4 false PASS) |
+| Fine | same | 1 of 8 cases changes a verdict (V04: the refined run shows a time-step error above the margin); a trigger at 0.2 K refines 6 / 8 |
+
+No new input. A run stopped (by the user or the step limit) before the refined stage converges reports the converged
+screening result with the numerical item CHECK ("time-step refinement not completed"); the overall result cannot be
+PASS. This is shown in the panel (time step line), the report (solver table: "Time-step refinement" row; numerical
+item) and the Excel export (same engineering rows). The response of the inlets over the first 30 s at the refined step
+is recorded and reported as information (a sensitivity check, not an error bound).
+
+The conditional trigger stays in the code as an option for studies (`probe.trigger` > 0); it is not used by default.
+
+### Why the conditional probe was not adopted
+
+Phase 2 proposed a 30 s probe at the refined step, refining only when the peak inlets moved 0.2 K or more. Phase 3
+implemented it (with a local-inlet safeguard), selected the rule on development cases only, evaluated it unchanged on
+hold-out cases, and extended the study to Standard and Fine. It gave zero observed false PASS in every set, but:
+
+- it refined 84 to 97 % of the cases in the larger sets (Quick development 34 / 36, Standard development 32 / 33)
+  and 67 to 83 % in the small ones;
+- for a refined case it costs the same as always refining (the probe is the start of the refined stage); it saves
+  time only for the kept cases (2 of 36 on Quick development);
+- on Standard the cases that need refinement shift by only 0.23 to 0.34 K: the margin to a fixed 0.2 K trigger is
+  small and depends on the grid.
+
+Always refining is simpler, has no threshold to justify per grid, and is equally reliable in these data.
+
+### Case accounting (30 → 23 → 37 development cases)
+
+The Phase 2 tables say "Development (23 cases)": 16 of the 30 Quick screening cases plus 7 larger halls (100, 300 and
+five 504-rack halls). The 16 were hand-picked, one or two per family, to keep the study time down; the selection was
+made before the probe results but was not documented. Not probed in Phase 2: C1, A2, T1, T2, F3, R2, R3, L1, M1, S230,
+S245, S255, O240, O250. Phase 3 runs all 30 + 7 = 37 (36 evaluated, L1 excluded, below). Five of the fourteen needed
+refinement (T1, T2, S230, S245, S255); a 0.2 K trigger catches all of them, a 0.5 K trigger misses T2 (0.48 K).
+
+Hold-out: 14 cases defined before any rule was derived (V01 to V14). Standard: the 30 development cases, r100, r300,
+r500 and 7 hold-out cases (V01, V02, V04, V05, V09, V10, V11). Fine: B0, F2, D1, R1, S240, T0 and V04, V10.
+
+### Exclusions (all kept in the accounting)
+
+Each was investigated individually. All three are the same family: cold-aisle containment with an undersized cooling
+or airflow limit, the cold aisle at strongly negative pressure and a genuinely unsteady flow.
+
+| Case | Mode | Observation | Reported |
+|---|---|---|---|
+| L1 (cold containment, high leakage, 200 kW unit capacity) | Quick | cold aisle −9 Pa; per-server inlets swing 2 to 6 K per convergence window while the peak stays at 36.2 °C; 800 steps | numerical INCONCLUSIVE, thermal FAIL, overall FAIL |
+| V13 (180 racks, cold containment, high leakage, 400 kW) | Quick | −16 Pa; peak still rising 0.5 K over the last 150 s at the step limit | INCONCLUSIVE, thermal FAIL (37.9 °C), FAIL |
+| V04 (cold containment, 25 °C supply, 200 kW) | Standard | converged on Quick and Fine; on Standard the peak swings 40.7 to 41.2 °C, −14.5 Pa, to the step limit | INCONCLUSIVE, thermal FAIL, FAIL |
+
+None of them can give a PASS; no refinement rule changes their result.
+
+### Rule evaluation (development first, hold-out unchanged)
+
+"Need": any of the seven verdicts differs between screening and refined result. "Missed critical": a reported
+verdict less severe than the refined one where that is CHECK or FAIL. Time saved: against always refining, from the
+same runs (parallel timings, see below). Local inlet: any single server or rack inlet moved by the trigger.
+
+| Set | Cases | Need | Never refine: false PASS | Peak 0.2 K: refined / missed | Peak 0.3 K: missed | Peak 0.5 K: missed | 0.2 K + local: refined / missed / saved |
+|---|---|---|---|---|---|---|---|
+| Quick development | 36 | 13 | 13 | 30 / 0 | 0 | 1 (T2) | 34 / 0 / 3 % |
+| Quick hold-out | 13 | 2 | 2 (V12, V14) | 9 / 0 | 0 | 0 | 9 / 0 / 27 % |
+| Standard development | 33 | 5 | 5 | 26 / 0 | 4 | 4 | 32 / 0 / 6 % |
+| Standard hold-out | 6 | 1 | 0 (screening more severe) | 4 / 0 | 0 | 0 | 5 / 0 / 16 % |
+| Fine | 8 | 1 | 1 (V04 numerical) | 3 / 0 | 0 | 0 | 6 / 0 / 8 % |
+
+Safeguards evaluated on the development sets: a thermal-zone change adds nothing beyond the local-inlet test (every
+zone change came with a local shift of 0.2 K or more); a recirculation, bypass or thermal verdict change at the end of
+the 30 s is unreliable (S220 and S230 on Quick are still PASS at the end of the probe and CHECK after refinement).
+The rule (0.2 K, local inlets) was fixed on Quick development data and not changed afterwards; no fresh cases were
+therefore needed. It is superseded by always refining.
+
+### Runtime
+
+Isolated (one run at a time, nothing else running). The machine was about twice as slow as during the Phase 2
+measurements (the committed Phase 2 code, timed again the same way: default hall 5.0 s screening, 26.7 s refined,
+against 2.5 s and 11.7 s then; same steps and iterations), so compare within the table:
+
+| Case | Screening only | Conditional (0.2 K, local) | Always refined | Direct run from rest at the refined step |
+|---|---|---|---|---|
+| Quick, 40 racks (B0) | 5.1 s | 26.6 s (refined) | 26.7 s | 22.5 s |
+| Quick, 40 racks, 14 °C supply (T3) | 5.0 s | 27.4 s (refined) | 27.8 s | 28.0 s |
+| Quick, 100 racks | 11.4 s | 20.4 s (kept) | 58.3 s | 51.7 s |
+| Quick, 300 racks | 38.5 s | 58.9 s (kept) | 180.1 s | 130.1 s |
+| Quick, 504 racks | 55 s | 396.6 s (refined) | 390.4 s | 337.5 s |
+| Quick, 504 racks, one unit failed | 85 s | 355.6 s (refined) | 354.1 s | 298.6 s |
+| Standard, 40 racks (B0) | 69 s | 255 s (refined) | 261 s | 206 s |
+| Standard, 100 racks | 132 s | 601 s (refined) | 591 s | 511 s |
+
+The direct run at the refined step is 0 to 28 % faster than screening plus refinement, but its step is only known
+from a converged screening field, and an interrupted direct run has no converged result to fall back on; not adopted.
+Refined Quick runs of 504-rack halls take about 6 minutes, above the 3-minute target.
+
+Parallel timings (17 study runs at once) are reported separately and are not runtimes: the probe cost 0.25 to 0.99
+of the screening time (median about 0.5) and refined runs took 3 to 9 times the screening time.
+
+### Engineering effect (examples, refined against screening)
+
+Quick, default 40-rack hall: peak server inlet 20.63 → 21.63 °C, worst recirculation 5.0 → 9.8 %. 504 racks: peak
+20.63 → 23.23 °C, recirculation 5 → 17 % (PASS → CHECK). Supply 24 °C (S240): thermal PASS → CHECK, recirculation
+PASS → CHECK. The largest change of the peak inlet in the Quick sets was 5.0 K (r500e).
+
+### Regression tests
+
+- `tests/probe.test.ts` (new, 5 tests): every grid refines by default; the default equals the automatic time step
+  alone (same steps, same field); the conditional option below its trigger returns the screening result unchanged;
+  stopped in the first 30 s or later in the refined stage: screening result, refinement incomplete, numerical CHECK,
+  overall not PASS.
+- `tests/engineering.test.ts` (+4): refinement outcome in the numerical item (kept, refined, not completed,
+  not converged).
+- `tests/autodt.test.ts`: runs without the refinement where the test checks the automatic step alone.
+- Worked example regenerated. Full suite: **187 passed, 2 skipped**. Production build passes. Browser (production
+  build, default hall, Quick): full run 29 s, refined, panel, report and Excel identical (numerical PASS, time-step
+  error 0.25 K); stopped during the refined stage: screening result, "time-step refinement not completed", numerical
+  CHECK, overall CHECK in all three; stopped during screening: INCONCLUSIVE; no console errors.
+
+### Limitations
+
+- The refined step (C90 = 1) still leaves an error: about 0.75 to 1.5 K in the 504-rack halls on Quick (Phase 2).
+  It is reported as the time-step indicator, not assumed covered by the 2 K screening margin.
+- All cases are synthetic, rectangular halls with fan walls; raised floor and return plenums are not covered.
+- Refinement makes every run slower: about 4 to 5 times the screening time for refined 40-rack halls (Quick 5 → 27 s,
+  Standard 69 → 261 s on this machine), up to 7 times for 504 racks on Quick. Fine was not timed in isolation (8
+  parallel cases only).

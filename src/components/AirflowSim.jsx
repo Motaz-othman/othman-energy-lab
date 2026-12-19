@@ -6,7 +6,14 @@ import { DEFAULT_INPUT, GRID, LEAK_FRACTION, buildModel, checkInput, resolveInpu
 import { modelRunOptions, WINDOW_TIME } from '../lib/airflowsim/ffdrunner';
 
 /** Time step of a run: the model step, then the automatic step when the run switched (Phase 2). */
-const dtText = (m, R) => (R?.timeStep?.switched ? `${R.timeStep.dt0} s, then ${R.timeStep.dt} s (automatic)` : `${m.dt} s`);
+const probeShift = (p) => Math.max(Math.abs(p.dServer), Math.abs(p.dRack), p.localServer, p.localRack).toFixed(2);
+const dtText = (m, R) => {
+  const t = R?.timeStep, p = t?.probe;
+  if (t?.switched) return `${t.dt0} s, then ${t.dt} s (refined)`;
+  if (p && !p.complete) return `${m.dt} s (time-step refinement not completed)`;
+  if (p) return `${m.dt} s (checked at ${p.dt} s: ${probeShift(p)} K, no refinement)`;
+  return `${m.dt} s`;
+};
 /** Step limit in use: grows when the automatic time step switches (same physical-time budget). */
 const stepLim = (j) => j?.prog?.maxSteps ?? j?.maxSteps;
 import { numericalAssessment, aisleText, MIN_AISLE_CELLS } from '../lib/airflowsim/assessment';
@@ -2060,7 +2067,8 @@ async function openReport(list, active, sys, meta, opts = {}) {
     ['Cell size, min / max', `${L(q.min)} / ${L(q.max)}`], ['Max aspect ratio', fmtN(q.aspect, 1)],
     ['Resolution', `${Number.isFinite(q.aisle) ? `${q.aisle} cells across the aisle between rows 1 and 2, ` : ''}${q.rackFace} cells up the rack face`]];
   const solver = [['Method', 'Fast Fluid Dynamics (semi-Lagrangian advection, projection), transient to steady state'], ...bc.models,
-    ['Time step', R.timeStep?.switched ? `${R.timeStep.dt0} s to convergence, then ${R.timeStep.dt} s (automatic: 90th-percentile Courant number ${R.timeStep.c.toFixed(2)}, maximum ${R.timeStep.cmax.toFixed(2)})` : `${m.dt} s, up to ${m.maxSteps} steps`],
+    ['Time step', R.timeStep?.switched ? `${R.timeStep.dt0} s to convergence, then ${R.timeStep.dt} s (refined: 90th-percentile Courant number ${R.timeStep.c.toFixed(2)}, maximum ${R.timeStep.cmax.toFixed(2)})` : `${m.dt} s, up to ${m.maxSteps} steps`],
+    ...(R.timeStep?.probe ? [['Time-step refinement', !Number.isFinite(R.timeStep.probe.dServer) ? `not completed; screening result at ${m.dt} s` : `${R.timeStep.probe.air} s at ${R.timeStep.probe.dt} s after convergence: peak server inlet moved ${R.timeStep.probe.dServer.toFixed(2)} K, peak rack inlet ${R.timeStep.probe.dRack.toFixed(2)} K, largest single inlet ${Math.max(R.timeStep.probe.localServer, R.timeStep.probe.localRack).toFixed(2)} K${R.timeStep.probe.trigger > 0 ? ` (refine at ${R.timeStep.probe.trigger} K)` : ''}: ${R.timeStep.probe.refined ? (R.timeStep.probe.complete ? 'refined result reported' : 'refinement not completed, screening result at ' + m.dt + ' s') : 'no refinement, result at ' + m.dt + ' s'}`]] : []),
     ...(R.timeStep?.switched && Number.isFinite(R.timeStep.errServer) ? [['Time-step error (estimate)', `peak server inlet ${R.timeStep.errServer.toFixed(2)} K, minimum rack Δp ${R.timeStep.errDp.toFixed(1)} Pa (from the two converged stages, first order in the time step; not applied to the results)`]] : []), ['Criteria', `over ${WINDOW_TIME} s of air time, assessed separately: thermal (rack and server inlet change < 0.1 K), pressure (rack Δp change < 0.1 Pa + 5 %), momentum (velocity field change < 5 %), conservation (largest local continuity residual < 0.1 % of the supply, mass imbalance < 1 %, energy balance within 2 %)`],
     ['Steps / air time', `${R.steps} / ${R.time.toFixed(0)} s`], rec.example ? ['Results source', `Precomputed worked example: generated ${rec.example.generated} with this solver build (${rec.example.build}) and identical inputs`] : ['Run time in the browser', `${(rec.wall / 1000).toFixed(0)} s`],
     ['Convergence', R.converged ? 'converged (all groups)' : 'NOT converged'],
