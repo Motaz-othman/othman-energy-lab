@@ -27,7 +27,12 @@ const near = (a: number[], v: number) => { let b = 0; for (let q = 1; q < a.leng
 // OpenFOAM on the browser grid (NaN = not a fluid cell in OpenFOAM)
 const N = B.T.length, oT = new Float64Array(N).fill(NaN), oU = new Float64Array(N).fill(NaN), oV = new Float64Array(N).fill(NaN), oW = new Float64Array(N).fill(NaN), oP = new Float64Array(N).fill(NaN);
 const pRef = Pf.reduce((s, v) => s + v[0], 0) / Pf.length;
-C.forEach((c, q) => { const b = IX(near(xs, c[0]) + 1, near(ys, c[1]) + 1, near(zs, c[2]) + 1); oT[b] = Tf[q][0] - K0; oU[b] = Uf[q][0]; oV[b] = Uf[q][1]; oW[b] = Uf[q][2]; oP[b] = Pf[q][0] - pRef; });
+// refined meshes: every OpenFOAM cell is assigned to the browser cell containing its centre and averaged there
+// (equal-volume sub-cells, so a plain mean is the volume mean)
+const cnt = new Float64Array(N);
+for (const a of [oT, oU, oV, oW, oP]) a.fill(0);
+C.forEach((c, q) => { const b = IX(near(xs, c[0]) + 1, near(ys, c[1]) + 1, near(zs, c[2]) + 1); cnt[b]++; oT[b] += Tf[q][0] - K0; oU[b] += Uf[q][0]; oV[b] += Uf[q][1]; oW[b] += Uf[q][2]; oP[b] += Pf[q][0] - pRef; });
+for (let b = 0; b < N; b++) for (const a of [oT, oU, oV, oW, oP]) a[b] = cnt[b] > 0 ? a[b] / cnt[b] : NaN;
 // browser cell-centre velocity from the staggered faces (face i stored at the lower cell)
 const bc = (i: number, j: number, k: number) => [0.5 * (B.U[IX(i, j, k)] + B.U[IX(i - 1, j, k)]), 0.5 * (B.V[IX(i, j, k)] + B.V[IX(i, j - 1, k)]), 0.5 * (B.W[IX(i, j, k)] + B.W[IX(i, j, k - 1)])];
 const gx = (i: number) => (i <= 0 ? 0 : i >= nx ? m.Lx : 0.5 * (xs[i - 1] + xs[i])), gy = (j: number) => (j <= 0 ? 0 : j >= ny ? m.Ly : 0.5 * (ys[j - 1] + ys[j])), gz = (k: number) => (k <= 0 ? 0 : k >= nz ? m.Lz : 0.5 * (zs[k - 1] + zs[k]));
@@ -77,8 +82,42 @@ const planes = {
   z: [0.3, 1.1, 1.9].map((z) => ({ z: +zs[kAt(z) - 1].toFixed(2), pts: plane('z', kAt(z)) })),
   x: { x: +xs[ri - 1].toFixed(2), pts: plane('x', ri) }, y: { y: +ys[rj - 1].toFixed(2), pts: plane('y', rj) },
 };
+/* 4. cold-aisle budgets: air entering and leaving each cold aisle (full height, between the row ends) through
+   its open faces, both models, with the temperature of the entering air. Velocity on a face = mean of the two
+   cell-centre velocities; faces against walls, racks or panels (non-fluid in OpenFOAM) are skipped, so the rack
+   intakes are the remainder. */
+const rowsX = { x0: Math.min(...m.racks.map((r) => r.box.x0)), x1: Math.max(...m.racks.map((r) => r.box.x1)) };
+const cellRange = (a: number[], lo: number, hi: number) => { const ids = a.map((v, q) => [v, q] as const).filter(([v]) => v > lo && v < hi).map(([, q]) => q + 1); return [Math.min(...ids), Math.max(...ids)]; };
+const bcAt = (c: number) => { const k = Math.floor(c / ((nx + 2) * (ny + 2))), j = Math.floor(c / (nx + 2)) % (ny + 2), i = c % (nx + 2); return bc(i, j, k); };
+const kRackTop = zs.filter((z) => z < Math.max(...m.racks.map((r) => r.box.z1))).length;   // layers beside the racks
+const budget = (name: string, box: { x0: number; x1: number; y0: number; y1: number }) => {
+  const [i0, i1] = cellRange(xs, box.x0, box.x1), [j0, j1] = cellRange(ys, box.y0, box.y1);
+  const faces: Record<string, { b: number[]; o: number[] }> = {};
+  const add = (key: string, inside: number, outside: number, axis: 0 | 1 | 2, sign: number, area: number) => {
+    if (!Number.isFinite(oT[inside]) || !Number.isFinite(oT[outside])) return;   // wall, rack or panel face
+    const arr = [oU, oV, oW][axis];
+    const qb = -sign * 0.5 * (bcAt(inside)[axis] + bcAt(outside)[axis]) * area, qo = -sign * 0.5 * (arr[inside] + arr[outside]) * area;   // > 0: into the aisle
+    const f = (faces[key] ??= { b: [0, 0, 0], o: [0, 0, 0] });   // [in, out, in x T]
+    if (qb > 0) { f.b[0] += qb; f.b[2] += qb * B.T[outside]; } else f.b[1] -= qb;
+    if (qo > 0) { f.o[0] += qo; f.o[2] += qo * oT[outside]; } else f.o[1] -= qo;
+  };
+  for (let k = 1; k <= nz; k++) for (let j = j0; j <= j1; j++) { const a = dy(j) * dz(k), lvl = k <= kRackTop ? ' (rack height)' : ' (above racks)';
+    if (i0 > 1) add('fan-wall end' + lvl, IX(i0, j, k), IX(i0 - 1, j, k), 0, -1, a); if (i1 < nx) add('far end' + lvl, IX(i1, j, k), IX(i1 + 1, j, k), 0, 1, a); }
+  for (let k = kRackTop + 1; k <= nz; k++) for (let i = i0; i <= i1; i++) { const a = dx(i) * dz(k);
+    if (j0 > 1) add('sides above racks', IX(i, j0, k), IX(i, j0 - 1, k), 1, -1, a); if (j1 < ny) add('sides above racks', IX(i, j1, k), IX(i, j1 + 1, k), 1, 1, a); }
+  const out: Record<string, unknown> = {};
+  for (const [key, f] of Object.entries(faces)) out[key] = { browser: { in: +f.b[0].toFixed(3), out: +f.b[1].toFixed(3), Tin: f.b[0] > 0 ? +(f.b[2] / f.b[0]).toFixed(2) : null }, openfoam: { in: +f.o[0].toFixed(3), out: +f.o[1].toFixed(3), Tin: f.o[0] > 0 ? +(f.o[2] / f.o[0]).toFixed(2) : null } };
+  return { name, box: { ...box, y0: +box.y0.toFixed(2), y1: +box.y1.toFixed(2) }, faces: out };
+};
+// cold aisles: in front of each row, up to the facing row or the wall
+const fm = [...new Set(m.racks.filter((r) => r.facing === '-y').map((r) => r.box.y0))], fp = [...new Set(m.racks.filter((r) => r.facing === '+y').map((r) => r.box.y1))];
+const spans = new Map<string, [number, number]>();
+for (const f of fm) { const lo = Math.max(0, ...fp.filter((v) => v <= f)); spans.set(`${lo}-${f}`, [lo, f]); }
+for (const f of fp) { const hi = Math.min(m.Ly, ...fm.filter((v) => v >= f)); spans.set(`${f}-${hi}`, [f, hi]); }
+const aisles = [...spans.values()].sort((a, b) => a[0] - b[0]).map(([y0, y1]) => budget(`cold aisle y ${y0.toFixed(2)}-${y1.toFixed(2)}`, { x0: rowsX.x0, x1: rowsX.x1, y0, y1 }));
+
 const res = { rack: 'R3-10', rackBox: rk.box, facing: rk.facing, panelTotals: { browser: { hotToCold: sum('browser', 'hotToCold'), coldToHot: sum('browser', 'coldToHot') }, openfoam: { hotToCold: sum('openfoam', 'hotToCold'), coldToHot: sum('openfoam', 'coldToHot') } },
-  supply: +m.flow.qSup.toFixed(2), rackFlow: +m.racks.reduce((s, r) => s + r.q, 0).toFixed(2), panels, profileR310: { browser: prof(B.T), openfoam: prof(oT) }, grid: { nx, ny, nz, Lx: m.Lx, Ly: m.Ly, Lz: m.Lz }, planes };
+  supply: +m.flow.qSup.toFixed(2), rackFlow: +m.racks.reduce((s, r) => s + r.q, 0).toFixed(2), panels, profileR310: { browser: prof(B.T), openfoam: prof(oT) }, aisles, grid: { nx, ny, nz, Lx: m.Lx, Ly: m.Ly, Lz: m.Lz }, planes };
 writeFileSync(out, JSON.stringify(res));
 const { planes: _p, ...short } = res; void _p;
 console.log(JSON.stringify(short, null, 1));
