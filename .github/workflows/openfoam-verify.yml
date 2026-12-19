@@ -34,21 +34,24 @@ jobs:
           node verification/openfoam/of.mjs gen V1 "$RUN" 2>&1 | grep -v '^wasi' || true
           test -f "$RUN/browser.json"
       - name: Run OpenFOAM (exported Allrun, unchanged)
-        shell: bash
+        # OpenFOAM's bashrc aborts under the default "bash -e": source it without -e, check results explicitly
+        shell: bash --noprofile --norc {0}
         run: |
-          set +u; source /usr/lib/openfoam/openfoam$OFV/etc/bashrc; set -u
+          source /usr/lib/openfoam/openfoam$OFV/etc/bashrc || exit 1
           echo "OpenFOAM $WM_PROJECT_VERSION, $(nproc) cores"
           cd "$RUN/case"; chmod +x Allrun Allclean
           ./Allrun 2>&1 | tee allrun.out
           for l in log.*; do echo "== $l"; tail -5 "$l"; done
-          grep -q "End" log.buoyantSimpleFoam
+          grep -q "^End" log.buoyantSimpleFoam || { echo "buoyantSimpleFoam did not finish"; exit 1; }
       - name: Post-process (cell centres, port mass and energy fluxes)
-        shell: bash
+        # OpenFOAM's bashrc aborts under the default "bash -e": source it without -e, check results explicitly
+        shell: bash --noprofile --norc {0}
         run: |
-          set +u; source /usr/lib/openfoam/openfoam$OFV/etc/bashrc; set -u
+          source /usr/lib/openfoam/openfoam$OFV/etc/bashrc || exit 1
           cd "$RUN/case"
           postProcess -func writeCellCentres -latestTime > log.writeCellCentres 2>&1; tail -3 log.writeCellCentres
           buoyantSimpleFoam -postProcess -dict system/balanceDict -latestTime > log.balance 2>&1; tail -5 log.balance
+          ls postProcessing
       - name: Compare against the acceptance criteria
         run: node verification/openfoam/of.mjs compare V1 "$RUN" | tee "$RUN/comparison.txt"
       - name: Upload logs and results
