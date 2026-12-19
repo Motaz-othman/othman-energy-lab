@@ -3,7 +3,8 @@
 // site and test what is visible on screen, not only attributes.
 //   npm run build && npx vitest run tests/navigation.browser.test.ts
 // Needs a Chromium: CHROME_PATH, or any Playwright download (npx playwright-core install chromium). Skipped without
-// one, or when out/ has not been built.
+// one, or when out/ has not been built. NAV_BASE=https://www.oenergylab.com runs the same tests against a deployed site
+// (analytics requests are answered locally, so no visits are recorded).
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import http from 'node:http';
@@ -36,6 +37,8 @@ const errors: string[] = [];
 
 beforeAll(async () => {
   if (!READY) return;
+  browser = await chromium.launch({ executablePath: CHROME! });
+  if (process.env.NAV_BASE) { base = process.env.NAV_BASE.replace(/\/$/, ''); return; }
   server = http.createServer((req, res) => {
     let p = decodeURIComponent(new URL(req.url!, 'http://x').pathname);
     let f = path.join(OUT, p); if (!f.startsWith(OUT)) { res.writeHead(403).end(); return; }
@@ -45,7 +48,6 @@ beforeAll(async () => {
   });
   await new Promise<void>(r => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${(server.address() as any).port}`;
-  browser = await chromium.launch({ executablePath: CHROME! });
 }, 60_000);
 afterAll(async () => { await browser?.close(); server?.close(); });
 
@@ -190,7 +192,8 @@ describe.skipIf(!READY)('Tools menu', () => {
     expect(await p.evaluate(() => document.activeElement!.classList.contains('oel-ddb'))).toBe(true);
     await p.click('.oel-ddb'); await expectState(p, true, 'reopen');
     await p.click('.oel-ddb'); await expectState(p, false, 'second click closes');
-    await p.click('.oel-ddb'); await p.mouse.click(700, 600); await p.waitForTimeout(50);
+    await p.click('.oel-ddb'); await p.mouse.click(12, 520); await p.waitForTimeout(50);   // empty page margin, not a link
+    expect(new URL(p.url()).pathname).toBe('/articles/');
     await expectState(p, false, 'outside click');
     await close(p);
   }, 30_000);
