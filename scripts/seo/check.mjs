@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { ORIGIN, LIMITS, IMMUTABLE_DIR, HASHED_NAME, IMMUTABLE_VALUE, ENGINE_SAMPLES, isToolPage } from './config.mjs';
+import { ORIGIN, LIMITS, IMMUTABLE_DIR, HASHED_NAME, IMMUTABLE_VALUE, ENGINE_SAMPLES, isToolPage, DOC_ELSEWHERE } from './config.mjs';
 import { readPages, isIndexable, listFiles, resolveHref, norm } from './pages.mjs';
 import { compile, follow, expectedVercelJson } from './redirects.mjs';
 import { buildCases } from './urlmap.mjs';
@@ -52,6 +52,9 @@ export function runChecks(outDir = 'out', { vercelPath = 'vercel.json', siteJs =
     if (p.desc && (p.desc.length > LIMITS.descMax || p.desc.length < LIMITS.descMin)) W('desc-length', u, `description ${p.desc.length} characters (guideline ${LIMITS.descMin}–${LIMITS.descMax})`);
     for (const k of ['title', 'desc', 'url', 'image']) if (!p.og[k]) W('og-missing', u, `og:${k === 'desc' ? 'description' : k} missing`);
     if (isToolPage(u) && p.words < LIMITS.toolMinWords) W('thin-static-text', u, `${p.words} words of static text on a tool page (guideline ${LIMITS.toolMinWords})`);
+    // tool pages document purpose, method, inputs, outputs, validation and limits in a visible section (id="doc");
+    // the airflow tool is full-screen, so its documentation is the linked methodology article instead
+    if (isToolPage(u) && !p.doc && !DOC_ELSEWHERE[u]) W('tool-doc-missing', u, 'no engineering documentation section (section.toolinfo, h2#doc)');
 
     // structured data
     for (const msg of p.ldErrors) E('jsonld-invalid', u, `JSON-LD does not parse: ${msg}`);

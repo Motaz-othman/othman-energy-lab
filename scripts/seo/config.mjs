@@ -49,10 +49,14 @@ export const SECTIONS = [
   { title: 'About', test: (u) => ['/about/', '/contact/'].includes(u) },
 ];
 export const isToolPage = (u) => SECTIONS.some((s) => s.tool && s.test(u));
+// tool pages whose engineering documentation is a separate article (the airflow tool runs full-screen)
+export const DOC_ELSEWHERE = { '/data-centers/airflow-simulation/': '/articles/how-the-airflow-simulation-works/' };
 
 export const LLMS_HEADER = `# Othman Energy Lab
 
 > Free, code-based engineering tools that guide engineers and clients to the right cooling and energy system for data centers and other critical and high-demand buildings: less energy, lower cost and a cleaner planet. Founded by Eng. Mutaz Othman, a mechanical design engineer with 11 years of experience in the GCC (data centers, healthcare, malls and high-rise towers).
+
+Focus areas: data center cooling (cooling plant selection, carbon footprint, chilled-water storage for peak shaving and ride-through, liquid-cooled rack requirements, data hall airflow simulation), HVAC design (duct sizing with the ASHRAE duct design equations) and energy performance (cooling energy, pPUE, WUE, the ASHRAE 90.4 MLC and CO₂e). Each tool states its method, inputs, outputs, validation status and limitations in plain HTML, on its page or in its method article.
 
 Methods and data draw on published standards and datasets, including ASHRAE 90.1-2025, ASHRAE 90.4-2025, AHRI 551/591, the ASHRAE 2025 Handbook of Fundamentals climatic design conditions and EPA eGRID. Weather: measured typical-year hourly data (TMYx 2011–2025) for 33 data center cities. Results are screening-level; confirm with vendor selections and a detailed design.`;
 

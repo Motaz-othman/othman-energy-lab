@@ -5,7 +5,7 @@
 // builds from a shallow clone).
 import fs from 'node:fs';
 import path from 'node:path';
-import { ORIGIN, SECTIONS, LLMS_HEADER, LLMS_FOOTER, LLMS_NAME } from './config.mjs';
+import { ORIGIN, SECTIONS, LLMS_HEADER, LLMS_FOOTER, LLMS_NAME, DOC_ELSEWHERE } from './config.mjs';
 
 export const LASTMOD_FILE = 'scripts/seo/lastmod.json';
 export const today = () => new Date().toISOString().slice(0, 10);
@@ -32,16 +32,23 @@ export function sitemapXml(pages, dates) {
 
 export const pageName = (p) => LLMS_NAME[p.url] || p.h1[0] || p.title.replace(/\s*·\s*Othman Energy Lab$/, '');
 
+// one entry per page: [H1](url): meta description; tool pages with an engineering documentation section get an
+// indented line pointing to it (indented lines are not entries and are not checked as such)
+const entry = (p) => `- [${pageName(p)}](${ORIGIN + p.url}): ${p.desc}` +
+  (p.doc || DOC_ELSEWHERE[p.url]
+    ? `\n  - Engineering documentation (purpose, method, inputs, outputs, worked example, validation, limitations, references): ${ORIGIN}${p.doc ? p.url + '#doc' : DOC_ELSEWHERE[p.url]}`
+    : '');
+
 export function llmsTxt(pages) {
   const used = new Set(), parts = [LLMS_HEADER];
   for (const s of SECTIONS) {
     const list = pages.filter((p) => !used.has(p.url) && s.test(p.url));
     if (!list.length) continue;
     list.forEach((p) => used.add(p.url));
-    parts.push(`## ${s.title}\n\n` + list.map((p) => `- [${pageName(p)}](${ORIGIN + p.url}): ${p.desc}`).join('\n'));
+    parts.push(`## ${s.title}\n\n` + list.map(entry).join('\n'));
   }
   const rest = pages.filter((p) => !used.has(p.url));
-  if (rest.length) parts.push('## Other pages\n\n' + rest.map((p) => `- [${pageName(p)}](${ORIGIN + p.url}): ${p.desc}`).join('\n'));
+  if (rest.length) parts.push('## Other pages\n\n' + rest.map(entry).join('\n'));
   parts.push(LLMS_FOOTER);
   return parts.join('\n\n') + '\n';
 }

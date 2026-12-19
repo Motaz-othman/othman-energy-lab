@@ -190,3 +190,35 @@ describe('URL policy (vercel.json simulated)', () => {
     expect(go(`${O}/_assets/index.AbCd1234.js`).headers['cache-control']).toBe('public, max-age=31536000, immutable');
   });
 });
+
+// @ts-ignore
+import { fillMenus, renderMenus } from '../scripts/seo/menus.mjs';
+const SITE_JS = fs.readFileSync(path.join(__dirname, '../public/shared/js/site.js'), 'utf8');
+
+describe('static menus and documentation (2026-12-19)', () => {
+  it('writes the header and footer markup site.js would write, with crawlable links, once', () => {
+    const html = '<body><header class="sitebar" data-root="../../" data-page="hvac"></header><main></main><footer class="sitefoot" data-root="../../"></footer></body>';
+    const a = fillMenus(html, SITE_JS);
+    const m = renderMenus(SITE_JS, { root: '../../', page: 'hvac' });
+    expect(a).toContain(m.header); expect(a).toContain(m.footer);
+    for (const h of ['../../data-centers/', '../../hvac/', '../../learn/', '../../articles/', '../../about/', '../../contact/']) expect(a).toContain(`href="${h}"`);
+    expect(a).toMatch(/href="\.\.\/\.\.\/hvac\/" aria-current="page"/);
+    expect(fillMenus(a, SITE_JS)).toBe(a);               // filled placeholders are left alone
+  });
+  it('menus do not count as page text, so they neither hide thin pages nor change content hashes', () => {
+    const before = readPages(out).find((p: any) => p.url === '/about/');
+    edit('/about/', (h) => h.replace('<body>', '<body><header class="sitebar" data-root="../"></header><footer class="sitefoot" data-root="../"></footer>'));
+    edit('/about/', (h) => fillMenus(h, SITE_JS));
+    const after = readPages(out).find((p: any) => p.url === '/about/');
+    expect(after.words).toBe(before.words); expect(after.hash).toBe(before.hash);
+  });
+  it('warns when a tool page has no documentation section; llms.txt points to it when it has one', () => {
+    let r = check();
+    expect(r.warnings.some((w: any) => w.code === 'tool-doc-missing' && w.url === '/hvac/duct-sizing/')).toBe(true);
+    edit('/hvac/duct-sizing/', (h) => h.replace('</body>', '<section class="toolinfo" aria-labelledby="doc"><div class="card"><h2 id="doc">How it works</h2></div></section></body>'));
+    regenerate(); r = check();
+    expect(r.warnings.some((w: any) => w.code === 'tool-doc-missing' && w.url === '/hvac/duct-sizing/')).toBe(false);
+    expect(fs.readFileSync(path.join(out, 'llms.txt'), 'utf8')).toContain(`  - Engineering documentation (purpose, method, inputs, outputs, worked example, validation, limitations, references): ${O}/hvac/duct-sizing/#doc`);
+    expect(r.errors).toEqual([]);                        // the indented line is not read as an llms.txt entry
+  });
+});

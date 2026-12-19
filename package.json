@@ -12,7 +12,8 @@
     "seo:redirects": "node scripts/seo/redirects.mjs --write",
     "seo:lastmod": "node scripts/seo/lastmod.mjs",
     "seo:urlmap": "node scripts/seo/urlmap.mjs --doc",
-    "seo:verify-live": "node scripts/seo/verify-live.mjs"
+    "seo:verify-live": "node scripts/seo/verify-live.mjs",
+    "seo:intent": "node scripts/seo/intent.mjs"
   },
   "dependencies": {
     "@astrojs/react": "4.4.2",

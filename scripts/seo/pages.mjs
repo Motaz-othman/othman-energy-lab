@@ -15,8 +15,11 @@ const metaTags = (h) => [...h.matchAll(/<meta\b[^>]*>/gi)].map((m) => m[0]);
 const meta = (h, key, val) => { const t = metaTags(h).find((t) => (attr(t, key) || '').toLowerCase() === val); return t ? attr(t, 'content') : null; };
 const linkRel = (h, rel) => { const t = [...h.matchAll(/<link\b[^>]*>/gi)].map((m) => m[0]).filter((t) => (attr(t, 'rel') || '').toLowerCase() === rel); return t.map((x) => attr(x, 'href')); };
 
+// Page content only: the shared site header and footer (menus) are left out, so they neither count towards a
+// page's own text nor change every page's content hash (and sitemap lastmod) when a menu changes.
 export function visibleText(h) {
-  const body = h.split(/<body\b[^>]*>/i)[1] ?? h;
+  const body = (h.split(/<body\b[^>]*>/i)[1] ?? h)
+    .replace(/<header class="sitebar"[\s\S]*?<\/header>/i, ' ').replace(/<footer class="sitefoot"[\s\S]*?<\/footer>/i, ' ');
   return norm(body.replace(/<(script|style|template|noscript)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<!--[\s\S]*?-->/g, ' ').replace(/<[^>]+>/g, ' '));
 }
 
@@ -46,6 +49,7 @@ export function parsePage(html, rel) {
     h1: [...html.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/gi)].map((m) => norm(m[1].replace(/<[^>]+>/g, ' '))),
     ld, ldErrors,
     text, words: text ? text.split(' ').length : 0,
+    doc: /<section class="toolinfo"[^>]*aria-labelledby="doc"/.test(html),   // engineering documentation section on a tool page
     links: [...html.replace(/<(script|style|template)\b[\s\S]*?<\/\1>/gi, ' ').matchAll(/<a\b[^>]*>/gi)].map((m) => attr(m[0], 'href')).filter((x) => x != null),
     hash: crypto.createHash('sha256').update([norm(head.match(/<title>([\s\S]*?)<\/title>/i)?.[1] ?? ''), meta(head, 'name', 'description') ?? '', text].join('\n')).digest('hex').slice(0, 16),
   };
