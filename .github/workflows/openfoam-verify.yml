@@ -1,5 +1,6 @@
 # Temporary: independent numerical verification of the Airflow Simulation with OpenFOAM (synthetic case V1 only).
 # Plan and acceptance criteria: docs/airflow-openfoam-verification-plan.md. Development branch only.
+# V1 diagnosis: baseline and controlled variants, one change each (verification/openfoam/variant.sh).
 name: openfoam-verify
 on:
   push:
@@ -11,9 +12,24 @@ permissions:
 jobs:
   v1:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { variant: base,    case: V1,      grid: quick }
+          - { variant: sst,     case: V1,      grid: quick }
+          - { variant: laminar, case: V1,      grid: quick }
+          - { variant: upwind,  case: V1,      grid: quick }
+          - { variant: refine,  case: V1,      grid: quick }
+          - { variant: low,     case: V1-low,  grid: quick }
+          - { variant: open,    case: V1-open, grid: quick }
+          - { variant: std,     case: V1,      grid: standard }
     env:
-      RUN: verification/openfoam/run/V1
+      RUN: verification/openfoam/run/${{ matrix.variant }}
+      VARIANT: ${{ matrix.variant }}
+      GRID: ${{ matrix.grid }}
+      END_TIME: 6000
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,52 +39,49 @@ jobs:
         run: |
           curl -fsSL https://dl.openfoam.com/add-debian-repo.sh | sudo bash
           sudo apt-get update -q
-          apt-cache search --names-only '^openfoam[0-9]+-default$' | sort
           V=$(apt-cache search --names-only '^openfoam[0-9]+-default$' | sed -E 's/^openfoam([0-9]+)-default.*/\1/' | sort -n | tail -1)
           echo "Installing openfoam$V-default"
           sudo apt-get install -y -q "openfoam$V-default" > /dev/null
           echo "OFV=$V" >> "$GITHUB_ENV"
-      - name: Generate case and browser reference (V1)
+      - name: Generate case and browser reference
         run: |
           npx esbuild verification/openfoam/of.ts --bundle --platform=node --format=esm --outfile=verification/openfoam/of.mjs --log-level=error
-          node verification/openfoam/of.mjs gen V1 "$RUN" 2>&1 | grep -v '^wasi' || true
+          node verification/openfoam/of.mjs gen ${{ matrix.case }} "$RUN" 2>&1 | grep -v '^wasi' || true
           test -f "$RUN/browser.json"
-      - name: Run OpenFOAM (exported Allrun, unchanged)
+          bash verification/openfoam/variant.sh "$VARIANT" "$RUN/case"
+      - name: Run OpenFOAM (exported Allrun)
         # OpenFOAM's bashrc aborts under the default "bash -e": source it without -e, check results explicitly
         shell: bash --noprofile --norc {0}
         run: |
           source /usr/lib/openfoam/openfoam$OFV/etc/bashrc || exit 1
           echo "OpenFOAM $WM_PROJECT_VERSION, $(nproc) cores"
           cd "$RUN/case"; chmod +x Allrun Allclean
-          # run control only (documented): more SIMPLE iterations than the exported 3000, the residual controls still end the run early
-          sed -i "s/^endTime .*/endTime         ${END_TIME:-8000};/" system/controlDict; grep "^endTime" system/controlDict
           ./Allrun 2>&1 | tee allrun.out
-          for l in log.*; do echo "== $l"; tail -5 "$l"; done
+          for l in log.*; do echo "== $l"; tail -4 "$l"; done
           grep -q "^End" log.buoyantSimpleFoam || { echo "buoyantSimpleFoam did not finish"; exit 1; }
       - name: Post-process (cell centres, port mass and energy fluxes)
-        # OpenFOAM's bashrc aborts under the default "bash -e": source it without -e, check results explicitly
         shell: bash --noprofile --norc {0}
         run: |
           source /usr/lib/openfoam/openfoam$OFV/etc/bashrc || exit 1
           cd "$RUN/case"
           postProcess -func writeCellCentres -latestTime > log.writeCellCentres 2>&1; tail -3 log.writeCellCentres
-          buoyantSimpleFoam -postProcess -dict system/balanceDict -latestTime > log.balance 2>&1; tail -5 log.balance
-          ls postProcessing
+          buoyantSimpleFoam -postProcess -dict system/balanceDict -latestTime > log.balance 2>&1; tail -3 log.balance
       - name: Compare against the acceptance criteria
-        run: node verification/openfoam/of.mjs compare V1 "$RUN" | tee "$RUN/comparison.txt"
+        run: node verification/openfoam/of.mjs compare ${{ matrix.case }} "$RUN" | tee "$RUN/comparison.txt"
       - name: Upload logs and results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: openfoam-V1
+          name: openfoam-${{ matrix.variant }}
           path: |
             ${{ env.RUN }}/comparison.json
             ${{ env.RUN }}/comparison.txt
+            ${{ env.RUN }}/browser.json
             ${{ env.RUN }}/case/log.*
             ${{ env.RUN }}/case/allrun.out
             ${{ env.RUN }}/case/postProcessing/**
             ${{ env.RUN }}/case/system/**
             ${{ env.RUN }}/case/constant/fvOptions
+            ${{ env.RUN }}/case/constant/turbulenceProperties
             ${{ env.RUN }}/case/[1-9]*/*
-            ${{ env.RUN }}/browser.json
           if-no-files-found: warn
