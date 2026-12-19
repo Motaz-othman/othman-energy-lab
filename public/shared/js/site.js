@@ -18,12 +18,12 @@
 const SITE={name:'Othman Energy Lab', tagline:'Choose the right system.', email:'Mutaz.othman@outlook.com', formEndpoint:'https://formsubmit.co/ajax/Mutaz.othman@outlook.com',
   slogan:['Less energy.','Lower cost.','A cleaner planet.']};
 const NAV=[
-  {id:'about',l:'About',href:'about/index.html'},
-  {id:'data-centers',l:'Data Centers',href:'data-centers/index.html'},
-  {id:'hvac',l:'HVAC',href:'hvac/index.html'},
-  {id:'learn',l:'Learn',href:'learn/index.html'},
-  {id:'articles',l:'Articles',href:'articles/index.html'},
-  {id:'contact',l:'Contact',href:'contact/index.html'},
+  {id:'about',l:'About',href:'about/'},
+  {id:'data-centers',l:'Data Centers',href:'data-centers/'},
+  {id:'hvac',l:'HVAC',href:'hvac/'},
+  {id:'learn',l:'Learn',href:'learn/'},
+  {id:'articles',l:'Articles',href:'articles/'},
+  {id:'contact',l:'Contact',href:'contact/'},
 ];
 // mark: the Othman Energy Lab logo (shared/img/logo.png, transparent)
 const MARK=r=>`<img class="mark" src="${r}shared/img/logo.png?v=2" alt="" width="40" height="40">`;
@@ -31,16 +31,16 @@ const MARK=r=>`<img class="mark" src="${r}shared/img/logo.png?v=2" alt="" width=
   const bar=document.querySelector('header.sitebar');
   if(bar){ const r=bar.dataset.root||'';
     // top bar: logo, the Lab's message and the main pages (also in the footer)
-    const TOP=[['home','Home','index.html'],['data-centers','Data Centers','data-centers/index.html'],['hvac','HVAC','hvac/index.html'],['learn','Learn','learn/index.html'],['articles','Articles','articles/index.html'],['about','About','about/index.html'],['contact','Contact','contact/index.html']], cur=bar.dataset.page;
-    bar.innerHTML=`<div class="sitebar-in"><a class="brand" href="${r}index.html" aria-label="${SITE.name} home">${MARK(r)}<span class="bn">Othman Energy <b>Lab</b></span></a>
-      <nav class="topnav" aria-label="Main">${TOP.map(([id,l,h])=>`<a href="${r}${h}"${id===cur?' aria-current="page"':''}>${l}</a>`).join('')}</nav></div>`;
+    const TOP=[['home','Home',''],['data-centers','Data Centers','data-centers/'],['hvac','HVAC','hvac/'],['learn','Learn','learn/'],['articles','Articles','articles/'],['about','About','about/'],['contact','Contact','contact/']], cur=bar.dataset.page;
+    bar.innerHTML=`<div class="sitebar-in"><a class="brand" href="${r||'/'}" aria-label="${SITE.name} home">${MARK(r)}<span class="bn">Othman Energy <b>Lab</b></span></a>
+      <nav class="topnav" aria-label="Main">${TOP.map(([id,l,h])=>`<a href="${(r+h)||'/'}"${id===cur?' aria-current="page"':''}>${l}</a>`).join('')}</nav></div>`;
     // soft shadow under the bar once the page has scrolled
     const shade=()=>bar.classList.toggle('scrolled',window.scrollY>4);
     addEventListener('scroll',shade,{passive:true}); shade(); }
   const foot=document.querySelector('footer.sitefoot');
   if(foot){ const r=foot.dataset.root||'';
     foot.innerHTML=`<div class="sitefoot-in">
-      <div><div class="fb">${MARK(r)}<span>${SITE.name}</span></div><div class="ft">${SITE.tagline}</div><div class="ft">Founded by <a href="${r}about/index.html#founder">Eng. Mutaz Othman</a></div><div class="ft"><a href="mailto:${SITE.email}">${SITE.email}</a></div></div>
+      <div><div class="fb">${MARK(r)}<span>${SITE.name}</span></div><div class="ft">${SITE.tagline}</div><div class="ft">Founded by <a href="${r}about/#founder">Eng. Mutaz Othman</a></div><div class="ft"><a href="mailto:${SITE.email}">${SITE.email}</a></div></div>
       <nav aria-label="Footer">${NAV.map(n=>`<a href="${r}${n.href}">${n.l}</a>`).join('')}</nav>
       <div class="fn">© ${new Date().getFullYear()} ${SITE.name}. Guiding engineers and clients to the right system for critical and high-demand buildings.</div></div>`; }
 })();

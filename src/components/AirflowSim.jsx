@@ -782,7 +782,7 @@ export default function AirflowSim() {
       <div className={`af-ws af-m${vmax ? ' vmax' : ''}${kbd ? ' kbd' : ''}${mTab === 'view' && !hdrPin ? ' inview' : ''}${mTab === 'view' && !hdrPin && (status.k === 'ok' || status.k === 'idle') && !live?.example && !exLoad ? ' stq' : ''}`} onFocus={(e) => { if (e.target.matches?.('input:not([type=checkbox]):not([type=range]):not([type=file]),select,textarea')) setKbd(true); }} onBlur={() => setKbd(false)}>
         {/* application header */}
         <header className="m-head">
-          <a className="m-brand" href="/" aria-label="Othman Energy Lab home">OEL</a><i aria-hidden="true" /><h1>Airflow Simulation</h1>
+          <a className="m-brand" href="/" aria-label="Othman Energy Lab home">OEL</a><i aria-hidden="true" /><h2>Airflow Simulation</h2>
           <button type="button" className="m-ib m-menu" onClick={() => setSheet('menu')} aria-label="Application menu" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></svg></button>
         </header>
 

@@ -16,15 +16,15 @@ import TankSim from '../../../components/TankSim.jsx';
 </script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Peak Shaving Tank · Othman Energy Lab</title>
-<meta name="description" content="Size a chilled-water tank that shaves the rare extreme-hour peak of a data center cooling plant, so the plant and its electrical supply need less rated power. By Othman Energy Lab.">
+<title>Chilled-water storage sizing for peak shaving · Othman Energy Lab</title>
+<meta name="description" content="Size a chilled-water tank that covers a data center’s rare hottest hours, so the chillers and their electrical supply can be rated for a lower design temperature.">
 <link rel="icon" href="../../shared/img/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="../../shared/img/apple-touch-icon.png">
 <meta name="theme-color" content="#0f1b2d">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Othman Energy Lab">
-<meta property="og:title" content="Peak Shaving Tank · Othman Energy Lab">
-<meta property="og:description" content="Size a chilled-water tank that shaves the rare extreme-hour peak of a data center cooling plant, so the plant and its electrical supply need less rated power. By Othman Energy Lab.">
+<meta property="og:title" content="Chilled-water storage sizing for peak shaving · Othman Energy Lab">
+<meta property="og:description" content="Size a chilled-water tank that covers a data center’s rare hottest hours, so the chillers and their electrical supply can be rated for a lower design temperature.">
 <meta property="og:url" content="https://www.oenergylab.com/data-centers/peak-shaving-tank/">
 <meta property="og:image" content="https://www.oenergylab.com/shared/img/og-image.png">
 <meta property="og:image:width" content="1200">
@@ -39,12 +39,12 @@ import TankSim from '../../../components/TankSim.jsx';
 <script is:inline src="../../shared/lib/chart.umd.min.js"></script>
 <script is:inline>window.Chart||document.write('<script is:inline src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"><\/script>')</script>
 <meta name="author" content="Mutaz Othman">
-<script is:inline type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","name":"Peak Shaving Tank","url":"https://www.oenergylab.com/data-centers/peak-shaving-tank/","description":"Size a chilled-water tank that shaves the rare extreme-hour peak of a data center cooling plant, so the plant and its electrical supply need less rated power. By Othman Energy Lab.","applicationCategory":"BusinessApplication","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"creator":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"author":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Data Centers","item":"https://www.oenergylab.com/data-centers/"},{"@type":"ListItem","position":3,"name":"Peak Shaving Tank","item":"https://www.oenergylab.com/data-centers/peak-shaving-tank/"}]}]}</script>
+<script is:inline type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","name":"Peak Shaving Tank","url":"https://www.oenergylab.com/data-centers/peak-shaving-tank/","description":"Size a chilled-water tank that covers a data center’s rare hottest hours, so the chillers and their electrical supply can be rated for a lower design temperature.","applicationCategory":"EngineeringApplication","applicationSubCategory":"Chilled-water thermal storage sizing (peak shaving)","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"creator":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"author":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Data Centers","item":"https://www.oenergylab.com/data-centers/"},{"@type":"ListItem","position":3,"name":"Peak Shaving Tank","item":"https://www.oenergylab.com/data-centers/peak-shaving-tank/"}]}]}</script>
 </head>
 <body class="wide" data-shell="Run simulation">
 <header class="sitebar" data-root="../../" data-page="data-centers"></header>
 <div class="pagehead">
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="../../index.html">Home</a> / <a href="../index.html">Data Centers</a> / Peak Shaving Tank</nav>
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../../">Home</a> / <a href="../">Data Centers</a> / Peak Shaving Tank</nav>
   <h1>Peak Shaving Tank</h1>
 </div>
 
@@ -114,7 +114,70 @@ import TankSim from '../../../components/TankSim.jsx';
 </section>
 </main>
 
-<p class="toolfoot">How it works and how to read the results: <a href="../../articles/how-to-use-peak-shaving-tank/index.html">How to use the Peak Shaving Tank</a>. Screening-level results; confirm with vendor selections and a detailed design.</p>
+<p class="toolfoot">How it works and how to read the results: <a href="../../articles/how-to-use-peak-shaving-tank/">How to use the Peak Shaving Tank</a>. Screening-level results; confirm with vendor selections and a detailed design.</p>
+
+<!-- engineering documentation: static HTML, visible below the tool (purpose, method, inputs, outputs, example, validation, limits, references) -->
+<section class="toolinfo" aria-labelledby="doc">
+<div class="card">
+  <h2 id="doc">How the Peak Shaving Tank works</h2>
+  <h3>Purpose</h3>
+  <p>A data center cooling plant is rated for the extreme hottest hour at full IT load, a condition that rarely happens. This tool sizes a chilled-water storage tank that covers those few hours, so the chillers and their electrical supply can be rated for a lower design temperature. The tank recharges at night, when the IT load and the outdoor temperature are lower.</p>
+  <h3>When to use it</h3>
+  <p>Concept and schematic design of air-cooled chiller plants, to test how far the plant's rated power can be cut and whether the tank recharges safely after the hottest afternoon. It is not a ride-through tank: for minutes of cooling during a power changeover, use the <a href="../ride-through-tank/">Ride-Through Tank</a>.</p>
+  <h3>Method and assumptions</h3>
+  <ul>
+    <li>Weather: the measured hourly year and the ASHRAE design conditions of the city's main airport station, or an uploaded EPW or CSV file (design values are then taken from the file).</li>
+    <li>Hottest day: a 24-hour profile built from the ASHRAE extreme dry-bulb and wet-bulb and the site's typical hot-day range (the mean daily range of the 10 hottest days of the weather year), peaking at 15:00 and lowest at 05:00.</li>
+    <li>Chiller capacity falls as the outdoor dry-bulb rises above the 35 °C rating point, at the capacity loss per kelvin you enter.</li>
+    <li>Plant power each hour comes from the same hourly plant model as the <a href="../cooling-plant/">Cooling Plant Selector</a>.</li>
+    <li>With the plant rated for the chosen design temperature, the tank supplies the cooling the plant cannot cover in the hottest hours. The volume uses the same water-storage equation as the ride-through tank, with the tank efficiency and a sizing margin; a reserve is kept full and never used for peak shaving.</li>
+    <li>Full IT load by day; the tank recharges at night at the night IT load, between the night and day start hours you enter.</li>
+    <li>The recommended design temperature is the lowest one whose tank still recharges within the safe recharge time after the hottest afternoon, over the number of hot days in a row you set.</li>
+    <li>A typical-year check confirms that the tank covers every hour of the measured year.</li>
+    <li>“White Paper 1 settings” on reproduces the basis of the published white paper; off uses the improved model (least-power chiller staging, pump efficiency falling at low speed, whole chiller units, CDU pump and fan-wall power).</li>
+  </ul>
+  <h3>Inputs</h3>
+  <ul>
+    <li>City or weather file (8,760 hours).</li>
+    <li>Cooling load at full IT (MW), average night IT load (%), night and day start hours.</li>
+    <li>Cooling system and chilled-water supply and return (°C).</li>
+    <li>Design temperature the plant is sized for (°C).</li>
+    <li>Safety margins: extra temperature margin (K), safe recharge time (h), reserve kept full (%), tank sizing margin (%), heatwave length (days), maximum tank height (m), chiller capacity loss (%/K) and tank efficiency (%).</li>
+  </ul>
+  <h3>Outputs</h3>
+  <ul>
+    <li>Rated power cut: the reduction in the cooling plant's electrical rating against a plant rated for the extreme.</li>
+    <li>Tank volume and tank size.</li>
+    <li>Recharge time at the night load, and the hours per year the tank works.</li>
+    <li>Hottest-day chart: plant power with and without the tank, and the tank level through the day and night.</li>
+    <li>Typical-year check.</li>
+  </ul>
+  <h3>Typical results</h3>
+  <p>Across the 33 built-in cities, the tank typically cuts 10–17 % of the cooling plant's rated power for air-cooled chillers, depending on how short and sharp the hottest hours are. If recharging needs more than about 4 hours at the night load, it may not be safe during a heatwave: raise the design temperature or add a standby chiller.</p>
+  <h3>Validation and accuracy</h3>
+  <p>There are no automated tests and no comparison with measured plant data for this tool. The plant power comes from the shared hourly plant model, which has not been validated against metered plants.</p>
+  <h3>Limitations</h3>
+  <ul>
+    <li>Screening level, air-cooled systems only.</li>
+    <li>The hottest day is a profile built from design extremes, not a measured day.</li>
+    <li>Chiller capacity loss with temperature is linear; use the chiller's published data where available.</li>
+    <li>Tank stratification efficiency is an input, not modelled.</li>
+  </ul>
+  <h3>References</h3>
+  <ul>
+    <li>ASHRAE climatic design conditions (2025) for the extreme dry-bulb and wet-bulb of each station.</li>
+    <li>Typical meteorological year (TMYx) station weather; EPW files for most locations are free at climate.onebuilding.org.</li>
+    <li><a href="../../articles/how-to-use-peak-shaving-tank/">How to use the Peak Shaving Tank</a>: inputs, results and frequently asked questions.</li>
+  </ul>
+  <h3>Related engineering resources</h3>
+  <ul>
+    <li><a href="../ride-through-tank/">Ride-Through Tank</a>: chilled-water storage for a power changeover.</li>
+    <li><a href="../cooling-plant/">Cooling Plant Selector</a> and <a href="../benchmarks/">Cooling Plant Benchmarks</a>: plant energy and peak power by city.</li>
+    <li><a href="../../articles/cooling-towers-vs-adiabatic-vs-dry-coolers/">Cooling towers vs adiabatic vs dry coolers for hot-climate data centers</a>.</li>
+    <li><a href="../../learn/data-center-cooling-roadmap/#m3">Data center cooling roadmap, step 3: heat rejection plant</a>.</li>
+  </ul>
+</div>
+</section>
 
 <footer class="sitefoot" data-root="../../"></footer>
 <script is:inline src="../../shared/js/site.js"></script>

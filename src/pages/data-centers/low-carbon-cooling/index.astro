@@ -15,15 +15,15 @@
 </script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Low-Carbon Cooling Selector · Othman Energy Lab</title>
-<meta name="description" content="Find the data center cooling system with the lowest CO₂: seven cooling plants compared hour by hour for 33 cities, counting electricity, water supply and refrigerant leakage with official grid factors. Or enter your own numbers. By Othman Energy Lab.">
+<title>Data center cooling CO₂ footprint calculator · Othman Energy Lab</title>
+<meta name="description" content="Yearly CO₂e of data center cooling from electricity, water supply and refrigerant leakage, with official grid factors, for seven plants in 33 cities or your own data.">
 <link rel="icon" href="../../shared/img/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="../../shared/img/apple-touch-icon.png">
 <meta name="theme-color" content="#0f1b2d">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Othman Energy Lab">
-<meta property="og:title" content="Low-Carbon Cooling Selector · Othman Energy Lab">
-<meta property="og:description" content="Find the data center cooling system with the lowest CO₂: seven cooling plants compared hour by hour for 33 cities, counting electricity, water supply and refrigerant leakage with official grid factors. Or enter your own numbers. By Othman Energy Lab.">
+<meta property="og:title" content="Data center cooling CO₂ footprint calculator · Othman Energy Lab">
+<meta property="og:description" content="Yearly CO₂e of data center cooling from electricity, water supply and refrigerant leakage, with official grid factors, for seven plants in 33 cities or your own data.">
 <meta property="og:url" content="https://www.oenergylab.com/data-centers/low-carbon-cooling/">
 <meta property="og:image" content="https://www.oenergylab.com/shared/img/og-image.png">
 <meta property="og:image:width" content="1200">
@@ -38,7 +38,7 @@
 <script is:inline src="../../shared/lib/chart.umd.min.js"></script>
 <script is:inline>window.Chart||document.write('<script is:inline src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"><\/script>')</script>
 <meta name="author" content="Mutaz Othman">
-<script is:inline type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","name":"Low-Carbon Cooling Selector","url":"https://www.oenergylab.com/data-centers/low-carbon-cooling/","description":"Find the data center cooling system with the lowest CO₂: seven cooling plants compared hour by hour for 33 cities, counting electricity, water supply and refrigerant leakage with official grid factors. Or enter your own numbers. By Othman Energy Lab.","applicationCategory":"BusinessApplication","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"creator":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"author":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Data Centers","item":"https://www.oenergylab.com/data-centers/"},{"@type":"ListItem","position":3,"name":"Low-Carbon Cooling Selector","item":"https://www.oenergylab.com/data-centers/low-carbon-cooling/"}]}]}</script>
+<script is:inline type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","name":"Low-Carbon Cooling Selector","url":"https://www.oenergylab.com/data-centers/low-carbon-cooling/","description":"Yearly CO₂e of data center cooling from electricity, water supply and refrigerant leakage, with official grid factors, for seven plants in 33 cities or your own data.","applicationCategory":"EngineeringApplication","applicationSubCategory":"Cooling system carbon emissions calculator","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"creator":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"author":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Data Centers","item":"https://www.oenergylab.com/data-centers/"},{"@type":"ListItem","position":3,"name":"Low-Carbon Cooling Selector","item":"https://www.oenergylab.com/data-centers/low-carbon-cooling/"}]}]}</script>
 <style is:inline>
 .mode{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:4px}
 .eqs{display:grid;gap:8px}
@@ -70,7 +70,7 @@ tr.best td{font-weight:700;background:color-mix(in srgb,var(--brand) 10%,transpa
 <body class="wide" data-shell="Run simulation">
 <header class="sitebar" data-root="../../" data-page="data-centers"></header>
 <div class="pagehead">
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="../../index.html">Home</a> / <a href="../index.html">Data Centers</a> / Low-Carbon Cooling Selector</nav>
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../../">Home</a> / <a href="../">Data Centers</a> / Low-Carbon Cooling Selector</nav>
   <h1>Low-Carbon Cooling Selector</h1>
 </div>
 
@@ -140,7 +140,68 @@ tr.best td{font-weight:700;background:color-mix(in srgb,var(--brand) 10%,transpa
 </section>
 </main>
 
-<p class="toolfoot">How it works and how to read the results: <a href="../../articles/how-to-use-low-carbon-cooling-selector/index.html">How to use the Low-Carbon Cooling Selector</a>. Screening-level results; confirm with vendor selections and a detailed design.</p>
+<p class="toolfoot">How it works and how to read the results: <a href="../../articles/how-to-use-low-carbon-cooling-selector/">How to use the Low-Carbon Cooling Selector</a>. Screening-level results; confirm with vendor selections and a detailed design.</p>
+
+<!-- engineering documentation: static HTML, visible below the tool (purpose, method, inputs, outputs, example, validation, limits, references) -->
+<section class="toolinfo" aria-labelledby="doc">
+<div class="card">
+  <h2 id="doc">How the Low-Carbon Cooling Selector works</h2>
+  <h3>Purpose</h3>
+  <p>The Low-Carbon Cooling Selector gives the yearly carbon emissions of a data center cooling system in tonnes of CO₂ equivalent and finds the system with the lowest total. It adds three sources: the electricity the cooling plant uses, the energy needed to supply its water, and the refrigerant that leaks from the chillers.</p>
+  <h3>When to use it</h3>
+  <ul>
+    <li><b>Compare systems:</b> at concept stage, to rank seven cooling plants by carbon in one of 33 data center cities.</li>
+    <li><b>My own numbers:</b> to calculate the footprint of a designed or operating system from its yearly cooling electricity, water use and refrigerant charge (from the design, a utility bill or the BMS).</li>
+  </ul>
+  <p>It covers the cooling system only, not the IT equipment or UPS losses.</p>
+  <h3>Method and assumptions</h3>
+  <p><b>CO₂e per year = cooling electricity × grid factor + water use × water supply energy × grid factor + refrigerant charge × leak rate × GWP</b></p>
+  <ul>
+    <li>In Compare systems, the cooling electricity and water of each plant come from an hour-by-hour simulation over the city's measured weather year, with the same model as the <a href="../cooling-plant/">Cooling Plant Selector</a>.</li>
+    <li>Grid emission factors: U.S. cities use the EPA eGRID2023 subregion rates; Sydney uses the Australian National Greenhouse Accounts factors (NSW 2025–26); other countries use Our World in Data / Ember, latest year. Leave the field blank for the city's value or type your own, for example for a green-power contract.</li>
+    <li>Water supply energy is the city's value (desalinated water in the Gulf takes about 3.5 kWh per m³) or your own.</li>
+    <li>Refrigerant charge is a charge per kW for water-cooled and air-cooled chillers, with a yearly leak rate. 100-year GWP: R-134a 1,430 and R-513A 631 (IPCC AR4, as used by the U.S. EPA under the AIM Act); R-1234ze(E) 1.37 (EU F-gas Regulation 2024/573).</li>
+  </ul>
+  <h3>Inputs</h3>
+  <ul>
+    <li>City, grid factor (kg CO₂/kWh) and water supply energy (kWh/m³).</li>
+    <li>Compare systems: cooling load (MW), average load (%), liquid-cooled share (%) and the liquid and air loop water temperatures (°C).</li>
+    <li>My own numbers: cooling electricity (MWh per year), water use (m³ per year), refrigerant charge (kg) and, optionally, IT energy (MWh per year).</li>
+    <li>Refrigerant, leak rate (% of charge per year), charge per kW for water-cooled and air-cooled chillers, and the period for the total (years).</li>
+  </ul>
+  <h3>Outputs</h3>
+  <ul>
+    <li>One card per system with its yearly CO₂e, lowest first, and a bar split by source.</li>
+    <li>A chart comparing the three sources side by side.</li>
+    <li>A table with electricity, water, refrigerant charge and CO₂e for every system, and the total over the chosen period.</li>
+  </ul>
+  <h3>Typical results</h3>
+  <p>Electricity is usually 85–99 % of the total. Refrigerant leakage can matter with high-GWP refrigerants such as R-134a, and low-GWP refrigerants such as R-1234ze(E) remove almost all of the leakage share. Water matters in the Gulf, where the water is desalinated.</p>
+  <h3>Validation and accuracy</h3>
+  <p>The carbon calculation is a sum of three products of published factors. There are no automated tests for this tool, and the plant electricity and water in Compare systems come from the shared plant model, which has not been validated against metered plants.</p>
+  <h3>Limitations</h3>
+  <ul>
+    <li>Grid factors are annual averages, not hourly or marginal emission rates.</li>
+    <li>Refrigerant charge and leak rate are assumptions; enter the chiller's data when known.</li>
+    <li>Cooling system only: chillers, heat-rejection fans, pumps, CRAH, fan walls and CDUs. Embodied carbon is not included.</li>
+  </ul>
+  <h3>References</h3>
+  <ul>
+    <li>U.S. EPA, Emissions &amp; Generation Resource Integrated Database (eGRID2023), subregion output emission rates.</li>
+    <li>Australian Government, National Greenhouse Accounts Factors (NSW, 2025–26).</li>
+    <li>Our World in Data / Ember, carbon intensity of electricity.</li>
+    <li>IPCC Fourth Assessment Report (AR4) GWP values; EU F-gas Regulation (EU) 2024/573.</li>
+    <li><a href="../../articles/how-to-use-low-carbon-cooling-selector/">How to use the Low-Carbon Cooling Selector</a>.</li>
+  </ul>
+  <h3>Related engineering resources</h3>
+  <ul>
+    <li><a href="../cooling-plant/">Cooling Plant Selector</a>: energy, water, peak power and cost of the same seven plants.</li>
+    <li><a href="../benchmarks/">Cooling Plant Benchmarks</a>: results for the 33 built-in cities.</li>
+    <li><a href="../../articles/ashrae-90-4-mlc/">ASHRAE 90.4 MLC: limits by climate zone</a>.</li>
+    <li><a href="../../learn/data-center-cooling-roadmap/step-1-basis-of-design/#targets">Data center cooling roadmap, step 1: energy and water targets</a>.</li>
+  </ul>
+</div>
+</section>
 
 <footer class="sitefoot" data-root="../../"></footer>
 <script is:inline src="../../shared/js/site.js"></script>

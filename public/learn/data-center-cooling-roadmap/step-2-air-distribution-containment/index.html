@@ -12,14 +12,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Step 2: Air Distribution and Containment · Othman Energy Lab</title>
-<meta name="description" content="Step 2 of the data center cooling design roadmap: rack airflow, the air / liquid heat split, cooling unit options, hot and cold aisle containment, bypass and recirculation, fan wall selection with N+1, row layout, outage checks and on-site verification.">
+<meta name="description" content="Data hall air distribution: rack airflow, air / liquid heat split, cooling units, hot and cold aisle containment, bypass and recirculation, fan wall sizing with N+1.">
 <link rel="icon" href="../../../shared/img/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="../../../shared/img/apple-touch-icon.png">
 <meta name="theme-color" content="#0f1b2d">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Othman Energy Lab">
 <meta property="og:title" content="Step 2: Air Distribution and Containment">
-<meta property="og:description" content="Step 2 of the data center cooling design roadmap: rack airflow, the air / liquid heat split, cooling unit options, hot and cold aisle containment, bypass and recirculation, fan wall selection with N+1, row layout, outage checks and on-site verification.">
+<meta property="og:description" content="Data hall air distribution: rack airflow, air / liquid heat split, cooling units, hot and cold aisle containment, bypass and recirculation, fan wall sizing with N+1.">
 <meta property="og:url" content="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-2-air-distribution-containment/">
 <meta property="og:image" content="https://www.oenergylab.com/shared/img/og-image.png">
 <meta property="og:image:width" content="1200">
@@ -73,15 +73,15 @@ body{background:#fff}.sitebar,.sitefoot,.crumbs,.lnav,.lcalc,.noprint{display:no
 .lfig img{max-height:92mm;width:auto;max-width:100%;margin:0 auto;border:0}.lfig img[width="1100"]{max-height:110mm}.lfig figcaption{font-size:9pt}
 .art a{color:inherit;text-decoration:none}.art ol a[href^="http"]::after{content:" " attr(href);font-size:8pt;color:#555;word-break:break-all}}
 </style>
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"TechArticle","headline":"Step 2: Air Distribution and Containment","description":"Step 2 of the data center cooling design roadmap: rack airflow, the air / liquid heat split, cooling unit options, hot and cold aisle containment, bypass and recirculation, fan wall selection with N+1, row layout, outage checks and on-site verification.","url":"https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-2-air-distribution-containment/","mainEntityOfPage":"https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-2-air-distribution-containment/","inLanguage":"en","learningResourceType":"Lesson","isPartOf":{"@type":"LearningResource","name":"Data Center Cooling Design Roadmap","url":"https://www.oenergylab.com/learn/data-center-cooling-roadmap/"},"author":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Learn","item":"https://www.oenergylab.com/learn/"},{"@type":"ListItem","position":3,"name":"Data Center Cooling Design Roadmap","item":"https://www.oenergylab.com/learn/data-center-cooling-roadmap/"},{"@type":"ListItem","position":4,"name":"Step 2: Air Distribution and Containment","item":"https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-2-air-distribution-containment/"}]}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"TechArticle","headline":"Step 2: Air Distribution and Containment","description":"Data hall air distribution: rack airflow, air / liquid heat split, cooling units, hot and cold aisle containment, bypass and recirculation, fan wall sizing with N+1.","url":"https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-2-air-distribution-containment/","mainEntityOfPage":"https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-2-air-distribution-containment/","inLanguage":"en","learningResourceType":"Lesson","isPartOf":{"@type":"LearningResource","name":"Data Center Cooling Design Roadmap","url":"https://www.oenergylab.com/learn/data-center-cooling-roadmap/"},"author":{"@type":"Person","@id":"https://www.oenergylab.com/about/#mutaz-othman","name":"Mutaz Othman","url":"https://www.oenergylab.com/about/"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Learn","item":"https://www.oenergylab.com/learn/"},{"@type":"ListItem","position":3,"name":"Data Center Cooling Design Roadmap","item":"https://www.oenergylab.com/learn/data-center-cooling-roadmap/"},{"@type":"ListItem","position":4,"name":"Step 2: Air Distribution and Containment","item":"https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-2-air-distribution-containment/"}]}]}</script>
 </head>
 <body>
 <header class="sitebar" data-root="../../../" data-page="learn"></header>
 <main class="wrap">
 <article class="art">
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="../../../index.html">Home</a> / <a href="../../index.html">Learn</a> / <a href="../index.html">Data Center Cooling Design Roadmap</a> / Step 2</nav>
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../../../">Home</a> / <a href="../../">Learn</a> / <a href="../">Data Center Cooling Design Roadmap</a> / Step 2</nav>
   <h1>Step 2: Air Distribution and Containment</h1>
-  <p class="meta">Data Center Cooling Design Roadmap · Step 2 of 7 · By <a href="../../../about/index.html#founder">Eng. Mutaz Othman</a></p>
+  <p class="meta">Data Center Cooling Design Roadmap · Step 2 of 7 · By <a href="../../../about/#founder">Eng. Mutaz Othman</a></p>
 <p>A 135 kW hybrid rack at 90% liquid capture still rejects 13.5 kW to air, close to the 15 kW of a conventional rack. Step 2 sizes the air side for the Step 1 project: Dallas, 20 MW IT, 370 racks.</p>
 <p class="noprint">Open any drawing to enlarge it. <a href="Step-2.pdf">Print edition (PDF)</a></p>
 <ul class="noprint">
@@ -230,7 +230,7 @@ form.oninput=update;form.onreset=()=>setTimeout(update);form.onsubmit=e=>e.preve
 <li><a href="https://download.schneider-electric.com/files?p_Doc_Ref=SPD_DBOY-7EDLE8_EN">Schneider Electric White Paper 135, Rev. 5, Impact of Hot and Cold Aisle Containment on Data Center Temperature and Efficiency · Cold-aisle containment, Figs. 1 and 7</a></li>
 </ol>
 
-  <div class="lnav"><div><a class="btn" href="../index.html">← Back to the roadmap</a><a class="btn" href="../step-1-basis-of-design/index.html">← Step 1: Basis of Design and Loads</a></div><a class="btn primary" href="../step-3-liquid-cooling-at-the-rack/index.html">Step 3: Liquid Cooling at the Rack →</a></div>
+  <div class="lnav"><div><a class="btn" href="../">← Back to the roadmap</a><a class="btn" href="../step-1-basis-of-design/">← Step 1: Basis of Design and Loads</a></div><a class="btn primary" href="../step-3-liquid-cooling-at-the-rack/">Step 3: Liquid Cooling at the Rack →</a></div>
 </article>
 </main>
 <footer class="sitefoot" data-root="../../../"></footer>

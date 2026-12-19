@@ -11,14 +11,14 @@
 </script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HVAC tools · Othman Energy Lab</title>
+<title>HVAC design tools: duct sizing · Othman Energy Lab</title>
 <meta name="description" content="Free HVAC design tools from Othman Energy Lab: a duct sizing calculator for round and rectangular ducts, based on the ASHRAE duct design equations.">
 <link rel="icon" href="../shared/img/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="../shared/img/apple-touch-icon.png">
 <meta name="theme-color" content="#0f1b2d">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Othman Energy Lab">
-<meta property="og:title" content="HVAC tools · Othman Energy Lab">
+<meta property="og:title" content="HVAC design tools: duct sizing · Othman Energy Lab">
 <meta property="og:description" content="Free HVAC design tools from Othman Energy Lab: a duct sizing calculator for round and rectangular ducts, based on the ASHRAE duct design equations.">
 <meta property="og:url" content="https://www.oenergylab.com/hvac/">
 <meta property="og:image" content="https://www.oenergylab.com/shared/img/og-image.png">
@@ -49,7 +49,7 @@
 <main class="wrap">
   <div class="intro">
     <div>
-      <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">Home</a> / HVAC</nav>
+      <nav class="crumbs" aria-label="Breadcrumb"><a href="../">Home</a> / HVAC</nav>
       <h1>HVAC</h1>
       <p class="lead">Everyday HVAC design checks, done the standard way. Each tool uses the published ASHRAE equations and works on any device, in SI or I-P units.</p>
     </div>
@@ -59,7 +59,7 @@
       <h2>Tools</h2>
     </div>
     <div class="tgrid">
-      <a class="card tcard" href="duct-sizing/index.html">
+      <a class="card tcard" href="duct-sizing/">
         <div class="thumb" aria-hidden="true">
           <svg viewBox="0 0 400 210">
             <rect class="tbg" width="400" height="210"/>
@@ -82,6 +82,18 @@
     </div>
   </section>
 </main>
+
+<section class="toolinfo" aria-labelledby="guides">
+<div class="card">
+  <h2 id="guides">Guides and method</h2>
+  <p>The Duct Sizing Calculator links the four values of a duct: airflow, friction rate, velocity and equivalent diameter. Fix any two and it calculates the other two. It uses the Darcy–Weisbach friction loss with the Colebrook friction factor and the Huebscher equivalent diameter for rectangular ducts, from the ASHRAE Handbook, Fundamentals, Duct Design chapter. Air density and viscosity follow the air temperature and elevation.</p>
+  <ul>
+    <li><a href="../articles/how-to-use-duct-sizing-calculator/">How to use the Duct Sizing Calculator</a>: step by step, with typical friction rates and velocities for mains, branches, returns and noise-sensitive rooms.</li>
+    <li><a href="duct-sizing/#doc">Method, inputs, outputs, validation and limitations</a> of the calculator.</li>
+    <li><a href="../data-centers/airflow-simulation/">Data Hall Airflow Simulation</a>: airflow and rack inlet temperatures in a fan wall data hall.</li>
+  </ul>
+</div>
+</section>
 
 <footer class="sitefoot" data-root="../"></footer>
 <script src="../shared/js/site.js"></script>
