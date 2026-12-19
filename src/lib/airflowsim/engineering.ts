@@ -124,7 +124,9 @@ export function engineeringAssessment(m: Model, r: Pick<RunResult, 'converged' |
   const arSt0: EngStatus = ar < 1 - 1e-9 ? 'fail' : ar < 1 + mg.airflow ? 'check' : 'pass';
   const arSt: EngStatus = hiDP && arSt0 !== 'fail' ? 'inconclusive' : arSt0;
   const withSb = inp.fanControl !== 'demand' && m.standby > 0 ? ((m.running + m.standby) * m.qEach) / qr : NaN;
-  items.push({ key: 'airflow', label: ENG_LABEL.airflow, status: arSt, finding: `Supply / required ${f2(ar)}${m.capped ? ' (unit maximum)' : ''}`,
+  /* enclosed, below the threshold: say so, without implying the fans were checked against it */
+  const dpLow = encl && !hiDP && Number.isFinite(absDP) ? `; aisle differential pressure ${f1(absDP)} Pa, below the provisional ${ENCLOSED_DP} Pa threshold (not a fan check: fan delivery against it is not confirmed)` : '';
+  items.push({ key: 'airflow', label: ENG_LABEL.airflow, status: arSt, finding: `Supply / required ${f2(ar)}${m.capped ? ' (unit maximum)' : ''}${dpLow}`,
     ...(arSt === 'pass' ? {} : arSt === 'inconclusive' ? {
       deficiency: `Airflow feasibility not established: the supply airflow is imposed while the aisle differential pressure reaches ${f1(absDP)} Pa (provisional threshold ${ENCLOSED_DP} Pa).`,
       location: 'Fan wall (all running units) and rack gaps',

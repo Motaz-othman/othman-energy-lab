@@ -108,8 +108,11 @@ describe('engineering assessment: false PASS prevention', () => {
     const lo = setup({ inp: encl, dP: 8 });
     expect(lo.items.find((x) => x.key === 'distribution')!.status).toBe('pass'); expect(lo.items.find((x) => x.key === 'distribution')!.finding).toMatch(/largest \|Δp\| 8.0 Pa/);
     expect(lo.items.find((x) => x.key === 'airflow')!.status).toBe('pass'); expect(lo.overall).toBe('pass');
+    // ... but below the threshold is not presented as a fan check
+    expect(lo.items.find((x) => x.key === 'airflow')!.finding).toMatch(/8\.0 Pa, below the provisional 25 Pa threshold \(not a fan check: fan delivery against it is not confirmed\)/);
     // not enclosed: no threshold
     const open = setup({ dP: ENCLOSED_DP + 5 });
+    expect(open.items.find((x) => x.key === 'airflow')!.finding).not.toMatch(/threshold/);
     expect(open.items.find((x) => x.key === 'distribution')!.status).toBe('pass'); expect(open.items.find((x) => x.key === 'airflow')!.status).toBe('pass');
   });
   it('significant recirculation or bypass is CHECK', () => {

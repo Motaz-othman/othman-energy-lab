@@ -574,7 +574,11 @@ configuration.
     overall result cannot be PASS;
   - both texts state that the aisle differential pressure is not the fan wall external static pressure (filters,
     coils, return path), which is not modelled, and that the fan response to pressure is not modelled.
-  Below 25 Pa the items are assessed as before; the distribution finding also gives the largest |Δp|.
+  Below 25 Pa the items are assessed as before; the distribution finding also gives the largest |Δp|, and the
+  airflow finding states the value with "below the provisional 25 Pa threshold (not a fan check: fan delivery against
+  it is not confirmed)". Staying below the threshold is not confirmation that the selected fans deliver the required
+  airflow: the threshold is an engineering screening judgement, the fan curve is not modelled, and the aisle
+  differential pressure must be added to the design external static pressure when the fans are selected.
 - **Incompatible configuration rejected**: an enclosed hot aisle with no rack-gap area (zero effective leakage) has
   no solution when supply and rack airflow differ; the input check stops it. (Every pressure-driven gap level has at
   least 0.5 % open area, so this is a guard, not a reachable state through the interface; with Rack gaps = Fixed the
