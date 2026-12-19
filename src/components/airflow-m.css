@@ -20,7 +20,7 @@
 .m-head { display: flex; align-items: center; gap: 12px; padding: 0 4px 0 16px; background: var(--ws-head); color: #fff; min-width: 0; padding-top: env(safe-area-inset-top); }
 .m-brand { color: #fff; text-decoration: none; font-size: 17px; font-weight: 700; letter-spacing: .04em; }
 .m-head > i { width: 1px; height: 20px; background: #3a4a60; flex: none; }
-.m-head h1 { margin: 0; font-size: 17px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: inherit; letter-spacing: 0; line-height: 1.2; }
+.m-head h2 { margin: 0; font-size: 17px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: inherit; letter-spacing: 0; line-height: 1.2; }
 .m-ib { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 3px; background: none; color: inherit; flex: none; }
 .m-ib svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
 .m-head .m-menu { margin-left: auto; color: #d5dce5; }

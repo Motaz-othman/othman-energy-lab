@@ -11,15 +11,15 @@
 </script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NVIDIA GB300 NVL72 liquid cooling: coolant flow, supply temperature and minimum flow · Othman Energy Lab</title>
-<meta name="description" content="What an NVIDIA GB300 NVL72 rack needs from the liquid cooling system: about 135 kW, 90% to liquid, 25–45 °C supply, 59–177 L/min of coolant, the safe minimum flow and why the CDU response matters.">
+<title>NVIDIA GB300 NVL72 liquid cooling requirements · Othman Energy Lab</title>
+<meta name="description" content="What an NVIDIA GB300 NVL72 rack needs from liquid cooling: about 135 kW, 90% to liquid, 25–45 °C supply, 59–177 L/min of coolant, safe minimum flow and CDU response.">
 <link rel="icon" href="../../shared/img/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="../../shared/img/apple-touch-icon.png">
 <meta name="theme-color" content="#0f1b2d">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Othman Energy Lab">
-<meta property="og:title" content="NVIDIA GB300 NVL72 liquid cooling: coolant flow, supply temperature and minimum flow">
-<meta property="og:description" content="What an NVIDIA GB300 NVL72 rack needs from the liquid cooling system: about 135 kW, 90% to liquid, 25–45 °C supply, 59–177 L/min of coolant, the safe minimum flow and why the CDU response matters.">
+<meta property="og:title" content="NVIDIA GB300 NVL72 liquid cooling requirements">
+<meta property="og:description" content="What an NVIDIA GB300 NVL72 rack needs from liquid cooling: about 135 kW, 90% to liquid, 25–45 °C supply, 59–177 L/min of coolant, safe minimum flow and CDU response.">
 <meta property="og:url" content="https://www.oenergylab.com/articles/gb300-nvl72-liquid-cooling/">
 <meta property="og:image" content="https://www.oenergylab.com/shared/img/og-image.png">
 <meta property="og:image:width" content="1200">
@@ -55,7 +55,7 @@
 .alist p{margin:0;color:var(--text2);font-size:14.5px;line-height:1.55}
 </style>
 <meta name="author" content="Mutaz Othman">
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"TechArticle","headline":"NVIDIA GB300 NVL72 liquid cooling: coolant flow, supply temperature and minimum flow","description":"What an NVIDIA GB300 NVL72 rack needs from the liquid cooling system: about 135 kW, 90% to liquid, 25–45 °C supply, 59–177 L/min of coolant, the safe minimum flow and why the CDU response matters.","url":"https://www.oenergylab.com/articles/gb300-nvl72-liquid-cooling/","mainEntityOfPage":"https://www.oenergylab.com/articles/gb300-nvl72-liquid-cooling/","datePublished":"2026-11-22","dateModified":"2026-11-22","inLanguage":"en","author":{"@type":"Person","@id":"https://www.oenergylab.com/about/#mutaz-othman","name":"Mutaz Othman","url":"https://www.oenergylab.com/about/"},"publisher":{"@id":"https://www.oenergylab.com/#org"},"image":"https://www.oenergylab.com/shared/img/articles/gb300-nvl72-liquid-cooling.jpg","about":{"@type":"WebApplication","name":"Liquid Rack Cooling","url":"https://www.oenergylab.com/data-centers/rack-cooling/"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Articles","item":"https://www.oenergylab.com/articles/"},{"@type":"ListItem","position":3,"name":"NVIDIA GB300 NVL72 liquid cooling: coolant flow, supply temperature and minimum flow","item":"https://www.oenergylab.com/articles/gb300-nvl72-liquid-cooling/"}]},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What coolant flow does an NVIDIA GB300 NVL72 rack need?","acceptedAnswer":{"@type":"Answer","text":"About 59 L/min at 25 °C supply up to 177 L/min at 45 °C supply, holding the return at about 55 °C (Lenovo GB300 NVL72 data), plus the operating margin."}},{"@type":"Question","name":"What is the safe minimum flow at idle?","acceptedAnswer":{"@type":"Answer","text":"The lowest idle flow from which a jump to rated power does not push the coolant return past its limit before the VFD pump ramps up; never below the vendor minimum flow."}},{"@type":"Question","name":"Do I need a buffer tank on the CDU loop?","acceptedAnswer":{"@type":"Answer","text":"Only if the water in the CDU and its pipes cannot cover the time the control valve and pump take to respond. Beyond that minimum, a bigger tank only lowers the supply temperature rise."}},{"@type":"Question","name":"What happens if the CDU pump trips?","acceptedAnswer":{"@type":"Answer","text":"The racks hold very little heat: the coolant reaches its limit within seconds, so the standby CDU pump should run in parallel with automatic changeover."}}]}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"TechArticle","headline":"NVIDIA GB300 NVL72 liquid cooling: coolant flow, supply temperature and minimum flow","description":"What an NVIDIA GB300 NVL72 rack needs from liquid cooling: about 135 kW, 90% to liquid, 25–45 °C supply, 59–177 L/min of coolant, safe minimum flow and CDU response.","url":"https://www.oenergylab.com/articles/gb300-nvl72-liquid-cooling/","mainEntityOfPage":"https://www.oenergylab.com/articles/gb300-nvl72-liquid-cooling/","datePublished":"2026-11-22","dateModified":"2026-11-22","inLanguage":"en","author":{"@type":"Person","@id":"https://www.oenergylab.com/about/#mutaz-othman","name":"Mutaz Othman","url":"https://www.oenergylab.com/about/"},"publisher":{"@id":"https://www.oenergylab.com/#org"},"image":"https://www.oenergylab.com/shared/img/articles/gb300-nvl72-liquid-cooling.jpg","about":{"@type":"WebApplication","name":"Liquid Rack Cooling","url":"https://www.oenergylab.com/data-centers/rack-cooling/"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Articles","item":"https://www.oenergylab.com/articles/"},{"@type":"ListItem","position":3,"name":"NVIDIA GB300 NVL72 liquid cooling: coolant flow, supply temperature and minimum flow","item":"https://www.oenergylab.com/articles/gb300-nvl72-liquid-cooling/"}]},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What coolant flow does an NVIDIA GB300 NVL72 rack need?","acceptedAnswer":{"@type":"Answer","text":"About 59 L/min at 25 °C supply up to 177 L/min at 45 °C supply, holding the return at about 55 °C (Lenovo GB300 NVL72 data), plus the operating margin."}},{"@type":"Question","name":"What is the safe minimum flow at idle?","acceptedAnswer":{"@type":"Answer","text":"The lowest idle flow from which a jump to rated power does not push the coolant return past its limit before the VFD pump ramps up; never below the vendor minimum flow."}},{"@type":"Question","name":"Do I need a buffer tank on the CDU loop?","acceptedAnswer":{"@type":"Answer","text":"Only if the water in the CDU and its pipes cannot cover the time the control valve and pump take to respond. Beyond that minimum, a bigger tank only lowers the supply temperature rise."}},{"@type":"Question","name":"What happens if the CDU pump trips?","acceptedAnswer":{"@type":"Answer","text":"The racks hold very little heat: the coolant reaches its limit within seconds, so the standby CDU pump should run in parallel with automatic changeover."}}]}]}</script>
 </head>
 <body>
 <header class="sitebar" data-root="../../" data-page="articles"></header>
@@ -85,6 +85,13 @@
 <p>Only if the water in the CDU and its pipes cannot cover the time the control valve and pump take to respond. Beyond that minimum, a bigger tank only lowers the supply temperature rise.</p>
 <h3>What happens if the CDU pump trips?</h3>
 <p>The racks hold very little heat: the coolant reaches its limit within seconds, so the standby CDU pump should run in parallel with automatic changeover.</p>
+<h2>Related</h2>
+<ul>
+  <li><a href="../../articles/ride-through-tank-sizing/">How to size a chilled-water ride-through tank</a></li>
+  <li><a href="../../data-centers/cooling-plant/">Cooling Plant Selector: a 30 / 40 °C liquid loop plant</a></li>
+  <li><a href="../../data-centers/airflow-simulation/">Data Hall Airflow Simulation: the air-cooled share</a></li>
+  <li><a href="../../learn/data-center-cooling-roadmap/#m2">Roadmap step 2: cooling units, including direct-to-chip liquid cooling</a></li>
+</ul>
   <p class="cta"><a class="btn primary" href="../../data-centers/rack-cooling/">Open the Liquid Rack Cooling →</a></p>
 </article>
 </main>

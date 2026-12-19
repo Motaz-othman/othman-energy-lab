@@ -11,15 +11,15 @@
 </script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Liquid Rack Cooling · Othman Energy Lab</title>
-<meta name="description" content="Choose a liquid-cooled GPU or CPU platform: maximum supply temperature, cooling and flow per rack, the safe minimum flow for variable-flow control, and how the CDU pump and control valve respond to a load jump or a pump trip. By Othman Energy Lab.">
+<title>Liquid-cooled GPU rack flow and CDU requirements · Othman Energy Lab</title>
+<meta name="description" content="What a liquid-cooled GPU or CPU rack (NVIDIA GB300 and GB200 NVL72, AMD MI355X and others) needs: supply temperature, coolant flow, safe minimum flow and CDU response.">
 <link rel="icon" href="../../shared/img/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="../../shared/img/apple-touch-icon.png">
 <meta name="theme-color" content="#0f1b2d">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Othman Energy Lab">
-<meta property="og:title" content="Liquid Rack Cooling · Othman Energy Lab">
-<meta property="og:description" content="Choose a liquid-cooled GPU or CPU platform: maximum supply temperature, cooling and flow per rack, the safe minimum flow for variable-flow control, and how the CDU pump and control valve respond to a load jump or a pump trip. By Othman Energy Lab.">
+<meta property="og:title" content="Liquid-cooled GPU rack flow and CDU requirements · Othman Energy Lab">
+<meta property="og:description" content="What a liquid-cooled GPU or CPU rack (NVIDIA GB300 and GB200 NVL72, AMD MI355X and others) needs: supply temperature, coolant flow, safe minimum flow and CDU response.">
 <meta property="og:url" content="https://www.oenergylab.com/data-centers/rack-cooling/">
 <meta property="og:image" content="https://www.oenergylab.com/shared/img/og-image.png">
 <meta property="og:image:width" content="1200">
@@ -34,7 +34,7 @@
 <script src="../../shared/lib/chart.umd.min.js"></script>
 <script>window.Chart||document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"><\/script>')</script>
 <meta name="author" content="Mutaz Othman">
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","name":"Liquid Rack Cooling","url":"https://www.oenergylab.com/data-centers/rack-cooling/","description":"Choose a liquid-cooled GPU or CPU platform: maximum supply temperature, cooling and flow per rack, the safe minimum flow for variable-flow control, and how the CDU pump and control valve respond to a load jump or a pump trip. By Othman Energy Lab.","applicationCategory":"EngineeringApplication","applicationSubCategory":"Liquid cooling calculator (rack coolant flow and CDU response)","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"creator":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"author":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Data Centers","item":"https://www.oenergylab.com/data-centers/"},{"@type":"ListItem","position":3,"name":"Liquid Rack Cooling","item":"https://www.oenergylab.com/data-centers/rack-cooling/"}]}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","name":"Liquid Rack Cooling","url":"https://www.oenergylab.com/data-centers/rack-cooling/","description":"What a liquid-cooled GPU or CPU rack (NVIDIA GB300 and GB200 NVL72, AMD MI355X and others) needs: supply temperature, coolant flow, safe minimum flow and CDU response.","applicationCategory":"EngineeringApplication","applicationSubCategory":"Liquid cooling calculator (rack coolant flow and CDU response)","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"creator":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"author":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Data Centers","item":"https://www.oenergylab.com/data-centers/"},{"@type":"ListItem","position":3,"name":"Liquid Rack Cooling","item":"https://www.oenergylab.com/data-centers/rack-cooling/"}]}]}</script>
 </head>
 <body class="wide" data-shell="Calculate">
 <header class="sitebar" data-root="../../" data-page="data-centers"></header>
@@ -101,6 +101,68 @@
 </main>
 
 <p class="toolfoot">How it works and how to read the results: <a href="../../articles/gb300-nvl72-liquid-cooling/">NVIDIA GB300 NVL72 liquid cooling</a>. Screening-level results; confirm with vendor selections and a detailed design.</p>
+
+<!-- engineering documentation: static HTML, visible below the tool (purpose, method, inputs, outputs, example, validation, limits, references) -->
+<section class="toolinfo" aria-labelledby="doc">
+<div class="card">
+  <h2 id="doc">How the Liquid Rack Cooling tool works</h2>
+  <h3>Purpose</h3>
+  <p>The tool shows what one liquid-cooled GPU or CPU rack needs from the cooling system: the maximum coolant supply temperature, the coolant flow, the safe minimum flow at idle, how the CDU responds when the load jumps from idle to full power, and how long the rack survives a CDU pump trip. These figures set the design of the technology cooling system (TCS) loop, the CDUs and the facility water.</p>
+  <h3>When to use it</h3>
+  <p>Concept and schematic design of direct-to-chip liquid cooling, before the rack and CDU vendors are selected or to check their data. Platforms included:</p>
+  <ul>
+    <li>NVIDIA GB300 NVL72, GB200 NVL72, HGX B200 (eight 4U liquid-cooled servers) and Vera Rubin NVL144 (preliminary).</li>
+    <li>AMD Instinct MI355X (64-GPU rack), Helios with 72 × MI455X (preliminary) and Instinct MI300A in an HPE Cray EX4000 cabinet.</li>
+    <li>Lenovo ThinkSystem Neptune CPU servers: SD650 V3, SD665 V3 (AMD EPYC 9005) and SC750 V4 (Intel Xeon 6).</li>
+  </ul>
+  <p>Coolant: water or PG25 (25 % propylene glycol). Each platform value is labelled by data quality: published by the maker or an OEM, reported by secondary sources, or an engineering estimate.</p>
+  <h3>Method and assumptions</h3>
+  <ul>
+    <li><b>Flow:</b> the flow holds the coolant return at the platform maximum at the chosen supply temperature: flow = heat to liquid ÷ (ρ · c<sub>p</sub> · (maximum return − supply)). The CDU runs at that flow plus the flow margin.</li>
+    <li><b>Load jump (idle to rated heat):</b> two water masses per rack are modelled in time steps. The chips (cold-plate coolant and metal, as a water equivalent) and the TCS loop (the CDU, the TCS pipes and an optional buffer tank). The CDU senses the rise, the VFD pump ramps the flow and the CDU control valve (MCV) opens the facility water to the heat exchanger; until it is open, the heat exchanger removes only the idle heat, so the TCS supply warms.</li>
+    <li><b>Safe minimum flow:</b> the lowest idle flow from which the load jump does not push the coolant return past its limit, never below the vendor minimum flow.</li>
+    <li><b>Pump trip:</b> the time until the coolant reaches its limit if the CDU pump stops.</li>
+    <li>Chiller plant resets on the facility water side are not part of this check.</li>
+  </ul>
+  <h3>Inputs</h3>
+  <ul>
+    <li>Liquid-cooled rack (platform) and coolant supply temperature (°C).</li>
+    <li>Buffer tank on the TCS loop (L per rack).</li>
+    <li>CDU response: VFD pump ramp (s), MCV stroke (s), sensing and control time (s) and where the CDU senses the return.</li>
+    <li>Customize: coolant, rack power (kW), flow margin (%), idle heat (%), pipe run from CDU to rack (m), TCS water velocity (m/s), buffer at the chips (L), coolant in the CDU per rack (L) and the air temperature rise for the airflow (K).</li>
+  </ul>
+  <h3>Outputs</h3>
+  <ul>
+    <li>Coolant flow per rack at the chosen supply temperature, and the safe minimum flow.</li>
+    <li>Minimum buffer tank, and the coolant return and TCS supply temperatures through a load jump.</li>
+    <li>Pump-trip time.</li>
+    <li>The airflow for the share of heat that goes to air.</li>
+  </ul>
+  <h3>Worked example: NVIDIA GB300 NVL72</h3>
+  <p>135 kW thermal design power (up to about 155 kW peak), about 90 % of the heat to liquid, coolant supply 25–45 °C (ASHRAE W45). Holding the return at about 55 °C, the rack needs about 59 L/min at 25 °C supply and up to 177 L/min at 45 °C supply: with a 45 °C supply only a 10 K rise remains, so the flow is three times that at 25 °C. Source: Lenovo GB300 NVL72 product guide.</p>
+  <h3>Validation and accuracy</h3>
+  <p>Platform values are cited per platform with their data quality shown in the tool. Buffer volumes, idle heat and CDU timings are estimates unless you enter vendor values. There are no automated tests for this tool and no comparison with measured CDU transients.</p>
+  <h3>Limitations</h3>
+  <ul>
+    <li>Screening level: a lumped model of one rack and its share of the TCS loop, not a hydraulic model of the whole loop.</li>
+    <li>Vera Rubin NVL144 and AMD Helios are preliminary: their makers have not published full cooling specifications.</li>
+    <li>Confirm flows, temperatures and response times with the rack and CDU vendors.</li>
+  </ul>
+  <h3>References</h3>
+  <ul>
+    <li>Lenovo, GB300 NVL72 product guide; QCT, Qoolrack GB200 NVL72 paper; Supermicro HGX B200 DLC data; GIGABYTE MI355X DLC rack; HPE Cray EX liquid-cooled cabinet brochure; AMD Helios solution brief. Each platform's sources are linked in the tool.</li>
+    <li>ASHRAE liquid cooling classes W17 to W+ (facility water supply temperature).</li>
+    <li><a href="../../articles/gb300-nvl72-liquid-cooling/">NVIDIA GB300 NVL72 liquid cooling: coolant flow, supply temperature and minimum flow</a>.</li>
+  </ul>
+  <h3>Related engineering resources</h3>
+  <ul>
+    <li><a href="../cooling-plant/">Cooling Plant Selector</a>: the facility water plant for a 30 / 40 °C liquid loop.</li>
+    <li><a href="../ride-through-tank/">Ride-Through Tank</a>: keeping cooling through a power changeover.</li>
+    <li><a href="../airflow-simulation/">Data Hall Airflow Simulation</a>: the air-cooled share of the hall.</li>
+    <li><a href="../../learn/data-center-cooling-roadmap/#m2">Data center cooling roadmap, step 2: cooling units, including direct-to-chip liquid cooling</a>.</li>
+  </ul>
+</div>
+</section>
 
 <footer class="sitefoot" data-root="../../"></footer>
 <script src="../../shared/js/site.js"></script>

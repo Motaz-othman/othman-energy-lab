@@ -11,15 +11,15 @@
 </script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>How the Data Hall Airflow Simulation works · Othman Energy Lab</title>
-<meta name="description" content="The method behind the free Data Hall Airflow Simulation: the fan wall, rack and containment model, the modified Fast Fluid Dynamics solver, RCI, RTI, bypass and recirculation, the assumptions and limits, and a worked 400 kW example.">
+<title>Data hall airflow simulation method: FFD, RCI, RTI · Othman Energy Lab</title>
+<meta name="description" content="How the free Data Hall Airflow Simulation works: rack and containment model, modified FFD solver, RCI and RTI, limits, verification status and a 400 kW example.">
 <link rel="icon" href="../../shared/img/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="../../shared/img/apple-touch-icon.png">
 <meta name="theme-color" content="#0f1b2d">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Othman Energy Lab">
-<meta property="og:title" content="How the Data Hall Airflow Simulation works">
-<meta property="og:description" content="The method behind the free Data Hall Airflow Simulation: the fan wall, rack and containment model, the modified Fast Fluid Dynamics solver, RCI, RTI, bypass and recirculation, the assumptions and limits, and a worked 400 kW example.">
+<meta property="og:title" content="Data hall airflow simulation method: FFD, RCI, RTI">
+<meta property="og:description" content="How the free Data Hall Airflow Simulation works: rack and containment model, modified FFD solver, RCI and RTI, limits, verification status and a 400 kW example.">
 <meta property="og:url" content="https://www.oenergylab.com/articles/how-the-airflow-simulation-works/">
 <meta property="og:image" content="https://www.oenergylab.com/shared/img/og-image.png">
 <meta property="og:image:width" content="1200">
@@ -55,7 +55,7 @@
 .alist p{margin:0;color:var(--text2);font-size:14.5px;line-height:1.55}
 </style>
 <meta name="author" content="Mutaz Othman">
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"TechArticle","headline":"How the Data Hall Airflow Simulation works","description":"The method behind the free Data Hall Airflow Simulation: the fan wall, rack and containment model, the modified Fast Fluid Dynamics solver, RCI, RTI, bypass and recirculation, the assumptions and limits, and a worked 400 kW example.","url":"https://www.oenergylab.com/articles/how-the-airflow-simulation-works/","mainEntityOfPage":"https://www.oenergylab.com/articles/how-the-airflow-simulation-works/","datePublished":"2026-12-16","dateModified":"2026-12-16","inLanguage":"en","author":{"@type":"Person","@id":"https://www.oenergylab.com/about/#mutaz-othman","name":"Mutaz Othman","url":"https://www.oenergylab.com/about/"},"publisher":{"@id":"https://www.oenergylab.com/#org"},"image":"https://www.oenergylab.com/shared/img/articles/how-the-airflow-simulation-works.jpg","about":{"@type":"WebApplication","name":"Data Hall Airflow Simulation","url":"https://www.oenergylab.com/data-centers/airflow-simulation/"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Articles","item":"https://www.oenergylab.com/articles/"},{"@type":"ListItem","position":3,"name":"How the Data Hall Airflow Simulation works","item":"https://www.oenergylab.com/articles/how-the-airflow-simulation-works/"}]}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"TechArticle","headline":"How the Data Hall Airflow Simulation works","description":"How the free Data Hall Airflow Simulation works: rack and containment model, modified FFD solver, RCI and RTI, limits, verification status and a 400 kW example.","url":"https://www.oenergylab.com/articles/how-the-airflow-simulation-works/","mainEntityOfPage":"https://www.oenergylab.com/articles/how-the-airflow-simulation-works/","datePublished":"2026-12-16","dateModified":"2026-12-19","inLanguage":"en","author":{"@type":"Person","@id":"https://www.oenergylab.com/about/#mutaz-othman","name":"Mutaz Othman","url":"https://www.oenergylab.com/about/"},"publisher":{"@id":"https://www.oenergylab.com/#org"},"image":"https://www.oenergylab.com/shared/img/articles/how-the-airflow-simulation-works.jpg","about":{"@type":"WebApplication","name":"Data Hall Airflow Simulation","url":"https://www.oenergylab.com/data-centers/airflow-simulation/"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Articles","item":"https://www.oenergylab.com/articles/"},{"@type":"ListItem","position":3,"name":"How the Data Hall Airflow Simulation works","item":"https://www.oenergylab.com/articles/how-the-airflow-simulation-works/"}]}]}</script>
 </head>
 <body>
 <header class="sitebar" data-root="../../" data-page="articles"></header>
@@ -63,7 +63,7 @@
 <article class="art">
   <nav class="crumbs" aria-label="Breadcrumb"><a href="../../">Home</a> / <a href="../">Articles</a></nav>
   <h1>How the Data Hall Airflow Simulation works</h1>
-  <p class="meta">By <a href="../../about/#founder">Eng. Mutaz Othman</a> · 16 December 2026</p>
+  <p class="meta">By <a href="../../about/#founder">Eng. Mutaz Othman</a> · 16 December 2026 · updated 19 December 2026</p>
   <figure class="artpic"><img src="../../shared/img/articles/how-the-airflow-simulation-works.jpg" alt="" loading="lazy" decoding="async"><figcaption>Default hall after a run: hot-aisle containment, racks coloured by inlet temperature</figcaption></figure>
 <p>The <a href="../../data-centers/airflow-simulation/">Data Hall Airflow Simulation</a> builds a 3D model of a fan wall data hall from your inputs and solves the airflow and air temperature with the Fast Fluid Dynamics (FFD) method, an open-source solver for indoor airflow. The C solver is compiled to WebAssembly and runs in a background thread of your browser, so the page stays usable and nothing leaves your computer. This article explains the model, the solver, the results and their limits, with a worked example.</p>
 <h2>The model</h2>
@@ -100,6 +100,28 @@
     <tr><td>Airflow ratio</td><td>1.09</td></tr>
   </tbody>
 </table></div>
+
+<h2>Verification and validation status</h2>
+<p>Numerical verification of the default hall was completed on 18 December 2026: a time-step study, a three-grid study at a constant step and a convergence assessment. Every run reports its energy and mass balance, each pass or fail at 2 %. Automated tests cover the grid, the boundary conditions, conservation, the result metrics and the exports. With the default inputs on the Quick grid, the run converges in 250 steps with RCI HI and RCI LO of 100 % and RTI of 92 % (checked 19 December 2026).</p>
+<p>The tool has <b>not yet been validated against measurements</b>. Two comparison cases are planned: Wibron, Ljung and Lundström (2018), a data center CFD model with validating experiments, and Kuzay et al. (2022), a numerical and experimental dataset for a retrofitted data center. Until that comparison is published it is a screening model: verify detailed design with full CFD.</p>
+
+<h2>References</h2>
+<ul>
+  <li>Fast Fluid Dynamics (FFD) program, Purdue University / University of Miami, distributed with the LBNL Modelica Buildings Library.</li>
+  <li>Han, Tian, VanGilder, Zuo and Faulkner (2021), Energy and Buildings 230, 110599: the rack model.</li>
+  <li>Herrlin: the Rack Cooling Index (RCI HI and RCI LO).</li>
+  <li>Tozer, Kurkjian and Salim (2009): bypass from the return temperature.</li>
+  <li>ASHRAE thermal guidelines for data processing environments: the A1 and A2 inlet ranges.</li>
+  <li>E. Wibron, A.-L. Ljung, T. S. Lundström, “Computational Fluid Dynamics Modeling and Validating Experiments of Airflow in a Data Center”, Energies 11(3), 644, 2018.</li>
+  <li>M. Kuzay et al., “Numerical and experimental dataset for a retrofitted data center”, Data in Brief 45, 108587, 2022.</li>
+</ul>
+<h2>Related</h2>
+<ul>
+  <li><a href="../../data-centers/rack-cooling/">Liquid Rack Cooling: the liquid-cooled share of the hall</a></li>
+  <li><a href="../../data-centers/cooling-plant/">Cooling Plant Selector: the plant behind the fan walls</a></li>
+  <li><a href="../../hvac/duct-sizing/">Duct Sizing Calculator</a></li>
+  <li><a href="../../learn/data-center-cooling-roadmap/#m2">Roadmap step 2: cooling units, distribution and containment</a></li>
+</ul>
   <p class="cta"><a class="btn primary" href="../../data-centers/airflow-simulation/">Open the Data Hall Airflow Simulation →</a></p>
 </article>
 </main>

@@ -16,15 +16,15 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
 </script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cooling Plant Selector · Othman Energy Lab</title>
-<meta name="description" content="Compare complete cooling plants for a data hall with liquid and air cooling, hour by hour over a full year: energy, water, peak demand and cost. By Othman Energy Lab.">
+<title>Compare data center cooling plants by city · Othman Energy Lab</title>
+<meta name="description" content="Compare seven data center cooling plants hour by hour over a city’s measured weather year: energy, pPUE and ASHRAE 90.4 MLC, peak power, water, CO₂ and cost.">
 <link rel="icon" href="../../shared/img/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="../../shared/img/apple-touch-icon.png">
 <meta name="theme-color" content="#0f1b2d">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Othman Energy Lab">
-<meta property="og:title" content="Cooling Plant Selector · Othman Energy Lab">
-<meta property="og:description" content="Compare complete cooling plants for a data hall with liquid and air cooling, hour by hour over a full year: energy, water, peak demand and cost. By Othman Energy Lab.">
+<meta property="og:title" content="Compare data center cooling plants by city · Othman Energy Lab">
+<meta property="og:description" content="Compare seven data center cooling plants hour by hour over a city’s measured weather year: energy, pPUE and ASHRAE 90.4 MLC, peak power, water, CO₂ and cost.">
 <meta property="og:url" content="https://www.oenergylab.com/data-centers/cooling-plant/">
 <meta property="og:image" content="https://www.oenergylab.com/shared/img/og-cooling-plant.png">
 <meta property="og:image:width" content="1200">
@@ -39,7 +39,7 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
 <script is:inline src="../../shared/lib/chart.umd.min.js"></script>
 <script is:inline>window.Chart||document.write('<script is:inline src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"><\/script>')</script>
 <meta name="author" content="Mutaz Othman">
-<script is:inline type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","name":"Cooling Plant Selector","url":"https://www.oenergylab.com/data-centers/cooling-plant/","description":"Compare complete cooling plants for a data hall with liquid and air cooling, hour by hour over a full year: energy, water, peak demand and cost. By Othman Energy Lab.","applicationCategory":"EngineeringApplication","applicationSubCategory":"Data center cooling plant comparison (hourly energy simulation)","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"creator":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"author":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Data Centers","item":"https://www.oenergylab.com/data-centers/"},{"@type":"ListItem","position":3,"name":"Cooling Plant Selector","item":"https://www.oenergylab.com/data-centers/cooling-plant/"}]}]}</script>
+<script is:inline type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","name":"Cooling Plant Selector","url":"https://www.oenergylab.com/data-centers/cooling-plant/","description":"Compare seven data center cooling plants hour by hour over a city’s measured weather year: energy, pPUE and ASHRAE 90.4 MLC, peak power, water, CO₂ and cost.","applicationCategory":"EngineeringApplication","applicationSubCategory":"Data center cooling plant comparison (hourly energy simulation)","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"creator":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"author":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Data Centers","item":"https://www.oenergylab.com/data-centers/"},{"@type":"ListItem","position":3,"name":"Cooling Plant Selector","item":"https://www.oenergylab.com/data-centers/cooling-plant/"}]}]}</script>
 </head>
 <body class="wide">
 <header class="sitebar" data-root="../../" data-page="data-centers"></header>
@@ -251,6 +251,103 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
 </main>
 
 <p class="toolfoot">How it works and how to read the results: <a href="../../articles/how-to-use-cooling-plant-selector/">How to use the Cooling Plant Selector</a>. Screening-level results; confirm with vendor selections and a detailed design.</p>
+
+<!-- engineering documentation: static HTML, visible below the tool (purpose, method, inputs, outputs, example, validation, limits, references) -->
+<section class="toolinfo" aria-labelledby="doc">
+<div class="card">
+  <h2 id="doc">How the Cooling Plant Selector works</h2>
+  <h3>Purpose</h3>
+  <p>The Cooling Plant Selector compares complete data center cooling plants: pre-cooling, chillers, heat rejection, pumps and terminal units. It runs each plant hour by hour over a full weather year (8,760 hours) for a data hall with a liquid cooling loop and an air cooling loop. For every plant it reports:</p>
+  <ul>
+    <li>Annual cooling electricity and peak electrical power.</li>
+    <li>Water use and peak-day water.</li>
+    <li>CO₂ emissions.</li>
+    <li>Cooling pPUE and WUE, and the ASHRAE 90.4 MLC check.</li>
+    <li>Initial and running cost.</li>
+  </ul>
+  <p>The plants compared are:</p>
+  <ul>
+    <li>Air-cooled chillers.</li>
+    <li>Air-cooled chillers with free-cooling dry coolers.</li>
+    <li>Air-cooled chillers with adiabatic pre-cooling and free-cooling dry coolers.</li>
+    <li>Water-cooled chillers with cooling towers.</li>
+    <li>Water-cooled chillers with adiabatic coolers.</li>
+    <li>Water-cooled chillers with hybrid dry coolers and cooling towers.</li>
+    <li>Water-cooled chillers with dry coolers only (no water).</li>
+  </ul>
+  <p>Each water-cooled plant has plate heat exchanger free cooling.</p>
+  <h3>When to use it</h3>
+  <p>Concept and feasibility design: choosing the plant type for a site, comparing climates, testing a limited treated sewage effluent (TSE) allocation, or checking ASHRAE 90.4 compliance at an early stage. It does not replace vendor selections or a detailed energy model.</p>
+  <h3>Method and assumptions</h3>
+  <ul>
+    <li><b>Weather:</b> 33 built-in data center cities, each with its airport station's measured typical year (TMYx 2011–2025) and ASHRAE 2025 design conditions, or an uploaded EPW or CSV file.</li>
+    <li><b>Each hour, each loop:</b> the return water is pre-cooled by the outdoor heat rejection where it is cold enough (free cooling, through the plate heat exchanger on water-cooled plants), and the chiller trims the remainder.</li>
+    <li><b>Chillers:</b> rated COP from ASHRAE 90.1-2025 Path B at the AHRI 551/591 rating points, adjusted to each hour's lift at a constant fraction of the Carnot COP. The COP is capped by a maximum low-lift value, an assumption tested by sensitivity. Part load uses a variable-speed curve calibrated to the Path B full-load COP and IPLV.</li>
+    <li><b>Heat rejection:</b> approaches at the ASHRAE 90.1-2025 rating points. Cooling tower evaporation is 0.2 % per kelvin of range (EnergyPlus default), plus blowdown at the cycles of concentration. Pump and fan heat is added to the chiller load.</li>
+    <li><b>Design check:</b> two coincident design cases at 100 % IT load: Case A with the extreme dry-bulb and Case B with the extreme wet-bulb, or your own stricter values. Plants that fail the design day, need water when none is available, or exceed the TSE allocation are flagged and left out of the ranking.</li>
+    <li><b>Indicators:</b> cooling pPUE = (IT energy + cooling plant energy) ÷ IT energy; WUE = site water ÷ IT energy (L/kWh); both cover the cooling plant only. MLC = cooling energy ÷ IT energy, compared with the maximum annualized MLC in ASHRAE 90.4-2025 Table 6.5 for the site's climate zone and IT size.</li>
+    <li><b>Carbon:</b> electricity × grid emission factor, plus water × the energy to supply it × the grid factor, plus refrigerant leakage × GWP.</li>
+    <li>The annual figures use the usual operating load; peaks and equipment sizing always use 100 % load.</li>
+  </ul>
+  <h3>Inputs</h3>
+  <ul>
+    <li><b>Site and weather:</b> city or weather file, and optional custom peak dry-bulb and wet-bulb.</li>
+    <li><b>Data hall:</b> cooling (IT) load (MW), the share on the liquid and air loops (%), and the usual operating load (%).</li>
+    <li><b>Loops:</b> supply and return temperatures, or an ASHRAE liquid cooling class W17 to W+. Defaults are 30 / 40 °C on the liquid loop and 20 / 30 °C on the air loop.</li>
+    <li><b>Water:</b> daily or yearly TSE allocation.</li>
+    <li><b>Equipment:</b> chiller unit sizes, rated COPs, approaches, fan and pump power, cycles of concentration and pad effectiveness.</li>
+    <li><b>Environmental impact:</b> grid emission factor, water supply energy, refrigerant, leak rate and charge.</li>
+    <li><b>Costs:</b> electricity and water tariffs, demand charge, initial cost rates and redundancy.</li>
+  </ul>
+  <h3>Outputs</h3>
+  <ul>
+    <li>A results table of all seven plants: annual electricity, peak power, water, peak-day water, CO₂, cooling pPUE and WUE, with the best value in each column marked.</li>
+    <li>For each plant:
+      <ul>
+        <li>An hour-by-hour plant simulation on an operator screen.</li>
+        <li>Operating hours in free cooling, partial and chillers-only mode.</li>
+        <li>Installed equipment and the power by component at the peak hour.</li>
+        <li>Electricity by component, the MLC check, water, carbon, initial and running cost, and payback against air-cooled chillers.</li>
+      </ul>
+    </li>
+    <li>A print-ready PDF report and an Excel workbook of the results, inputs and monthly operating hours.</li>
+  </ul>
+  <h3>Worked example: 100 MW data center in Dubai</h3>
+  <p>From the how-to article (model version of December 2026): 100 % load all year, 80 MW on the liquid loop (30 / 40 °C) and 20 MW on the air loop (20 / 30 °C).</p>
+  <ul>
+    <li><b>Water-cooled chillers with cooling towers and free cooling:</b> 72.7 GWh/yr, peak 15.4 MW, pPUE 1.083, WUE 2.43 L/kWh.</li>
+    <li><b>Hybrid dry cooler and tower plant:</b> about 35 % less water for about 2 % more electricity.</li>
+    <li><b>Air-cooled chillers:</b> 150.2 GWh/yr, peak 30.4 MW, pPUE 1.171, no water.</li>
+  </ul>
+  <h3>Validation and accuracy</h3>
+  <p>The plant model has no automated tests and has not been validated against metered plant data. Results are screening-level comparisons between plants under the same assumptions, not predictions of a specific plant's consumption.</p>
+  <h3>Limitations</h3>
+  <ul>
+    <li>Chiller efficiency at low lift and part load follows generic curves and can be optimistic compared with a specific manufacturer's data; check the selected chiller's performance.</li>
+    <li>Approaches, fan and pump fractions and cost rates are typical assumptions; enter project values where known.</li>
+    <li>Cooling plant only: pPUE and WUE exclude UPS and electrical distribution losses.</li>
+    <li>Confirm with vendor selections and a detailed energy model.</li>
+  </ul>
+  <h3>References</h3>
+  <ul>
+    <li>ASHRAE 90.1-2025, Path B chiller efficiency, and AHRI 551/591 rating conditions.</li>
+    <li>ASHRAE 90.4-2025, Energy Standard for Data Centers: Table 6.5, maximum annualized mechanical load component (MLC).</li>
+    <li>ASHRAE climatic design conditions (2025) and ASHRAE 169 climate zones (U.S. county assignment from PNNL data).</li>
+    <li>TMYx typical-year station weather (climate.onebuilding.org).</li>
+    <li>EnergyPlus reference data: tower evaporation default and the variable-speed chiller curve shape.</li>
+    <li><a href="../../articles/how-to-use-cooling-plant-selector/">How to use the Cooling Plant Selector</a>.</li>
+  </ul>
+  <h3>Related engineering resources</h3>
+  <ul>
+    <li><a href="../benchmarks/">Cooling Plant Benchmarks</a>: results for all 33 built-in cities.</li>
+    <li><a href="../low-carbon-cooling/">Low-Carbon Cooling Selector</a>: the carbon footprint of the same plants.</li>
+    <li><a href="../peak-shaving-tank/">Peak Shaving Tank</a> and <a href="../ride-through-tank/">Ride-Through Tank</a>: chilled-water storage for the plant.</li>
+    <li><a href="../../articles/cooling-towers-vs-adiabatic-vs-dry-coolers/">Cooling towers vs adiabatic vs dry coolers for hot-climate data centers</a>.</li>
+    <li><a href="../../articles/ashrae-90-4-mlc/">ASHRAE 90.4 MLC: limits by climate zone</a>.</li>
+    <li><a href="../../learn/data-center-cooling-roadmap/#m3">Data center cooling roadmap, step 3: heat rejection plant</a>.</li>
+  </ul>
+</div>
+</section>
 <footer class="sitefoot" data-root="../../"></footer>
 
 <script is:inline src="../../shared/js/site.js"></script>

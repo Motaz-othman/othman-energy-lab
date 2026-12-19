@@ -230,7 +230,8 @@ const START={id:'start',dec:'Confirm the project requirements before any design.
  docs:['Signed project brief: IT load, rack types, Tier and site'],std:['ASHRAE Guideline 0 (Owner’s Project Requirements)']};
 // lessons: one page per roadmap step (body in tools/lessons/), linked from the step and its sub-steps (path from the roadmap page)
 const LESSONS=[{n:1,slug:'step-1-basis-of-design',file:'step-1.html',title:'Step 1: Basis of Design and Loads',
-  desc:'Step 1 of the data center cooling design roadmap: the IT load and phasing, rack density and the air / liquid split, site climate and free cooling, redundancy and Tier, ASHRAE air and liquid temperature limits, energy and water targets, and the Basis of Design sheet.',
+  desc:'Data center cooling basis of design: IT load and phasing, rack density and air / liquid split, climate and free cooling, redundancy, ASHRAE limits and targets.',
+  seoTitle:'Data center cooling basis of design (roadmap step 1)',
   links:{'m1':'','m1-l1':'#it-load','m1-l2':'#rack-density','m1-l3':'#climate','m1-r1':'#redundancy','m1-r2':'#temperatures','m1-r3':'#targets'}}];
 const lessonLink=id=>{ for(const s of LESSONS) if(id in s.links) return `<p class="rlesson"><a href="${s.slug}/${s.links[id]}">Read the lesson: ${s.title} →</a></p>`; return ''; };
 const list=a=>`<ul>${a.map(x=>`<li>${x}</li>`).join('')}</ul>`;
@@ -275,7 +276,7 @@ ${extra||''}
 {
   const url=B+'learn/data-center-cooling-roadmap/', root='../../';
   const title='Data Center Cooling Design Roadmap';
-  const desc='Step-by-step roadmap for designing a data center cooling system: basis of design, containment, cooling plant and heat rejection, calculations, controls and design deliverables, up to the construction stage.';
+  const desc='Step-by-step roadmap for designing a data center cooling system: basis of design, containment, plant and heat rejection, calculations, controls and deliverables.';
   const ld={'@context':'https://schema.org','@graph':[{'@type':'LearningResource',name:title,description:desc,url,learningResourceType:'Roadmap',inLanguage:'en',
     publisher:{'@id':B+'#org'}},
     {'@type':'BreadcrumbList',itemListElement:[['Home',''],['Learn','learn/'],[title,'learn/data-center-cooling-roadmap/']].map(([n,u],i)=>({'@type':'ListItem',position:i+1,name:n,item:B+u}))}]};
@@ -357,7 +358,7 @@ for(const s of LESSONS){
     isPartOf:{'@type':'LearningResource',name:'Data Center Cooling Design Roadmap',url:B+'learn/data-center-cooling-roadmap/'},author:{'@type':'Person','@id':B+'about/#mutaz-othman',name:'Mutaz Othman',url:B+'about/'},publisher:{'@id':B+'#org'}},
     {'@type':'BreadcrumbList',itemListElement:[['Home',''],['Learn','learn/'],['Data Center Cooling Design Roadmap','learn/data-center-cooling-roadmap/'],[s.title,`learn/data-center-cooling-roadmap/${s.slug}/`]].map(([n,u],i)=>({'@type':'ListItem',position:i+1,name:n,item:B+u}))}]};
   const body=fs.readFileSync(path.join(__dirname,'lessons',s.file),'utf8');
-  const html=`${head(s.title,s.desc,url,root,`${LCSS}\n<script type="application/ld+json">${JSON.stringify(ld)}</script>`)}
+  const html=`${head(s.seoTitle||s.title,s.desc,url,root,`${LCSS}\n<script type="application/ld+json">${JSON.stringify(ld)}</script>`)}
 <body>
 <header class="sitebar" data-root="${root}" data-page="learn"></header>
 <main class="wrap">
@@ -390,7 +391,7 @@ ${[70,112,154].map((y,i)=>`<rect x="160" y="${y}" width="80" height="22" rx="6" 
 <rect x="40" y="${y-2}" width="72" height="11" rx="4" class="lab"/><rect x="40" y="${y+13}" width="72" height="11" rx="4" class="lab"/><rect x="288" y="${y-2}" width="72" height="11" rx="4" class="lab"/><rect x="288" y="${y+13}" width="72" height="11" rx="4" class="lab"/>`).join('')}</svg>`;
   const ldL={"@context":"https://schema.org","@graph":[{"@type":"CollectionPage","name":"Learn · Othman Energy Lab","url":url,"description":desc,"isPartOf":{"@id":B+"#website"},"publisher":{"@id":B+"#org"},"hasPart":[{"@type":"LearningResource","name":"Data Center Cooling Design Roadmap","url":B+"learn/data-center-cooling-roadmap/","learningResourceType":"Roadmap"}]},
     {"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":B},{"@type":"ListItem","position":2,"name":"Learn","item":url}]}]};
-  const html=`${head(title,desc,url,root,`<script type="application/ld+json">${JSON.stringify(ldL)}</script>
+  const html=`${head('Learn data center cooling design',desc,url,root,`<script type="application/ld+json">${JSON.stringify(ldL)}</script>
 <style>
 .lhead{padding:36px 0 10px}.lhead h1{font-size:clamp(28px,3.6vw,40px);letter-spacing:-.025em;margin:6px 0 8px}.lhead p{margin:0;color:var(--text2);font-size:16px;max-width:62ch}
 .lthumb{background:#fff;aspect-ratio:400/210;overflow:hidden;display:flex;align-items:center;justify-content:center}.lthumb img{height:100%;width:auto;max-width:100%;object-fit:contain}

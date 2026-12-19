@@ -2,8 +2,8 @@
 // Duct Sizing Calculator: round and rectangular ducts, "fix any two" of airflow, velocity, friction rate and diameter.
 // Engine: src/lib/ductcalc (TypeScript, SI inside, tested with Vitest); UI: React island rendered on the server.
 import DuctCalc from '../../../components/DuctCalc.jsx';
-const title = 'Online Duct Sizing Calculator: round and rectangular · Othman Energy Lab';
-const desc = 'Free online duct sizing calculator. Fix any two of airflow, velocity, friction rate and diameter; get round and equal-friction rectangular sizes in SI or I-P, with air temperature, altitude and duct material.';
+const title = 'Duct sizing calculator: round and rectangular · Othman Energy Lab';
+const desc = 'Size round and rectangular ducts from any two of airflow, friction rate, velocity and diameter, in SI or I-P units, with air temperature, elevation and duct material.';
 const url = 'https://www.oenergylab.com/hvac/duct-sizing/';
 const ld = {"@context":"https://schema.org","@graph":[
   {"@type":"WebApplication","name":"Duct Sizing Calculator","url":url,"description":desc,"applicationCategory":"EngineeringApplication","applicationSubCategory":"HVAC duct sizing calculator","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"creator":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"author":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},
@@ -29,7 +29,7 @@ const ld = {"@context":"https://schema.org","@graph":[
 <meta name="theme-color" content="#0f1b2d">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Othman Energy Lab">
-<meta property="og:title" content="Online Duct Sizing Calculator · Othman Energy Lab">
+<meta property="og:title" content={title}>
 <meta property="og:description" content={desc}>
 <meta property="og:url" content={url}>
 <meta property="og:image" content="https://www.oenergylab.com/shared/img/og-image.png">
@@ -59,6 +59,76 @@ const ld = {"@context":"https://schema.org","@graph":[
 <main class="dmain">
   <DuctCalc client:load />
 </main>
+
+<!-- engineering documentation: static HTML, visible below the tool (purpose, method, inputs, outputs, example, validation, limits, references) -->
+<section class="toolinfo" aria-labelledby="doc">
+<div class="card">
+  <h2 id="doc">How the Duct Sizing Calculator works</h2>
+  <h3>Purpose</h3>
+  <p>A duct has four linked values: airflow, friction rate (head loss per length), velocity and equivalent diameter. The calculator sizes round and rectangular ducts from any two of them, in SI or I-P units, for the actual air temperature, elevation and duct material.</p>
+  <h3>When to use it</h3>
+  <ul>
+    <li>Sizing supply mains, branches and return ducts by the equal-friction method (fix airflow and friction rate) or the velocity method (fix airflow and velocity).</li>
+    <li>Finding the rectangular duct with the same friction as a round size, or checking a given rectangle.</li>
+    <li>Low-pressure comfort and data hall air systems at non-standard temperature or altitude.</li>
+  </ul>
+  <h3>Method and equations</h3>
+  <p>From the ASHRAE Handbook, Fundamentals, Duct Design chapter:</p>
+  <ul>
+    <li>Continuity: Q = V × A.</li>
+    <li>Darcy–Weisbach friction loss: Δp/L = f × (1/D) × ρV²/2.</li>
+    <li>Reynolds number: Re = ρVD/μ; laminar below 2,300: f = 64/Re.</li>
+    <li>Colebrook, solved iteratively: 1/√f = −2 log₁₀(ε/(3.7D) + 2.51/(Re√f)).</li>
+    <li>Rectangular equivalent diameter (Huebscher): De = 1.30 (ab)<sup>0.625</sup> / (a+b)<sup>0.25</sup>. The friction rate is that of a round duct of diameter De carrying the same airflow; side B is rounded up to 25 mm (1 in).</li>
+    <li>Velocity pressure: Pv = ρV²/2.</li>
+    <li>Air: barometric pressure p = 101.325 (1 − 2.25577×10⁻⁵ Z)<sup>5.2559</sup> kPa, density from the ideal gas law, viscosity from Sutherland's law.</li>
+  </ul>
+  <h3>Inputs</h3>
+  <ul>
+    <li>Air temperature and elevation (defaults: 20 °C / 68 °F at sea level, standard air).</li>
+    <li>Duct material, by absolute roughness ε: smooth (PVC, aluminium, stainless steel) 0.03 mm; galvanized steel 0.09 mm; galvanized steel with 0.76 m (2.5 ft) joints 0.15 mm; rough galvanized steel 0.21 mm; fibrous glass liner or duct board 0.9 mm; rough concrete 3 mm; flexible duct, fully extended, 3 mm; or a custom value.</li>
+    <li>Any two of flow rate, head loss, velocity and equivalent diameter; side A (and B) for a rectangular duct.</li>
+  </ul>
+  <h3>Outputs</h3>
+  <ul>
+    <li>The two values not entered, the equivalent diameter and the rectangular duct size.</li>
+    <li>Flow area, velocity, Reynolds number, friction factor, velocity pressure and head loss.</li>
+    <li>Air density, viscosity and specific heat at the entered conditions.</li>
+  </ul>
+  <h3>Worked example</h3>
+  <p>The default inputs: 1,000 L/s at a head loss of 1.0 Pa/m in galvanized steel, with standard air. The round duct is 442 mm, the velocity 6.53 m/s, the Reynolds number 191,415, the friction factor 0.01722 and the velocity pressure 25.6 Pa. In I-P units, 1,000 cfm at 0.10 in. wg/100 ft needs a duct of about 13.7 in, at about 980 fpm.</p>
+  <h3>Validation and accuracy</h3>
+  <p>The calculation library has 42 automated tests. They cover:</p>
+  <ul>
+    <li>Standard air at 20 °C.</li>
+    <li>Barometric pressure against the ASHRAE standard atmosphere table.</li>
+    <li>The Swamee–Jain approximation within 2 % of Colebrook.</li>
+    <li>The Huebscher equivalent diameter against the ASHRAE table.</li>
+    <li>Two known ducts read from the ASHRAE friction chart: 1,000 L/s in a 400 mm galvanized duct at about 1.6 Pa/m, and 1,000 cfm at 0.10 in. wg/100 ft in about a 14 in duct.</li>
+    <li>Round trips through all six input pairs.</li>
+    <li>Clear errors for impossible inputs.</li>
+  </ul>
+  <p>There is no comparison with an independent duct calculator yet.</p>
+  <h3>Limitations</h3>
+  <ul>
+    <li>Straight-duct friction only. Fittings, terminals and system effects are not part of the result.</li>
+    <li>Screening-level sizing: confirm with the project specification, the duct construction standard and the fitting data you use. Noise limits and fan power targets come first.</li>
+    <li>Aspect ratios above 4:1 are flagged.</li>
+  </ul>
+  <h3>References</h3>
+  <ul>
+    <li>ASHRAE Handbook, Fundamentals: Duct Design chapter.</li>
+    <li>ASHRAE Handbook, HVAC Applications: Noise and Vibration Control, and CIBSE Guide B, for the typical design velocities and friction rates in the guide below.</li>
+    <li><a href="../../articles/how-to-use-duct-sizing-calculator/">How to use the Duct Sizing Calculator</a>: typical design values and the equations.</li>
+  </ul>
+  <h3>Related engineering resources</h3>
+  <ul>
+    <li><a href="../">HVAC tools</a>.</li>
+    <li><a href="../../data-centers/airflow-simulation/">Data Hall Airflow Simulation</a>: airflow and rack inlet temperatures in a fan wall data hall.</li>
+    <li><a href="../../articles/">Engineering articles and worked examples</a>.</li>
+  </ul>
+</div>
+</section>
 
 
 <footer class="sitefoot" data-root="../../"></footer>
