@@ -14,8 +14,10 @@ import { openFoamCase } from '../../src/lib/airflowsim/openfoam';
 
 /** Verification cases (plan, section 3). Synthetic halls; V1 = the default 40-rack hall. */
 const CASES: Record<string, Partial<HallInput>> = { V1: {}, 'V1-low': { leakage: 'low' }, 'V1-open': { containment: 'none' } };
-/** Grid of both models: GRID=quick (default) or standard. */
-const GRID_MODE = (process.env.GRID ?? 'quick') as 'quick' | 'standard';
+/** Grid of both models: GRID=quick (default), standard or fine (fine: browser only, no OpenFOAM reference). */
+const GRID_MODE = (process.env.GRID ?? 'quick') as 'quick' | 'standard' | 'fine';
+/** Solver binary: FFD_WASM=path (default the production build), e.g. verification/ffd/ffd_chenfix.wasm for the diagnostic. */
+const WASM = process.env.FFD_WASM ?? 'public/airflow/ffd.wasm';
 const K0 = 273.15, CP = 1006;
 const [cmd, id = 'V1', dir = 'verification/openfoam/run/V1'] = process.argv.slice(2);
 const inp = { ...DEFAULT_INPUT, ...CASES[id] } as HallInput;
@@ -25,7 +27,7 @@ async function browserRun(): Promise<RunResult> {
   const enc = new TextEncoder();
   const fsDir = new PreopenDirectory('.', new Map(Object.entries(m.files).map(([n, t]) => [n, new File(enc.encode(t))])));
   const wasi = new WASI([], [], [new OpenFile(new File([])), ConsoleStdout.lineBuffered(() => {}), ConsoleStdout.lineBuffered(() => {}), fsDir]);
-  const inst = await WebAssembly.instantiate(await WebAssembly.compile(readFileSync('public/airflow/ffd.wasm')), { wasi_snapshot_preview1: wasi.wasiImport } as WebAssembly.Imports);
+  const inst = await WebAssembly.instantiate(await WebAssembly.compile(readFileSync(WASM)), { wasi_snapshot_preview1: wasi.wasiImport } as WebAssembly.Imports);
   wasi.initialize(inst as never);
   const x = inst.exports as unknown as FfdExports;
   if (x.ffd_init() !== 0) throw new Error('solver init');
@@ -46,10 +48,12 @@ ${names.map((n) => `    ${n}_q { type surfaceFieldValue; libs (fieldFunctionObje
     ${n}_qT { type surfaceFieldValue; libs (fieldFunctionObjects); regionType patch; name ${n}; operation weightedSum; weightField phi; fields (T); writeFields false; }`).join('\n')}
 }
 `);
+  const t0 = Date.now();
   return browserRun().then((r) => {
+    const runtimeS = (Date.now() - t0) / 1000;
     writeFileSync(join(dir, 'browser.json'), JSON.stringify({ id, dims: r.dims, T: arr(r.T), P: arr(r.P), U: arr(r.U), V: arr(r.V), W: arr(r.W), x: arr(r.x), y: arr(r.y), z: arr(r.z),
-      rackTin: r.rackTin, history: r.history, converged: r.converged, timeStep: r.timeStep, assessment: r.assessment, steps: r.steps }));
-    console.log(`gen ${id}: case written, browser run ${r.converged ? 'converged' : 'NOT converged'} in ${r.steps} steps`);
+      rackTin: r.rackTin, history: r.history, converged: r.converged, timeStep: r.timeStep, assessment: r.assessment, steps: r.steps, wasm: WASM, runtimeS }));
+    console.log(`gen ${id}: case written, browser run ${r.converged ? 'converged' : 'NOT converged'} in ${r.steps} steps, ${runtimeS.toFixed(1)} s (${WASM})`);
   });
 }
 function patchNames(): string[] {

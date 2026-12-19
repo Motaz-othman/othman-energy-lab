@@ -808,6 +808,12 @@ int ffd_dim(int axis) {
   return axis==0 ? geom.imax : axis==1 ? geom.jmax : geom.kmax;
 }
 
+/* Chen eddy viscosity of cell (i, j, k) from the current fields, by the routine compiled into this build
+ * (wasm/chen_patched.c), and which variant that is (1 = vertical velocity, 0 = upstream). For checks. */
+double ffd_chen_nut(int i, int j, int k) { return w_ready ? nu_t_chen_zero_equ(&para, var, i, j, k) : -1; }
+int ffd_chen_variant(void);
+int ffd_chen_which(void) { return ffd_chen_variant(); }
+
 /* Cell-centre coordinates of the grid (x, y, z for axis 0, 1, 2) */
 double *ffd_get_coord(int axis) {
   if(!w_ready) return 0;
