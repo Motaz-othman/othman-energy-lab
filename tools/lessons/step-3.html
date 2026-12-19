@@ -2,7 +2,7 @@
 <p class="hint noprint">Open any drawing to enlarge it. Test the one-unit outage in <a href="#calc">section 3.7</a>.</p>
 
 <h2 id="liquid-racks">3.1 Which racks need liquid cooling?</h2>
-<figure class="lfig wide"><a href="1A.svg"><img src="1A.svg" alt="Lenovo GB300 NVL72 example rack: 135 kW, about 121.5 kW to liquid through the cold plates and 13.5 kW to air" width="900" height="253"></a><figcaption><b>Fig. 3.1A</b> Lenovo GB300 NVL72 example at the published approximate 90% capture fraction. [3]</figcaption></figure>
+<figure class="lfig wide"><a href="1A.svg"><img src="1A.svg" alt="Side section of a 135 kW hybrid rack: about 121.5 kW leaves through cold plates on the CPU and GPUs to the rear manifolds and the TCS at 35 °C supply and 54.6 °C return; 13.5 kW leaves as air from 24 °C supply to 36 °C exhaust" width="900" height="360"></a><figcaption><b>Fig. 3.1A</b> Lenovo GB300 NVL72 example at the published approximate 90% capture fraction. [3]</figcaption></figure>
 <p>Follow one of the 120 AI racks in the Dallas hall. At 135 kW per rack, the cold plates remove about 121.5 kW. The remaining 13.5 kW still heats the air in Step 2. [1–3]</p>
 <div class="tw"><table class="n">
 <tr><th>Dallas schedule [1]</th><th>IT (MW)</th><th>To liquid (MW)</th><th>To air (MW)</th></tr>
@@ -10,16 +10,16 @@
 <tr><td>250 conventional racks</td><td>3.75</td><td>0</td><td>3.75</td></tr>
 <tr class="tot"><td>Scheduled total</td><td>19.95</td><td>14.58</td><td>5.37</td></tr>
 </table></div>
-<figure class="lfig wide"><a href="1B.svg"><img src="1B.svg" alt="Top: GPU package, cold plate, rack manifold and CDU. Bottom: immersed board in a dielectric bath, tank heat exchanger and facility circuit" width="900" height="194" loading="lazy"></a><figcaption><b>Fig. 3.1B</b> Top, direct-to-chip cooling selected for Dallas. Bottom, one single-phase immersion arrangement. [6]</figcaption></figure>
+<figure class="lfig wide"><a href="1B.svg"><img src="1B.svg" alt="Left: GPU cold plate, rack manifold and CDU with pump and plate exchanger to facility water. Right: boards immersed in dielectric fluid in a tank, with a CDU pumping the fluid through an exchanger to facility water" width="900" height="336" loading="lazy"></a><figcaption><b>Fig. 3.1B</b> Left, direct-to-chip cooling selected for Dallas. Right, one single-phase immersion arrangement. [6]</figcaption></figure>
 <p>Immersion requires compatible equipment, fluid handling and a floor loading check. Retain the hybrid racks here. Keep the remaining 50 kW in the 20 MW brief unassigned until the owner identifies the equipment.</p>
 
 <h2 id="coolant-path">3.2 Trace the coolant through one rack</h2>
-<figure class="lfig wide"><a href="2A.svg"><img src="2A.svg" alt="Rear manifold: supply and return manifolds feed parallel branches to two compute trays and a switch tray; quick disconnects marked green" width="900" height="352" loading="lazy"></a><figcaption><b>Fig. 3.2A</b> Rear manifold principle. Three representative branches are shown. Actual tray flow varies with resistance. [3]</figcaption></figure>
+<figure class="lfig wide"><a href="2A.svg"><img src="2A.svg" alt="Rear elevation of a 48U MGX rack: power shelves top and bottom, 27 trays, bus bar in the middle, supply and return manifolds with bleed valves on top, tray quick disconnects and top-feed hoses with a 1-inch quick disconnect to the CDU; detail of one tray connection" width="900" height="486" loading="lazy"></a><figcaption><b>Fig. 3.2A</b> Rear manifold arrangement of the example rack. Actual tray flow varies with resistance. [3]</figcaption></figure>
 <figure class="lfig wide"><a href="2B.svg"><img src="2B.svg" alt="Cold plate section: heat crosses the interface and metal base into the flowing coolant" width="900" height="214" loading="lazy"></a><figcaption><b>Fig. 3.2B</b> Cold plate section. Heat crosses the interface and metal base into flowing coolant. Fin geometry is schematic.</figcaption></figure>
 <p>Check rear service clearance and hose bend radius. Lenovo Table 18 lists UQDB04 at the manifold and a 1-inch FD83 BSPP connection toward the CDU. Verify both mating halves, seals and pressure ratings on the actual order. [3]</p>
 
 <h2 id="supply-temperature">3.3 Set the rack supply temperature</h2>
-<figure class="lfig wide"><a href="3A.svg"><img src="3A.svg" alt="Counterflow plate heat exchanger inside the CDU: TCS 54.6 °C return to 35 °C supply, FWS 30 °C supply to 40 °C return; 14.6 K hot end, 5 K cold end" width="900" height="284" loading="lazy"></a><figcaption><b>Fig. 3.3A</b> Two fluids remain separate. The technology cooling system (TCS) rejects heat to the facility water system (FWS).</figcaption></figure>
+<figure class="lfig wide"><a href="3A.svg"><img src="3A.svg" alt="Counterflow plate heat exchanger inside the CDU: TCS 54.6 °C return to 35 °C supply, FWS 30 °C supply to 40 °C return; 14.6 K hot end, 5 K cold end" width="900" height="338" loading="lazy"></a><figcaption><b>Fig. 3.3A</b> Two fluids remain separate. The technology cooling system (TCS) rejects heat to the facility water system (FWS).</figcaption></figure>
 <p class="k k-assume" data-k="Assumption">Step 1 lists 30 °C facility supply and 35 °C rack supply. Their difference gives a 5 K cold-end approach. Assume negligible header heat gain and pump heat here. Section 3.4 calculates the return.</p>
 <figure class="lfig wide"><a href="3B.svg"><img src="3B.svg" alt="Temperature scale: room dew point ceiling 15 °C, facility supply 30 °C, rack supply 35 °C" width="900" height="173" loading="lazy"></a><figcaption><b>Fig. 3.3B</b> At the stated 15 °C dew point ceiling, the nominal rack supply is 20 K warmer. [1]</figcaption></figure>
 <p>Measure local dew point near the coldest exposed fittings. Verify startup and low-load temperatures. Apply the equipment supplier’s condensation margin and alarm sequence, including loss of a humidity sensor.</p>
@@ -56,11 +56,11 @@
 <tr><td>One pair</td><td>24</td><td>2,916</td><td>2,136</td></tr>
 <tr class="tot"><td>Hall</td><td>120</td><td>14,580</td><td>10,680</td></tr>
 </table></div>
-<figure class="lfig wide"><a href="5B.svg"><img src="5B.svg" alt="Zone supply and return headers feeding two parallel rows" width="900" height="174" loading="lazy"></a><figcaption><b>Fig. 3.5B</b> Zone headers. Add the flows of parallel rows. Use the highest-loss complete path for pump pressure.</figcaption></figure>
+<figure class="lfig wide"><a href="5B.svg"><img src="5B.svg" alt="Zone supply and return headers from the CDU bank feeding two parallel rows of 12 racks, with isolation valves on each branch, vents at the high points, drains at the low points and the farthest rack marked" width="900" height="360" loading="lazy"></a><figcaption><b>Fig. 3.5B</b> Zone headers. Add the flows of parallel rows. Use the highest-loss complete path for pump pressure.</figcaption></figure>
 <p>Allow accessible isolation on both sides of each branch, vents at high points and drains at low points. Balance at the farthest rack with all branches open. Confirm the installed rack mix at each expansion phase.</p>
 
 <h2 id="pump-duty">3.6 Calculate the pump duty</h2>
-<figure class="lfig wide"><a href="6A.svg"><img src="6A.svg" alt="One circuit: CDU outlet, supply header, hose set, rack, rack outlet, return hose, return header, CDU inlet" width="900" height="245" loading="lazy"></a><figcaption><b>Fig. 3.6A</b> Follow one supply and return circuit between the CDU ports. Confirm which hoses and couplings the rack rating includes.</figcaption></figure>
+<figure class="lfig wide"><a href="6A.svg"><img src="6A.svg" alt="Critical circuit from the CDU outlet through the supply header, isolation valve and hoses to the farthest rack and back; external pressure difference 95 kPa made up of pipes 25, valves 10, hoses 15 and rack 33.8 kPa with 11.2 kPa reserve" width="900" height="412" loading="lazy"></a><figcaption><b>Fig. 3.6A</b> Follow one supply and return circuit between the CDU ports. Confirm which hoses and couplings the rack rating includes.</figcaption></figure>
 <figure class="lfig wide"><a href="6B.svg"><img src="6B.svg" alt="Example external pressure budget at 2,136 L/min: rack 33.8, hoses 15, pipes 25, valves 10, reserve 11.2, total 95 kPa" width="900" height="156" loading="lazy"></a><figcaption><b>Fig. 3.6B</b> Example external pressure budget at 2,136 L/min per zone. Only the 33.8 kPa rack term comes from Table 27. [3]</figcaption></figure>
 <p class="k k-assume" data-k="Assumption">Assume the hose pair lies outside the published rack boundary. Replace the other allowances with calculated pipe losses and supplier curves at each segment’s flow. The CDU must deliver <b>95 kPa external differential</b> after internal losses at the specified filter condition.</p>
 <div class="k k-rule" data-k="Parallel operation">
@@ -79,7 +79,7 @@
 <p>For electrical demand include the exchanger, filter and internal piping losses, then divide hydraulic power by combined pump, motor and drive efficiency. Check static fill pressure and component limits separately.</p>
 
 <h2 id="cdu">3.7 Select the CDU bank</h2>
-<figure class="lfig wide"><a href="7A.svg"><img src="7A.svg" alt="Three parallel CDUs on the TCS headers of one 24-rack zone, one shown isolated" width="900" height="300" loading="lazy"></a><figcaption><b>Fig. 3.7A</b> Three parallel liquid-to-liquid CDUs in one zone. Facility connections omitted. Check valves and isolation must prevent reverse flow.</figcaption></figure>
+<figure class="lfig wide"><a href="7A.svg"><img src="7A.svg" alt="Three parallel CDUs on the TCS return and supply headers of one 24-rack zone, each with isolation valves, pump, check valve and plate exchanger; CDU 3 shown isolated" width="900" height="418" loading="lazy"></a><figcaption><b>Fig. 3.7A</b> Three parallel liquid-to-liquid CDUs in one zone. Facility piping beyond the CDU omitted. Check valves and isolation must prevent reverse flow.</figcaption></figure>
 <div class="tw"><table class="n">
 <tr><th>Per operating CDU</th><th>Thermal duty (kW)</th><th>Secondary flow (L/min)</th></tr>
 <tr><td>Three sharing</td><td>972</td><td>712</td></tr>
@@ -128,7 +128,7 @@ form.oninput=update;form.onchange=update;form.onreset=()=>setTimeout(update);for
 </script>
 
 <h2 id="fluid">3.8 Specify the fluid and test the loop</h2>
-<figure class="lfig wide"><a href="8A.svg"><img src="8A.svg" alt="Wetted path: approved fill, filter, CDU exchanger, rack manifold; identify every wetted metal, hose, seal and coupling before filling" width="900" height="184" loading="lazy"></a><figcaption><b>Fig. 3.8A</b> Compatibility review from fill point to rack. Filter location and service bypass follow the approved CDU design. [3, 4]</figcaption></figure>
+<figure class="lfig wide"><a href="8A.svg"><img src="8A.svg" alt="One TCS loop: CDU, supply filter with differential pressure indicator and normally closed service bypass, rack manifolds, return line with sampling point and approved fill connection" width="900" height="366" loading="lazy"></a><figcaption><b>Fig. 3.8A</b> Compatibility review from fill point to rack. Filter location and service bypass follow the approved CDU design. [3, 4]</figcaption></figure>
 <div class="tw"><table>
 <tr><th>Item</th><th>Evidence required before filling</th></tr>
 <tr><td>Fluid</td><td>Approved product, concentration and batch certificate</td></tr>
@@ -137,7 +137,7 @@ form.oninput=update;form.onchange=update;form.onreset=()=>setTimeout(update);for
 <tr><td>Sampling</td><td>Baseline chemistry, test limits and maintenance interval</td></tr>
 </table></div>
 <p class="k k-note" data-k="Note">Lenovo’s general Neptune guidance describes 50 µm filtration for its water procedure. Confirm the actual rack and CDU requirements before specifying a filter. For PG25, recalculate heat capacity, viscosity losses and pump duty at operating temperature. [4]</p>
-<figure class="lfig wide"><a href="8B.svg"><img src="8B.svg" alt="Leak sensing cables at the rack manifold and CDU base; identify zone, alarm operator, apply approved isolation sequence" width="900" height="207" loading="lazy"></a><figcaption><b>Fig. 3.8B</b> Test each sensor and verify its location at the controls workstation. Coordinate isolation with IT load protection.</figcaption></figure>
+<figure class="lfig wide"><a href="8B.svg"><img src="8B.svg" alt="Plan of one zone: leak sensing cables under the rear manifolds of rows A and B and around the CDUs in three zones, wired to a leak module, then the OOB switch and rack manager, then the controls workstation" width="900" height="360" loading="lazy"></a><figcaption><b>Fig. 3.8B</b> Test each sensor and verify its location at the controls workstation. Coordinate isolation with IT load protection.</figcaption></figure>
 <p>Flush with sensitive equipment isolated per supplier procedure. Verify cleanliness and tightness, fill, vent, balance, then record filter differential and coolant chemistry. Test pump transfer and high temperature alarms under a controlled load.</p>
 
 <h2 id="water-schedule">3.9 Issue the water schedule for Step 4</h2>
@@ -152,7 +152,7 @@ form.oninput=update;form.onchange=update;form.onreset=()=>setTimeout(update);for
 <div class="eb"><div class="el"><span class="t">Facility flow&nbsp; <i><span class="vd">V</span></i><sub>FWS</sub> = <span class="fr"><span><i>Q</i></span><span><i>c</i><sub>p</sub> · <i>ΔT</i></span></span></span><span class="t">= <span class="fr"><span>14,580</span><span>4.18 × 10</span></span></span><span class="t">= <span class="r">348.8 L/s</span></span></div></div>
 <span class="no">(3.3)</span></div>
 <p>Add heat entering the fluid from pumps and other equipment. Carry the 5.37 MW air load separately to the colder coil circuit.</p>
-<figure class="lfig wide"><a href="9B.svg"><img src="9B.svg" alt="Release sequence: rack data sheet, hydraulic schedule, CDU selection, Step 4 plant load" width="900" height="136" loading="lazy"></a><figcaption><b>Fig. 3.9B</b> Release after vendor review of peak duty, fluid specification, outage response and operating limits.</figcaption></figure>
+<figure class="lfig wide"><a href="9B.svg"><img src="9B.svg" alt="System overview: 120 hybrid racks in 5 zones, TCS at 35 °C supply and 54.6 °C return to 5 CDU banks, FWS at 30 °C supply and 40 °C return to the Step 4 facility water plant; release sequence from rack data sheet to Step 4 plant load" width="900" height="308" loading="lazy"></a><figcaption><b>Fig. 3.9B</b> Release after vendor review of peak duty, fluid specification, outage response and operating limits.</figcaption></figure>
 <p class="noprint">Try it: <a href="../../../data-centers/rack-cooling/">Liquid Rack Cooling →</a></p>
 <h3 id="references">References</h3>
 <ol>

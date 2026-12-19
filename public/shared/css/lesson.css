@@ -215,12 +215,12 @@ html.lv-lock{overflow:hidden}
   .art.lv{max-width:none;padding:0;font-size:11pt;line-height:1.45}
   .lv>p,.lv>ul,.lv>ol,.lv>h2,.lv>h3,.lv>.k{max-width:none}
   .lv h1{font-size:22pt}
-  .lv h2{break-before:page;margin-top:0;padding-top:0;border-top:0;font-size:16pt}
-  .lv h2:first-of-type{break-before:auto;margin-top:18px}
+  .lv h2{break-before:auto;margin-top:16pt;padding-top:0;border-top:0;font-size:16pt}
+  .lv h2:first-of-type{margin-top:18px}
   .lv h2,.lv h3,.lv .tcap{break-after:avoid}
   .lv .lfig,.lv .tw,.lv tr,.lv .eq,.lv .k{break-inside:avoid}
   .lv .lfig>a{border:0}
-  .lv .lfig img{max-height:92mm;width:auto;max-width:100%;margin:0 auto}
+  .lv .lfig img{max-height:80mm;width:auto;max-width:100%;margin:0 auto}
   .lv .lfig figcaption{font-size:9pt}
   .lv table{font-size:9.5pt}
   .lv .eq .el{font-size:12pt}
