@@ -1,6 +1,23 @@
 # SEO proposals for approval (B, C, E)
 
-Nothing in this document is published. Each part changes visible text or page structure and waits for approval.
+**Status 2026-12-19: implemented on this branch** at the owner's instruction ("proceed with the remaining SEO improvements").
+What was built differs from the proposal where checking the sources required it:
+
+- B: titles were shortened further after the build check (the 70-character guideline counts the brand suffix); the
+  published titles and descriptions are listed, with the search intent of every page, in `docs/seo/search-intent.md`.
+  Article H1s are unchanged; only their title tags changed.
+- C: six tool pages carry the documentation section. The **airflow** page does not: its whole page body except the
+  tool is hidden behind the full-screen tool on every screen size, so a section there would be hidden content. Its
+  documentation went into the visible methodology article instead (verification status and references added), and
+  the page's FAQPage markup was removed because the FAQ it described is not visible.
+- C, duct sizing: the source inventory below claimed "reference-calculator cases within 1 %". That was wrong:
+  `tests/reference_cases.json` has no cases and the test skips. The page says there is no independent comparison yet.
+- C, cooling plant: the limitations include one neutral sentence on chiller low-lift and part-load efficiency (the
+  parked chiller-curve finding), as recommended below.
+- E: the header and footer menus are written into the static HTML at build time from `site.js` itself
+  (`scripts/seo/menus.mjs`); tool pages, articles and the two hubs have visible related links.
+
+The original proposal follows, unchanged except for the corrected duct line.
 Implemented in this branch without visible change: A (URLs), D (structured data), F (build checks, sitemap, llms.txt),
 G (caching), H (README).
 
@@ -89,7 +106,7 @@ it; no new claims. Heading level `h2` per section, so the page outline stays cle
 | Ride-Through Tank | article, `ride-through-tank/js/app.js`, `shared/js/tank.js` | 20 MW, 10 min → 405 m³ (article; tool defaults reproduce it) | worked example reproduced by the defaults (checked in the browser test of this branch) | no automated test |
 | Liquid Rack Cooling | GB300 article, `rack-cooling/js/rack.js`, `platforms.js` (vendor data, marked by source) | GB300 article | vendor data cited per platform | CDU response is a simplified dynamic model |
 | Airflow Simulation | how-it-works article, `docs/airflow-simulation-validation.md`, page FAQ | 400 kW (article) | numerical verification 2026-12-18: time-step and three-grid studies, convergence monitors, test suite | **not yet validated against measurements**; planned cases (Wibron et al. 2018, Kuzay et al. 2022) listed in the validation document |
-| Duct Sizing | how-to article, `src/lib/ductcalc` | how-to article | 42 unit tests incl. ASHRAE standard atmosphere and Huebscher tables, a known-duct case against the ASHRAE friction chart, and reference-calculator cases within 1 % (`tests/reference.test.ts`) | fittings are indicative |
+| Duct Sizing | how-to article, `src/lib/ductcalc` | how-to article | 42 unit tests incl. ASHRAE standard atmosphere and Huebscher tables and two known-duct cases against the ASHRAE friction chart; no independent reference-calculator cases yet (`tests/reference_cases.json` is empty) | fittings are indicative |
 
 ### Full draft for approval: Ride-Through Tank
 

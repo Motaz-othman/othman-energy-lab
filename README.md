@@ -67,13 +67,24 @@ node tools/articles.js     regenerate the article pages after editing their cont
 
 `scripts/seo/` runs after every build (`npm run build`) and on Vercel:
 
+- **Static menus** (`scripts/seo/menus.mjs`): the header and footer that `site.js` builds in the browser are written
+  into every page's placeholders at build time, by running `site.js` itself, so crawlers that do not run JavaScript
+  see the navigation. Visitors see the same markup; `site.js` writes it again on load.
+- **Tool documentation:** every tool page has a visible `<section class="toolinfo">` with `<h2 id="doc">`:
+  purpose, when to use it, method and assumptions, inputs, outputs, worked example, validation and accuracy,
+  limitations, references and related resources. Write only what the code, tests or a published source support; say
+  plainly when something has not been validated. The airflow tool is full-screen, so its documentation is the
+  methodology article (`DOC_ELSEWHERE` in `scripts/seo/config.mjs`). A tool page without either is a warning.
+- **Search intent:** `docs/seo/search-intent.md` (`npm run seo:intent`) lists the primary intent and secondary
+  queries of every page with its published title and description; the script fails when a page has no intent.
 - **sitemap.xml and llms.txt** are written into `out/` from the built pages (title, description, H1, canonical).
   A new page appears in both at the next build. `lastmod` comes from `scripts/seo/lastmod.json`; when a page's
   content changes, the build warns until you run `npm run seo:lastmod` and commit the file.
 - **Checks.** Errors stop the build: missing or duplicate title/description, wrong canonical, invalid JSON-LD,
   structured data that does not match the page (e.g. FAQ questions not on the page, ratings), broken or
   non-canonical internal links, incomplete sitemap/llms.txt/robots.txt, redirects that chain, immutable caching on
-  unhashed files. Warnings only: title/description length, a second H1, missing optional fields, thin static text.
+  unhashed files. Warnings only: title/description length, a second H1, missing optional fields, thin static text,
+  a tool page without documentation.
   The full result goes to `seo-report.json` (not committed).
 - **URL policy** (`scripts/seo/redirects.mjs` → `vercel.json`, `npm run seo:redirects`): canonical URLs are
   `https://www.oenergylab.com/<path>/`; `index.html` and missing-slash forms, moved pages and the
