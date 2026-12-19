@@ -11,7 +11,7 @@ below is done and its errors are published here. The page keeps its screening di
 | OpenFOAM execution of the exported case | **pending**: export checked by automated tests only, never run (no OpenFOAM installation) |
 | Experimental validation | **pending**: no comparison with measurements yet (cases listed below) |
 | Pressure-driven rack gaps | implemented as an option, off by default: conservation verified, strong time-step sensitivity (see section) |
-| Sealed containment | available; fully sealed hot aisles with closed end doors are not yet supported by the solver (future item) |
+| Sealed containment | available; fully sealed hot aisles with closed end doors run with pressure-driven rack gaps, the gap flow solved with the pressure (2026-12-19) |
 
 ## What has been checked
 
@@ -112,7 +112,7 @@ patch alone leaves the temperatures unchanged (Quick 20.645 °C before and after
 11. (Additional review) No default unit maximum airflow or capacity; requested and delivered airflow shown when an
     entered limit applies ("Fan wall unit limits").
 12. (Additional review) Sealed containment level: impermeable panels; fully sealed hot aisles with closed end
-    doors not yet supported by the solver ("Sealed containment").
+    doors supported with pressure-driven rack gaps since 2026-12-19 ("Sealed containment").
 13. (Additional review) Pressure-driven, bidirectional rack gaps as an option, off by default ("Pressure-driven
     rack gaps").
 
@@ -303,8 +303,10 @@ change of 0.060 K. A run whose server or pressure monitors return NaN or Infinit
 - Rack gaps (missing blanking panels, cable openings) are by default a fixed recirculation share, not driven by
   the local pressure difference. The pressure-driven, bidirectional option (below) inherits the rack-Δp
   sensitivity: its recirculation changes by a factor of about 4 between the Quick default step and 0.1 s.
-- Fully sealed hot aisles with closed end doors are not yet supported by the solver; the input check stops such a
-  run before the pressure diverges (future item below).
+- Fully sealed hot aisles with closed end doors need pressure-driven rack gaps (the input check says so otherwise).
+  The supply fans keep a fixed airflow: a supply surplus is forced through the rack gaps at whatever pressure that
+  takes, so above 25 Pa absolute aisle differential pressure (provisional threshold; not the fan wall external static
+  pressure) the airflow distribution is CHECK and the airflow sufficiency INCONCLUSIVE (feasibility not established).
 - Panels are porous zones one cell thick: momentum diffusion across a panel is not suppressed (only heat
   diffusion is), and the leakage is spread uniformly over each panel rather than at real gaps (door edges,
   cable cut-outs).
@@ -341,40 +343,36 @@ Mass conservation and feasibility, verified on the default hall (Quick, default 
 | Cold aisle, low leakage (2 %) | yes, 350 steps | 0.000 % | 1.9e-7 | 99.98 % | 28.56 °C | −18.8 Pa |
 | Hot aisle without end doors, sealed | yes, 400 steps | 0.000 % | 2.9e-8 | 100.00 % | 30.45 °C | −2.6 Pa |
 | Hot aisle without end doors, low leakage | yes, 400 steps | 0.000 % | 2.1e-8 | 99.99 % | 29.85 °C | −2.5 Pa |
-| Hot aisle with end doors, sealed | not yet supported; stopped by the input check (below) | | | | | |
+| Hot aisle with end doors, sealed, pressure-driven rack gaps (2026-12-19) | yes, 250 steps | 0.000 % | 6.0e-13 | 100.00 % | 20.00 °C | +7.1 Pa |
 
 Sealed and low leakage give close results, as they should. The high cold-aisle temperatures are the known
 cold-containment issue ("Known issue to resolve before validation"); sealing does not cause them.
 
-**Fully sealed hot aisles with closed end doors: not yet supported by the solver.** The configuration is
-physically valid and exists in practice. In a real hall the room pressure settles where the flows balance: the
-leakage through the racks (gaps, cable openings) and the server fans' response to back pressure. In this
-model the hot aisles are then closed on every side, with the returns inside them, and the racks draw a fixed
-airflow. The solver has no coupling that lets the rack leakage set the room pressure, so:
+**Fully sealed hot aisles with closed end doors: supported with pressure-driven rack gaps (2026-12-19).** The
+configuration is physically valid and exists in practice. The hot aisles are closed on every side, with the returns
+inside them, so the racks are the room's only outlet and the room pressure settles where the flow through the rack
+gaps balances the supply surplus or shortfall. With fixed rack airflows nothing in the model sets that pressure:
 
 1. the supply has to equal the rack airflow exactly (with the default oversupply, ratio 1.09, the extra air
-   has no path in the model), and
-2. even with the supply matched ("Match demand" at margin 1.00), the room pressure is not fixed by anything the
-   solver solves. Verified: with fixed rack gaps the cold-side pressure drifted without bound (to about
-   −7·10¹¹ Pa in 800 steps). With pressure-driven gaps, which are coupled explicitly between pressure solves,
-   the coupling could not hold it and the solver failed.
+   has no path), and
+2. even with the supply matched, the room pressure is undetermined. Verified before the change: with fixed rack
+   gaps the cold-side pressure drifted without bound (to about −7·10¹¹ Pa in 800 steps); with pressure-driven gaps
+   coupled explicitly between pressure solves the solver failed.
 
-The input check stops this combination before the pressure can diverge (a numerical safeguard, kept). The
-message says the configuration is not yet supported by the solver, and offers low leakage (closest to sealed) or
-an aisle without end doors. No artificial leak is added to make the case run.
+**Implemented: rack-gap flow solved with the pressure.** For this configuration the gap flow of each rack band
+enters the pressure solve: the orifice law is linearised at each rack coupling, Q = Q_c + G (Δp − Δp_c), and the
+change of Q in each projection is solved together with the pressure as a symmetric rank-1 link between the fluid
+cells in front of and behind the band. The face velocities take the new flow after each solve, so mass is conserved
+through the racks in every step. No artificial leakage is added. With Rack gaps = Fixed the input check still stops
+the combination (a numerical safeguard, kept) and directs the user to pressure-driven gaps, low leakage or open end
+doors; there is no automatic switch. Open configurations keep the explicit coupling.
 
-**Future numerical development: rack-gap leakage coupled with the pressure solution.** To support sealed
-hot aisles, the rack-gap flow has to enter the pressure and mass balance inside each projection, not only between
-projections. The plan to investigate:
-
-- Linearise the orifice law around the current Δp of each band, Q = Q* + G (Δp − Δp*) with conductance
-  G = dQ/dΔp (finite through the linear branch below 0.05 Pa).
-- Add it to the pressure equation as a conductance between the front cell and the back cell of each band: an
-  off-diagonal link across the solid rack, which keeps the matrix symmetric.
-- Solve pressure and gap flow together in each projection. The rack leakage then sets the room pressure
-  level, mass is conserved through the rack, and no artificial leakage is needed.
-- Verify as for the explicit option: zero-area identity, orifice law per band, mass and energy balance,
-  no oscillation, and time-step and grid study.
+Verification (details in `docs/airflow-engineering-phase0-1.md`, Phase 4): zero-area identity with the explicit
+coupling (identical field); same steady state as the explicit coupling in an open hall at the model step and at the
+automatic step; gap flow equal to the supply surplus or shortfall within 10⁻⁴ m³/s (40 and 100 racks); mass
+imbalance below 10⁻⁶ and energy balance 1.000; time step and grid: peak inlet within 0.11 K between Quick at 1 s,
+Quick at about 0.2 s and Standard. Fan curves are not modelled: the supply keeps its airflow against any room
+pressure, hence the provisional 25 Pa threshold (airflow INCONCLUSIVE, distribution CHECK above it). Not reproduced by the OpenFOAM export (export refused with an explanation).
 
 ### Pressure-driven rack gaps (implemented as an option, off by default)
 
@@ -491,8 +489,10 @@ depends on the step by a factor of about 4. The option therefore stays off by de
 together with the step and grid, preferably on Standard or Fine.
 
 **Still open.** A comparison with published measurements of blanking-panel effects, when a suitable data set with
-documented gap areas and pressure readings is found. Gap flow inside the pressure solve (see "Future numerical
-development" under "Sealed containment"); it may also reduce the time-step sensitivity of the explicit coupling.
+documented gap areas and pressure readings is found. Gap flow inside the pressure solve is implemented for enclosed hot
+aisles (see "Sealed containment"). In an open hall it reaches the same steady state as the explicit coupling at the
+model step and at the automatic step (recirculation 6.1 % in both at about 0.2 s), so it does not reduce the
+time-step sensitivity, which comes from the flow, not from the coupling.
 
 **OpenFOAM export.** The exported case does not reproduce the rack gaps: every rack face keeps its fixed airflow.
 With pressure-driven gaps selected, the tool warns before exporting, and the case README states that its results

@@ -399,6 +399,115 @@ static void w_outlet_coef(int mode) {
   }
 }
 
+/* Rack gaps coupled into the pressure solve (sealed containment, 2026-12-19; used with scheme 2 only).
+ * A band is a height range of one rack: the cells of its front face (room side, flow out of the room) and of its
+ * back face (flow into the hot aisle). Its gap flow q (m3/s, > 0 cold to hot) adds to the server flow of both faces,
+ * distributed like the server flow (face velocity v0 x (qs + q) / qs per side). The orifice law is linearised by JS
+ * at each coupling, q = q_c + G (dp - dp_c) with dp the kinematic pressure difference between the front and back
+ * samples (fluid cells across the faces, weighted by the server flux of each face cell); inside each projection the
+ * change dq = G s(dp_increment) is solved together with the pressure: the matrix gains the symmetric rank-1 term
+ * (G/dt) s s^T per band, s = w_front - w_back, so the cold side and the hot aisle are coupled through the racks and
+ * a room whose only outlet is the racks has a defined pressure. After the solve the face velocities take the new
+ * flow, so mass is conserved exactly in every step. */
+static REAL *w_v0x = 0, *w_v0y = 0, *w_v0z = 0;   /* face velocities at the first band call (server flow) */
+static void w_free_band(void) { free(w_v0x); free(w_v0y); free(w_v0z); w_v0x = w_v0y = w_v0z = 0; }
+static int w_band_v0(void) {
+  int size;
+  if(w_v0x) return 0;
+  size = (geom.imax+2)*(geom.jmax+2)*(geom.kmax+2);
+  w_v0x = (REAL*)malloc(size*sizeof(REAL)); w_v0y = (REAL*)malloc(size*sizeof(REAL)); w_v0z = (REAL*)malloc(size*sizeof(REAL));
+  if(!w_v0x || !w_v0y || !w_v0z) { w_free_band(); return -2; }
+  memcpy(w_v0x, var[VXBC], size*sizeof(REAL)); memcpy(w_v0y, var[VYBC], size*sizeof(REAL)); memcpy(w_v0z, var[VZBC], size*sizeof(REAL));
+  return 0;
+}
+typedef struct { int c, n, q0, side, b; REAL w; } GAPE;   /* face cell, fluid neighbour, its multigrid index, +1 front / -1 back, band, weight */
+typedef struct { int e0, e1; REAL qsF, qsB, G, q, s; } GAPB;
+static GAPE *w_ge = 0; static int w_nge = 0, w_gecap = 0;
+static GAPB *w_gb = 0; static int w_ngb = 0, w_gbcap = 0;
+static double w_gap_dqmax = 0;   /* largest |dq| of the last projection, m3/s (diagnostics) */
+static void w_free_gap(void) { free(w_ge); free(w_gb); w_ge = 0; w_gb = 0; w_nge = w_gecap = w_ngb = w_gbcap = 0; }
+/* boundary velocities of band b from its gap flow; faces = 1 also the face velocities (same writes as set_bnd_vel
+ * for an inlet cell), used after the projection so the fluxes of this step carry the new flow */
+static void w_gap_apply(int b, int faces) {
+  int imax = geom.imax, jmax = geom.jmax, IMAX = imax+2, IJMAX = (imax+2)*(jmax+2), e;
+  GAPB *g = &w_gb[b];
+  for(e=g->e0; e<g->e1; e++) {
+    int c = w_ge[e].c, i = c % IMAX, j = (c / IMAX) % (jmax+2), k = c / IJMAX;
+    REAL qs = w_ge[e].side>0 ? g->qsF : g->qsB, fct = (qs + g->q)/qs;
+    var[VXBC][c] = fct*w_v0x[c]; var[VYBC][c] = fct*w_v0y[c]; var[VZBC][c] = fct*w_v0z[c];
+    if(!faces) continue;
+    var[VX][c] = var[VXBC][c]; if(i!=0) var[VX][IX(i-1,j,k)] = var[VXBC][c];
+    var[VY][c] = var[VYBC][c]; if(j!=0) var[VY][IX(i,j-1,k)] = var[VYBC][c];
+    var[VZ][c] = var[VZBC][c]; if(k!=0) var[VZ][IX(i,j,k-1)] = var[VZBC][c];
+  }
+}
+/* s_b(x) = sum w x(front samples) - sum w x(back samples), for every band */
+static void w_gap_s(const REAL *x) {
+  int b, e;
+  for(b=0; b<w_ngb; b++) { REAL s = 0; for(e=w_gb[b].e0; e<w_gb[b].e1; e++) s += w_ge[e].side*w_ge[e].w*x[w_ge[e].n]; w_gb[b].s = s; }
+}
+/* q += scale (G s(x)) distributed: the rank-1 terms of the coupled matrix */
+static void w_gap_mv(const REAL *x, REAL *q, REAL scale) {
+  int b, e;
+  w_gap_s(x);
+  for(b=0; b<w_ngb; b++) { REAL t = scale*w_gb[b].G*w_gb[b].s; if(t==0) continue; for(e=w_gb[b].e0; e<w_gb[b].e1; e++) q[w_ge[e].n] += t*w_ge[e].side*w_ge[e].w; }
+}
+/* Define a band: inlet ids of the front and back face, cells whose centre lies in [zlo, zhi). Returns its index,
+ * -1 bad id, -2 out of memory, -3 a face without server flow in the band. */
+int ffd_gap_band(int front, int back, double zlo, double zhi) {
+  int imax = geom.imax, jmax = geom.jmax, kmax = geom.kmax, IMAX = imax+2, IJMAX = (imax+2)*(jmax+2);
+  int side, n, e0 = w_nge;
+  REAL qs[2] = {0, 0};
+  REAL *gx = var[GX], *gy = var[GY], *gz = var[GZ], *flagp = var[FLAGP];
+  if(!w_ready || front<0 || front>=bc.nb_inlet || back<0 || back>=bc.nb_inlet) return -1;
+  if(w_band_v0()!=0) return -2;
+  if(w_ngb==w_gbcap) { GAPB *t = (GAPB*)realloc(w_gb, (w_gbcap ? 2*w_gbcap : 64)*sizeof(GAPB)); if(!t) return -2; w_gb = t; w_gbcap = w_gbcap ? 2*w_gbcap : 64; }
+  for(side=0; side<2; side++) {
+    int id = side==0 ? front : back, s0 = w_nge;
+    for(n=0; n<geom.index; n++) {
+      int i = BINDEX[0][n], j = BINDEX[1][n], k = BINDEX[2][n], c = IX(i,j,k), nb = -1;
+      REAL zc, vx, vy, vz, A = 0, f;
+      if(BINDEX[4][n]!=id || flagp[c]!=INLET) continue;
+      zc = k>0 ? 0.5*(gz[IX(i,j,k)] + gz[IX(i,j,k-1)]) : gz[c];
+      if(zc < zlo || zc >= zhi) continue;
+      vx = fabs(w_v0x[c]); vy = fabs(w_v0y[c]); vz = fabs(w_v0z[c]);
+      if(vx>=vy && vx>=vz) {
+        if(i<imax+1 && flagp[IX(i+1,j,k)]==FLUID) nb = IX(i+1,j,k); else if(i>0 && flagp[IX(i-1,j,k)]==FLUID) nb = IX(i-1,j,k);
+        if(nb>=0) A = (gy[nb]-gy[nb-IMAX])*(gz[nb]-gz[nb-IJMAX]); f = vx*A;
+      } else if(vy>=vz) {
+        if(j<jmax+1 && flagp[IX(i,j+1,k)]==FLUID) nb = IX(i,j+1,k); else if(j>0 && flagp[IX(i,j-1,k)]==FLUID) nb = IX(i,j-1,k);
+        if(nb>=0) A = (gx[nb]-gx[nb-1])*(gz[nb]-gz[nb-IJMAX]); f = vy*A;
+      } else {
+        if(k<kmax+1 && flagp[IX(i,j,k+1)]==FLUID) nb = IX(i,j,k+1); else if(k>0 && flagp[IX(i,j,k-1)]==FLUID) nb = IX(i,j,k-1);
+        if(nb>=0) A = (gx[nb]-gx[nb-1])*(gy[nb]-gy[nb-IMAX]); f = vz*A;
+      }
+      if(nb<0 || !(f>0)) continue;
+      if(w_nge==w_gecap) { GAPE *t = (GAPE*)realloc(w_ge, (w_gecap ? 2*w_gecap : 1024)*sizeof(GAPE)); if(!t) return -2; w_ge = t; w_gecap = w_gecap ? 2*w_gecap : 1024; }
+      { int ni = nb % IMAX, nj = (nb / IMAX) % (jmax+2), nk = nb / IJMAX;
+        w_ge[w_nge].c = c; w_ge[w_nge].n = nb; w_ge[w_nge].q0 = (ni-1) + imax*((nj-1) + jmax*(nk-1));
+        w_ge[w_nge].side = side==0 ? 1 : -1; w_ge[w_nge].b = w_ngb; w_ge[w_nge].w = f; w_nge++; }
+      qs[side] += f;
+    }
+    if(!(qs[side]>0)) { w_nge = e0; return -3; }
+    for(n=s0; n<w_nge; n++) w_ge[n].w /= qs[side];
+  }
+  w_gb[w_ngb].e0 = e0; w_gb[w_ngb].e1 = w_nge; w_gb[w_ngb].qsF = qs[0]; w_gb[w_ngb].qsB = qs[1];
+  w_gb[w_ngb].G = 0; w_gb[w_ngb].q = 0; w_gb[w_ngb].s = 0;
+  return w_ngb++;
+}
+/* Linearisation of band b at a coupling: gap flow q (m3/s) and conductance G = dq/d(dp_kinematic) (m3/s per m2/s2);
+ * sets the boundary velocities (taken by the next step, as ffd_set_inlet_band). Returns 0, -1 bad band. */
+int ffd_gap_set(int b, double G, double q) {
+  if(b<0 || b>=w_ngb) return -1;
+  w_gb[b].G = G > 0 ? G : 0; w_gb[b].q = q; w_gap_apply(b, 0);
+  return 0;
+}
+double ffd_gap_q(int b) { return b>=0 && b<w_ngb ? w_gb[b].q : 0; }
+/* kinematic pressure difference front - back of band b (p / rho, m2/s2) */
+double ffd_gap_dp(int b) { int e; REAL s = 0; if(b<0 || b>=w_ngb) return 0; for(e=w_gb[b].e0; e<w_gb[b].e1; e++) s += w_ge[e].side*w_ge[e].w*var[IP][w_ge[e].n]; return s; }
+double ffd_gap_qs(int b, int side) { return b>=0 && b<w_ngb ? (side ? w_gb[b].qsB : w_gb[b].qsF) : 0; }
+double ffd_gap_dqmax(void) { return w_gap_dqmax; }
+
 /* Diagnostics: V div(u*) of the last projection per cell, m3/s (the projection source b times dt) */
 static REAL *w_src = 0;
 double *ffd_proj_src(void) { return w_src; }
@@ -417,6 +526,7 @@ static int w_project_cg(void) {
   REAL *ae = var[AE], *aw = var[AW], *an = var[AN], *as = var[AS];
   REAL *flagp = var[FLAGP], *flagu = var[FLAGU], *flagv = var[FLAGV], *flagw = var[FLAGW];
   REAL Dx, Dy, Dz, bmean = 0, rz, rz1, alpha, beta, dq, rr, bb = 0;
+  int gap = w_pout && w_ngb > 0;
 
   if(w_pout) w_outlet_coef(3);
   /* implicit panel loss factors for this step, from the predicted velocity u* */
@@ -486,6 +596,7 @@ static int w_project_cg(void) {
         g->an[q] = (j<jmax && flagp[IX(i,j+1,k)]<0) ? an[IX(i,j,k)] : 0;
         g->af[q] = (k<kmax && flagp[IX(i,j,k+1)]<0) ? af[IX(i,j,k)] : 0;
       END_FOR
+      if(gap) { int e; for(e=0; e<w_nge; e++) if(g->ap[w_ge[e].q0] > 0) g->ap[w_ge[e].q0] += w_gb[w_ge[e].b].G/dt*w_ge[e].w*w_ge[e].w; }
       w_mg_coarsen();
     }
   }
@@ -507,6 +618,11 @@ static int w_project_cg(void) {
     rz += w_r[c]*w_z[c];
     rr += w_r[c]*w_r[c];
   END_FOR
+  if(gap) {   /* rank-1 gap terms in the initial residual (p is the increment, normally 0 here) */
+    w_gap_mv(p, w_r, -1/dt);
+    rz = 0; rr = 0;
+    FOR_EACH_CELL int c = IX(i,j,k); if(flagp[c]<0) { w_z[c] = ap[c]>0 ? w_r[c]/ap[c] : 0; w_d[c] = w_z[c]; rz += w_r[c]*w_z[c]; rr += w_r[c]*w_r[c]; } END_FOR
+  }
   if(w_precond) {
     MG_APPLY();
     rz = 0;
@@ -520,8 +636,9 @@ static int w_project_cg(void) {
       if(flagp[c]>=0) { w_q[c] = 0; continue; }
       w_q[c] = ap[c]*w_d[c] - ae[c]*w_d[IX(i+1,j,k)] - aw[c]*w_d[IX(i-1,j,k)]
              - an[c]*w_d[IX(i,j+1,k)] - as[c]*w_d[IX(i,j-1,k)] - af[c]*w_d[IX(i,j,k+1)] - ab[c]*w_d[IX(i,j,k-1)];
-      dq += w_d[c]*w_q[c];
+      if(!gap) dq += w_d[c]*w_q[c];
     END_FOR
+    if(gap) { w_gap_mv(w_d, w_q, 1/dt); FOR_EACH_CELL int c = IX(i,j,k); if(flagp[c]<0) dq += w_d[c]*w_q[c]; END_FOR }
     if(dq<=0) break;
     alpha = rz/dq;
     rz1 = 0; rr = 0;
@@ -547,6 +664,12 @@ static int w_project_cg(void) {
   }
   w_cg_iters = it;
   w_cg_res = bb > 0 ? sqrt(rr/bb) : 0;
+  w_gap_dqmax = 0;
+  if(gap) {   /* gap flow change solved with the pressure increment; the face fluxes take it now */
+    int b2;
+    w_gap_s(p);
+    for(b2=0; b2<w_ngb; b2++) { REAL d2 = w_gb[b2].G*w_gb[b2].s; if(d2==0) continue; w_gb[b2].q += d2; if(fabs(d2) > w_gap_dqmax) w_gap_dqmax = fabs(d2); w_gap_apply(b2, 1); }
+  }
   set_bnd_pressure(&para, var, p, BINDEX);
   if(w_pout) w_outlet_coef(0);   /* p = 0 at the returns again, outlet faces corrected below */
 
@@ -686,19 +809,12 @@ int ffd_set_inlet_T(int id, double T) {
 /* Rack faces by height band (pressure-driven rack gaps): for the boundary cells of inlet id whose centre lies in
    [zlo, zhi), the boundary velocity becomes factor x its value at the first call, and the boundary temperature T
    (T is ignored when it is NaN). Returns the number of cells changed, -1 on a bad id. */
-static REAL *w_v0x = 0, *w_v0y = 0, *w_v0z = 0;
-static void w_free_band(void) { free(w_v0x); free(w_v0y); free(w_v0z); w_v0x = w_v0y = w_v0z = 0; }
 int ffd_set_inlet_band(int id, double zlo, double zhi, double factor, double T) {
   int n, count = 0;
   int imax = geom.imax, jmax = geom.jmax;
   int IMAX = imax+2, IJMAX = (imax+2)*(jmax+2);
   if(!w_ready || id<0 || id>=bc.nb_inlet) return -1;
-  if(!w_v0x) {
-    int size = (geom.imax+2)*(geom.jmax+2)*(geom.kmax+2);
-    w_v0x = (REAL*)malloc(size*sizeof(REAL)); w_v0y = (REAL*)malloc(size*sizeof(REAL)); w_v0z = (REAL*)malloc(size*sizeof(REAL));
-    if(!w_v0x || !w_v0y || !w_v0z) { w_free_band(); return -2; }
-    memcpy(w_v0x, var[VXBC], size*sizeof(REAL)); memcpy(w_v0y, var[VYBC], size*sizeof(REAL)); memcpy(w_v0z, var[VZBC], size*sizeof(REAL));
-  }
+  if(w_band_v0()!=0) return -2;
   for(n=0; n<geom.index; n++) {
     int i = BINDEX[0][n], j = BINDEX[1][n], k = BINDEX[2][n];
     int c = IX(i, j, k);
@@ -735,6 +851,7 @@ void ffd_free(void) {
   w_free_res();
   free(w_src); w_src = 0; free(w_pn); w_pn = 0;
   w_free_band();
+  w_free_gap();
   free(w_ou); free(w_ov); free(w_ow); w_ou = w_ov = w_ow = 0; w_ohave = 0;
   free_data(var);
   free_index(BINDEX);

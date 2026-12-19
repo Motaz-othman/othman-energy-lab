@@ -1,7 +1,7 @@
 // Engineering assessment (Phase 1): the false PASS paths found in the Phase 0 audit must not return PASS.
 // Synthetic results (no solver run): a converged, well-balanced default hall, changed one item at a time.
 import { describe, it, expect } from 'vitest';
-import { engineeringAssessment, rackGroups, worstStatus, marginsOf, simInput, DEFAULT_MARGINS, MARGIN_KEYS, type EngKey } from '../src/lib/airflowsim/engineering';
+import { engineeringAssessment, rackGroups, worstStatus, marginsOf, simInput, DEFAULT_MARGINS, MARGIN_KEYS, type EngKey, ENCLOSED_DP } from '../src/lib/airflowsim/engineering';
 import { DEFAULT_INPUT, checkInput, type HallInput } from '../src/lib/airflowsim/ffdmodel';
 import { projectJson, readProject } from '../src/lib/airflowsim/exports';
 const ENG = { airflowMargin: DEFAULT_MARGINS.airflow };
@@ -90,6 +90,27 @@ describe('engineering assessment: false PASS prevention', () => {
   it('negative cold-to-hot pressure difference is CHECK with location and uncertainty', () => {
     const a = setup({ dP: -0.6 }), d = a.items.find((x) => x.key === 'distribution')!;
     expect(d.status).toBe('check'); expect(d.location).toMatch(/row 1/); expect(d.uncertainty).toMatch(/time step/);
+  });
+  it('enclosed hot aisles: |aisle Δp| above the provisional threshold: distribution CHECK, airflow INCONCLUSIVE, never PASS', () => {
+    const encl = { leakage: 'sealed', endDoors: true, rackGaps: 'pressure', containment: 'hot', capKW: 200 } as never;
+    const hi = setup({ inp: encl, dP: ENCLOSED_DP + 5 });
+    const d = hi.items.find((x) => x.key === 'distribution')!, a = hi.items.find((x) => x.key === 'airflow')!;
+    expect(d.status).toBe('check'); expect(d.deficiency).toMatch(/Aisle differential pressure reaches 30.0 Pa/);
+    expect(d.uncertainty).toMatch(/not the fan wall external static pressure/);
+    expect(a.status).toBe('inconclusive'); expect(a.deficiency).toMatch(/feasibility not established/); expect(a.uncertainty).toMatch(/not the fan wall external static pressure/);
+    expect(hi.overall).toBe('inconclusive');
+    // shortfall direction: large negative Δp also questions the imposed airflow
+    const neg = setup({ inp: encl, dP: -(ENCLOSED_DP + 5) });
+    expect(neg.items.find((x) => x.key === 'airflow')!.status).toBe('inconclusive'); expect(neg.overall).not.toBe('pass');
+    // an airflow FAIL stays FAIL
+    expect(setup({ inp: encl, dP: ENCLOSED_DP + 5, ar: 0.9 }).items.find((x) => x.key === 'airflow')!.status).toBe('fail');
+    // below the threshold: unchanged, PASS possible
+    const lo = setup({ inp: encl, dP: 8 });
+    expect(lo.items.find((x) => x.key === 'distribution')!.status).toBe('pass'); expect(lo.items.find((x) => x.key === 'distribution')!.finding).toMatch(/largest \|Δp\| 8.0 Pa/);
+    expect(lo.items.find((x) => x.key === 'airflow')!.status).toBe('pass'); expect(lo.overall).toBe('pass');
+    // not enclosed: no threshold
+    const open = setup({ dP: ENCLOSED_DP + 5 });
+    expect(open.items.find((x) => x.key === 'distribution')!.status).toBe('pass'); expect(open.items.find((x) => x.key === 'airflow')!.status).toBe('pass');
   });
   it('significant recirculation or bypass is CHECK', () => {
     expect(st(setup({ recircWorst: 0.3 }), 'recirculation')).toBe('check');

@@ -66,10 +66,15 @@ describe('sealed containment', () => {
     expect(buildModel({ ...inp, blanking: 'high' }, 'quick').blankLeak).toBe(BLANK_FRACTION.high);
   });
 
-  it('a fully sealed hot aisle with closed end doors is not yet supported (pressure divergence guard)', () => {
-    expect(checkInput({ ...DEFAULT_INPUT, leakage: 'sealed' }).join(' ')).toMatch(/not yet supported by this solver/);
+  it('a fully sealed hot aisle with closed end doors needs pressure-driven rack gaps (no hidden switch)', () => {
+    expect(checkInput({ ...DEFAULT_INPUT, leakage: 'sealed' }).join(' ')).toMatch(/Set Rack gaps to Pressure/);
+    expect(checkInput({ ...DEFAULT_INPUT, leakage: 'sealed', rackGaps: 'pressure' })).toHaveLength(0);
     expect(checkInput({ ...DEFAULT_INPUT, leakage: 'sealed', endDoors: false })).toHaveLength(0);
     expect(checkInput({ ...DEFAULT_INPUT, containment: 'cold', leakage: 'sealed' })).toHaveLength(0);
+    // the gap flow is solved with the pressure only where the racks are the room's only outlet
+    expect(modelRunOptions(buildModel({ ...DEFAULT_INPUT, leakage: 'sealed', rackGaps: 'pressure' }, 'quick')).gaps!.implicit).toBe(true);
+    expect(modelRunOptions(buildModel({ ...DEFAULT_INPUT, rackGaps: 'pressure' }, 'quick')).gaps!.implicit).toBeUndefined();
+    expect(modelRunOptions(buildModel({ ...DEFAULT_INPUT, leakage: 'sealed', endDoors: false, rackGaps: 'pressure' }, 'quick')).gaps!.implicit).toBeUndefined();
   });
 
   it('sealed cold-aisle containment conserves mass and energy', async () => {
@@ -129,6 +134,58 @@ describe('pressure-driven rack gaps', () => {
   }, 300000);
 });
 
+describe('enclosed hot aisles: rack gaps coupled into the pressure solve', () => {
+  const encl = { ...small, leakage: 'sealed', rackGaps: 'pressure', endDoors: true } as HallInput;
+  const flows = (m: ReturnType<typeof buildModel>, res: Awaited<ReturnType<typeof solve>>['res']) => ({
+    gap: sum(res.gaps!.map((r) => r.q)), excess: m.flow.qSup - sum(m.racks.map((r) => r.q)) });
+
+  it('supply surplus: leaves through the rack gaps, cold to hot, exact mass balance, energy conserved', async () => {
+    const { m, res } = await solve(encl, 800);
+    const { gap, excess } = flows(m, res), last = res.history.at(-1)!;
+    expect(excess).toBeGreaterThan(0);
+    expect(Math.abs(gap - excess)).toBeLessThan(1e-3 * excess);
+    for (const r of res.gaps!) for (const b of r.bands) { expect(b.q).toBeGreaterThanOrEqual(0); expect(b.dp).toBeGreaterThan(0); }
+    expect(last.imbalance).toBeLessThan(0.01);
+    expect(Math.abs(last.heat - 1)).toBeLessThan(0.02);
+    expect(Number.isFinite(res.history.at(-1)!.dpMin!)).toBe(true);
+  }, 300000);
+
+  it('supply shortfall: hot air returns through the gaps into the server intakes', async () => {
+    const inp = { ...encl, qMax: 1.9 } as HallInput;
+    const { m, res } = await solve(inp, 800);
+    const { gap, excess } = flows(m, res);
+    expect(excess).toBeLessThan(0);
+    expect(Math.abs(gap - excess)).toBeLessThan(1e-3 * Math.abs(excess));
+    const g = gapSummary(m, res)!;
+    expect(g.recirc).toBeGreaterThan(0);
+    const s = summarise(m, res);
+    expect(Math.max(...s.racks.map((k) => k.tIn))).toBeGreaterThan(inp.tSup + 0.1);
+  }, 300000);
+
+  it('gap area sets the aisle pressure (orifice law), not the gap flow; balanced supply gives no net gap flow', async () => {
+    const lo = await solve({ ...encl, blanking: 'low' } as HallInput, 600), hi = await solve({ ...encl, blanking: 'high' } as HallInput, 600);
+    const mean = (r: typeof lo.res) => sum(r.gaps!.flatMap((g) => g.bands.map((b) => b.dp))) / r.gaps!.flatMap((g) => g.bands).length;
+    expect(Math.abs(flows(lo.m, lo.res).gap - flows(hi.m, hi.res).gap)).toBeLessThan(1e-3);
+    expect(mean(lo.res)).toBeGreaterThan(20 * Math.max(0.1, mean(hi.res)));   // area ratio 10: about 100 x the pressure
+    const bal = await solve({ ...encl, fanControl: 'demand', margin: 1.0 } as HallInput, 600);
+    const f = flows(bal.m, bal.res);
+    expect(Math.abs(f.excess)).toBeLessThan(1e-3); expect(Math.abs(f.gap)).toBeLessThan(2e-3);
+  }, 600000);
+
+  it('implicit and explicit coupling: identical with zero gap area, same steady state in an open hall', async () => {
+    const inp = { ...small, rackGaps: 'pressure' } as HallInput;
+    const zero = (impl: boolean) => (o: RunOptions) => ({ ...o, gaps: { ...o.gaps!, implicit: impl, racks: o.gaps!.racks.map((r) => ({ ...r, bands: r.bands.map((b) => ({ ...b, area: 0 })) })) } });
+    const z0 = await solve(inp, 300, zero(false)), z1 = await solve(inp, 300, zero(true));
+    let d = 0; for (let c = 0; c < z0.res.T.length; c++) d = Math.max(d, Math.abs(z0.res.T[c] - z1.res.T[c]));
+    expect(d).toBe(0);
+    const ex = await solve(inp, 1200), im = await solve(inp, 1200, (o) => ({ ...o, gaps: { ...o.gaps!, implicit: true } }));
+    expect(ex.res.converged && im.res.converged).toBe(true);
+    const qe = sum(ex.res.gaps!.flatMap((r) => r.bands.map((b) => Math.abs(b.q)))), qi = sum(im.res.gaps!.flatMap((r) => r.bands.map((b) => Math.abs(b.q))));
+    expect(Math.abs(qi - qe)).toBeLessThan(0.03 * qe + 1e-4);
+    ex.res.rackTin.forEach((t, n) => expect(Math.abs(t - im.res.rackTin[n])).toBeLessThan(0.1));
+  }, 600000);
+});
+
 describe('OpenFOAM export and rack gaps', () => {
   it('the case does not reproduce rack gaps and says so; sealed panels are removed from the mesh', async () => {
     const { openFoamCase } = await import('../src/lib/airflowsim/openfoam');
@@ -140,5 +197,8 @@ describe('OpenFOAM export and rack gaps', () => {
     expect(gaps).toMatch(/\*\*no\*\* rack-gap flow/);
     const sealed = openFoamCase(buildModel({ ...DEFAULT_INPUT, containment: 'cold', leakage: 'sealed' }, 'quick'));
     expect(sealed['system/topoSetDict.solids']).toMatch(/\/\/ sealed containment/);
+    const encl = openFoamCase(buildModel({ ...DEFAULT_INPUT, leakage: 'sealed', rackGaps: 'pressure' }, 'quick'))['README.md'];
+    expect(encl).toMatch(/not runnable as exported/);
+    expect(gaps).not.toMatch(/not runnable as exported/);
   });
 });

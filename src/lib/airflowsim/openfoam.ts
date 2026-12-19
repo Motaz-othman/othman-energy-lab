@@ -459,7 +459,12 @@ pressure difference (bypass or recirculation), and the server intakes mix in the
 in the OpenFOAM case, so its rack inlet temperatures and pressure differences correspond to a browser run with
 **no** rack-gap flow, not to the pressure-driven result. Compare like with like, or add the gap flow in OpenFOAM
 yourself (for example as flow-rate patches driven by the sampled pressure difference).
-` : `
+${m.sealed && inp.containment === 'hot' && inp.endDoors ? `
+**The hot aisles are fully enclosed** (sealed containment, end doors closed): the rack faces are the only path from
+the room to the returns. With fixed rack airflows and no gap flow the room has no consistent outlet (the supply must
+equal the rack airflow exactly and the room pressure is undetermined), so this case is **not runnable as exported**.
+Add the rack-gap flow first.
+` : ''}` : `
 The browser model adds the fixed rack-internal recirculation (${Math.round((m.blankLeak ?? 0) * 100)} % of the server airflow) to
 the server intake after the solve: server intake = air in front of the rack + ${((m.blankLeak ?? 0) / (1 - (m.blankLeak ?? 0)) * inp.dT).toFixed(2)} K.
 Apply the same rise to the OpenFOAM front temperatures when comparing server inlets.

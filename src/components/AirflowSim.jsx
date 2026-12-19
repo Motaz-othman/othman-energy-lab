@@ -416,6 +416,7 @@ export default function AirflowSim() {
   const cadModel = () => (rec && !stale ? rec.model : preview);
   const exportFoam = async () => {
     const m = cadModel(); if (!m) return;
+    if (m.sealed && m.input.containment === 'hot' && m.input.endDoors) { window.alert('The hot aisles are fully enclosed (sealed containment, end doors closed), so the room air leaves only through the rack gaps. The OpenFOAM case keeps fixed rack airflows without gap flow and cannot represent this: it would have no consistent outlet. Open the end doors or choose a containment leakage level to export.'); return; }
     if (m.gap && !window.confirm('This project uses pressure-driven rack gaps. The OpenFOAM case does not reproduce them: every rack keeps its fixed airflow with no gap flow, so its results correspond to a run without rack-gap flow (see README.md in the case). Export anyway?')) return;
     const JSZip = (await import('jszip')).default, zip = new JSZip(), dir = zip.folder('airflow-simulation-openfoam');
     for (const [n, t] of Object.entries(openFoamCase(m))) dir.file(n, t, n.startsWith('Allr') || n === 'Allclean' ? { unixPermissions: '755' } : undefined);

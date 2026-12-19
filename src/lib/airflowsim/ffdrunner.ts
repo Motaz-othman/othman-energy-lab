@@ -20,6 +20,14 @@ export interface FfdExports {
   /** Face resistance k = K / (2 dX), 1/m (axis 0/1/2 = u/v/w face at that index); k < 0 closes the face. */
   ffd_set_resist?(axis: number, idx: number, k: number): number;
   ffd_set_inlet_band?(id: number, zlo: number, zhi: number, factor: number, T: number): number;
+  /** Rack gaps coupled into the pressure solve (scheme 2): band definition (front, back inlet ids, height range)
+   *  returns the band index; set = linearisation (conductance per kinematic Pa, gap flow m³/s); q = current gap
+   *  flow; dp = kinematic pressure difference front - back; qs = server flow of the front (0) or back (1) face. */
+  ffd_gap_band?(front: number, back: number, zlo: number, zhi: number): number;
+  ffd_gap_set?(band: number, G: number, q: number): number;
+  ffd_gap_q?(band: number): number;
+  ffd_gap_dp?(band: number): number;
+  ffd_gap_qs?(band: number, side: number): number;
   /** 0 upstream FFD, 1 conservative, 2 conservative with fixed-pressure returns. */
   ffd_set_scheme(scheme: number): number;
   ffd_cg_iters(): number;
@@ -43,6 +51,9 @@ export interface FluxFace { idx: number; comp: 'U' | 'V' | 'W'; sign: 1 | -1; ar
  *  area (m²) and the sampling of the first fluid cell in front (fc, weights fw) and behind (bc, same weights). */
 export interface GapSpec {
   cd: number; dp0: number; relax: number;
+  /** Gap flow solved with the pressure (implicit, needed when the racks are the room's only outlet); otherwise the
+   *  explicit relaxed coupling. Needs the fixed-pressure returns (scheme 2) and a build with ffd_gap_band. */
+  implicit?: boolean;
   racks: Array<{ front: number; back: number; dT: number; q: number; bands: Array<{ zlo: number; zhi: number; qs: number; area: number; fc: number[]; fw: number[]; bc: number[] }> }>;
 }
 /** Gap flow of one band at the last coupling: q > 0 cold → hot (bypass), q < 0 hot → cold (recirculation), m³/s. */
@@ -233,14 +244,36 @@ export async function runSolver(
     const k = G!.cd * a * Math.sqrt(2 / (o.rho ?? 1.2));
     return Math.abs(dp) >= G!.dp0 ? Math.sign(dp) * k * Math.sqrt(Math.abs(dp)) : (k * Math.sqrt(G!.dp0) * dp) / G!.dp0;
   };
+  /** dq/d(dp) of the orifice law, m³/s per Pa */
+  const gapSlope = (dp: number, a: number) => {
+    if (!(a > 0) || !Number.isFinite(dp)) return 0;
+    const k = G!.cd * a * Math.sqrt(2 / (o.rho ?? 1.2));
+    return Math.abs(dp) >= G!.dp0 ? k / (2 * Math.sqrt(Math.abs(dp))) : k / Math.sqrt(G!.dp0);
+  };
+  const IMPL = !!(G?.implicit);
+  if (IMPL && (!x.ffd_gap_band || !o.pressureOutlets || o.conservative === false))
+    throw new Error('This solver build cannot couple the rack gaps with the pressure; reload the page.');
+  const gapId = IMPL ? G!.racks.map(r => r.bands.map(b => x.ffd_gap_band!(r.front, r.back, b.zlo, b.zhi))) : [];
+  if (gapId.some(a => a.some(v => v < 0))) throw new Error('Rack gap bands could not be defined on this grid.');
   const coupleGaps = (first: boolean) => {
     const T = field(x.ffd_get_T()), P = field(x.ffd_get_var(IP)), rho = o.rho ?? 1.2;
     const samp = (cells: number[], w: number[], F: Float64Array) => { let v = 0; cells.forEach((c, q) => { v += w[q] * F[c]; }); return v; };
     gapRes = G!.racks.map((r, m) => {
       const bands: GapBand[] = r.bands.map((b, k) => {
-        const dp = (samp(b.fc, b.fw, P) - samp(b.bc, b.fw, P)) * rho;
+        let dp: number, q: number;
+        if (IMPL) {
+          // re-linearise the orifice law at the current pressure; the solver carries q between couplings
+          const id = gapId[m][k], qsF = x.ffd_gap_qs!(id, 0);
+          dp = first ? 0 : x.ffd_gap_dp!(id) * rho;
+          q = gapLaw(dp, b.area);
+          let slope = gapSlope(dp, b.area) * rho;
+          if (q < -qsF) { q = -qsF; slope = 0; }                       // recirculation cannot exceed the server flow of the band
+          gapQ[m][k] = q;
+          return { zlo: b.zlo, zhi: b.zhi, dp, q, qs: b.qs, area: b.area, tf: samp(b.fc, b.fw, T), th: samp(b.bc, b.fw, T), _id: id, _g: slope } as GapBand;
+        }
+        dp = (samp(b.fc, b.fw, P) - samp(b.bc, b.fw, P)) * rho;
         const target = gapLaw(dp, b.area);
-        let q = first ? 0 : gapQ[m][k] + G!.relax * (target - gapQ[m][k]);
+        q = first ? 0 : gapQ[m][k] + G!.relax * (target - gapQ[m][k]);
         if (q < -b.qs) q = -b.qs;                                    // recirculation cannot exceed the server flow of the band
         gapQ[m][k] = q;
         return { zlo: b.zlo, zhi: b.zhi, dp, q, qs: b.qs, area: b.area, tf: samp(b.fc, b.fw, T), th: samp(b.bc, b.fw, T) };
@@ -255,6 +288,7 @@ export async function runSolver(
         const tb = b.q >= 0 ? (b.qs * tEx + b.q * b.tf) / net : net > 1e-12 ? (b.qs * tEx + b.q * b.th) / net : tEx;
         x.ffd_set_inlet_band!(r.front, b.zlo, b.zhi, net / b.qs, tIn);
         x.ffd_set_inlet_band!(r.back, b.zlo, b.zhi, net / b.qs, tb);
+        if (IMPL) { const e = b as GapBand & { _id: number; _g: number }; x.ffd_gap_set!(e._id, e._g, b.q); delete (e as Partial<typeof e>)._id; delete (e as Partial<typeof e>)._g; }
       }
       return { tIn, q: bands.reduce((a, b) => a + b.q, 0), bands };
     });
@@ -489,6 +523,9 @@ export async function runSolver(
 export const WINDOW_TIME = 200;
 /** Automatic time step target: 90th-percentile Courant number 1 in the converged field (Phase 2). */
 export const AUTO_DT = { courant: 1, pct: 90 };
+/** Sealed hot-aisle containment with closed end doors: the rack faces and their gaps are the only path from the room
+ *  to the returns, so the gap flow must be solved with the pressure (implicit coupling). */
+const enclosed = (m: { input?: FfdModel['input']; sealed?: boolean }) => !!m.input && !!m.sealed && m.input.containment === 'hot' && !!m.input.endDoors;
 /** Time-step refinement (Phase 3 policy): every run converges at the model step (screening), then at the AUTO_DT
  *  step, and the refined result is reported. trigger 0 = always refine; the response of the inlets over the first
  *  30 s at the refined step is recorded for information. A run stopped before the refined stage converges reports the
@@ -505,7 +542,7 @@ export function modelRunOptions(m: {
   racks: Array<{ frontId: number; backId: number; cells: number[]; areas: number[]; backCells?: number[]; dT: number }>;
   blankLeak?: number; input?: FfdModel['input'];
   nx?: number; ny?: number; fz?: number[];
-  gap?: FfdModel['gap'];
+  gap?: FfdModel['gap']; sealed?: boolean;
   equip?: Array<{ frontId: number; backId: number; cells: number[]; areas: number[]; dT: number }>;
   ports: Array<{ kind: 'supply' | 'return'; faces: FluxFace[] }>;
   resist?: Array<[number, number, number]>;
@@ -530,6 +567,8 @@ export function modelRunOptions(m: {
     dpRacks: m.racks.every(r => r.backCells?.length) ? m.racks.map(r => ({ front: r.cells, back: r.backCells!, areas: r.areas })) : undefined,
     servers: m.input && m.nx && m.ny && m.fz ? serverProbes({ racks: m.racks as FfdModel['racks'], nx: m.nx, ny: m.ny, fz: m.fz, input: m.input }).map(p => ({ cells: p.cells, w: p.w })) : undefined,
     serverRise: m.input ? serverRise({ input: m.input, blankLeak: m.blankLeak }) : 0,
-    gaps: m.gap && m.input && m.nx && m.ny && m.fz ? gapSpec({ racks: m.racks as FfdModel['racks'], nx: m.nx, ny: m.ny, fz: m.fz, input: m.input, gap: m.gap }) : undefined,
+    gaps: m.gap && m.input && m.nx && m.ny && m.fz ? { ...gapSpec({ racks: m.racks as FfdModel['racks'], nx: m.nx, ny: m.ny, fz: m.fz, input: m.input, gap: m.gap })!,
+      // the racks are the room's only outlet (sealed hot aisles with closed end doors): gap flow solved with the pressure
+      ...(enclosed(m) ? { implicit: true } : {}) } : undefined,
   };
 }

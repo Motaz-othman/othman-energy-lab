@@ -51,6 +51,10 @@ export function marginsOf(inp: Partial<Record<(typeof MARGIN_KEYS)[number], numb
 export function simInput<T extends object>(inp: T): T { const o: Record<string, unknown> = { ...inp }; for (const k of MARGIN_KEYS) delete o[k]; return o as T; }
 
 export type EngStatus = 'pass' | 'check' | 'fail' | 'inconclusive' | 'na';
+/** Enclosed hot aisles: absolute aisle differential pressure (room to hot aisle across the racks) above which the
+ *  fixed-airflow supply is questioned, Pa (about 0.1 in. w.c.). Provisional warning threshold set by engineering
+ *  judgement; not a fan rating and not the fan wall external static pressure. */
+export const ENCLOSED_DP = 25;
 export type EngKey = 'capacity' | 'airflow' | 'thermal' | 'distribution' | 'recirculation' | 'failure' | 'numerical';
 export const ENG_LABEL: Record<EngKey, string> = {
   capacity: 'Cooling capacity', airflow: 'Airflow sufficiency', thermal: 'Thermal compliance', distribution: 'Airflow distribution',
@@ -106,12 +110,27 @@ export function engineeringAssessment(m: Model, r: Pick<RunResult, 'converged' |
         action: st === 'fail' ? 'Add running units or select units with more capacity; reassess the redundancy.' : 'Confirm the unit capacity at the design conditions.' }) });
   }
 
+  /* enclosed hot aisles (sealed, end doors closed, pressure-driven gaps): the racks are the room's only outlet and the
+     supply keeps its imposed airflow, so the aisle differential pressure is whatever the surplus or shortfall needs to
+     pass the rack gaps. Above the provisional threshold the fixed-airflow solution is questionable: airflow feasibility
+     is not established (INCONCLUSIVE unless already FAIL). */
+  const encl = inp.containment === 'hot' && inp.leakage === 'sealed' && inp.endDoors && inp.rackGaps === 'pressure';
+  const absDP = s.dP.length ? Math.max(...s.dP.map(Math.abs)) : NaN;
+  const hiDP = encl && absDP > ENCLOSED_DP;
+  const DP_NOTE = 'aisle differential pressure = room to hot aisle across the racks; it is not the fan wall external static pressure (filters, coils, return path), which is not modelled';
+
   /* 2. airflow sufficiency: running supply against the rack and equipment demand; standby units are the redundancy */
   const ar = m.flow.ar, qs = m.flow.qSup, qr = m.flow.qReq;
-  const arSt: EngStatus = ar < 1 - 1e-9 ? 'fail' : ar < 1 + mg.airflow ? 'check' : 'pass';
+  const arSt0: EngStatus = ar < 1 - 1e-9 ? 'fail' : ar < 1 + mg.airflow ? 'check' : 'pass';
+  const arSt: EngStatus = hiDP && arSt0 !== 'fail' ? 'inconclusive' : arSt0;
   const withSb = inp.fanControl !== 'demand' && m.standby > 0 ? ((m.running + m.standby) * m.qEach) / qr : NaN;
   items.push({ key: 'airflow', label: ENG_LABEL.airflow, status: arSt, finding: `Supply / required ${f2(ar)}${m.capped ? ' (unit maximum)' : ''}`,
-    ...(arSt === 'pass' ? {} : {
+    ...(arSt === 'pass' ? {} : arSt === 'inconclusive' ? {
+      deficiency: `Airflow feasibility not established: the supply airflow is imposed while the aisle differential pressure reaches ${f1(absDP)} Pa (provisional threshold ${ENCLOSED_DP} Pa).`,
+      location: 'Fan wall (all running units) and rack gaps',
+      consequence: 'Real fan wall units deliver less air against the added pressure: the actual supply, gap flow and aisle pressure are lower than simulated.',
+      action: 'Check the fan curve with this aisle pressure added to the design external static pressure, or match the supply to the rack airflow (pressure-controlled fans).',
+      uncertainty: DP_NOTE } : {
       deficiency: arSt === 'fail' ? `Running units supply ${f2(qs)} m³/s against ${f2(qr)} m³/s required (${(100 * (1 - ar)).toFixed(0)} % short).` : `Supply exceeds the demand by only ${(100 * (ar - 1)).toFixed(1)} %.`,
       location: 'Fan wall (all running units)',
       consequence: arSt === 'fail' ? 'Racks draw exhaust air back to their inlets; inlet temperatures and hot-aisle pressure rise.' : 'No margin for leakage, filter loading or uneven distribution.',
@@ -154,13 +173,16 @@ export function engineeringAssessment(m: Model, r: Pick<RunResult, 'converged' |
     const low = s.lowDP, minDP = s.dP.length ? Math.min(...s.dP) : NaN;
     const unres = !na.resolved, pNot = na.groups.find((g) => g.key === 'pressure')?.ok === false;
     const unc = [unres ? `fewer than 4 grid cells across an aisle: read the rack pressure difference as a trend` : '', pNot ? 'rack pressure not settled' : '', 'rack pressure is sensitive to the time step (see the validation document)'].filter(Boolean).join('; ');
-    const st: EngStatus = low.length ? 'check' : !reliable ? 'inconclusive' : unres || pNot ? 'check' : 'pass';
-    items.push({ key: 'distribution', label: ENG_LABEL.distribution, status: st, finding: low.length ? `Negative Δp at ${low.length} / ${s.racks.length} racks, min ${f1(minDP)} Pa` : `Δp positive at all racks, min ${f1(minDP)} Pa`,
+    // enclosed hot aisles (sealed, end doors closed, pressure-driven gaps): the supply surplus leaves through the rack
+    // gaps, and with the supply fans at a fixed airflow the room pressure can reach values no real fan would hold
+    const st: EngStatus = low.length || hiDP ? 'check' : !reliable ? 'inconclusive' : unres || pNot ? 'check' : 'pass';
+    const unc2 = [unc, encl ? `supply fans at a fixed airflow: their response to the aisle pressure is not modelled; ${DP_NOTE}` : ''].filter(Boolean).join('; ');
+    items.push({ key: 'distribution', label: ENG_LABEL.distribution, status: st, finding: (low.length ? `Negative Δp at ${low.length} / ${s.racks.length} racks, min ${f1(minDP)} Pa` : `Δp positive at all racks, min ${f1(minDP)} Pa`) + (encl ? `, largest |Δp| ${f1(absDP)} Pa` : ''),
       ...(st === 'pass' ? {} : {
-        deficiency: low.length ? `Hot side at or above the cold side at ${low.length} rack(s).` : !reliable ? 'Rack pressure differences not reliable.' : 'Rack pressure difference not resolved: read it as a trend.', location: low.length ? rackGroups(low) : undefined,
-        consequence: low.length ? 'Hot air can leak back to the cold side through rack and containment openings; the margin shrinks as load or leakage grows.' : undefined,
-        action: low.length ? 'Investigate a positive cold-to-hot pressure control setpoint, slightly more supply air and sealing of rack and containment openings; confirm on a finer grid.' : !reliable ? 'Rerun until converged.' : 'Confirm the rack pressure difference on a finer grid.',
-        uncertainty: unc }) });
+        deficiency: [low.length ? `Hot side at or above the cold side at ${low.length} rack(s).` : '', hiDP ? `Aisle differential pressure reaches ${f1(absDP)} Pa (provisional warning threshold ${ENCLOSED_DP} Pa): the imposed supply surplus or shortfall is forced through the rack gaps.` : '', !low.length && !hiDP ? (!reliable ? 'Rack pressure differences not reliable.' : 'Rack pressure difference not resolved: read it as a trend.') : ''].filter(Boolean).join(' '), location: low.length ? rackGroups(low) : undefined,
+        consequence: [low.length ? 'Hot air can leak back to the cold side through rack and containment openings; the margin shrinks as load or leakage grows.' : '', hiDP ? 'Real fans do not hold a fixed airflow against this pressure: aisle pressure and gap flow are lower than shown; airflow sufficiency is not established.' : ''].filter(Boolean).join(' ') || undefined,
+        action: [low.length ? 'Investigate a positive cold-to-hot pressure control setpoint, slightly more supply air and sealing of rack and containment openings; confirm on a finer grid.' : '', hiDP ? 'Match the supply airflow to the rack airflow (pressure-controlled fans) or check the fan curve at this pressure.' : '', !low.length && !hiDP ? (!reliable ? 'Rerun until converged.' : 'Confirm the rack pressure difference on a finer grid.') : ''].filter(Boolean).join(' '),
+        uncertainty: unc2 }) });
   } else {
     const far = s.farEndHot && s.res.maxInlet > lim.recMax;
     items.push({ key: 'distribution', label: ENG_LABEL.distribution, status: far ? (reliable ? 'check' : 'inconclusive') : reliable ? 'pass' : 'inconclusive', finding: far ? 'Inlets rise toward the row ends' : 'No far-end rise above recommended',
