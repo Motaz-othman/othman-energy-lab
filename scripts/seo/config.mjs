@@ -45,7 +45,7 @@ export const SECTIONS = [
   { title: 'Benchmarks and data', test: (u) => u === '/data-centers/benchmarks/' },
   { title: 'Learning paths', test: (u) => u.startsWith('/learn/') },
   { title: 'Articles', test: (u) => /^\/articles\/[^/]+\/$/.test(u) },
-  { title: 'Site sections', test: (u) => ['/', '/data-centers/', '/hvac/', '/articles/'].includes(u) },
+  { title: 'Site sections', test: (u) => ['/', '/tools/', '/benchmarks/', '/data-centers/', '/hvac/', '/articles/'].includes(u) },
   { title: 'About', test: (u) => ['/about/', '/contact/'].includes(u) },
 ];
 export const isToolPage = (u) => SECTIONS.some((s) => s.tool && s.test(u));

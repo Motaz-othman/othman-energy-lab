@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&display=swap");
+/* Inter is no longer loaded: every page overrides --font (Manrope on content pages, Barlow in tool workspaces). */
 /* Shared styles for all calculators: theme tokens, layout, inputs, cards, tables, tabs */
 :root{
   color-scheme: light;

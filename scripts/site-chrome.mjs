@@ -1,0 +1,102 @@
+// After the Astro build: write the shared site header, footer and breadcrumbs into every published page in out/.
+// One template (public/shared/js/chrome.js) for the plain pages in public/ and the Astro pages alike, so the navigation
+// is in the HTML (search engines, no script needed, no layout shift) and identical everywhere.
+//   - <header class="sitebar"></header> and <footer class="sitefoot"></footer> placeholders are replaced
+//   - page kind on <html data-kind>: home, tool (the tools found by src/lib/home/content.mjs) or content
+//     content pages are light only (data-theme="light"); tools keep their dark mode
+//   - tool pages: the page's breadcrumb moves into the compact header; other pages keep it in place, same markup
+//   - the breadcrumb always ends with the current page
+//   - head: Manrope (and Barlow for tools), chrome.css, speculation rules (prefetch of internal links on hover/press)
+//   - a "Skip to content" link where the page has none
+// Lives outside tools/ because tools/ is not uploaded to Vercel (.vercelignore).
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { loadTools } from '../src/lib/home/content.mjs';
+
+const OUT = path.resolve('out'), PUB = path.resolve('public');
+const box = { module: { exports: {} } };
+vm.runInNewContext(fs.readFileSync(path.join(PUB, 'shared/js/chrome.js'), 'utf8'), box);
+const C = box.module.exports;
+
+const tools = loadTools();
+const strip = s => s.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+// discipline names: the h1 of each focus area's page (public/<area>/index.html), e.g. "Data Centers", "HVAC"
+const labels = {};
+for (const t of tools) {
+  const f = path.join(PUB, t.area, 'index.html');
+  if (!(t.area in labels) && fs.existsSync(f)) labels[t.area] = strip((fs.readFileSync(f, 'utf8').match(/<h1[^>]*>([\s\S]*?)<\/h1>/) || [])[1] || '');
+}
+const disciplines = C.disciplines(tools, labels);
+const areas = new Set(disciplines.map(d => d.href));
+const toolPaths = new Set(tools.map(t => t.href)), benchPaths = new Set(tools.filter(t => t.type === 'Benchmark').map(t => t.href));
+const year = new Date().getFullYear();
+
+function activeFor(p) {
+  if (p === '/benchmarks/' || benchPaths.has(p)) return 'benchmarks';
+  if (p === '/tools/' || [...areas].some(a => p.startsWith(a))) return 'tools';
+  const top = p.split('/')[1];
+  return ['learn', 'articles', 'about'].includes(top) ? top : '';
+}
+
+// breadcrumb in the page: "<a href>Home</a> / <a href>Section</a> / Current" -> [{name, href}]
+function readCrumbs(inner, pagePath, h1) {
+  const list = inner.split(/\s\/\s/).map(part => {
+    const a = part.match(/<a\s[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/);
+    if (!a) return { name: strip(part) };
+    let href = new URL(a[1], 'https://x' + pagePath).pathname.replace(/index\.html$/, '');
+    return { name: strip(a[2]), href };
+  }).filter(c => c.name);
+  const last = list[list.length - 1];
+  if (last && last.href) list.push({ name: h1 });                      // the current page was missing (articles)
+  else if (last) delete last.href;
+  return list;
+}
+
+const FONT_CONTENT = 'https://fonts.googleapis.com/css2?family=Manrope:wght@400..800&display=swap';
+const FONT_TOOL = 'https://fonts.googleapis.com/css2?family=Manrope:wght@400..800&family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap';
+// page-transition opt-in, inline: Chrome skips a cross-document view transition when the opt-in is only in an external
+// stylesheet (tested: 0 of 5 navigations with the rule only in chrome.css, 5 of 5 with it inline). Animation rules stay in chrome.css.
+const VT_OPTIN = '<style>@view-transition{navigation:auto}@media (prefers-reduced-motion:reduce){@view-transition{navigation:none}}</style>';
+const SPECULATION ='<script type="speculationrules">{"prefetch":[{"source":"document","where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":["/*.json","/*.xlsx","/*.pdf","/*.zip","/*.gz","/*.csv","/*.bin"]}}]},"eagerness":"moderate"}]}</script>';
+
+let n = 0;
+function stamp(file) {
+  let h = fs.readFileSync(file, 'utf8');
+  if (!/<header class="sitebar"[^>]*>\s*<\/header>/.test(h) || h.includes('class="oel-head')) return;
+  const rel = path.relative(OUT, file).split(path.sep).join('/');
+  const p = '/' + rel.replace(/(^|\/)index\.html$/, '$1');
+  const kind = p === '/' ? 'home' : toolPaths.has(p) ? 'tool' : 'content';
+  const h1 = strip((h.match(/<h1[^>]*>([\s\S]*?)<\/h1>/) || [])[1] || '');
+
+  // breadcrumb
+  let crumbs = null;
+  h = h.replace(/<nav class="crumbs"[^>]*>([\s\S]*?)<\/nav>/, (m, inner) => {
+    crumbs = readCrumbs(inner, p, h1);
+    return kind === 'tool' ? '' : C.crumbs(crumbs, 'crumbs');
+  });
+
+  const o = { kind, path: p, active: activeFor(p), disciplines, crumbs, year };
+  h = h.replace(/<header class="sitebar"[^>]*>\s*<\/header>/, C.header(o))
+       .replace(/<footer class="sitefoot"[^>]*>\s*<\/footer>/, C.footer(o));
+
+  // <html>: page kind; content pages light only
+  h = h.replace(/<html([^>]*)>/, (m, a) => `<html${a.replace(/\sdata-(kind|theme)="[^"]*"/g, '')} data-kind="${kind}"${kind === 'content' ? ' data-theme="light"' : ''}>`);
+  h = h.replace(/<meta name="theme-color" content="[^"]*">/, '<meta name="theme-color" content="#071624">');
+
+  // head additions (the home page inlines chrome.css and loads Manrope itself)
+  const head = kind === 'home' ? SPECULATION
+    : `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>` +
+      `<link rel="stylesheet" href="${kind === 'tool' ? FONT_TOOL : FONT_CONTENT}"><link rel="stylesheet" href="/shared/css/chrome.css">${VT_OPTIN}${SPECULATION}`;
+  h = h.replace('</head>', head + '\n</head>');
+
+  // skip link and its target
+  if (!/class="(oel-)?skip"/.test(h)) {
+    let target = (h.match(/<main\b[^>]*\bid="([^"]+)"/) || [])[1];
+    if (!target && /<main\b/.test(h)) { target = 'main'; h = h.replace(/<main\b/, '<main id="main"'); }
+    if (target) h = h.replace(/<body([^>]*)>/, `<body$1>\n<a class="oel-skip" href="#${target}">Skip to content</a>`);
+  }
+  fs.writeFileSync(file, h); n++;
+}
+(function walk(d) { for (const f of fs.readdirSync(d)) { const q = path.join(d, f); if (fs.statSync(q).isDirectory()) walk(q); else if (f.endsWith('.html')) stamp(q); } })(OUT);
+console.log(`site-chrome: header, footer and breadcrumb written into ${n} page(s)`);

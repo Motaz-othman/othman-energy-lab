@@ -191,24 +191,24 @@ describe('URL policy (vercel.json simulated)', () => {
   });
 });
 
-// @ts-ignore
-import { fillMenus, renderMenus } from '../scripts/seo/menus.mjs';
-const SITE_JS = fs.readFileSync(path.join(__dirname, '../public/shared/js/site.js'), 'utf8');
+// The shared header and footer are written into every page at build time by scripts/site-chrome.mjs from
+// public/shared/js/chrome.js (plain HTML, so crawlers see the menus without running JavaScript).
+import vm from 'node:vm';
+const chromeBox: { module: { exports: any } } = { module: { exports: {} } };
+vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../public/shared/js/chrome.js'), 'utf8'), chromeBox);
+const CHROME = chromeBox.module.exports;
+const DISC = [{ id: 'hvac', label: 'HVAC', href: '/hvac/', tools: [{ name: 'Duct sizing', href: '/hvac/duct-sizing/', type: 'Calculator' }] }];
 
 describe('static menus and documentation (2026-12-19)', () => {
-  it('writes the header and footer markup site.js would write, with crawlable links, once', () => {
-    const html = '<body><header class="sitebar" data-root="../../" data-page="hvac"></header><main></main><footer class="sitefoot" data-root="../../"></footer></body>';
-    const a = fillMenus(html, SITE_JS);
-    const m = renderMenus(SITE_JS, { root: '../../', page: 'hvac' });
-    expect(a).toContain(m.header); expect(a).toContain(m.footer);
-    for (const h of ['../../data-centers/', '../../hvac/', '../../learn/', '../../articles/', '../../about/', '../../contact/']) expect(a).toContain(`href="${h}"`);
-    expect(a).toMatch(/href="\.\.\/\.\.\/hvac\/" aria-current="page"/);
-    expect(fillMenus(a, SITE_JS)).toBe(a);               // filled placeholders are left alone
+  it('the build-time header and footer carry crawlable links to every section', () => {
+    const html = CHROME.header({ kind: 'content', path: '/about/', active: 'about', disciplines: DISC }) + CHROME.footer({ disciplines: DISC });
+    for (const h of ['/', '/tools/', '/benchmarks/', '/hvac/', '/hvac/duct-sizing/', '/learn/', '/articles/', '/about/', '/contact/']) expect(html).toContain(`href="${h}"`);
+    expect(html).not.toMatch(/href="[^"]*index\.html/);
   });
   it('menus do not count as page text, so they neither hide thin pages nor change content hashes', () => {
     const before = readPages(out).find((p: any) => p.url === '/about/');
-    edit('/about/', (h) => h.replace('<body>', '<body><header class="sitebar" data-root="../"></header><footer class="sitefoot" data-root="../"></footer>'));
-    edit('/about/', (h) => fillMenus(h, SITE_JS));
+    const head = CHROME.header({ kind: 'content', path: '/about/', active: 'about', disciplines: DISC }), foot = CHROME.footer({ disciplines: DISC });
+    edit('/about/', (h) => h.replace('<body>', `<body>${head}`).replace('</body>', `${foot}</body>`));
     const after = readPages(out).find((p: any) => p.url === '/about/');
     expect(after.words).toBe(before.words); expect(after.hash).toBe(before.hash);
   });

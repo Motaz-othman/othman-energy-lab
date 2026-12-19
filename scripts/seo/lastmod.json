@@ -1,114 +1,122 @@
 {
   "/": {
-    "hash": "100aca2c44135194",
+    "hash": "4a3384aa8c34ab6d",
     "lastmod": "2026-12-19"
   },
   "/about/": {
-    "hash": "cadad32ede228d50",
+    "hash": "67791df0db333d77",
     "lastmod": "2026-12-19"
   },
   "/articles/": {
-    "hash": "85d2aaa2f5128a2d",
+    "hash": "006f689564cbc289",
     "lastmod": "2026-12-19"
   },
   "/articles/ashrae-90-4-mlc/": {
-    "hash": "19344416db7b576d",
+    "hash": "d931c843361576ee",
     "lastmod": "2026-12-19"
   },
   "/articles/cooling-towers-vs-adiabatic-vs-dry-coolers/": {
-    "hash": "01ea6110d0a42f9a",
+    "hash": "68cafa73de466aad",
     "lastmod": "2026-12-19"
   },
   "/articles/gb300-nvl72-liquid-cooling/": {
-    "hash": "a876d19b24b656a4",
+    "hash": "18ce2bc49a314b1b",
     "lastmod": "2026-12-19"
   },
   "/articles/how-the-airflow-simulation-works/": {
-    "hash": "c6c53ab6d6267c7c",
+    "hash": "0c6c6eff8f570ee5",
     "lastmod": "2026-12-19"
   },
   "/articles/how-to-use-cooling-plant-selector/": {
-    "hash": "981a41eb550a4e96",
+    "hash": "fb8aaf0912a1b29d",
     "lastmod": "2026-12-19"
   },
   "/articles/how-to-use-duct-sizing-calculator/": {
-    "hash": "67f8f5eed609e296",
+    "hash": "853f144fef0bb7db",
     "lastmod": "2026-12-19"
   },
   "/articles/how-to-use-low-carbon-cooling-selector/": {
-    "hash": "72e6ef0317008e75",
+    "hash": "3d11057ff4462ee5",
     "lastmod": "2026-12-19"
   },
   "/articles/how-to-use-peak-shaving-tank/": {
-    "hash": "2497c5333e37df02",
+    "hash": "8176bd2c80628df0",
     "lastmod": "2026-12-19"
   },
   "/articles/ride-through-tank-sizing/": {
-    "hash": "7699ba372f9f698b",
+    "hash": "1feb1d999a5ac2e3",
+    "lastmod": "2026-12-19"
+  },
+  "/benchmarks/": {
+    "hash": "4188465c58cff804",
     "lastmod": "2026-12-19"
   },
   "/contact/": {
-    "hash": "3da7810c8b89fb54",
+    "hash": "cbbf528ecd528e10",
     "lastmod": "2026-12-13"
   },
   "/data-centers/": {
-    "hash": "1df439ff06d586ce",
+    "hash": "6ee4a0f1415d2a02",
     "lastmod": "2026-12-19"
   },
   "/data-centers/airflow-simulation/": {
-    "hash": "4010c4ad9369c854",
+    "hash": "288a40bec7c82800",
     "lastmod": "2026-12-19"
   },
   "/data-centers/benchmarks/": {
-    "hash": "b62deb977e5b3408",
+    "hash": "7cb2a5bdeba46545",
     "lastmod": "2026-12-13"
   },
   "/data-centers/cooling-plant/": {
-    "hash": "e5fc80c0c204c33c",
+    "hash": "e581bb3e9da87d46",
     "lastmod": "2026-12-19"
   },
   "/data-centers/low-carbon-cooling/": {
-    "hash": "dcedd05fa07507fb",
+    "hash": "109d49f85aa9c36e",
     "lastmod": "2026-12-19"
   },
   "/data-centers/peak-shaving-tank/": {
-    "hash": "954bbf790f12568a",
+    "hash": "0ab8eddc75ea5b13",
     "lastmod": "2026-12-19"
   },
   "/data-centers/rack-cooling/": {
-    "hash": "0140fd2564f72b19",
+    "hash": "275b683c814418ba",
     "lastmod": "2026-12-19"
   },
   "/data-centers/ride-through-tank/": {
-    "hash": "915c2a691e3ceaa4",
+    "hash": "c4649eed356dab7d",
     "lastmod": "2026-12-19"
   },
   "/hvac/": {
-    "hash": "1cc093bfe3ffff1a",
+    "hash": "1ad6cf44c3cb54bc",
     "lastmod": "2026-12-19"
   },
   "/hvac/duct-sizing/": {
-    "hash": "88609ca1be8c60e1",
+    "hash": "8dbec3135db3e44b",
     "lastmod": "2026-12-19"
   },
   "/learn/": {
-    "hash": "111f966dd635f306",
+    "hash": "af56dbc3f01bb0c4",
     "lastmod": "2026-12-19"
   },
   "/learn/data-center-cooling-roadmap/": {
-    "hash": "3efb9de696f8fc95",
+    "hash": "2a430b9fd24f66f6",
     "lastmod": "2026-12-19"
   },
   "/learn/data-center-cooling-roadmap/step-1-basis-of-design/": {
-    "hash": "67ff05c8b7e84ac0",
+    "hash": "9578af6eee15871f",
     "lastmod": "2026-12-19"
   },
   "/learn/data-center-cooling-roadmap/step-2-air-distribution-containment/": {
-    "hash": "8005947107c2d6ab",
+    "hash": "2756c3d1c36a71f0",
     "lastmod": "2026-12-19"
   },
   "/learn/data-center-cooling-roadmap/step-3-liquid-cooling-at-the-rack/": {
-    "hash": "82562f9b7c0df9ca",
+    "hash": "60c095947c6cf5cc",
+    "lastmod": "2026-12-19"
+  },
+  "/tools/": {
+    "hash": "ce141f527ad7438b",
     "lastmod": "2026-12-19"
   }
 }
