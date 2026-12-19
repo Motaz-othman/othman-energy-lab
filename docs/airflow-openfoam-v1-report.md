@@ -129,8 +129,12 @@ Cold → hot is supply air leaking into the hot aisle (bypass); hot → cold is 
 | 4 end door (far end) | 0.078 / 0.084 | 0.058 / 0.071 | 0.109 / 0.060 | |
 | 7 end door (fan-wall end) | 0.088 / 0.034 | 0.093 / 0.051 | 0.119 / 0.080 | |
 | 8 end door (far end) | 0.066 / 0.072 | 0.084 / 0.063 | 0.080 / 0.071 | |
-| **Total** | **2.579 / 0.190** | **1.200 / 0.270** | **2.615 / 0.229** | **2.573 / 0.218** |
-| Standard grid total | 2.720 / 0.337 | 1.180 / 0.395 (Standard) | 2.690 / 0.315 (Standard 2×) | |
+| **Total** | **2.579 / 0.190** | **1.200 / 0.270** | **2.578** (was 2.615) | **2.557** (was 2.573) |
+| Standard grid total | 2.720 / 0.337 | 1.180 / 0.395 (Standard) | 2.658 / 0.315 (Standard 2×; was 2.690) | |
+
+Correction (closure report, 2026-12-20): on refined meshes the earlier mapping kept the last refined cell per browser
+cell; the cold → hot totals above are recomputed by averaging every refined cell (k-ε 4×: 2.573, was 2.666). The
+per-panel refined values in this table are from the earlier mapping (the totals moved by 0.016–0.093 m³/s).
 
 Turbulent heat diffusion through the porous panels in OpenFOAM (not present in the browser by design): 14.6 kW
 (k-ε Quick), 4.4 kW (SST Quick), 23.9 kW (k-ε 2×), 11.0 kW (SST 2×), 27.3 kW (k-ε Standard 2×) of 400 kW.
