@@ -68,14 +68,17 @@ const SITE={name:'Othman Energy Lab', tagline:'Choose the right system.', email:
       d.innerHTML='<div class="oel-srow"><label id="oel-slabel" for="oel-q">Search all resources</label><button id="oel-close" type="button" aria-label="Close search">×</button></div>'+
         '<input type="search" id="oel-q" placeholder="Try airflow, duct sizing or storage" autocomplete="off" aria-controls="oel-matches" aria-describedby="oel-count">'+
         '<div id="oel-count" role="status"></div><ul id="oel-matches" aria-label="Results"></ul>';
-      document.body.appendChild(d); d.querySelector('#oel-close').addEventListener('click',()=>d.close()); return d;
+      document.body.appendChild(d); d.querySelector('#oel-close').addEventListener('click',()=>d.close());
+      // focus back to what opened search, also when it is closed before search.js has loaded
+      d.addEventListener('close',()=>{ const o=d.oelOpener; d.oelOpener=null; if(o&&document.contains(o)) o.focus(); });
+      return d;
     };
     const open=from=>{
       setMenu(false); setDd(false);
-      const opener=from||document.activeElement, d=shell(), q=d.querySelector('#oel-q');
+      const opener=from||document.activeElement, d=shell(), q=d.querySelector('#oel-q'); d.oelOpener=opener;
       if(!d.open){ q.value=''; if(!window.OELSearch) d.querySelector('#oel-count').textContent='Loading…'; d.showModal(); }
       q.focus();                                                  // in the same tap or key press: keystrokes land in the field at once
-      load().then(()=>window.OELSearch.open(opener));
+      load().then(()=>{ if(d.open) window.OELSearch.open(opener); });   // closed while loading: stays closed
     };
     const warm=()=>{ shell(); load().then(()=>window.OELSearch.prefetch()); };
     document.querySelectorAll('.oel-search,[data-search]').forEach(b=>{ b.addEventListener('click',()=>open(b)); b.addEventListener('pointerenter',warm,{once:true}); b.addEventListener('focus',warm,{once:true}); });

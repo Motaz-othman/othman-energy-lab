@@ -41,13 +41,13 @@
   });
   out.addEventListener('click', e => { if (e.target.closest('a')) { gtagEvent('search', { search_term: input.value }); dialog.close(); } });
   dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });   // click on the backdrop
-  dialog.addEventListener('close', () => { if (opener && document.contains(opener)) opener.focus(); opener = null; });
+  dialog.addEventListener('close', () => { opener = null; });   // site.js returns focus to the opener
   // a page restored by Back shows the page as it was left, without the dialog
   addEventListener('pagehide', () => { if (dialog.open) dialog.close(); });
 
   window.OELSearch = {
     prefetch: getIndex,
     // site.js has already shown the dialog and cleared the field; keep whatever the visitor typed meanwhile
-    open(from) { opener = from || opener; if (!dialog.open) dialog.showModal(); if (document.activeElement !== input && !out.contains(document.activeElement)) input.focus(); run(); },
+    open(from) { opener = from || opener; if (!dialog.open) return; if (document.activeElement !== input && !out.contains(document.activeElement)) input.focus(); run(); },
   };
 })();

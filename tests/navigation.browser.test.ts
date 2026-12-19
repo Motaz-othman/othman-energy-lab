@@ -240,6 +240,22 @@ describe.skipIf(!READY)('Search captures typing immediately', () => {
     await close(p);
   }, 30_000);
 
+  it('closed before the search script has loaded: stays closed, focus back on the button', async () => {
+    const p = await open('/data-centers/cooling-plant/', 1366, 900, { slow: 1500 });
+    await p.click('.oel-search');
+    await p.keyboard.press('Escape');                            // straight away, while search.js is still loading
+    await p.waitForTimeout(2500);                                // the script has arrived by now
+    expect(await p.locator('#oel-search').isVisible()).toBe(false);
+    expect(await p.evaluate(() => document.activeElement!.classList.contains('oel-search'))).toBe(true);
+    await p.click('.oel-search');                                // opens normally afterwards
+    await p.keyboard.type('duct');
+    await expect.poll(() => results(p), { timeout: 8000 }).toContain('Duct sizing');
+    await p.locator('#oel-close').click();
+    expect(await p.locator('#oel-search').isVisible()).toBe(false);
+    expect(await p.evaluate(() => document.activeElement!.classList.contains('oel-search'))).toBe(true);
+    await close(p);
+  }, 30_000);
+
   it('"/" key on a slow connection keeps every character', async () => {
     const p = await open('/articles/', 1366, 900, { slow: 1500 });
     await p.mouse.click(5, 880);
