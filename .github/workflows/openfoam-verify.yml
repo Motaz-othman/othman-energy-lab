@@ -1,6 +1,7 @@
 # Temporary: independent numerical verification of the Airflow Simulation with OpenFOAM (synthetic case V1 only).
 # Plan and acceptance criteria: docs/airflow-openfoam-verification-plan.md. Development branch only.
-# V1 diagnosis: baseline and controlled variants, one change each (verification/openfoam/variant.sh).
+# V1 diagnosis: baseline and controlled variants, one change each (verification/openfoam/variant.sh);
+# continuation of a saved run (verification/openfoam/continue.sh).
 name: openfoam-verify
 on:
   push:
@@ -9,24 +10,28 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read   # download a saved time directory from an earlier run (continuation)
 jobs:
   v1:
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    # safeguard: the solver is told to write and stop (stopAt writeNow) after SOLVER_BUDGET_MIN, well inside
+    # the job limit, so a long run always ends with saved, reconstructed fields that a later job can continue from
+    timeout-minutes: 340
     strategy:
       fail-fast: false
       matrix:
         include:
-          # round 2 (round 1: base, upwind, refine, low, open, std done; laminar diverged, not meaningful)
-          - { variant: sst,         spec: sst,                     case: V1, grid: quick }
-          - { variant: sst-refine,  spec: sst+refine,              case: V1, grid: quick }
-          - { variant: refine2,     spec: refine2+parallel,        case: V1, grid: quick }
-          - { variant: std-refine,  spec: std+refine+parallel,     case: V1, grid: standard }
+          # round 3 = V1 closure (rounds 1-2 done: base, upwind, refine, low, open, std, sst, sst-refine, refine2, std-refine)
+          # k-epsilon 4x continued from its saved iteration 6000 (run 50532496302), not repeated
+          - { variant: refine2-cont, spec: refine2+parallel,     case: V1, grid: quick, end: 30000, resume_run: '50532496302', resume_artifact: openfoam-refine2, resume_time: '6000' }
+          # SST 4x: mesh sensitivity of SST (2x done)
+          - { variant: sst-refine2,  spec: sst+refine2+parallel, case: V1, grid: quick, end: 12000 }
     env:
       RUN: verification/openfoam/run/${{ matrix.variant }}
       VARIANT: ${{ matrix.variant }}
       GRID: ${{ matrix.grid }}
-      END_TIME: 6000
+      END_TIME: ${{ matrix.end }}
+      SOLVER_BUDGET_MIN: 290
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -46,6 +51,17 @@ jobs:
           node verification/openfoam/of.mjs gen ${{ matrix.case }} "$RUN" 2>&1 | grep -v '^wasi' || true
           test -f "$RUN/browser.json"
           bash verification/openfoam/variant.sh "${{ matrix.spec }}" "$RUN/case"
+      - name: Download the saved time directory (continuation only)
+        if: ${{ matrix.resume_run }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.resume_artifact }}
+          run-id: ${{ matrix.resume_run }}
+          github-token: ${{ github.token }}
+          path: resume-src
+      - name: Prepare the continuation
+        if: ${{ matrix.resume_run }}
+        run: bash verification/openfoam/continue.sh "$RUN/case" "$PWD/resume-src/case/${{ matrix.resume_time }}"
       - name: Run OpenFOAM (exported Allrun)
         # OpenFOAM's bashrc aborts under the default "bash -e": source it without -e, check results explicitly
         shell: bash --noprofile --norc {0}
@@ -53,7 +69,12 @@ jobs:
           source /usr/lib/openfoam/openfoam$OFV/etc/bashrc || exit 1
           echo "OpenFOAM $WM_PROJECT_VERSION, $(nproc) cores"
           cd "$RUN/case"; chmod +x Allrun Allclean
+          # time budget: ask the solver to write and stop cleanly (runTimeModifiable) before the job limit
+          ( sleep $((SOLVER_BUDGET_MIN * 60)); echo "Solver time budget of $SOLVER_BUDGET_MIN min reached: stopAt writeNow" | tee stopped_by_budget
+            sed -i 's/^stopAt .*/stopAt          writeNow;/' system/controlDict ) &
+          WATCH=$!
           ./Allrun 2>&1 | tee allrun.out
+          kill $WATCH 2>/dev/null || true
           for l in log.*; do echo "== $l"; tail -4 "$l"; done
           grep -q "^End" log.buoyantSimpleFoam || { echo "buoyantSimpleFoam did not finish"; exit 1; }
       - name: Post-process (cell centres, port mass and energy fluxes)
@@ -64,7 +85,36 @@ jobs:
           postProcess -func writeCellCentres -latestTime > log.writeCellCentres 2>&1; tail -3 log.writeCellCentres
           buoyantSimpleFoam -postProcess -dict system/balanceDict -latestTime > log.balance 2>&1; tail -3 log.balance
       - name: Compare against the acceptance criteria
-        run: node verification/openfoam/of.mjs compare ${{ matrix.case }} "$RUN" | tee "$RUN/comparison.txt"
+        run: |
+          # instantaneous final fields first (the converged answer if the residual controls are met) ...
+          T=$(ls "$RUN/case" | grep -E '^[0-9]+
+      - name: Upload logs and results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: openfoam-${{ matrix.variant }}
+          path: |
+            ${{ env.RUN }}/comparison.json
+            ${{ env.RUN }}/comparison.txt
+            ${{ env.RUN }}/comparison_inst.json
+            ${{ env.RUN }}/comparison_inst.txt
+            ${{ env.RUN }}/case/stopped_by_budget
+            ${{ env.RUN }}/case/Allrun
+            ${{ env.RUN }}/browser.json
+            ${{ env.RUN }}/case/log.*
+            ${{ env.RUN }}/case/allrun.out
+            ${{ env.RUN }}/case/postProcessing/**
+            ${{ env.RUN }}/case/system/**
+            ${{ env.RUN }}/case/constant/fvOptions
+            ${{ env.RUN }}/case/constant/turbulenceProperties
+            ${{ env.RUN }}/case/[1-9]*/*
+          if-no-files-found: warn
+ | sort -n | tail -1); mkdir -p "$RUN/mean.hold"
+          mv "$RUN/case/$T"/*Mean* "$RUN/mean.hold/" 2>/dev/null || true
+          node verification/openfoam/of.mjs compare ${{ matrix.case }} "$RUN" > "$RUN/comparison_inst.txt"; mv "$RUN/comparison.json" "$RUN/comparison_inst.json"
+          mv "$RUN/mean.hold"/* "$RUN/case/$T/" 2>/dev/null || true
+          # ... then the time-averaged fields (as in rounds 1-2) when they exist
+          node verification/openfoam/of.mjs compare ${{ matrix.case }} "$RUN" | tee "$RUN/comparison.txt"
       - name: Upload logs and results
         if: always()
         uses: actions/upload-artifact@v4
