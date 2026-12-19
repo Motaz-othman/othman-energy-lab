@@ -46,6 +46,7 @@
 <figure class="lfig wide"><a href="4B.svg"><img src="4B.svg" alt="Water screening calculation at 121.5 kW and 89 L/min: 19.6 K rise, 35 °C supply to about 54.6 °C return" width="900" height="136" loading="lazy"></a><figcaption><b>Fig. 3.4B</b> Water screening calculation at 121.5 kW. Use density 1.00 kg/L and specific heat 4.18 kJ/(kg·K).</figcaption></figure>
 <p class="eq">ΔT = Q ÷ (ρ × flow × c<sub>p</sub>) = 121.5 ÷ (1.00 × 89/60 × 4.18) = 19.6 K</p>
 <p>Add this rise to 35 °C. The result estimates return temperature. Obtain the approved return limit and fluid properties before selection.</p>
+<p><b>Note.</b> Lenovo Table 27 specifies rack flow and pressure drop at each supply temperature. The return temperatures shown here are calculated using the project’s 121.5 kW liquid heat load and assumed water properties. Confirm the coolant composition and allowable return temperature with the equipment manufacturer.</p>
 <p>At 45 °C the required flow almost doubles and the rack pressure loss rises to 126.9 kPa. A warmer plant setpoint can force a larger pump and CDU. [3, 5]</p>
 
 <h2 id="zones">3.5 Group the racks into cooling zones</h2>
@@ -64,6 +65,12 @@
 <figure class="lfig wide"><a href="6A.svg"><img src="6A.svg" alt="One circuit: CDU outlet, supply header, hose set, rack, rack outlet, return hose, return header, CDU inlet" width="900" height="245" loading="lazy"></a><figcaption><b>Fig. 3.6A</b> Follow one supply and return circuit between the CDU ports. Confirm which hoses and couplings the rack rating includes.</figcaption></figure>
 <figure class="lfig wide"><a href="6B.svg"><img src="6B.svg" alt="Example external pressure budget at 2,136 L/min: rack 33.8, hoses 15, pipes 25, valves 10, reserve 11.2, total 95 kPa" width="900" height="156" loading="lazy"></a><figcaption><b>Fig. 3.6B</b> Example external pressure budget at 2,136 L/min per zone. Only the 33.8 kPa rack term comes from Table 27. [3]</figcaption></figure>
 <p>Assume the hose pair lies outside the published rack boundary. Replace the other allowances with calculated pipe losses and supplier curves at each segment’s flow. The CDU must deliver <b>95 kPa external differential</b> after internal losses at the specified filter condition.</p>
+<p>The CDUs operate hydraulically in parallel. Each operating CDU must provide the required external differential pressure at its own flow. Differential pressure is not divided by the number of operating pumps.</p>
+<ul>
+<li>Three operating CDUs: 712 L/min each</li>
+<li>One CDU isolated: 1,068 L/min each</li>
+<li>Common external differential pressure requirement: 95 kPa, with individual branch losses accounted for separately</li>
+</ul>
 <div class="tw"><table>
 <tr><th>External hydraulic power</th><th>Calculation</th></tr>
 <tr><td>Zone flow</td><td>2,136 ÷ 60,000 = 0.0356 m³/s</td></tr>
@@ -81,6 +88,7 @@
 </table></div>
 <figure class="lfig wide"><a href="7B.svg"><img src="7B.svg" alt="Use of example CDU capacity with one unit isolated: heat 91.1%, flow 92.9%" width="900" height="163" loading="lazy"></a><figcaption><b>Fig. 3.7B</b> Use of example capacity with one CDU isolated. Both limits must pass simultaneously.</figcaption></figure>
 <p>Five independent banks require 15 units under these assumptions. Request performance at the actual fluid, approach, filter condition and available pressure. Test the controls through isolation and restart. Common headers, power and controls still need a separate failure review.</p>
+<p><b>Note.</b> Confirm thermal capacity, coolant flow and available external differential pressure simultaneously at the selected operating temperatures, coolant concentration and filter condition.</p>
 <form class="lcalc" id="calc">
 <p><b>Check one zone with one CDU isolated</b></p>
 <div class="lin">
@@ -102,7 +110,7 @@ function update(){
  if(fields.some(el=>!el.validity.valid)){result.textContent='Check the highlighted inputs: values within range, whole numbers for racks and units.';return}
  const [n,kw,q,m]=fields.map(el=>el.valueAsNumber),i=temp.selectedIndex,t=+temp.value;
  const v=[59,71,89,119,177][i],dp=[2.3,3.2,4.9,8.5,18.4][i]*6.894757,heat=n*121.5,flow=n*v,k=Math.max(up(heat/kw),up(flow/q));
- result.innerHTML='<b>'+fmt(heat)+' kW · '+fmt(flow)+' L/min per zone</b><br>'+v+' L/min per rack · '+dp.toFixed(1)+' kPa rack loss · '+(t+121.5*60/(v*4.18)).toFixed(1)+' °C estimated water return<br>With one out, each survivor carries '+fmt(heat/(m-1))+' kW and '+fmt(flow/(m-1))+' L/min.<br>'+(heat>(m-1)*kw+1e-9?'<b>Cooling shortfall.</b> ':'')+(flow>(m-1)*q+1e-9?'<b>Flow shortfall.</b> ':'')+'Minimum by heat and flow alone = <b>'+k+' duty + 1 spare</b>.<br>'+(t<=30?'Facility water at 30 °C cannot achieve this outlet through a passive exchanger.':t===35?'Verify 5 K approach and 95 kPa external duty.':'Recalculate pressure losses and verify the CDU curve at this temperature.');
+ result.innerHTML='<b>'+fmt(heat)+' kW · '+fmt(flow)+' L/min per zone</b><br>'+v+' L/min per rack · '+dp.toFixed(1)+' kPa rack loss · '+(t+121.5*60/(v*4.18)).toFixed(1)+' °C estimated water return<br>With one out, each survivor carries '+fmt(heat/(m-1))+' kW and '+fmt(flow/(m-1))+' L/min.<br>'+(heat>(m-1)*kw+1e-9?'<b>Cooling shortfall.</b> ':'')+(flow>(m-1)*q+1e-9?'<b>Flow shortfall.</b> ':'')+'Minimum by heat and flow alone = <b>'+k+' duty + 1 spare</b>.<br>'+(dp>95?'<b>Hydraulic limit.</b> The rack pressure drop alone, '+dp.toFixed(1)+' kPa, exceeds the illustrative 95 kPa external budget. Parallel CDUs each deliver the full differential, so adding units does not resolve this.':t<=30?'Facility water at 30 °C cannot achieve this outlet through a passive exchanger.':t===35?'Verify 5 K approach and 95 kPa external duty.':'Recalculate pressure losses and verify the CDU curve at this temperature.');
 }
 form.oninput=update;form.onchange=update;form.onreset=()=>setTimeout(update);form.onsubmit=e=>e.preventDefault();update();})();
 </script>
