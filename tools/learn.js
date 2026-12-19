@@ -229,6 +229,18 @@ const START={id:'start',dec:'Confirm the project requirements before any design.
  rules:['Air-cooled racks only: follow step 2, then steps 4–7.','Liquid-cooled racks (AI / GPU, direct-to-chip or immersion): follow step 3 for the liquid, and step 2 for the heat still removed by air.','Steps 1 and 4–7 apply to every project. The steps are iterative: revisit earlier decisions when calculations or vendor submittals change the loads, temperatures or equipment.'],
  docs:['Signed project brief: IT load, rack types, Tier and site'],std:['ASHRAE Guideline 0 (Owner’s Project Requirements)']};
 // lessons: one page per roadmap step (body in tools/lessons/), linked from the step and its sub-steps (path from the roadmap page)
+// narrow screens: wide drawings keep a legible minimum width and scroll sideways like the tables; print: the PDF edition (first: id of the first h2, which needs no page break)
+const LESSON_CSS=first=>`<style>
+@media (max-width:640px){.lfig.wide>a{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:10px}.lfig.wide img{min-width:600px}.lfig.wide img[width="1100"]{min-width:720px}}
+@page{size:A4;margin:14mm 14mm 16mm}
+@media print{*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{background:#fff}.sitebar,.sitefoot,.crumbs,.lnav,.lcalc,.noprint{display:none!important}
+.wrap,.art{max-width:none;padding:0;margin:0}.art p,.art li{font-size:11pt;line-height:1.45}.art table{font-size:9.5pt}
+.art h1{font-size:22pt}.art h2{break-before:page;border-top:0;padding-top:0;margin-top:0;font-size:16pt}.art h2#${first}{break-before:auto;margin-top:18px}
+.art h2,.art h3{break-after:avoid}.lfig,.tw,.art tr,.eq,.ldel{break-inside:avoid}
+.lfig img{max-height:92mm;width:auto;max-width:100%;margin:0 auto;border:0}.lfig img[width="1100"]{max-height:110mm}.lfig figcaption{font-size:9pt}
+.art a{color:inherit;text-decoration:none}.art ol a[href^="http"]::after{content:" " attr(href);font-size:8pt;color:#555;word-break:break-all}}
+</style>`;
 const LESSONS=[{n:1,slug:'step-1-basis-of-design',file:'step-1.html',title:'Step 1: Basis of Design and Loads',
   desc:'Step 1 of the data center cooling design roadmap: the IT load and phasing, rack density and the air / liquid split, site climate and free cooling, redundancy and Tier, ASHRAE air and liquid temperature limits, energy and water targets, and the Basis of Design sheet.',
   links:{'m1':'','m1-l1':'#it-load','m1-l2':'#rack-density','m1-l3':'#climate','m1-r1':'#redundancy','m1-r2':'#temperatures','m1-r3':'#targets'},
@@ -237,19 +249,13 @@ const LESSONS=[{n:1,slug:'step-1-basis-of-design',file:'step-1.html',title:'Step
   desc:'Step 2 of the data center cooling design roadmap: rack airflow, the air / liquid heat split, cooling unit options, hot and cold aisle containment, bypass and recirculation, fan wall selection with N+1, row layout, outage checks and on-site verification.',
   links:{'m2':'','m2-l1':'#cooling-units','m2-l2':'#fan-wall','m2-l3':'#cooling-units','m2-r1':'#air-paths','m2-r2':'#air-paths','m2-r3':'#air-paths','m2-r4':'#leaks'},
   thumb:'5A.svg',card:'Rack airflow, containment, bypass and recirculation, and the fan wall count for the 20 MW example, with an N+1 outage check.',
-  next:'Step 3, liquid cooling technology cooling loop (coming soon)',
-  // narrow screens: wide drawings keep a legible minimum width and scroll sideways like the tables; print: the PDF edition
-  css:`<style>
-@media (max-width:640px){.lfig.wide>a{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:10px}.lfig.wide img{min-width:600px}.lfig.wide img[width="1100"]{min-width:720px}}
-@page{size:A4;margin:14mm 14mm 16mm}
-@media print{*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-body{background:#fff}.sitebar,.sitefoot,.crumbs,.lnav,.lcalc,.noprint{display:none!important}
-.wrap,.art{max-width:none;padding:0;margin:0}.art p,.art li{font-size:11pt;line-height:1.45}.art table{font-size:9.5pt}
-.art h1{font-size:22pt}.art h2{break-before:page;border-top:0;padding-top:0;margin-top:0;font-size:16pt}.art h2#heat-path{break-before:auto;margin-top:18px}
-.art h2,.art h3{break-after:avoid}.lfig,.tw,.art tr,.eq,.ldel{break-inside:avoid}
-.lfig img{max-height:92mm;width:auto;max-width:100%;margin:0 auto;border:0}.lfig img[width="1100"]{max-height:110mm}.lfig figcaption{font-size:9pt}
-.art a{color:inherit;text-decoration:none}.art ol a[href^="http"]::after{content:" " attr(href);font-size:8pt;color:#555;word-break:break-all}}
-</style>`}];
+  css:LESSON_CSS('heat-path')},
+ {n:3,slug:'step-3-liquid-cooling-at-the-rack',file:'step-3.html',title:'Step 3: Liquid Cooling at the Rack',
+  desc:'Step 3 of the data center cooling design roadmap: direct-to-chip liquid cooling for the AI racks, rack supply temperature and dew point margin, rack flow and pressure drop from vendor data, cooling zones, pump duty, CDU selection with one unit isolated, coolant specification, commissioning and the water schedule for the plant.',
+  links:{'mt':'','m3-r2':'#rack-flow','m3-r4':'#liquid-racks','m3-r3':'#cdu','m4-r2':'#fluid','mt-r3':'#coolant-path'},
+  thumb:'4A.svg',card:'Rack flow from vendor data, cooling zones, pump duty and the CDU count for the 120 AI racks, with one unit isolated.',
+  next:'Step 4, facility water system (coming soon)',
+  css:LESSON_CSS('liquid-racks')}];
 const lessonLink=id=>{ for(const s of LESSONS) if(id in s.links) return `<p class="rlesson"><a href="${s.slug}/index.html${s.links[id]}">Read the lesson: ${s.title} →</a></p>`; return ''; };
 const list=a=>`<ul>${a.map(x=>`<li>${x}</li>`).join('')}</ul>`;
 const tags=a=>`<div class="rstd">${a.map(x=>`<span>${x}</span>`).join('')}</div>`;

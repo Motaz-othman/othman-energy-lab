@@ -1,0 +1,143 @@
+<p>Step 2 carries 14.58 MW of rack heat into the liquid loop: 120 hybrid racks in the Dallas hall. At 35 °C supply each rack needs 89 L/min. At 40 °C the requirement climbs to 119 L/min, and section 3.7 checks whether the same pumps and heat exchangers still serve the zone.</p>
+<p class="noprint">Open any drawing to enlarge it. Test the one-unit outage in <a href="#calc">section 3.7</a>. <a href="Step-3.pdf">Print edition (PDF)</a></p>
+<ul class="noprint">
+<li><a href="#liquid-racks">3.1 Which racks need liquid cooling?</a></li>
+<li><a href="#coolant-path">3.2 Trace the coolant through one rack</a></li>
+<li><a href="#supply-temperature">3.3 Set the rack supply temperature</a></li>
+<li><a href="#rack-flow">3.4 Read the rack flow requirement</a></li>
+<li><a href="#zones">3.5 Group the racks into cooling zones</a></li>
+<li><a href="#pump-duty">3.6 Calculate the pump duty</a></li>
+<li><a href="#cdu">3.7 Select the CDU bank</a></li>
+<li><a href="#fluid">3.8 Specify the fluid and test the loop</a></li>
+<li><a href="#water-schedule">3.9 Issue the water schedule for Step 4</a></li>
+</ul>
+
+<h2 id="liquid-racks">3.1 Which racks need liquid cooling?</h2>
+<p>Follow one of the 120 AI racks in the Dallas hall. At 135 kW per rack, the cold plates remove about 121.5 kW. The remaining 13.5 kW still heats the air in Step 2. [1–3]</p>
+<figure class="lfig wide"><a href="1A.svg"><img src="1A.svg" alt="Lenovo GB300 NVL72 example rack: 135 kW, about 121.5 kW to liquid through the cold plates and 13.5 kW to air" width="900" height="253" loading="lazy"></a><figcaption><b>Fig. 3.1A</b> Lenovo GB300 NVL72 example at the published approximate 90% capture fraction. [3]</figcaption></figure>
+<div class="tw"><table>
+<tr><th>Dallas schedule [1]</th><th>IT</th><th>To liquid</th><th>To air</th></tr>
+<tr><td>120 hybrid racks</td><td>16.20 MW</td><td>14.58 MW</td><td>1.62 MW</td></tr>
+<tr><td>250 conventional racks</td><td>3.75 MW</td><td>0</td><td>3.75 MW</td></tr>
+<tr class="tot"><td>Scheduled total</td><td>19.95 MW</td><td>14.58 MW</td><td>5.37 MW</td></tr>
+</table></div>
+<figure class="lfig wide"><a href="1B.svg"><img src="1B.svg" alt="Top: GPU package, cold plate, rack manifold and CDU. Bottom: immersed board in a dielectric bath, tank heat exchanger and facility circuit" width="900" height="194" loading="lazy"></a><figcaption><b>Fig. 3.1B</b> Top, direct-to-chip cooling selected for Dallas. Bottom, one single-phase immersion arrangement. [6]</figcaption></figure>
+<p>Immersion requires compatible equipment, fluid handling and a floor loading check. Retain the hybrid racks here. Keep the remaining 50 kW in the 20 MW brief unassigned until the owner identifies the equipment.</p>
+
+<h2 id="coolant-path">3.2 Trace the coolant through one rack</h2>
+<figure class="lfig wide"><a href="2A.svg"><img src="2A.svg" alt="Rear manifold: supply and return manifolds feed parallel branches to two compute trays and a switch tray; quick disconnects marked green" width="900" height="352" loading="lazy"></a><figcaption><b>Fig. 3.2A</b> Rear manifold principle. Three representative branches are shown. Actual tray flow varies with resistance. [3]</figcaption></figure>
+<figure class="lfig wide"><a href="2B.svg"><img src="2B.svg" alt="Cold plate section: heat crosses the interface and metal base into the flowing coolant" width="900" height="214" loading="lazy"></a><figcaption><b>Fig. 3.2B</b> Cold plate section. Heat crosses the interface and metal base into flowing coolant. Fin geometry is schematic.</figcaption></figure>
+<p>Check rear service clearance and hose bend radius. Lenovo Table 18 lists UQDB04 at the manifold and a 1-inch FD83 BSPP connection toward the CDU. Verify both mating halves, seals and pressure ratings on the actual order. [3]</p>
+
+<h2 id="supply-temperature">3.3 Set the rack supply temperature</h2>
+<figure class="lfig wide"><a href="3A.svg"><img src="3A.svg" alt="Counterflow plate heat exchanger inside the CDU: TCS 54.6 °C return to 35 °C supply, FWS 30 °C supply to 40 °C return; 14.6 K hot end, 5 K cold end" width="900" height="284" loading="lazy"></a><figcaption><b>Fig. 3.3A</b> Two fluids remain separate. The technology cooling system (TCS) rejects heat to the facility water system (FWS).</figcaption></figure>
+<p>Step 1 lists 30 °C facility supply and 35 °C rack supply. Their difference gives a 5 K cold-end approach. Assume negligible header heat gain and pump heat here. Section 3.4 calculates the return.</p>
+<figure class="lfig wide"><a href="3B.svg"><img src="3B.svg" alt="Temperature scale: room dew point ceiling 15 °C, facility supply 30 °C, rack supply 35 °C" width="900" height="173" loading="lazy"></a><figcaption><b>Fig. 3.3B</b> At the stated 15 °C dew point ceiling, the nominal rack supply is 20 K warmer. [1]</figcaption></figure>
+<p>Measure local dew point near the coldest exposed fittings. Verify startup and low-load temperatures. Apply the equipment supplier’s condensation margin and alarm sequence, including loss of a humidity sensor.</p>
+
+<h2 id="rack-flow">3.4 Read the rack flow requirement</h2>
+<figure class="lfig wide"><a href="4A.svg"><img src="4A.svg" alt="Required rack flow at 25, 30, 35, 40 and 45 °C supply: 59, 71, 89, 119 and 177 L/min; 35 °C marked as the Dallas selection" width="900" height="280" loading="lazy"></a><figcaption><b>Fig. 3.4A</b> Required flow for one rack at five published supply temperatures. The blue bar marks the Dallas selection. [3, Table 27]</figcaption></figure>
+<div class="tw"><table>
+<tr><th>Supply</th><th>25 °C</th><th>30 °C</th><th>35 °C</th><th>40 °C</th><th>45 °C</th></tr>
+<tr><td>Rack flow (L/min)</td><td>59</td><td>71</td><td>89</td><td>119</td><td>177</td></tr>
+<tr><td>Rack loss (psi)</td><td>2.3</td><td>3.2</td><td>4.9</td><td>8.5</td><td>18.4</td></tr>
+<tr><td>Rack loss (kPa)</td><td>15.9</td><td>22.1</td><td>33.8</td><td>58.6</td><td>126.9</td></tr>
+</table></div>
+<figure class="lfig wide"><a href="4B.svg"><img src="4B.svg" alt="Water screening calculation at 121.5 kW and 89 L/min: 19.6 K rise, 35 °C supply to about 54.6 °C return" width="900" height="136" loading="lazy"></a><figcaption><b>Fig. 3.4B</b> Water screening calculation at 121.5 kW. Use density 1.00 kg/L and specific heat 4.18 kJ/(kg·K).</figcaption></figure>
+<p class="eq">ΔT = Q ÷ (ρ × flow × c<sub>p</sub>) = 121.5 ÷ (1.00 × 89/60 × 4.18) = 19.6 K</p>
+<p>Add this rise to 35 °C. The result estimates return temperature. Obtain the approved return limit and fluid properties before selection.</p>
+<p>At 45 °C the required flow almost doubles and the rack pressure loss rises to 126.9 kPa. A warmer plant setpoint can force a larger pump and CDU. [3, 5]</p>
+
+<h2 id="zones">3.5 Group the racks into cooling zones</h2>
+<figure class="lfig wide"><a href="5A.svg"><img src="5A.svg" alt="Hall plan: five cooling zones, each serving the two rows of 12 hybrid racks in one Step 2 row pair" width="900" height="292" loading="lazy"></a><figcaption><b>Fig. 3.5A</b> Each zone serves the two groups of 12 hybrid racks in one Step 2 row pair. Conventional racks are omitted. [2]</figcaption></figure>
+<div class="tw"><table>
+<tr><th>Boundary</th><th>Hybrid racks</th><th>Liquid heat</th><th>TCS flow</th></tr>
+<tr><td>One rack</td><td>1</td><td>121.5 kW</td><td>89 L/min</td></tr>
+<tr><td>One row</td><td>12</td><td>1,458 kW</td><td>1,068 L/min</td></tr>
+<tr><td>One pair</td><td>24</td><td>2,916 kW</td><td>2,136 L/min</td></tr>
+<tr class="tot"><td>Hall</td><td>120</td><td>14,580 kW</td><td>10,680 L/min</td></tr>
+</table></div>
+<figure class="lfig wide"><a href="5B.svg"><img src="5B.svg" alt="Zone supply and return headers feeding two parallel rows" width="900" height="174" loading="lazy"></a><figcaption><b>Fig. 3.5B</b> Zone headers. Add the flows of parallel rows. Use the highest-loss complete path for pump pressure.</figcaption></figure>
+<p>Allow accessible isolation on both sides of each branch, vents at high points and drains at low points. Balance at the farthest rack with all branches open. Confirm the installed rack mix at each expansion phase.</p>
+
+<h2 id="pump-duty">3.6 Calculate the pump duty</h2>
+<figure class="lfig wide"><a href="6A.svg"><img src="6A.svg" alt="One circuit: CDU outlet, supply header, hose set, rack, rack outlet, return hose, return header, CDU inlet" width="900" height="245" loading="lazy"></a><figcaption><b>Fig. 3.6A</b> Follow one supply and return circuit between the CDU ports. Confirm which hoses and couplings the rack rating includes.</figcaption></figure>
+<figure class="lfig wide"><a href="6B.svg"><img src="6B.svg" alt="Example external pressure budget at 2,136 L/min: rack 33.8, hoses 15, pipes 25, valves 10, reserve 11.2, total 95 kPa" width="900" height="156" loading="lazy"></a><figcaption><b>Fig. 3.6B</b> Example external pressure budget at 2,136 L/min per zone. Only the 33.8 kPa rack term comes from Table 27. [3]</figcaption></figure>
+<p>Assume the hose pair lies outside the published rack boundary. Replace the other allowances with calculated pipe losses and supplier curves at each segment’s flow. The CDU must deliver <b>95 kPa external differential</b> after internal losses at the specified filter condition.</p>
+<div class="tw"><table>
+<tr><th>External hydraulic power</th><th>Calculation</th></tr>
+<tr><td>Zone flow</td><td>2,136 ÷ 60,000 = 0.0356 m³/s</td></tr>
+<tr class="tot"><td>Power delivered outside CDU</td><td>95 kPa × 0.0356 m³/s = 3.38 kW</td></tr>
+</table></div>
+<p>For electrical demand include the exchanger, filter and internal piping losses, then divide hydraulic power by combined pump, motor and drive efficiency. Check static fill pressure and component limits separately.</p>
+
+<h2 id="cdu">3.7 Select the CDU bank</h2>
+<figure class="lfig wide"><a href="7A.svg"><img src="7A.svg" alt="Three parallel CDUs on the TCS headers of one 24-rack zone, one shown isolated" width="900" height="300" loading="lazy"></a><figcaption><b>Fig. 3.7A</b> Three parallel liquid-to-liquid CDUs in one zone. Facility connections omitted. Check valves and isolation must prevent reverse flow.</figcaption></figure>
+<div class="tw"><table>
+<tr><th>Per operating CDU</th><th>Thermal duty</th><th>Secondary flow</th></tr>
+<tr><td>Three sharing</td><td>972 kW</td><td>712 L/min</td></tr>
+<tr><td>One isolated</td><td>1,458 kW</td><td>1,068 L/min</td></tr>
+<tr><td>Illustrative offer at 5 K approach</td><td>1,600 kW</td><td>1,150 L/min at 95 kPa</td></tr>
+</table></div>
+<figure class="lfig wide"><a href="7B.svg"><img src="7B.svg" alt="Use of example CDU capacity with one unit isolated: heat 91.1%, flow 92.9%" width="900" height="163" loading="lazy"></a><figcaption><b>Fig. 3.7B</b> Use of example capacity with one CDU isolated. Both limits must pass simultaneously.</figcaption></figure>
+<p>Five independent banks require 15 units under these assumptions. Request performance at the actual fluid, approach, filter condition and available pressure. Test the controls through isolation and restart. Common headers, power and controls still need a separate failure review.</p>
+<form class="lcalc" id="calc">
+<p><b>Check one zone with one CDU isolated</b></p>
+<div class="lin">
+<label>Rack supply (°C)<select><option>25</option><option>30</option><option selected>35</option><option>40</option><option>45</option></select></label>
+<label>Hybrid racks<input type="number" value="24" min="1" max="120" step="1"></label>
+<label>Net kW per CDU<input type="number" value="1600" min="1" max="10000" step="any"></label>
+<label>L/min per CDU<input type="number" value="1150" min="1" max="20000" step="any"></label>
+<label>Installed CDUs<input type="number" value="3" min="2" max="100" step="1"></label>
+</div>
+<output aria-live="polite"></output>
+<button class="btn" type="reset">Restore Dallas values</button>
+<p>Try 40 °C. Two surviving units provide 2,300 L/min against a demand of 2,856 L/min. Check the new external head and exchanger performance before accepting a revised count.</p>
+</form>
+<script>
+(()=>{const form=document.getElementById('calc'),temp=form.querySelector('select'),fields=[...form.querySelectorAll('input')],result=form.querySelector('output');
+fields.forEach(el=>{el.required=true});
+const fmt=x=>x.toLocaleString('en-US',{maximumFractionDigits:1}),up=x=>Math.ceil(x-1e-9);
+function update(){
+ if(fields.some(el=>!el.validity.valid)){result.textContent='Check the highlighted inputs: values within range, whole numbers for racks and units.';return}
+ const [n,kw,q,m]=fields.map(el=>el.valueAsNumber),i=temp.selectedIndex,t=+temp.value;
+ const v=[59,71,89,119,177][i],dp=[2.3,3.2,4.9,8.5,18.4][i]*6.894757,heat=n*121.5,flow=n*v,k=Math.max(up(heat/kw),up(flow/q));
+ result.innerHTML='<b>'+fmt(heat)+' kW · '+fmt(flow)+' L/min per zone</b><br>'+v+' L/min per rack · '+dp.toFixed(1)+' kPa rack loss · '+(t+121.5*60/(v*4.18)).toFixed(1)+' °C estimated water return<br>With one out, each survivor carries '+fmt(heat/(m-1))+' kW and '+fmt(flow/(m-1))+' L/min.<br>'+(heat>(m-1)*kw+1e-9?'<b>Cooling shortfall.</b> ':'')+(flow>(m-1)*q+1e-9?'<b>Flow shortfall.</b> ':'')+'Minimum by heat and flow alone = <b>'+k+' duty + 1 spare</b>.<br>'+(t<=30?'Facility water at 30 °C cannot achieve this outlet through a passive exchanger.':t===35?'Verify 5 K approach and 95 kPa external duty.':'Recalculate pressure losses and verify the CDU curve at this temperature.');
+}
+form.oninput=update;form.onchange=update;form.onreset=()=>setTimeout(update);form.onsubmit=e=>e.preventDefault();update();})();
+</script>
+
+<h2 id="fluid">3.8 Specify the fluid and test the loop</h2>
+<figure class="lfig wide"><a href="8A.svg"><img src="8A.svg" alt="Wetted path: approved fill, filter, CDU exchanger, rack manifold; identify every wetted metal, hose, seal and coupling before filling" width="900" height="184" loading="lazy"></a><figcaption><b>Fig. 3.8A</b> Compatibility review from fill point to rack. Filter location and service bypass follow the approved CDU design. [3, 4]</figcaption></figure>
+<div class="tw"><table>
+<tr><th>Item</th><th>Evidence required before filling</th></tr>
+<tr><td>Fluid</td><td>Approved product, concentration and batch certificate</td></tr>
+<tr><td>Filtration</td><td>Particle rating, clean loss and change-out differential</td></tr>
+<tr><td>Materials</td><td>Rack, CDU and hose supplier compatibility statements</td></tr>
+<tr><td>Sampling</td><td>Baseline chemistry, test limits and maintenance interval</td></tr>
+</table></div>
+<p>Lenovo’s general Neptune guidance describes 50 µm filtration for its water procedure. Confirm the actual rack and CDU requirements before specifying a filter. For PG25, recalculate heat capacity, viscosity losses and pump duty at operating temperature. [4]</p>
+<figure class="lfig wide"><a href="8B.svg"><img src="8B.svg" alt="Leak sensing cables at the rack manifold and CDU base; identify zone, alarm operator, apply approved isolation sequence" width="900" height="207" loading="lazy"></a><figcaption><b>Fig. 3.8B</b> Test each sensor and verify its location at the controls workstation. Coordinate isolation with IT load protection.</figcaption></figure>
+<p>Flush with sensitive equipment isolated per supplier procedure. Verify cleanliness and tightness, fill, vent, balance, then record filter differential and coolant chemistry. Test pump transfer and high temperature alarms under a controlled load.</p>
+
+<h2 id="water-schedule">3.9 Issue the water schedule for Step 4</h2>
+<figure class="lfig wide"><a href="9A.svg"><img src="9A.svg" alt="Facility water 30 °C to 40 °C through the CDU bank; rack circuits 35 °C supply, 54.6 °C return" width="900" height="216" loading="lazy"></a><figcaption><b>Fig. 3.9A</b> Step 4 receives a 14.58 MW liquid load before auxiliary heat. A 10 K facility rise is an example plant assumption.</figcaption></figure>
+<div class="tw"><table>
+<tr><th>Water basis</th><th>One zone</th><th>Hall</th></tr>
+<tr><td>Liquid heat</td><td>2.916 MW</td><td>14.58 MW</td></tr>
+<tr><td>TCS at 35 °C</td><td>35.6 L/s</td><td>178.0 L/s</td></tr>
+<tr><td>FWS at 30 °C</td><td>69.8 L/s</td><td>348.8 L/s</td></tr>
+</table></div>
+<p class="eq">Facility flow = 14,580 ÷ (4.18 × 10) = 348.8 L/s</p>
+<p>Add heat entering the fluid from pumps and other equipment. Carry the 5.37 MW air load separately to the colder coil circuit.</p>
+<figure class="lfig wide"><a href="9B.svg"><img src="9B.svg" alt="Release sequence: rack data sheet, hydraulic schedule, CDU selection, Step 4 plant load" width="900" height="136" loading="lazy"></a><figcaption><b>Fig. 3.9B</b> Release after vendor review of peak duty, fluid specification, outage response and operating limits.</figcaption></figure>
+<p class="noprint">Try it: <a href="../../../data-centers/rack-cooling/">Liquid Rack Cooling →</a></p>
+<h3>References</h3>
+<ol>
+<li><a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-1-basis-of-design/#bod">Othman Energy Lab · Step 1, Basis of Design sheet</a></li>
+<li><a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-2-air-distribution-containment/#layout">Othman Energy Lab · Step 2, Air Distribution and Containment · §2.8 row pairs</a></li>
+<li><a href="https://lenovopress.lenovo.com/lp2357-lenovo-nvidia-gb300-nvl72-rack-scale-ai#table-temperature-lpm-and-psi-values">Lenovo Press LP2357, Lenovo NVIDIA GB300 NVL72 · Cooling, Table 18 (liquid cooling manifold) and Table 27 (temperature, LPM and psi values)</a></li>
+<li><a href="https://lenovopress.lenovo.com/lp2018-lenovo-neptune-direct-water-cooling-standards#water-quality">Lenovo Press LP2018, Lenovo Neptune Direct Water-Cooling Standards · Water quality</a></li>
+<li><a href="https://www.oenergylab.com/articles/gb300-nvl72-liquid-cooling/">Othman Energy Lab · NVIDIA GB300 NVL72 liquid cooling: coolant flow, supply temperature and minimum flow</a></li>
+<li><a href="https://www.energy.gov/sites/default/files/2024-07/best-practice-guide-data-center-design_0.pdf">US DOE / NREL · Best Practices Guide for Energy-Efficient Data Center Design (rev. July 2024), §5.6 Direct liquid cooling</a></li>
+</ol>
