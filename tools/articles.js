@@ -1,8 +1,9 @@
 // Articles: writes articles/index.html and articles/<slug>/index.html from the content below (one template).
-// Usage: node tools/articles.js   (then node tools/build.js to refresh the sitemap)
+// Usage: node tools/articles.js   (the sitemap and llms.txt follow automatically at the next npm run build)
 const fs=require('fs'), path=require('path');
 const ROOT=path.join(__dirname,'..','public'), B='https://www.oenergylab.com/';
-const PERSON={'@id':B+'about/#mutaz-othman'}, ORG={'@id':B+'#org'};
+// author as shown on every article ("By Eng. Mutaz Othman"): name and profile URL inline, so each page's markup stands on its own
+const PERSON={'@type':'Person','@id':B+'about/#mutaz-othman',name:'Mutaz Othman',url:B+'about/'}, ORG={'@id':B+'#org'};
 const GA=`<!-- Google tag (gtag.js) -->
 <script async src="https://www.googletagmanager.com/gtag/js?id=GTM-WMV8R23W"></script>
 <script>
@@ -17,8 +18,8 @@ const table=(head,rows)=>`<div class="tw"><table><thead><tr>${head.map(h=>`<th>$
 const ARTICLES=[
 {slug:'how-to-use-cooling-plant-selector', keep:true, date:'2026-11-22', tool:['Cooling Plant Selector','data-centers/cooling-plant/'],
  title:'How to use the Cooling Plant Selector',
- desc:'Step-by-step guide to the free Cooling Plant Selector: choose the city, enter the IT load and loop temperatures, read the ranked cooling plants, the design cases, energy, water, carbon and cost, and export a PDF or Excel report.',
- body:`<p>The <a href="../../data-centers/cooling-plant/index.html">Cooling Plant Selector</a> compares seven cooling plants for a data hall with a liquid cooling loop and an air cooling loop, hour by hour over a full weather year (8,760 hours): air-cooled chillers, alone, with free-cooling dry coolers, or with dry coolers and adiabatic pre-cooling; and water-cooled chillers with cooling towers, adiabatic coolers, hybrid dry coolers and towers, or dry coolers only (no water), each with plate heat exchanger free cooling. It reports cooling electricity, annual PUE and ASHRAE 90.4 MLC, the electrical peak, water use, carbon emissions, and running and initial cost, and recommends one system for each water case: TSE available, TSE limited and no water. This guide walks through the inputs and how to read the results.</p>
+ desc:'Guide to the free Cooling Plant Selector: pick a city, set the IT load and loop temperatures, then compare seven cooling plants by energy, water, carbon, pPUE and cost.',
+ body:`<p>The <a href="../../data-centers/cooling-plant/">Cooling Plant Selector</a> compares seven cooling plants for a data hall with a liquid cooling loop and an air cooling loop, hour by hour over a full weather year (8,760 hours): air-cooled chillers, alone, with free-cooling dry coolers, or with dry coolers and adiabatic pre-cooling; and water-cooled chillers with cooling towers, adiabatic coolers, hybrid dry coolers and towers, or dry coolers only (no water), each with plate heat exchanger free cooling. It reports cooling electricity, annual PUE and ASHRAE 90.4 MLC, the electrical peak, water use, carbon emissions, and running and initial cost, and recommends one system for each water case: TSE available, TSE limited and no water. This guide walks through the inputs and how to read the results.</p>
 <h2>1. Choose the weather</h2>
 <p>Pick one of the 33 built-in data center cities in the <b>City</b> tab: Gulf cities (Dubai, Abu Dhabi, Riyadh, Jeddah, Dammam, Manama), major US markets (Northern Virginia, Dallas, Phoenix, Atlanta, Columbus, Silicon Valley, Hillsboro, Reno and others), Europe and Asia-Pacific. Each city loads its airport station's measured typical year (TMYx 2011–2025, 8,760 hours) and its ASHRAE 2025 design conditions. For another site, use the <b>Weather file</b> tab to upload an EPW file or a CSV with hourly dry-bulb and humidity; a sample CSV shows the format.</p>
 <h2>2. Enter the data hall load</h2>
@@ -48,13 +49,14 @@ const ARTICLES=[
   [`How are the carbon emissions calculated?`,`Annual cooling electricity × the local grid emission factor, plus water × the energy to supply it (3.5 kWh/m³ for Gulf desalination) × the grid factor, plus refrigerant leakage × its GWP.`]]},
 
 {slug:'how-to-use-low-carbon-cooling-selector', date:'2026-11-24', tool:['Low-Carbon Cooling Selector','data-centers/low-carbon-cooling/'],
+ related:[['Cooling Plant Selector: energy, water, peak power and cost of the same plants','data-centers/cooling-plant/'],['Cooling Plant Benchmarks: 33 cities','data-centers/benchmarks/'],['ASHRAE 90.4 MLC: limits by climate zone','articles/ashrae-90-4-mlc/'],['Roadmap step 1: energy and water targets','learn/data-center-cooling-roadmap/step-1-basis-of-design/#targets']],
  title:'How to use the Low-Carbon Cooling Selector',
- desc:'Step-by-step guide to the free Low-Carbon Cooling Selector: pick the city, compare seven data center cooling plants or enter your own numbers, and read the yearly CO2 from electricity, water supply and refrigerant leakage.',
- body:`<p>The <a href="../../data-centers/low-carbon-cooling/index.html">Low-Carbon Cooling Selector</a> finds the data center cooling system with the lowest carbon and gives its yearly emissions in tonnes of CO₂ equivalent. It adds three sources: the electricity the cooling plant uses, the energy needed to supply its water, and the refrigerant that leaks from the chillers.</p>
+ desc:'Guide to the free Low-Carbon Cooling Selector: yearly CO₂e of data center cooling from electricity, water and refrigerant leakage, for seven plants or your own data.',
+ body:`<p>The <a href="../../data-centers/low-carbon-cooling/">Low-Carbon Cooling Selector</a> finds the data center cooling system with the lowest carbon and gives its yearly emissions in tonnes of CO₂ equivalent. It adds three sources: the electricity the cooling plant uses, the energy needed to supply its water, and the refrigerant that leaks from the chillers.</p>
 <h2>1. Choose the location</h2>
 <p>Pick the city. Its grid emission factor and water supply energy fill in automatically: US cities use the EPA eGRID subregion rates, Sydney the Australian National Greenhouse Accounts factors, other countries Our World in Data / Ember. Type your own values to replace them, for example a green-power contract.</p>
 <h2>2. Compare systems or enter your own numbers</h2>
-<ul><li><b>Compare systems</b>: enter the cooling load, average load and liquid-cooled share. The tool runs seven cooling plants over the city's measured weather year, the same model as the <a href="../../data-centers/cooling-plant/index.html">Cooling Plant Selector</a>.</li>
+<ul><li><b>Compare systems</b>: enter the cooling load, average load and liquid-cooled share. The tool runs seven cooling plants over the city's measured weather year, the same model as the <a href="../../data-centers/cooling-plant/">Cooling Plant Selector</a>.</li>
 <li><b>My own numbers</b>: enter the yearly cooling electricity, water use and refrigerant charge of your system, from the design, a utility bill or the BMS.</li></ul>
 <h2>3. Set the refrigerant</h2>
 <p>Choose the refrigerant and its yearly leak rate, and the charge per kW for water-cooled and air-cooled chillers. Low-GWP refrigerants such as R-1234ze(E) remove almost all of the leakage share.</p>
@@ -65,9 +67,10 @@ const ARTICLES=[
   [`Does it include the IT equipment?`,`No. Only the cooling system: chillers, heat-rejection fans, pumps, CRAH, fan walls and CDUs. IT electricity and UPS losses are not included.`]]},
 
 {slug:'how-to-use-peak-shaving-tank', date:'2026-11-24', tool:['Peak Shaving Tank','data-centers/peak-shaving-tank/'],
+ related:[['How to size a chilled-water ride-through tank','articles/ride-through-tank-sizing/'],['Cooling Plant Selector','data-centers/cooling-plant/'],['Cooling towers vs adiabatic vs dry coolers','articles/cooling-towers-vs-adiabatic-vs-dry-coolers/'],['Roadmap step 3: heat rejection plant','learn/data-center-cooling-roadmap/#m3']],
  title:'How to use the Peak Shaving Tank',
- desc:'Step-by-step guide to the free Peak Shaving Tank: size a chilled-water tank that covers the rare hottest hours, so the cooling plant and its electrical supply can be rated for a lower design temperature.',
- body:`<p>A cooling plant is rated for the extreme hottest hour at full IT load, a condition that rarely happens. The <a href="../../data-centers/peak-shaving-tank/index.html">Peak Shaving Tank</a> sizes a chilled-water tank that covers those few hours, so the chillers and their electrical supply can be rated lower. The tank recharges during the night.</p>
+ desc:'Guide to the free Peak Shaving Tank: size a chilled-water tank for the rare hottest hours, so the cooling plant and its electrical supply can be rated lower.',
+ body:`<p>A cooling plant is rated for the extreme hottest hour at full IT load, a condition that rarely happens. The <a href="../../data-centers/peak-shaving-tank/">Peak Shaving Tank</a> sizes a chilled-water tank that covers those few hours, so the chillers and their electrical supply can be rated lower. The tank recharges during the night.</p>
 <h2>1. Choose the weather</h2>
 <p>Pick one of the built-in cities, which load the measured hourly year and the ASHRAE design conditions of the main airport, or upload an EPW or CSV weather file.</p>
 <h2>2. Enter the load and plant</h2>
@@ -89,10 +92,11 @@ const ARTICLES=[
   [`Is this the same as a ride-through tank?`,`No. A ride-through tank covers a few minutes of full cooling during a power changeover. A peak shaving tank covers the extreme-weather hours and lets the plant be rated lower. A reserve can be kept full for ride-through.`]]},
 
 {slug:'how-to-use-duct-sizing-calculator', date:'2026-12-14', tool:['Duct Sizing Calculator','hvac/duct-sizing/'],
+ related:[['HVAC tools','hvac/'],['How the Data Hall Airflow Simulation works','articles/how-the-airflow-simulation-works/']],
  title:'How to use the Duct Sizing Calculator',
- desc:'Step-by-step guide to the free Duct Sizing Calculator: tick any two of flow rate, head loss, velocity and equivalent diameter, size round and rectangular ducts, with typical design values and the ASHRAE equations used.',
+ desc:'Guide to the free Duct Sizing Calculator: size round and rectangular ducts from any two of airflow, friction, velocity and diameter, with ASHRAE equations.',
  caption:'Flow rate and head loss ticked; velocity and diameter calculated (I-P units)',
- body:`<p>A duct has four linked values: <b>flow rate</b>, <b>head loss</b> (friction loss per length), <b>velocity</b> and <b>equivalent diameter</b>. In the <a href="../../hvac/duct-sizing/index.html">Duct Sizing Calculator</a> you tick any two boxes, enter their values, and the calculator works out the other two as you type.</p>
+ body:`<p>A duct has four linked values: <b>flow rate</b>, <b>head loss</b> (friction loss per length), <b>velocity</b> and <b>equivalent diameter</b>. In the <a href="../../hvac/duct-sizing/">Duct Sizing Calculator</a> you tick any two boxes, enter their values, and the calculator works out the other two as you type.</p>
 <h2>How to use it</h2>
 <ol><li>Enter the air temperature and the elevation (the defaults, 20 °C / 68 °F at sea level, are standard air) and pick the duct material.</li>
 <li>Tick and enter the flow rate.</li>
@@ -121,10 +125,13 @@ ${table(['Duct','Friction rate','Velocity'],[
 <p><i>Screening-level sizing; confirm with the project specification, the duct construction standard and the fitting data you use.</i></p>`},
 
 {slug:'how-the-airflow-simulation-works', date:'2026-12-16', tool:['Data Hall Airflow Simulation','data-centers/airflow-simulation/'],
+ seoTitle:'Data hall airflow simulation method: FFD, RCI, RTI',
+ related:[['Liquid Rack Cooling: the liquid-cooled share of the hall','data-centers/rack-cooling/'],['Cooling Plant Selector: the plant behind the fan walls','data-centers/cooling-plant/'],['Duct Sizing Calculator','hvac/duct-sizing/'],['Roadmap step 2: cooling units, distribution and containment','learn/data-center-cooling-roadmap/#m2']],
+ updated:'2026-12-19',
  title:'How the Data Hall Airflow Simulation works',
- desc:'The method behind the free Data Hall Airflow Simulation: the fan wall, rack and containment model, the modified Fast Fluid Dynamics solver, RCI, RTI, bypass and recirculation, the assumptions and limits, and a worked 400 kW example.',
+ desc:'How the free Data Hall Airflow Simulation works: rack and containment model, modified FFD solver, RCI and RTI, limits, verification status and a 400 kW example.',
  caption:'Default hall after a run: hot-aisle containment, racks coloured by inlet temperature',
- body:`<p>The <a href="../../data-centers/airflow-simulation/index.html">Data Hall Airflow Simulation</a> builds a 3D model of a fan wall data hall from your inputs and solves the airflow and air temperature with the Fast Fluid Dynamics (FFD) method, an open-source solver for indoor airflow. The C solver is compiled to WebAssembly and runs in a background thread of your browser, so the page stays usable and nothing leaves your computer. This article explains the model, the solver, the results and their limits, with a worked example.</p>
+ body:`<p>The <a href="../../data-centers/airflow-simulation/">Data Hall Airflow Simulation</a> builds a 3D model of a fan wall data hall from your inputs and solves the airflow and air temperature with the Fast Fluid Dynamics (FFD) method, an open-source solver for indoor airflow. The C solver is compiled to WebAssembly and runs in a background thread of your browser, so the page stays usable and nothing leaves your computer. This article explains the model, the solver, the results and their limits, with a worked example.</p>
 <h2>The model</h2>
 <p>The fan wall is one wall of the hall, or two opposite walls (units running and standby are then per side, and the cold aisles stay open at both ends; end doors close the hot aisles only). By default the hall sizes itself to the layout: 3 m from the fan wall to the rows and 1.2 m at the other ends, both adjustable under Advanced, and wide enough for the fan wall units. Each unit has its real width and discharge height (the defaults, 2.2 m wide discharging from 0.1 to 3.6 m, are typical of a fan wall unit of about 10 m³/s; larger units are about 3.0 m and 4.0 m wide for up to about 30 and 40 m³/s). The units stand side by side in the middle of the fan wall and the rest of the wall is solid, so the discharge velocity, and with it the air path near the wall, follows the real unit face. Each running unit is a supply opening with uniform velocity (airflow per unit ÷ opening area) at the supply temperature; standby units are closed. Each rack is a solid block: its front face draws the rack airflow, q = P ÷ (ρ · c<sub>p</sub> · ΔT), from the room, and its back face blows the same airflow back at the area-averaged inlet temperature plus ΔT. This rack model follows Han, Tian, VanGilder, Zuo and Faulkner (2021). The air returns through the ceiling above each hot aisle, with or without containment, and never next to the fan wall, so the supply air must pass the racks before it can leave. Containment panels are thin solid walls with a share of their area left open for leakage (2, 5 or 10 %). Leakage through missing blanking panels and cable gaps inside the racks is set by the same level: 2, 5 or 10 % of the rack airflow is exhaust air drawn back to the server intakes, which raises the server intake by about 0.2, 0.6 or 1.3 K above the air in front of the rack. Building columns and overhead cable trays can be added as solid blocks. The unit failure option switches off one running unit on the first fan wall and either starts a standby unit or leaves it off, to check N+1.</p>
 <h2>Pressure</h2>
@@ -158,11 +165,28 @@ ${table(['Duct','Friction rate','Velocity'],[
     <tr><td>Airflow supplied, 3 units</td><td>63,570 cfm (30 m³/s)</td></tr>
     <tr><td>Airflow ratio</td><td>1.09</td></tr>
   </tbody>
-</table></div>`},
+</table></div>
+
+<h2>Verification and validation status</h2>
+<p>Numerical verification of the default hall was completed on 18 December 2026: a time-step study, a three-grid study at a constant step and a convergence assessment. Every run reports its energy and mass balance, each pass or fail at 2 %. Automated tests cover the grid, the boundary conditions, conservation, the result metrics and the exports. With the default inputs on the Quick grid, the run converges in 250 steps with RCI HI and RCI LO of 100 % and RTI of 92 % (checked 19 December 2026).</p>
+<p>The tool has <b>not yet been validated against measurements</b>. Two comparison cases are planned: Wibron, Ljung and Lundström (2018), a data center CFD model with validating experiments, and Kuzay et al. (2022), a numerical and experimental dataset for a retrofitted data center. Until that comparison is published it is a screening model: verify detailed design with full CFD.</p>
+
+<h2>References</h2>
+<ul>
+  <li>Fast Fluid Dynamics (FFD) program, Purdue University / University of Miami, distributed with the LBNL Modelica Buildings Library.</li>
+  <li>Han, Tian, VanGilder, Zuo and Faulkner (2021), Energy and Buildings 230, 110599: the rack model.</li>
+  <li>Herrlin: the Rack Cooling Index (RCI HI and RCI LO).</li>
+  <li>Tozer, Kurkjian and Salim (2009): bypass from the return temperature.</li>
+  <li>ASHRAE thermal guidelines for data processing environments: the A1 and A2 inlet ranges.</li>
+  <li>E. Wibron, A.-L. Ljung, T. S. Lundström, “Computational Fluid Dynamics Modeling and Validating Experiments of Airflow in a Data Center”, Energies 11(3), 644, 2018.</li>
+  <li>M. Kuzay et al., “Numerical and experimental dataset for a retrofitted data center”, Data in Brief 45, 108587, 2022.</li>
+</ul>`},
 {slug:'ride-through-tank-sizing', date:'2026-11-22', tool:['Ride-Through Tank','data-centers/ride-through-tank/'],
+ seoTitle:'How to size a ride-through chilled-water tank',
+ related:[['How to use the Peak Shaving Tank','articles/how-to-use-peak-shaving-tank/'],['Liquid Rack Cooling: how long racks survive a CDU pump trip','data-centers/rack-cooling/'],['Cooling Plant Selector','data-centers/cooling-plant/'],['Roadmap step 4: calculations and verification','learn/data-center-cooling-roadmap/#m4']],
  title:'How to size a chilled-water ride-through tank for a data center',
- desc:'How to size a chilled-water tank that keeps a data center cooled while the generators start and the chillers restart: the equation, a worked 20 MW example, recommended ride-through times and what must be on UPS.',
- body:`<p>When the grid fails, the generators start within seconds, but the chillers need minutes to restart and reach full capacity. A chilled-water ride-through tank carries the cooling load through that gap. This article shows how to size it; the free <a href="../../data-centers/ride-through-tank/index.html">Ride-Through Tank</a> tool does the calculation for any load.</p>
+ desc:'How to size a chilled-water ride-through tank for a data center: the equation, a worked 20 MW example, recommended ride-through times and what must be on UPS.',
+ body:`<p>When the grid fails, the generators start within seconds, but the chillers need minutes to restart and reach full capacity. A chilled-water ride-through tank carries the cooling load through that gap. This article shows how to size it; the free <a href="../../data-centers/ride-through-tank/">Ride-Through Tank</a> tool does the calculation for any load.</p>
 <h2>The equation</h2>
 <p>The tank stores cooling as the temperature difference between the chilled-water supply and return:</p>
 <p class="eq">Volume (m³) = Load (kW) × time (h) × 3,600 / (4,180 × ΔT × η) × (1 + margin)</p>
@@ -184,8 +208,10 @@ ${table(['Step','Typical time'],[['Generator start and transfer (NFPA 110 Level 
   [`What else must be on UPS?`,`The chilled-water pumps and the CDUs or air handlers, or the tank cannot deliver its cooling during the gap.`]]},
 
 {slug:'ashrae-90-4-mlc', date:'2026-11-22', tool:['Cooling Plant Selector','data-centers/cooling-plant/'],
+ seoTitle:'ASHRAE 90.4 MLC limits by climate zone',
+ related:[['Cooling towers vs adiabatic vs dry coolers','articles/cooling-towers-vs-adiabatic-vs-dry-coolers/'],['Cooling Plant Benchmarks: 33 cities','data-centers/benchmarks/'],['Low-Carbon Cooling Selector','data-centers/low-carbon-cooling/'],['Roadmap step 1: energy and water targets','learn/data-center-cooling-roadmap/step-1-basis-of-design/#targets']],
  title:'ASHRAE 90.4 MLC explained, with the limits by climate zone',
- desc:'What the ASHRAE 90.4 mechanical load component (MLC) is, how to calculate it, the maximum annualized MLC for every climate zone from ASHRAE 90.4-2025 Table 6.5, and typical values for real cooling plants.',
+ desc:'What the ASHRAE 90.4 mechanical load component (MLC) is, how to calculate it, and the maximum annualized MLC by climate zone from ASHRAE 90.4-2025 Table 6.5.',
  body:`<p>ASHRAE Standard 90.4, the energy standard for data centers, limits how much energy the cooling plant may use per unit of IT energy. That ratio is the <b>mechanical load component (MLC)</b>.</p>
 <h2>Definition</h2>
 <p class="eq">Annualized MLC = annual mechanical (cooling) energy ÷ annual IT energy</p>
@@ -196,11 +222,13 @@ ${table(['Climate zone','ITE > 300 kW','ITE ≤ 300 kW'],[['0A','0.29','0.37'],[
 <h2>Typical values</h2>
 <p>For a 20 MW hall with a 30 / 40 °C liquid loop, water-cooled chillers with cooling towers and free cooling reach an annual MLC of about 0.04–0.07 across hot and temperate cities: well under the limits. Air-cooled chillers without free cooling in a hot climate are typically 0.15–0.17. Liquid cooling at warm supply temperatures is what makes low MLC possible: more free-cooling hours and a smaller chiller lift.</p>
 <h2>Screening versus compliance</h2>
-<p>The <a href="../../data-centers/cooling-plant/index.html">Cooling Plant Selector</a> checks the annual MLC of every option against the limit for the city's climate zone. It is a screening check; a formal compliance calculation follows the 90.4 procedure for load points and weather data.</p>`},
+<p>The <a href="../../data-centers/cooling-plant/">Cooling Plant Selector</a> checks the annual MLC of every option against the limit for the city's climate zone. It is a screening check; a formal compliance calculation follows the 90.4 procedure for load points and weather data.</p>`},
 
 {slug:'cooling-towers-vs-adiabatic-vs-dry-coolers', date:'2026-11-22', tool:['Cooling Plant Selector','data-centers/cooling-plant/'],
+ seoTitle:'Cooling towers vs adiabatic vs dry coolers',
+ related:[['ASHRAE 90.4 MLC: limits by climate zone','articles/ashrae-90-4-mlc/'],['Cooling Plant Benchmarks: 33 cities','data-centers/benchmarks/'],['Low-Carbon Cooling Selector','data-centers/low-carbon-cooling/'],['Roadmap step 3: heat rejection plant','learn/data-center-cooling-roadmap/#m3']],
  title:'Cooling towers vs adiabatic coolers vs dry coolers for data centers in hot climates',
- desc:'How cooling towers, adiabatic coolers, dry coolers and hybrid plants compare for data centers in hot climates: approaches, free cooling, electrical peak, energy, water and carbon, with a 100 MW Dubai example.',
+ desc:'Cooling towers, adiabatic coolers, dry coolers and hybrid plants for hot-climate data centers: free cooling, peak power, energy, water and carbon, with a Dubai example.',
  body:`<p>The heat-rejection equipment sets the condenser water temperature, and with it the chiller efficiency, the free-cooling hours and the electrical peak. In hot climates the choice is mainly between energy and water.</p>
 <h2>How close each one gets</h2>
 ${table(['Equipment','Water out at the ASHRAE 90.1-2025 rating point','Depends on'],[['Cooling towers','wet-bulb + 5.56 K','wet-bulb'],['Adiabatic coolers (pads on)','wet-bulb + 11.1 K','wet-bulb, pads above about 24 °C'],['Dry coolers','dry-bulb + 5.56 K','dry-bulb'],['Hybrid (dry coolers then towers in series)','dry coolers alone in cool weather, towers above','both']])}
@@ -217,11 +245,13 @@ ${table(['System','Design peak (MW)','Electricity (GWh/yr)','Water (m³/yr)','Ca
 <li><b>Adiabatic coolers</b> use less than half the water of towers, but their condenser water runs about 5.5 K warmer; on the most humid Gulf hours it can pass 43 °C, above the standard chiller range.</li>
 <li><b>Dry coolers</b> need no water, but in Dubai they free-cool only in the cooler months and the air-cooled chillers set a high peak.</li></ul>
 <h2>Humidity matters more than heat</h2>
-<p>Towers and adiabatic coolers follow the wet-bulb. A humid city such as Mumbai, though cooler than Dubai, gets fewer free-cooling hours because its wet-bulb stays high all year. Compare any city in the <a href="../../data-centers/cooling-plant/index.html">Cooling Plant Selector</a>.</p>`},
+<p>Towers and adiabatic coolers follow the wet-bulb. A humid city such as Mumbai, though cooler than Dubai, gets fewer free-cooling hours because its wet-bulb stays high all year. Compare any city in the <a href="../../data-centers/cooling-plant/">Cooling Plant Selector</a>.</p>`},
 
 {slug:'gb300-nvl72-liquid-cooling', date:'2026-11-22', tool:['Liquid Rack Cooling','data-centers/rack-cooling/'],
+ seoTitle:'NVIDIA GB300 NVL72 liquid cooling requirements',
+ related:[['How to size a chilled-water ride-through tank','articles/ride-through-tank-sizing/'],['Cooling Plant Selector: a 30 / 40 °C liquid loop plant','data-centers/cooling-plant/'],['Data Hall Airflow Simulation: the air-cooled share','data-centers/airflow-simulation/'],['Roadmap step 2: cooling units, including direct-to-chip liquid cooling','learn/data-center-cooling-roadmap/#m2']],
  title:'NVIDIA GB300 NVL72 liquid cooling: coolant flow, supply temperature and minimum flow',
- desc:'What an NVIDIA GB300 NVL72 rack needs from the liquid cooling system: about 135 kW, 90% to liquid, 25–45 °C supply, 59–177 L/min of coolant, the safe minimum flow and why the CDU response matters.',
+ desc:'What an NVIDIA GB300 NVL72 rack needs from liquid cooling: about 135 kW, 90% to liquid, 25–45 °C supply, 59–177 L/min of coolant, safe minimum flow and CDU response.',
  body:`<p>The NVIDIA GB300 NVL72 is a rack-scale system of 72 GPUs cooled directly by liquid. Designing the facility water and the CDU loop starts from what one rack needs.</p>
 <h2>Key figures per rack</h2>
 ${table(['Item','Value'],[['Thermal design power','135 kW, up to about 155 kW peak'],['Heat to liquid','about 90%; the rest to air'],['Coolant supply temperature','25–45 °C (ASHRAE W45 class)'],['Coolant flow','about 59 L/min at 25 °C supply up to 177 L/min at 45 °C supply'],['Coolant return','held at about 55 °C']])}
@@ -232,7 +262,7 @@ ${table(['Item','Value'],[['Thermal design power','135 kW, up to about 155 kW pe
 <p>Variable-flow control saves pump energy at idle, but the racks hold very little coolant. If the load jumps from idle to full power, the coolant heats up until the CDU pump ramps up and its control valve opens. The safe minimum flow is the lowest idle flow from which that jump does not push the return past its limit, and never below the vendor minimum. A small buffer tank on the CDU loop can cover the response gap; beyond that, a bigger tank only lowers the supply temperature rise.</p>
 <h2>Pump trip</h2>
 <p>If the CDU pump stops, the coolant reaches its limit within seconds. Run the standby CDU pump in parallel with automatic changeover, and keep the CDUs and facility pumps on UPS.</p>
-<p>The <a href="../../data-centers/rack-cooling/index.html">Liquid Rack Cooling</a> tool calculates the flow, safe minimum flow, minimum buffer tank and pump-trip time for the GB300 NVL72 and other GPU and CPU platforms.</p>`,
+<p>The <a href="../../data-centers/rack-cooling/">Liquid Rack Cooling</a> tool calculates the flow, safe minimum flow, minimum buffer tank and pump-trip time for the GB300 NVL72 and other GPU and CPU platforms.</p>`,
  faq:[[`What coolant flow does an NVIDIA GB300 NVL72 rack need?`,`About 59 L/min at 25 °C supply up to 177 L/min at 45 °C supply, holding the return at about 55 °C (Lenovo GB300 NVL72 data), plus the operating margin.`],
   [`What is the safe minimum flow at idle?`,`The lowest idle flow from which a jump to rated power does not push the coolant return past its limit before the VFD pump ramps up; never below the vendor minimum flow.`],
   [`Do I need a buffer tank on the CDU loop?`,`Only if the water in the CDU and its pipes cannot cover the time the control valve and pump take to respond. Beyond that minimum, a bigger tank only lowers the supply temperature rise.`],
@@ -301,22 +331,25 @@ const crumbs=list=>({'@type':'BreadcrumbList',itemListElement:list.map(([name,ur
 for(const a of ARTICLES){
   if(a.keep) continue;   // page edited by hand after generation: listed, never rewritten
   const url=`${B}articles/${a.slug}/`, root='../../';
-  const ld=[{'@type':'TechArticle',headline:a.title,description:a.desc,url,mainEntityOfPage:url,datePublished:a.date,dateModified:a.date,inLanguage:'en',
-    author:PERSON,publisher:ORG,image:B+'shared/img/og-image.png',about:{'@type':'WebApplication',name:a.tool[0],url:B+a.tool[1]}},
+  const ld=[{'@type':'TechArticle',headline:a.title,description:a.desc,url,mainEntityOfPage:url,datePublished:a.date,dateModified:a.updated||a.date,inLanguage:'en',
+    author:PERSON,publisher:ORG,image:`${B}shared/img/articles/${a.slug}.jpg`,about:{'@type':'WebApplication',name:a.tool[0],url:B+a.tool[1]}},
     crumbs([['Home',''],['Articles','articles/'],[a.title,`articles/${a.slug}/`]])];
   if(a.faq) ld.push({'@type':'FAQPage',mainEntity:a.faq.map(([q,ans])=>({'@type':'Question',name:q,acceptedAnswer:{'@type':'Answer',text:ans.replace(/<[^>]+>/g,'')}}))});
   const faqHtml=a.faq?`<h2>Frequently asked questions</h2>\n${a.faq.map(([q,ans])=>`<h3>${q}</h3>\n<p>${ans}</p>`).join('\n')}\n`:'';
-  const html=`${head(a.title,a.desc,url,ld,root)}
+  // related engineering resources: visible links to the tool family, articles and the matching roadmap step
+  const relHtml=a.related?`<h2>Related</h2>\n<ul>\n${a.related.map(([l,h])=>`  <li><a href="${root}${h}">${l}</a></li>`).join('\n')}\n</ul>\n`:'';
+  const fmtDate=d=>new Date(d).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
+  const html=`${head(a.seoTitle||a.title,a.desc,url,ld,root)}
 <body>
 <header class="sitebar" data-root="${root}" data-page="articles"></header>
 <main class="wrap">
 <article class="art">
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="${root}index.html">Home</a> / <a href="../index.html">Articles</a></nav>
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="${root}">Home</a> / <a href="../">Articles</a></nav>
   <h1>${a.title}</h1>
-  <p class="meta">By <a href="${root}about/index.html#founder">Eng. Mutaz Othman</a> · ${new Date(a.date).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})}</p>
+  <p class="meta">By <a href="${root}about/#founder">Eng. Mutaz Othman</a> · ${fmtDate(a.date)}${a.updated?` · updated ${fmtDate(a.updated)}`:''}</p>
   <figure class="artpic">${pic(a,root)}<figcaption>${credit(a)}</figcaption></figure>
 ${a.body}
-${faqHtml}  <p class="cta"><a class="btn primary" href="${root}${a.tool[1]}index.html">Open the ${a.tool[0]} →</a></p>
+${faqHtml}${relHtml}  <p class="cta"><a class="btn primary" href="${root}${a.tool[1]}">Open the ${a.tool[0]} →</a></p>
 </article>
 </main>
 <footer class="sitefoot" data-root="${root}"></footer>
@@ -329,19 +362,19 @@ ${faqHtml}  <p class="cta"><a class="btn primary" href="${root}${a.tool[1]}index
 }
 // index of articles
 {
-  const url=B+'articles/', root='../', title='Articles', desc='Practical guides on data center cooling: choosing the cooling plant, ride-through tanks, ASHRAE 90.4 MLC, cooling towers vs adiabatic vs dry coolers, and liquid-cooled GPU racks. By Eng. Mutaz Othman.';
+  const url=B+'articles/', root='../', title='Articles', desc='Worked-example guides: data center cooling plants, ride-through and peak shaving tanks, ASHRAE 90.4 MLC, liquid-cooled GPU racks, airflow simulation and duct sizing.';
   const ld=[{'@type':'CollectionPage',name:'Articles',url,description:desc,publisher:ORG,author:PERSON,hasPart:ARTICLES.map(a=>({'@type':'TechArticle',headline:a.title,url:`${B}articles/${a.slug}/`}))},crumbs([['Home',''],['Articles','articles/']])];
-  const html=`${head(title+': data center cooling guides',desc,url,ld,root)}
+  const html=`${head('Data center cooling and HVAC articles',desc,url,ld,root)}
 <body>
 <header class="sitebar" data-root="${root}" data-page="articles"></header>
 <main class="wrap">
 <div class="art" style="padding-bottom:8px">
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="${root}index.html">Home</a> / Articles</nav>
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="${root}">Home</a> / Articles</nav>
   <h1>Articles</h1>
-  <p>Practical, code-based guides on data center cooling, each linked to a free tool. By <a href="${root}about/index.html#founder">Eng. Mutaz Othman</a>.</p>
+  <p>Practical, code-based guides on data center cooling, each linked to a free tool. By <a href="${root}about/#founder">Eng. Mutaz Othman</a>.</p>
 </div>
 <div class="alist">
-${ARTICLES.map(a=>`  <a class="card acard2" href="${a.slug}/index.html"><div class="photo" aria-hidden="true">${pic(a,'../')}</div><div class="ab"><h2>${a.title}</h2><p>${esc(a.desc)}</p></div></a>`).join('\n')}
+${ARTICLES.map(a=>`  <a class="card acard2" href="${a.slug}/"><div class="photo" aria-hidden="true">${pic(a,'../')}</div><div class="ab"><h2>${a.title}</h2><p>${esc(a.desc)}</p></div></a>`).join('\n')}
 </div>
 </main>
 <footer class="sitefoot" data-root="${root}"></footer>

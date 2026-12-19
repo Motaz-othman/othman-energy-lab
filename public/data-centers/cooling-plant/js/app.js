@@ -161,7 +161,7 @@ document.querySelectorAll('#inputs input:not([type=file]), #inputs select:not(#c
   document.querySelector('#inputs').addEventListener('input',mark);
   // status line under the results: weather, method, standards, model
   const status=()=>{ const st=$('statusline'); if(!st||!WX) return;
-    st.innerHTML=`<span><b>Weather</b> ${esc(WX.name||'')}${WX.station?' · TMYx typical year':' · uploaded file'} · ${fmt(WX.T.length)} h</span><span><b>Method</b> hourly simulation</span><span><b>Standards</b> ASHRAE 90.1-2025 · 90.4 · AHRI 551/591</span><span><b>Model</b> v2026.12 · <a href="../../articles/how-to-use-cooling-plant-selector/index.html">method notes</a></span><span class="ok">Results up to date</span>`; };
+    st.innerHTML=`<span><b>Weather</b> ${esc(WX.name||'')}${WX.station?' · TMYx typical year':' · uploaded file'} · ${fmt(WX.T.length)} h</span><span><b>Method</b> hourly simulation</span><span><b>Standards</b> ASHRAE 90.1-2025 · 90.4 · AHRI 551/591</span><span><b>Model</b> v2026.12 · <a href="../../articles/how-to-use-cooling-plant-selector/">method notes</a></span><span class="ok">Results up to date</span>`; };
   addEventListener('oel:run',()=>{ line(); status(); mark(); }); line(); mark();
 })();
 if(window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',run);

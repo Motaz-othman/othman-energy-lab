@@ -1,5 +1,5 @@
 // Learn section: writes learn/index.html and learn/data-center-cooling-roadmap/index.html from the content below.
-// Usage: node tools/learn.js   (then node tools/build.js to refresh the sitemap)
+// Usage: node tools/learn.js   (the sitemap and llms.txt follow automatically at the next npm run build; node tools/lesson-pdf.mjs refreshes the print editions)
 // The roadmap text is written into the page (readable without JavaScript); learn/roadmap.js adds the side panel, search and connector lines.
 const fs=require('fs'), path=require('path');
 const ROOT=path.join(__dirname,'..','public'), B='https://www.oenergylab.com/';
@@ -15,13 +15,13 @@ const esc=s=>String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g
 
 // links to our own tools and articles, used only where a step really uses them (paths from the roadmap page)
 const L={
-  plant:['Cooling Plant Selector','../../data-centers/cooling-plant/index.html'],
-  ride:['Ride-Through Tank','../../data-centers/ride-through-tank/index.html'],
-  rack:['Liquid Rack Cooling','../../data-centers/rack-cooling/index.html'],
-  hr:['Cooling towers vs adiabatic vs dry coolers','../../articles/cooling-towers-vs-adiabatic-vs-dry-coolers/index.html'],
-  peak:['Peak Shaving Tank','../../data-centers/peak-shaving-tank/index.html'],
-  co2:['Low-Carbon Cooling Selector','../../data-centers/low-carbon-cooling/index.html'],
-  mlc:['ASHRAE 90.4 MLC explained','../../articles/ashrae-90-4-mlc/index.html'],
+  plant:['Cooling Plant Selector','../../data-centers/cooling-plant/'],
+  ride:['Ride-Through Tank','../../data-centers/ride-through-tank/'],
+  rack:['Liquid Rack Cooling','../../data-centers/rack-cooling/'],
+  hr:['Cooling towers vs adiabatic vs dry coolers','../../articles/cooling-towers-vs-adiabatic-vs-dry-coolers/'],
+  peak:['Peak Shaving Tank','../../data-centers/peak-shaving-tank/'],
+  co2:['Low-Carbon Cooling Selector','../../data-centers/low-carbon-cooling/'],
+  mlc:['ASHRAE 90.4 MLC explained','../../articles/ashrae-90-4-mlc/'],
 };
 
 // type: 'sub' = design step, 'opt' = design option; badge: short neutral label
@@ -229,10 +229,35 @@ const START={id:'start',dec:'Confirm the project requirements before any design.
  rules:['Air-cooled racks only: follow step 2, then steps 4–7.','Liquid-cooled racks (AI / GPU, direct-to-chip or immersion): follow step 3 for the liquid, and step 2 for the heat still removed by air.','Steps 1 and 4–7 apply to every project. The steps are iterative: revisit earlier decisions when calculations or vendor submittals change the loads, temperatures or equipment.'],
  docs:['Signed project brief: IT load, rack types, Tier and site'],std:['ASHRAE Guideline 0 (Owner’s Project Requirements)']};
 // lessons: one page per roadmap step (body in tools/lessons/), linked from the step and its sub-steps (path from the roadmap page)
+// narrow screens: wide drawings keep a legible minimum width and scroll sideways like the tables; print: the PDF edition (first: id of the first h2, which needs no page break)
+const LESSON_CSS=first=>`<style>
+@media (max-width:640px){.lfig.wide>a{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:10px}.lfig.wide img{min-width:600px}.lfig.wide img[width="1100"]{min-width:720px}}
+@page{size:A4;margin:14mm 14mm 16mm}
+@media print{*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{background:#fff}.sitebar,.sitefoot,.crumbs,.lnav,.lcalc,.noprint{display:none!important}
+.wrap,.art{max-width:none;padding:0;margin:0}.art p,.art li{font-size:11pt;line-height:1.45}.art table{font-size:9.5pt}
+.art h1{font-size:22pt}.art h2{break-before:page;border-top:0;padding-top:0;margin-top:0;font-size:16pt}.art h2#${first}{break-before:auto;margin-top:18px}
+.art h2,.art h3{break-after:avoid}.lfig,.tw,.art tr,.eq,.ldel{break-inside:avoid}
+.lfig img{max-height:92mm;width:auto;max-width:100%;margin:0 auto;border:0}.lfig img[width="1100"]{max-height:110mm}.lfig figcaption{font-size:9pt}
+.art a{color:inherit;text-decoration:none}.art ol a[href^="http"]::after{content:" " attr(href);font-size:8pt;color:#555;word-break:break-all}}
+</style>`;
 const LESSONS=[{n:1,slug:'step-1-basis-of-design',file:'step-1.html',title:'Step 1: Basis of Design and Loads',
-  desc:'Step 1 of the data center cooling design roadmap: the IT load and phasing, rack density and the air / liquid split, site climate and free cooling, redundancy and Tier, ASHRAE air and liquid temperature limits, energy and water targets, and the Basis of Design sheet.',
-  links:{'m1':'','m1-l1':'#it-load','m1-l2':'#rack-density','m1-l3':'#climate','m1-r1':'#redundancy','m1-r2':'#temperatures','m1-r3':'#targets'}}];
-const lessonLink=id=>{ for(const s of LESSONS) if(id in s.links) return `<p class="rlesson"><a href="${s.slug}/index.html${s.links[id]}">Read the lesson: ${s.title} →</a></p>`; return ''; };
+  desc:'Data center cooling basis of design: IT load and phasing, rack density and air / liquid split, climate and free cooling, redundancy, ASHRAE limits and targets.',
+  seoTitle:'Data center cooling basis of design (roadmap step 1)',
+  links:{'m1':'','m1-l1':'#it-load','m1-l2':'#rack-density','m1-l3':'#climate','m1-r1':'#redundancy','m1-r2':'#temperatures','m1-r3':'#targets'},
+  thumb:'fig2.png',card:'The design inputs every later step is sized against: IT load, rack density, climate, Tier, temperatures and targets.'},
+ {n:2,slug:'step-2-air-distribution-containment',file:'step-2.html',title:'Step 2: Air Distribution and Containment',
+  desc:'Data hall air distribution: rack airflow, air / liquid heat split, cooling units, hot and cold aisle containment, bypass and recirculation, fan wall sizing with N+1.',
+  links:{'m2':'','m2-l1':'#cooling-units','m2-l2':'#fan-wall','m2-l3':'#cooling-units','m2-r1':'#air-paths','m2-r2':'#air-paths','m2-r3':'#air-paths','m2-r4':'#leaks'},
+  thumb:'5A.svg',card:'Rack airflow, containment, bypass and recirculation, and the fan wall count for the 20 MW example, with an N+1 outage check.',
+  css:LESSON_CSS('heat-path')},
+ {n:3,slug:'step-3-liquid-cooling-at-the-rack',file:'step-3.html',title:'Step 3: Liquid Cooling at the Rack',
+  desc:'Direct-to-chip cooling for AI racks: supply temperature and dew point margin, rack flow and pressure drop, cooling zones, pump duty, CDU selection with one unit isolated.',
+  links:{'mt':'','m3-r2':'#rack-flow','m3-r4':'#liquid-racks','m3-r3':'#cdu','m4-r2':'#fluid','mt-r3':'#coolant-path'},
+  thumb:'4A.svg',card:'Rack flow from vendor data, cooling zones, pump duty and the CDU count for the 120 AI racks, with one unit isolated.',
+  next:'Step 4, facility water system (coming soon)',
+  css:LESSON_CSS('liquid-racks')}];
+const lessonLink=id=>{ for(const s of LESSONS) if(id in s.links) return `<p class="rlesson"><a href="${s.slug}/${s.links[id]}">Read the lesson: ${s.title} →</a></p>`; return ''; };
 const list=a=>`<ul>${a.map(x=>`<li>${x}</li>`).join('')}</ul>`;
 const tags=a=>`<div class="rstd">${a.map(x=>`<span>${x}</span>`).join('')}</div>`;
 // detail block: shown in the side panel; also in the page for search engines and without JavaScript
@@ -275,9 +300,9 @@ ${extra||''}
 {
   const url=B+'learn/data-center-cooling-roadmap/', root='../../';
   const title='Data Center Cooling Design Roadmap';
-  const desc='Step-by-step roadmap for designing a data center cooling system: basis of design, containment, cooling plant and heat rejection, calculations, controls and design deliverables, up to the construction stage.';
+  const desc='Step-by-step roadmap for designing a data center cooling system: basis of design, containment, plant and heat rejection, calculations, controls and deliverables.';
   const ld={'@context':'https://schema.org','@graph':[{'@type':'LearningResource',name:title,description:desc,url,learningResourceType:'Roadmap',inLanguage:'en',
-    author:{'@id':B+'about/#mutaz-othman'},publisher:{'@id':B+'#org'}},
+    publisher:{'@id':B+'#org'}},
     {'@type':'BreadcrumbList',itemListElement:[['Home',''],['Learn','learn/'],[title,'learn/data-center-cooling-roadmap/']].map(([n,u],i)=>({'@type':'ListItem',position:i+1,name:n,item:B+u}))}]};
   const body=ROADMAP.map((m,i)=>`
   <section class="rm" id="${m.id}">
@@ -290,10 +315,10 @@ ${extra||''}
 <header class="sitebar" data-root="${root}" data-page="learn"></header>
 <main class="wrap">
   <div class="rhead">
-    <nav class="crumbs" aria-label="Breadcrumb"><a href="${root}index.html">Home</a> / <a href="../index.html">Learn</a> / Data Center Cooling Design Roadmap</nav>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="${root}">Home</a> / <a href="../">Learn</a> / Data Center Cooling Design Roadmap</nav>
     <h1>${title}</h1>
     <p class="lead">Start from the project brief, then seven design steps to the construction stage. Click any step for details.</p>
-    <p class="rlessons">Lessons: ${LESSONS.map(s=>`<a href="${s.slug}/index.html">${s.title} →</a>`).join(' · ')}</p>
+    <p class="rlessons">Lessons: ${LESSONS.map(s=>`<a href="${s.slug}/">${s.title} →</a>`).join(' · ')}</p>
     <div class="rtools">
       <div class="rkey"><span><i class="k1"></i>Main step</span><span><i class="k2"></i>Design step</span><span><i class="k3"></i>Design option</span><span class="rsc air">Air cooling</span><span class="rsc liq">Liquid cooling</span></div>
       <label class="rsearch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="rq" type="search" placeholder="Search: CDU, CFD, hot aisle…" aria-label="Search the roadmap"></label>
@@ -347,26 +372,31 @@ const LCSS=`<style>
 .lfig{margin:6px 0 16px}
 .lfig img{display:block;width:100%;height:auto;background:#fff;border:1px solid var(--border);border-radius:10px}
 .lfig figcaption{font-size:13px;color:var(--muted);margin-top:6px}
-@media (min-width:820px){.lfig{float:right;width:46%;margin:4px 0 14px 26px}}
+@media (min-width:820px){.lfig{float:right;width:46%;margin:4px 0 14px 26px}.lfig.wide{float:none;width:auto;margin:10px 0 18px}}
+.lcalc{border-left:4px solid var(--brand);background:var(--surface);border-radius:0 10px 10px 0;padding:6px 18px 12px;margin:18px 0;clear:both}
+.lcalc .lin{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:4px 14px}
+.lcalc input:invalid{border-color:#c0392b}
+.lcalc output{display:block;margin:12px 0;font-size:15px;line-height:1.6;color:var(--text)}
 .lnav{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:34px 0 8px;padding-top:18px;border-top:1px solid var(--border);clear:both}
 .lnav span{color:var(--muted);font-size:14.5px;align-self:center}
+.lnav>div{display:flex;gap:12px;flex-wrap:wrap}
 </style>`;
 for(const s of LESSONS){
   const url=`${B}learn/data-center-cooling-roadmap/${s.slug}/`, root='../../../';
   const ld={'@context':'https://schema.org','@graph':[{'@type':'TechArticle',headline:s.title,description:s.desc,url,mainEntityOfPage:url,inLanguage:'en',learningResourceType:'Lesson',
-    isPartOf:{'@type':'LearningResource',name:'Data Center Cooling Design Roadmap',url:B+'learn/data-center-cooling-roadmap/'},author:{'@id':B+'about/#mutaz-othman'},publisher:{'@id':B+'#org'}},
+    isPartOf:{'@type':'LearningResource',name:'Data Center Cooling Design Roadmap',url:B+'learn/data-center-cooling-roadmap/'},author:{'@type':'Person','@id':B+'about/#mutaz-othman',name:'Mutaz Othman',url:B+'about/'},publisher:{'@id':B+'#org'}},
     {'@type':'BreadcrumbList',itemListElement:[['Home',''],['Learn','learn/'],['Data Center Cooling Design Roadmap','learn/data-center-cooling-roadmap/'],[s.title,`learn/data-center-cooling-roadmap/${s.slug}/`]].map(([n,u],i)=>({'@type':'ListItem',position:i+1,name:n,item:B+u}))}]};
   const body=fs.readFileSync(path.join(__dirname,'lessons',s.file),'utf8');
-  const html=`${head(s.title,s.desc,url,root,`${LCSS}\n<script type="application/ld+json">${JSON.stringify(ld)}</script>`)}
+  const html=`${head(s.seoTitle||s.title,s.desc,url,root,`${LCSS}${s.css?'\n'+s.css:''}\n<script type="application/ld+json">${JSON.stringify(ld)}</script>`)}
 <body>
 <header class="sitebar" data-root="${root}" data-page="learn"></header>
 <main class="wrap">
 <article class="art">
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="${root}index.html">Home</a> / <a href="../../index.html">Learn</a> / <a href="../index.html">Data Center Cooling Design Roadmap</a> / Step ${s.n}</nav>
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="${root}">Home</a> / <a href="../../">Learn</a> / <a href="../">Data Center Cooling Design Roadmap</a> / Step ${s.n}</nav>
   <h1>${s.title}</h1>
-  <p class="meta">Data Center Cooling Design Roadmap · Step ${s.n} of ${ROADMAP.length} · By <a href="${root}about/index.html#founder">Eng. Mutaz Othman</a></p>
+  <p class="meta">Data Center Cooling Design Roadmap · Step ${s.n} of ${ROADMAP.length} · By <a href="${root}about/#founder">Eng. Mutaz Othman</a></p>
 ${body}
-  <div class="lnav"><a class="btn" href="../index.html">← Back to the roadmap</a><span>Next: Step 2, air cooling distribution and containment (coming soon)</span></div>
+  <div class="lnav"><div><a class="btn" href="../">← Back to the roadmap</a>${(pv=>pv?`<a class="btn" href="../${pv.slug}/">← ${pv.title}</a>`:'')(LESSONS.find(x=>x.n===s.n-1))}</div>${(nx=>nx?`<a class="btn primary" href="../${nx.slug}/">${nx.title} →</a>`:`<span>Next: ${s.next}</span>`)(LESSONS.find(x=>x.n===s.n+1))}</div>
 </article>
 </main>
 <footer class="sitefoot" data-root="${root}"></footer>
@@ -388,8 +418,9 @@ ${body}
 ${[70,112,154].map((y,i)=>`<rect x="160" y="${y}" width="80" height="22" rx="6" style="fill:var(--brand)"/><text x="200" y="${y+15}" text-anchor="middle" style="fill:#fff;font-size:11px;font-weight:700">Step ${i+1}</text>
 <path d="M160 ${y+11}C135 ${y+11} 130 ${y+4} 112 ${y+4}M160 ${y+11}C135 ${y+11} 130 ${y+18} 112 ${y+18}M240 ${y+11}C265 ${y+11} 270 ${y+4} 288 ${y+4}M240 ${y+11}C265 ${y+11} 270 ${y+18} 288 ${y+18}" style="fill:none;stroke:color-mix(in srgb,var(--brand) 55%,transparent);stroke-width:1.3;stroke-dasharray:3 3"/>
 <rect x="40" y="${y-2}" width="72" height="11" rx="4" class="lab"/><rect x="40" y="${y+13}" width="72" height="11" rx="4" class="lab"/><rect x="288" y="${y-2}" width="72" height="11" rx="4" class="lab"/><rect x="288" y="${y+13}" width="72" height="11" rx="4" class="lab"/>`).join('')}</svg>`;
-  const ldL={"@context":"https://schema.org","@type":"CollectionPage","name":"Learn · Othman Energy Lab","url":url,"description":desc,"isPartOf":{"@id":B+"#website"},"publisher":{"@id":B+"#org"},"hasPart":[{"@type":"Course","name":"Data center cooling roadmap","url":B+"learn/data-center-cooling-roadmap/","provider":{"@id":B+"#org"}}]};
-  const html=`${head(title,desc,url,root,`<script type="application/ld+json">${JSON.stringify(ldL)}</script>
+  const ldL={"@context":"https://schema.org","@graph":[{"@type":"CollectionPage","name":"Learn · Othman Energy Lab","url":url,"description":desc,"isPartOf":{"@id":B+"#website"},"publisher":{"@id":B+"#org"},"hasPart":[{"@type":"LearningResource","name":"Data Center Cooling Design Roadmap","url":B+"learn/data-center-cooling-roadmap/","learningResourceType":"Roadmap"}]},
+    {"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":B},{"@type":"ListItem","position":2,"name":"Learn","item":url}]}]};
+  const html=`${head('Learn data center cooling design',desc,url,root,`<script type="application/ld+json">${JSON.stringify(ldL)}</script>
 <style>
 .lhead{padding:36px 0 10px}.lhead h1{font-size:clamp(28px,3.6vw,40px);letter-spacing:-.025em;margin:6px 0 8px}.lhead p{margin:0;color:var(--text2);font-size:16px;max-width:62ch}
 .lthumb{background:#fff;aspect-ratio:400/210;overflow:hidden;display:flex;align-items:center;justify-content:center}.lthumb img{height:100%;width:auto;max-width:100%;object-fit:contain}
@@ -399,23 +430,23 @@ ${[70,112,154].map((y,i)=>`<rect x="160" y="${y}" width="80" height="22" rx="6" 
 <header class="sitebar" data-root="${root}" data-page="learn"></header>
 <main class="wrap">
   <div class="lhead">
-    <nav class="crumbs" aria-label="Breadcrumb"><a href="${root}index.html">Home</a> / Learn</nav>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="${root}">Home</a> / Learn</nav>
     <h1>Learn</h1>
     <p>Step-by-step roadmaps for designing cooling systems, from the project brief to the construction stage.</p>
   </div>
   <div class="lgrid">
-    <a class="card tcard" href="data-center-cooling-roadmap/index.html">
+    <a class="card tcard" href="data-center-cooling-roadmap/">
       <div class="thumb" aria-hidden="true">${thumb}</div>
       <div class="tbody"><div class="tmeta"><span class="tag top">Roadmap</span><span>Data Centers</span></div>
         <h3>Data Center Cooling Design Roadmap</h3>
         <p>Seven design steps from the project brief to the construction stage, with the decisions, inputs and deliverables for each.</p>
         <span class="open">Open roadmap →</span></div>
     </a>
-${LESSONS.map(s=>`    <a class="card tcard" href="data-center-cooling-roadmap/${s.slug}/index.html">
-      <div class="thumb lthumb" aria-hidden="true"><img src="data-center-cooling-roadmap/${s.slug}/fig2.png" alt="" loading="lazy"></div>
+${LESSONS.map(s=>`    <a class="card tcard" href="data-center-cooling-roadmap/${s.slug}/">
+      <div class="thumb lthumb" aria-hidden="true"><img src="data-center-cooling-roadmap/${s.slug}/${s.thumb}" alt="" loading="lazy"></div>
       <div class="tbody"><div class="tmeta"><span class="tag top">Lesson</span><span>Roadmap step ${s.n}</span></div>
         <h3>${s.title}</h3>
-        <p>The design inputs every later step is sized against: IT load, rack density, climate, Tier, temperatures and targets.</p>
+        <p>${s.card}</p>
         <span class="open">Read the lesson →</span></div>
     </a>`).join('\n')}
   </div>

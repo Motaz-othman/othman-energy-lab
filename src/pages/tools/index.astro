@@ -17,7 +17,7 @@ const areas = [...new Set(tools.map(t => t.area))].map(a => ({ id: a, label: lab
 const TYPE_ORDER = ['Calculator', 'Simulation', 'Benchmark'];
 const types = [...new Set(tools.map(t => t.type))].sort((a, b) => (TYPE_ORDER.indexOf(a) + 1 || 99) - (TYPE_ORDER.indexOf(b) + 1 || 99));
 const guide = (t: { name: string }) => articles.find(a => a.tool === t.name);
-const title = 'Engineering tools: calculators, simulations and benchmarks · Othman Energy Lab';
+const title = 'Engineering tools and simulations · Othman Energy Lab';
 const desc = `All ${tools.length} free engineering tools of the lab, by discipline: data center cooling simulation, airflow, tank sizing, duct sizing and climate benchmarks.`;
 // type filter; the chosen type is kept in the address (?type=Simulation), so reload and shared links keep it
 const FILTER_JS = `(() => {

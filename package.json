@@ -4,10 +4,16 @@
   "type": "module",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build && node scripts/clean-out.mjs && node scripts/site-chrome.mjs",
+    "build": "astro build && node scripts/clean-out.mjs && node scripts/site-chrome.mjs && node scripts/seo/postbuild.mjs",
     "preview": "astro preview",
     "test": "vitest run",
-    "build:ffd": "node ffd/build.mjs"
+    "build:ffd": "node ffd/build.mjs",
+    "seo:check": "node scripts/seo/check.mjs",
+    "seo:redirects": "node scripts/seo/redirects.mjs --write",
+    "seo:lastmod": "node scripts/seo/lastmod.mjs",
+    "seo:urlmap": "node scripts/seo/urlmap.mjs --doc",
+    "seo:verify-live": "node scripts/seo/verify-live.mjs",
+    "seo:intent": "node scripts/seo/intent.mjs"
   },
   "dependencies": {
     "@astrojs/react": "4.4.2",
@@ -19,6 +25,7 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@vercel/routing-utils": "^6.6.4",
     "playwright-core": "^1.66.1",
     "vitest": "^3.2.7"
   }

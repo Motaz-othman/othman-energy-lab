@@ -178,7 +178,7 @@ export default function DuctCalc() {
         </div>
         </div>
         {msgs.length > 0 && <ul className={`dz-msg${out.err ? ' err' : ''}`} role="alert">{msgs.map((m) => <li key={m}>{m}</li>)}</ul>}
-        <div className="dz-foot"><a href="../../articles/how-to-use-duct-sizing-calculator/index.html">How to use it, design values and equations</a><span>oenergylab.com</span></div>
+        <div className="dz-foot"><a href="../../articles/how-to-use-duct-sizing-calculator/">How to use it, design values and equations</a><span>oenergylab.com</span></div>
       </div>
 
     </div>);

@@ -1,6 +1,6 @@
 // Benchmarks page: writes data-centers/benchmarks/index.html from shared/data/home-cities.json
 // (33 cities x 7 plants, Cooling Plant Selector default inputs; the JSON is produced by running the selector for every city).
-// Usage: node tools/benchmarks.js   (then node tools/build.js to refresh the sitemap)
+// Usage: node tools/benchmarks.js   (the sitemap and llms.txt follow automatically at the next npm run build)
 // The full table is written into the page (readable without JavaScript); the inline script switches metric, region and sort, and exports CSV.
 const fs=require('fs'), path=require('path');
 const ROOT=path.join(__dirname,'..','public'), B='https://www.oenergylab.com/';
@@ -23,7 +23,7 @@ const byP=[...D.cities].sort((a,b)=>a.r[a.best].ppue-b.r[b.best].ppue), lo=byP[0
 const savings=D.cities.map(c=>c.r[c.best].save), sMin=Math.min(...savings), sMax=Math.max(...savings);
 
 const rowsHTML=m=>D.cities.map(c=>{ const b=best(c,m);
-  return `<tr data-g="${esc(c.g)}"><th scope="row"><a href="../cooling-plant/index.html?city=${c.id}">${esc(c.name)}</a></th><td class="g">${esc(c.g)}</td><td class="n">${nf(c.max,1)}</td><td class="tp">${esc(SHORT[c.best])}</td>${COLS.map(([id])=>{ const r=c.r[id], on=!r.x&&r[m]<=b*(1+1e-9);
+  return `<tr data-g="${esc(c.g)}"><th scope="row"><a href="../cooling-plant/?city=${c.id}">${esc(c.name)}</a></th><td class="g">${esc(c.g)}</td><td class="n">${nf(c.max,1)}</td><td class="tp">${esc(SHORT[c.best])}</td>${COLS.map(([id])=>{ const r=c.r[id], on=!r.x&&r[m]<=b*(1+1e-9);
     return `<td class="n${on?' lo':''}${id===c.best?' top':''}">${cell(r,m)}</td>`; }).join('')}</tr>`; }).join('\n');
 
 const title='Data center cooling plant benchmarks: 33 cities, 7 plants';
@@ -111,7 +111,7 @@ html.eng .bt td.top{box-shadow:inset 0 0 0 2px var(--brand)!important}
 <header class="sitebar" data-root="../../" data-page="data-centers"></header>
 <main class="wrap">
   <div class="bh">
-    <nav class="crumbs" aria-label="Breadcrumb"><a href="../../index.html">Home</a> / <a href="../index.html">Data Centers</a> / Benchmarks</nav>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="../../">Home</a> / <a href="../">Data Centers</a> / Benchmarks</nav>
     <h1>Cooling plant benchmarks: 33 cities</h1>
     <p class="lead">The same 20 MW data hall, simulated hour by hour over each city’s measured weather year with seven cooling plants.</p>
   </div>
@@ -145,10 +145,10 @@ ${rowsHTML('E')}
       <li>Plants and equipment: Cooling Plant Selector default inputs (chiller curves to ASHRAE 90.1-2025 and AHRI 551/591, heat-rejection approaches, pump heads and efficiencies).</li>
       <li>CO₂: electricity at each city’s grid emission factor, plus water supply energy and refrigerant leakage.</li>
       <li>Top ranked: weighted score on energy, water, peak power, initial cost and carbon, as in the Cooling Plant Selector. Where the top two are close, the selector says so for each city.</li>
-      <li>Model v2026.12. Screening-level results; confirm with vendor selections and a detailed design. <a href="../../articles/how-to-use-cooling-plant-selector/index.html">Method notes</a>.</li>
+      <li>Model v2026.12. Screening-level results; confirm with vendor selections and a detailed design. <a href="../../articles/how-to-use-cooling-plant-selector/">Method notes</a>.</li>
     </ol>
   </section>
-  <div class="bcta"><a class="btn primary" href="../cooling-plant/index.html">Run your own site</a><a class="btn" href="../../contact/index.html">Send your project data</a></div>
+  <div class="bcta"><a class="btn primary" href="../cooling-plant/">Run your own site</a><a class="btn" href="../../contact/">Send your project data</a></div>
 </main>
 <footer class="sitefoot" data-root="../../"></footer>
 <script src="../../shared/js/site.js"></script>
@@ -165,7 +165,7 @@ ${rowsHTML('E')}
   function draw(){
     var list=D.cities.slice(); if(sk) list.sort(function(a,b){ var x=val(a,sk), y=val(b,sk); return (typeof x==='string'?x.localeCompare(y):x-y)*sd; });
     tb.innerHTML=list.map(function(c){ var ok=COLS.filter(function(k){return !c.r[k].x;}), lo=Math.min.apply(null,ok.map(function(k){return c.r[k][m];}));
-      return '<tr data-g="'+c.g+'"'+(reg&&c.g!==reg?' hidden':'')+'><th scope="row"><a href="../cooling-plant/index.html?city='+c.id+'">'+c.n+'</a></th><td class="g">'+c.g+'</td><td class="n">'+nf(c.max,1)+'</td><td class="tp">'+SHORT[c.b]+'</td>'+
+      return '<tr data-g="'+c.g+'"'+(reg&&c.g!==reg?' hidden':'')+'><th scope="row"><a href="../cooling-plant/?city='+c.id+'">'+c.n+'</a></th><td class="g">'+c.g+'</td><td class="n">'+nf(c.max,1)+'</td><td class="tp">'+SHORT[c.b]+'</td>'+
         COLS.map(function(k){ var r=c.r[k], on=!r.x&&r[m]<=lo*(1+1e-9); return '<td class="n'+(on?' lo':'')+(k===c.b?' top':'')+'">'+(r.x?'–':nf(r[m]/MET[m][1],MET[m][2]))+'</td>'; }).join('')+'</tr>'; }).join('');
     document.querySelectorAll('#bt thead small.mu').forEach(function(s){ s.textContent=MET[m][0]; });
     th.forEach(function(h){ h.setAttribute('aria-sort',h.dataset.k===sk?(sd>0?'ascending':'descending'):'none'); });
