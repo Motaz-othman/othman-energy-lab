@@ -60,6 +60,7 @@
 .lcalc output{display:block;margin:12px 0;font-size:15px;line-height:1.6;color:var(--text)}
 .lnav{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:34px 0 8px;padding-top:18px;border-top:1px solid var(--border);clear:both}
 .lnav span{color:var(--muted);font-size:14.5px;align-self:center}
+.lnav>div{display:flex;gap:12px;flex-wrap:wrap}
 </style>
 <style>
 @media (max-width:640px){.lfig.wide>a{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:10px}.lfig.wide img{min-width:600px}.lfig.wide img[width="1100"]{min-width:720px}}
@@ -229,7 +230,7 @@ form.oninput=update;form.onreset=()=>setTimeout(update);form.onsubmit=e=>e.preve
 <li><a href="https://download.schneider-electric.com/files?p_Doc_Ref=SPD_DBOY-7EDLE8_EN">Schneider Electric White Paper 135, Rev. 5, Impact of Hot and Cold Aisle Containment on Data Center Temperature and Efficiency · Cold-aisle containment, Figs. 1 and 7</a></li>
 </ol>
 
-  <div class="lnav"><a class="btn" href="../index.html">← Back to the roadmap</a><span>Next: Step 3, liquid cooling technology cooling loop (coming soon)</span></div>
+  <div class="lnav"><div><a class="btn" href="../index.html">← Back to the roadmap</a><a class="btn" href="../step-1-basis-of-design/index.html">← Step 1: Basis of Design and Loads</a></div><span>Next: Step 3, liquid cooling technology cooling loop (coming soon)</span></div>
 </article>
 </main>
 <footer class="sitefoot" data-root="../../../"></footer>

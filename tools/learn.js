@@ -1,5 +1,5 @@
 // Learn section: writes learn/index.html and learn/data-center-cooling-roadmap/index.html from the content below.
-// Usage: node tools/learn.js   (then node tools/build.js to refresh the sitemap)
+// Usage: node tools/learn.js   (then node tools/build.js to refresh the sitemap, and node tools/lesson-pdf.mjs for the print editions)
 // The roadmap text is written into the page (readable without JavaScript); learn/roadmap.js adds the side panel, search and connector lines.
 const fs=require('fs'), path=require('path');
 const ROOT=path.join(__dirname,'..','public'), B='https://www.oenergylab.com/';
@@ -372,6 +372,7 @@ const LCSS=`<style>
 .lcalc output{display:block;margin:12px 0;font-size:15px;line-height:1.6;color:var(--text)}
 .lnav{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:34px 0 8px;padding-top:18px;border-top:1px solid var(--border);clear:both}
 .lnav span{color:var(--muted);font-size:14.5px;align-self:center}
+.lnav>div{display:flex;gap:12px;flex-wrap:wrap}
 </style>`;
 for(const s of LESSONS){
   const url=`${B}learn/data-center-cooling-roadmap/${s.slug}/`, root='../../../';
@@ -388,7 +389,7 @@ for(const s of LESSONS){
   <h1>${s.title}</h1>
   <p class="meta">Data Center Cooling Design Roadmap · Step ${s.n} of ${ROADMAP.length} · By <a href="${root}about/index.html#founder">Eng. Mutaz Othman</a></p>
 ${body}
-  <div class="lnav"><a class="btn" href="../index.html">← Back to the roadmap</a>${(nx=>nx?`<a class="btn primary" href="../${nx.slug}/index.html">${nx.title} →</a>`:`<span>Next: ${s.next}</span>`)(LESSONS.find(x=>x.n===s.n+1))}</div>
+  <div class="lnav"><div><a class="btn" href="../index.html">← Back to the roadmap</a>${(pv=>pv?`<a class="btn" href="../${pv.slug}/index.html">← ${pv.title}</a>`:'')(LESSONS.find(x=>x.n===s.n-1))}</div>${(nx=>nx?`<a class="btn primary" href="../${nx.slug}/index.html">${nx.title} →</a>`:`<span>Next: ${s.next}</span>`)(LESSONS.find(x=>x.n===s.n+1))}</div>
 </article>
 </main>
 <footer class="sitefoot" data-root="${root}"></footer>
