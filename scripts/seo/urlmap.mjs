@@ -67,8 +67,11 @@ Each indexable page also answers to these forms, all redirected to the canonical
 | production alias ${ALIAS_HOSTS.join(', ')} | https://${ALIAS_HOSTS[0]}/hvac/duct-sizing/ | ${ORIGIN}/hvac/duct-sizing/ |
 | \`oenergylab.com\` (no www), \`http://\` | http://oenergylab.com/hvac/duct-sizing/ | ${ORIGIN}/hvac/duct-sizing/ (Vercel domain setting) |
 
-The apex and http redirects come from the Vercel domain settings and run before vercel.json, so an apex URL in a
-non-canonical form (for example \`http://oenergylab.com/about/index.html\`) takes two hops: apex → www, then the rule above.
+The apex and http redirects come from the Vercel domain settings and run before vercel.json, so they cannot be
+merged into one hop here: \`https://oenergylab.com/<path>/\` takes one hop, \`http://oenergylab.com/<path>/\` two
+(http → https, then apex → www), and an apex URL in a non-canonical form (for example
+\`https://oenergylab.com/about/index.html\`) one more for the rule above. Links on the site and in the sitemap
+never use these forms.
 
 Preview deployments (other \`*.vercel.app\` hosts) apply the same path rules with relative destinations (they stay on
 the preview) and send \`X-Robots-Tag: noindex\`.
