@@ -40,6 +40,8 @@ jobs:
           source /usr/lib/openfoam/openfoam$OFV/etc/bashrc || exit 1
           echo "OpenFOAM $WM_PROJECT_VERSION, $(nproc) cores"
           cd "$RUN/case"; chmod +x Allrun Allclean
+          # run control only (documented): more SIMPLE iterations than the exported 3000, the residual controls still end the run early
+          sed -i "s/^endTime .*/endTime         ${END_TIME:-8000};/" system/controlDict; grep "^endTime" system/controlDict
           ./Allrun 2>&1 | tee allrun.out
           for l in log.*; do echo "== $l"; tail -5 "$l"; done
           grep -q "^End" log.buoyantSimpleFoam || { echo "buoyantSimpleFoam did not finish"; exit 1; }
@@ -67,4 +69,6 @@ jobs:
             ${{ env.RUN }}/case/postProcessing/**
             ${{ env.RUN }}/case/system/**
             ${{ env.RUN }}/case/constant/fvOptions
+            ${{ env.RUN }}/case/[1-9]*/*
+            ${{ env.RUN }}/browser.json
           if-no-files-found: warn
