@@ -323,7 +323,7 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
   <p>The plant model has no automated tests and has not been validated against metered plant data. Results are screening-level comparisons between plants under the same assumptions, not predictions of a specific plant's consumption.</p>
   <h3>Limitations</h3>
   <ul>
-    <li>Chiller efficiency at low lift and part load follows generic curves and can be optimistic compared with a specific manufacturer's data; check the selected chiller's performance.</li>
+    <li>Chiller efficiency is not taken from a specific manufacturer. At low lift the COP is limited by an assumed maximum (14 by default, an input) because public manufacturer data at these conditions are scarce, and part load follows a generic variable-speed curve calibrated to the ASHRAE 90.1-2025 Path B full-load COP and IPLV. Check the selected chiller’s performance data.</li>
     <li>Approaches, fan and pump fractions and cost rates are typical assumptions; enter project values where known.</li>
     <li>Cooling plant only: pPUE and WUE exclude UPS and electrical distribution losses.</li>
     <li>Confirm with vendor selections and a detailed energy model.</li>

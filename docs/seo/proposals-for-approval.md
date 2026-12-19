@@ -12,8 +12,10 @@ What was built differs from the proposal where checking the sources required it:
   the page's FAQPage markup was removed because the FAQ it described is not visible.
 - C, duct sizing: the source inventory below claimed "reference-calculator cases within 1 %". That was wrong:
   `tests/reference_cases.json` has no cases and the test skips. The page says there is no independent comparison yet.
-- C, cooling plant: the limitations include one neutral sentence on chiller low-lift and part-load efficiency (the
-  parked chiller-curve finding), as recommended below.
+- C, cooling plant: the limitation on chiller efficiency states only what the model documents (`cooling-model.js`: the
+  assumed low-lift COP cap, a generic part-load curve calibrated to ASHRAE 90.1 Path B). The vendor-datasheet comparison
+  of 2026-12-12 (part load and low lift optimistic) is not documented in the repository, so the page does not cite it;
+  to state it, record the comparison first (datasheet, conditions, model values).
 - E: the header and footer menus are written into the static HTML at build time from `site.js` itself
   (`scripts/seo/menus.mjs`); tool pages, articles and the two hubs have visible related links.
 
