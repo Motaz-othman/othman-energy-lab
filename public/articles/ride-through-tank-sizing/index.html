@@ -11,15 +11,15 @@
 </script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>How to size a chilled-water ride-through tank for a data center · Othman Energy Lab</title>
-<meta name="description" content="How to size a chilled-water tank that keeps a data center cooled while the generators start and the chillers restart: the equation, a worked 20 MW example, recommended ride-through times and what must be on UPS.">
+<title>How to size a ride-through chilled-water tank · Othman Energy Lab</title>
+<meta name="description" content="How to size a chilled-water ride-through tank for a data center: the equation, a worked 20 MW example, recommended ride-through times and what must be on UPS.">
 <link rel="icon" href="../../shared/img/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="../../shared/img/apple-touch-icon.png">
 <meta name="theme-color" content="#0f1b2d">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Othman Energy Lab">
-<meta property="og:title" content="How to size a chilled-water ride-through tank for a data center">
-<meta property="og:description" content="How to size a chilled-water tank that keeps a data center cooled while the generators start and the chillers restart: the equation, a worked 20 MW example, recommended ride-through times and what must be on UPS.">
+<meta property="og:title" content="How to size a ride-through chilled-water tank">
+<meta property="og:description" content="How to size a chilled-water ride-through tank for a data center: the equation, a worked 20 MW example, recommended ride-through times and what must be on UPS.">
 <meta property="og:url" content="https://www.oenergylab.com/articles/ride-through-tank-sizing/">
 <meta property="og:image" content="https://www.oenergylab.com/shared/img/og-image.png">
 <meta property="og:image:width" content="1200">
@@ -40,6 +40,8 @@
 .art table{border-collapse:collapse;width:100%;font-size:14px}
 .art th,.art td{border-bottom:1px solid var(--border);padding:7px 8px;text-align:left;vertical-align:top}
 .art th{background:var(--surface)}
+.art .eqi{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:1px 6px;color:var(--text);overflow-wrap:anywhere}
+.art ol{padding-left:22px}
 .art .cta{margin:28px 0 8px}
 .art a:not(.btn),.alist a{color:var(--brand-ink)}
 .art a:not(.btn):hover{text-decoration-thickness:2px}
@@ -53,17 +55,17 @@
 .alist p{margin:0;color:var(--text2);font-size:14.5px;line-height:1.55}
 </style>
 <meta name="author" content="Mutaz Othman">
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"TechArticle","headline":"How to size a chilled-water ride-through tank for a data center","description":"How to size a chilled-water tank that keeps a data center cooled while the generators start and the chillers restart: the equation, a worked 20 MW example, recommended ride-through times and what must be on UPS.","url":"https://www.oenergylab.com/articles/ride-through-tank-sizing/","mainEntityOfPage":"https://www.oenergylab.com/articles/ride-through-tank-sizing/","datePublished":"2026-11-22","dateModified":"2026-11-22","inLanguage":"en","author":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"publisher":{"@id":"https://www.oenergylab.com/#org"},"image":"https://www.oenergylab.com/shared/img/og-image.png","about":{"@type":"WebApplication","name":"Ride-Through Tank","url":"https://www.oenergylab.com/data-centers/ride-through-tank/"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Articles","item":"https://www.oenergylab.com/articles/"},{"@type":"ListItem","position":3,"name":"How to size a chilled-water ride-through tank for a data center","item":"https://www.oenergylab.com/articles/ride-through-tank-sizing/"}]},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"How big a tank do I need to ride through a chiller restart?","acceptedAnswer":{"@type":"Answer","text":"For a 20 MW load, 10 minutes, a 10 K supply/return difference and 85% tank efficiency: 3,333 kWh of cooling, 338 m³ net, about 405 m³ with a 20% margin."}},{"@type":"Question","name":"How many minutes of ride-through should a data center tank give?","acceptedAnswer":{"@type":"Answer","text":"About 10 minutes with quick-restart chillers (typical data center specification), 15–20 minutes with standard chillers, and 15 minutes for Tier IV or liquid cooling with little thermal mass."}},{"@type":"Question","name":"What else must be on UPS?","acceptedAnswer":{"@type":"Answer","text":"The chilled-water pumps and the CDUs or air handlers, or the tank cannot deliver its cooling during the gap."}}]}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"TechArticle","headline":"How to size a chilled-water ride-through tank for a data center","description":"How to size a chilled-water ride-through tank for a data center: the equation, a worked 20 MW example, recommended ride-through times and what must be on UPS.","url":"https://www.oenergylab.com/articles/ride-through-tank-sizing/","mainEntityOfPage":"https://www.oenergylab.com/articles/ride-through-tank-sizing/","datePublished":"2026-11-22","dateModified":"2026-11-22","inLanguage":"en","author":{"@type":"Person","@id":"https://www.oenergylab.com/about/#mutaz-othman","name":"Mutaz Othman","url":"https://www.oenergylab.com/about/"},"publisher":{"@id":"https://www.oenergylab.com/#org"},"image":"https://www.oenergylab.com/shared/img/articles/ride-through-tank-sizing.jpg","about":{"@type":"WebApplication","name":"Ride-Through Tank","url":"https://www.oenergylab.com/data-centers/ride-through-tank/"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Articles","item":"https://www.oenergylab.com/articles/"},{"@type":"ListItem","position":3,"name":"How to size a chilled-water ride-through tank for a data center","item":"https://www.oenergylab.com/articles/ride-through-tank-sizing/"}]},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"How big a tank do I need to ride through a chiller restart?","acceptedAnswer":{"@type":"Answer","text":"For a 20 MW load, 10 minutes, a 10 K supply/return difference and 85% tank efficiency: 3,333 kWh of cooling, 338 m³ net, about 405 m³ with a 20% margin."}},{"@type":"Question","name":"How many minutes of ride-through should a data center tank give?","acceptedAnswer":{"@type":"Answer","text":"About 10 minutes with quick-restart chillers (typical data center specification), 15–20 minutes with standard chillers, and 15 minutes for Tier IV or liquid cooling with little thermal mass."}},{"@type":"Question","name":"What else must be on UPS?","acceptedAnswer":{"@type":"Answer","text":"The chilled-water pumps and the CDUs or air handlers, or the tank cannot deliver its cooling during the gap."}}]}]}</script>
 </head>
 <body>
 <header class="sitebar" data-root="../../" data-page="articles"></header>
 <main class="wrap">
 <article class="art">
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="../../index.html">Home</a> / <a href="../index.html">Articles</a></nav>
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../../">Home</a> / <a href="../">Articles</a></nav>
   <h1>How to size a chilled-water ride-through tank for a data center</h1>
-  <p class="meta">By <a href="../../about/index.html#founder">Eng. Mutaz Othman</a> · 22 November 2026</p>
+  <p class="meta">By <a href="../../about/#founder">Eng. Mutaz Othman</a> · 22 November 2026</p>
   <figure class="artpic"><img src="../../shared/img/articles/ride-through-tank-sizing.jpg" alt="" loading="lazy" decoding="async"><figcaption>Photo: <a href="https://commons.wikimedia.org/wiki/File:Power_generator_of_a_hospital_data_center.jpg" rel="noopener">Mikael Häggström</a>, CC0, via Wikimedia Commons</figcaption></figure>
-<p>When the grid fails, the generators start within seconds, but the chillers need minutes to restart and reach full capacity. A chilled-water ride-through tank carries the cooling load through that gap. This article shows how to size it; the free <a href="../../data-centers/ride-through-tank/index.html">Ride-Through Tank</a> tool does the calculation for any load.</p>
+<p>When the grid fails, the generators start within seconds, but the chillers need minutes to restart and reach full capacity. A chilled-water ride-through tank carries the cooling load through that gap. This article shows how to size it; the free <a href="../../data-centers/ride-through-tank/">Ride-Through Tank</a> tool does the calculation for any load.</p>
 <h2>The equation</h2>
 <p>The tank stores cooling as the temperature difference between the chilled-water supply and return:</p>
 <p class="eq">Volume (m³) = Load (kW) × time (h) × 3,600 / (4,180 × ΔT × η) × (1 + margin)</p>
@@ -87,7 +89,14 @@
 <p>About 10 minutes with quick-restart chillers (typical data center specification), 15–20 minutes with standard chillers, and 15 minutes for Tier IV or liquid cooling with little thermal mass.</p>
 <h3>What else must be on UPS?</h3>
 <p>The chilled-water pumps and the CDUs or air handlers, or the tank cannot deliver its cooling during the gap.</p>
-  <p class="cta"><a class="btn primary" href="../../data-centers/ride-through-tank/index.html">Open the Ride-Through Tank →</a></p>
+<h2>Related</h2>
+<ul>
+  <li><a href="../../articles/how-to-use-peak-shaving-tank/">How to use the Peak Shaving Tank</a></li>
+  <li><a href="../../data-centers/rack-cooling/">Liquid Rack Cooling: how long racks survive a CDU pump trip</a></li>
+  <li><a href="../../data-centers/cooling-plant/">Cooling Plant Selector</a></li>
+  <li><a href="../../learn/data-center-cooling-roadmap/#m4">Roadmap step 4: calculations and verification</a></li>
+</ul>
+  <p class="cta"><a class="btn primary" href="../../data-centers/ride-through-tank/">Open the Ride-Through Tank →</a></p>
 </article>
 </main>
 <footer class="sitefoot" data-root="../../"></footer>

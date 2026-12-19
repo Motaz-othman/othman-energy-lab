@@ -5,13 +5,199 @@
   "framework": "astro",
   "redirects": [
     {
+      "source": "/data-centers/cooling-co2",
+      "destination": "https://www.oenergylab.com/data-centers/low-carbon-cooling/",
+      "permanent": true,
+      "has": [
+        {
+          "type": "host",
+          "value": "othman-energy-lab1.vercel.app"
+        }
+      ]
+    },
+    {
+      "source": "/data-centers/cooling-co2/",
+      "destination": "https://www.oenergylab.com/data-centers/low-carbon-cooling/",
+      "permanent": true,
+      "has": [
+        {
+          "type": "host",
+          "value": "othman-energy-lab1.vercel.app"
+        }
+      ]
+    },
+    {
+      "source": "/data-centers/cooling-co2/index.html",
+      "destination": "https://www.oenergylab.com/data-centers/low-carbon-cooling/",
+      "permanent": true,
+      "has": [
+        {
+          "type": "host",
+          "value": "othman-energy-lab1.vercel.app"
+        }
+      ]
+    },
+    {
+      "source": "/data-centers/cooling-co2/:path+",
+      "destination": "https://www.oenergylab.com/data-centers/low-carbon-cooling/:path+",
+      "permanent": true,
+      "has": [
+        {
+          "type": "host",
+          "value": "othman-energy-lab1.vercel.app"
+        }
+      ]
+    },
+    {
+      "source": "/lab/cooling-plant",
+      "destination": "https://www.oenergylab.com/data-centers/cooling-plant/",
+      "permanent": true,
+      "has": [
+        {
+          "type": "host",
+          "value": "othman-energy-lab1.vercel.app"
+        }
+      ]
+    },
+    {
+      "source": "/lab/cooling-plant/",
+      "destination": "https://www.oenergylab.com/data-centers/cooling-plant/",
+      "permanent": true,
+      "has": [
+        {
+          "type": "host",
+          "value": "othman-energy-lab1.vercel.app"
+        }
+      ]
+    },
+    {
+      "source": "/lab/cooling-plant/index.html",
+      "destination": "https://www.oenergylab.com/data-centers/cooling-plant/",
+      "permanent": true,
+      "has": [
+        {
+          "type": "host",
+          "value": "othman-energy-lab1.vercel.app"
+        }
+      ]
+    },
+    {
+      "source": "/lab/cooling-plant/:path+",
+      "destination": "https://www.oenergylab.com/data-centers/cooling-plant/:path+",
+      "permanent": true,
+      "has": [
+        {
+          "type": "host",
+          "value": "othman-energy-lab1.vercel.app"
+        }
+      ]
+    },
+    {
+      "source": "/data-centers/duct-sizing",
+      "destination": "https://www.oenergylab.com/hvac/duct-sizing/",
+      "permanent": true,
+      "has": [
+        {
+          "type": "host",
+          "value": "othman-energy-lab1.vercel.app"
+        }
+      ]
+    },
+    {
+      "source": "/data-centers/duct-sizing/",
+      "destination": "https://www.oenergylab.com/hvac/duct-sizing/",
+      "permanent": true,
+      "has": [
+        {
+          "type": "host",
+          "value": "othman-energy-lab1.vercel.app"
+        }
+      ]
+    },
+    {
+      "source": "/data-centers/duct-sizing/index.html",
+      "destination": "https://www.oenergylab.com/hvac/duct-sizing/",
+      "permanent": true,
+      "has": [
+        {
+          "type": "host",
+          "value": "othman-energy-lab1.vercel.app"
+        }
+      ]
+    },
+    {
+      "source": "/data-centers/duct-sizing/:path+",
+      "destination": "https://www.oenergylab.com/hvac/duct-sizing/:path+",
+      "permanent": true,
+      "has": [
+        {
+          "type": "host",
+          "value": "othman-energy-lab1.vercel.app"
+        }
+      ]
+    },
+    {
+      "source": "/index.html",
+      "destination": "https://www.oenergylab.com/",
+      "permanent": true,
+      "has": [
+        {
+          "type": "host",
+          "value": "othman-energy-lab1.vercel.app"
+        }
+      ]
+    },
+    {
+      "source": "/:path+/index.html",
+      "destination": "https://www.oenergylab.com/:path+/",
+      "permanent": true,
+      "has": [
+        {
+          "type": "host",
+          "value": "othman-energy-lab1.vercel.app"
+        }
+      ]
+    },
+    {
+      "source": "/:path((?!_)(?:[^/]+/)*[^/.]+)",
+      "destination": "https://www.oenergylab.com/:path/",
+      "permanent": true,
+      "has": [
+        {
+          "type": "host",
+          "value": "othman-energy-lab1.vercel.app"
+        }
+      ]
+    },
+    {
+      "source": "/:path(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "othman-energy-lab1.vercel.app"
+        }
+      ],
+      "destination": "https://www.oenergylab.com/:path",
+      "permanent": true
+    },
+    {
+      "source": "/data-centers/cooling-co2",
+      "destination": "/data-centers/low-carbon-cooling/",
+      "permanent": true
+    },
+    {
       "source": "/data-centers/cooling-co2/",
       "destination": "/data-centers/low-carbon-cooling/",
       "permanent": true
     },
     {
-      "source": "/data-centers/cooling-co2/:path*",
-      "destination": "/data-centers/low-carbon-cooling/:path*",
+      "source": "/data-centers/cooling-co2/index.html",
+      "destination": "/data-centers/low-carbon-cooling/",
+      "permanent": true
+    },
+    {
+      "source": "/data-centers/cooling-co2/:path+",
+      "destination": "/data-centers/low-carbon-cooling/:path+",
       "permanent": true
     },
     {
@@ -25,14 +211,75 @@
       "permanent": true
     },
     {
+      "source": "/lab/cooling-plant/index.html",
+      "destination": "/data-centers/cooling-plant/",
+      "permanent": true
+    },
+    {
+      "source": "/lab/cooling-plant/:path+",
+      "destination": "/data-centers/cooling-plant/:path+",
+      "permanent": true
+    },
+    {
+      "source": "/data-centers/duct-sizing",
+      "destination": "/hvac/duct-sizing/",
+      "permanent": true
+    },
+    {
       "source": "/data-centers/duct-sizing/",
       "destination": "/hvac/duct-sizing/",
       "permanent": true
     },
     {
-      "source": "/data-centers/duct-sizing/:path*",
-      "destination": "/hvac/duct-sizing/:path*",
+      "source": "/data-centers/duct-sizing/index.html",
+      "destination": "/hvac/duct-sizing/",
       "permanent": true
+    },
+    {
+      "source": "/data-centers/duct-sizing/:path+",
+      "destination": "/hvac/duct-sizing/:path+",
+      "permanent": true
+    },
+    {
+      "source": "/index.html",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/:path+/index.html",
+      "destination": "/:path+/",
+      "permanent": true
+    },
+    {
+      "source": "/:path((?!_)(?:[^/]+/)*[^/.]+)",
+      "destination": "/:path/",
+      "permanent": true
+    }
+  ],
+  "headers": [
+    {
+      "source": "/_assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)",
+      "missing": [
+        {
+          "type": "host",
+          "value": "www.oenergylab.com"
+        }
+      ],
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex"
+        }
+      ]
     }
   ]
 }

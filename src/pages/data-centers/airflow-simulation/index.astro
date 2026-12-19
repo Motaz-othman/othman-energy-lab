@@ -2,7 +2,7 @@
 // Data Hall Airflow Simulation: browser-only CFD screening of a fan wall data hall (rack inlet temperatures, RCI, RTI).
 // Solver: Fast Fluid Dynamics (FFD) compiled to WebAssembly (ffd/), run in a Web Worker; engine in src/lib/airflowsim.
 import AirflowSim from '../../../components/AirflowSim.jsx';
-const title = 'Data Hall Airflow Simulation: free browser-based data center CFD · Othman Energy Lab';
+const title = 'Data hall airflow simulation: free browser-based CFD · Othman Energy Lab';
 const desc = 'Free data hall airflow simulation in your browser: fan wall supply, containment, rack inlet temperatures, RCI and RTI against ASHRAE limits. No sign-up.';
 const url = 'https://www.oenergylab.com/data-centers/airflow-simulation/';
 const faq = [
@@ -14,10 +14,11 @@ const faq = [
   ['Is anything uploaded?', 'No. The hall model, the solver and the results stay in your browser. There is no sign-up and no server calculation.'],
   ['Which equipment does it model?', 'It is vendor-neutral. The fan wall units are uniform supply openings with the airflow you enter, and each rack draws its airflow from the load and server temperature rise. No manufacturer data is used.'],
 ];
+// No FAQPage markup: on this page the FAQ block below is hidden behind the full-screen tool on every screen size,
+// and Google requires FAQ markup to describe questions visitors can see. The questions stay in the HTML.
 const ld = {"@context":"https://schema.org","@graph":[
-  {"@type":"WebApplication","name":"Data Hall Airflow Simulation","url":url,"description":desc,"applicationCategory":"EngineeringApplication","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"creator":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"author":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},
-  {"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Data Centers","item":"https://www.oenergylab.com/data-centers/"},{"@type":"ListItem","position":3,"name":"Data Hall Airflow Simulation","item":url}]},
-  {"@type":"FAQPage","mainEntity":faq.map(([q,a])=>({"@type":"Question","name":q,"acceptedAnswer":{"@type":"Answer","text":a}}))}]};
+  {"@type":"WebApplication","name":"Data Hall Airflow Simulation","url":url,"description":desc,"applicationCategory":"EngineeringApplication","applicationSubCategory":"Data hall airflow simulation (fast fluid dynamics)","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"creator":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"author":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},
+  {"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Data Centers","item":"https://www.oenergylab.com/data-centers/"},{"@type":"ListItem","position":3,"name":"Data Hall Airflow Simulation","item":url}]}]};
 ---
 <!DOCTYPE html>
 <html lang="en" class="eng">
@@ -59,7 +60,7 @@ const ld = {"@context":"https://schema.org","@graph":[
 <body class="wide">
 <header class="sitebar" data-root="../../" data-page="data-centers"></header>
 <div class="pagehead">
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="../../index.html">Home</a> / <a href="../index.html">Data Centers</a> / Data Hall Airflow Simulation</nav>
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../../">Home</a> / <a href="../">Data Centers</a> / Data Hall Airflow Simulation</nav>
   <p class="eyebrow" style="margin:10px 0 2px">Roadmap step 2 · air cooling and containment</p>
   <h1>Data Hall Airflow Simulation</h1>
 </div>
@@ -70,7 +71,7 @@ const ld = {"@context":"https://schema.org","@graph":[
 
 <article class="afdoc">
   <h2>How it works</h2>
-  <p>The model, the solver, the assumptions and limits, and a worked 400 kW example are explained in the article <a href="../../articles/how-the-airflow-simulation-works/index.html">How the Data Hall Airflow Simulation works</a>.</p>
+  <p>The model, the solver, the assumptions and limits, and a worked 400 kW example are explained in the article <a href="../../articles/how-the-airflow-simulation-works/">How the Data Hall Airflow Simulation works</a>.</p>
 
   <h2>Questions</h2>
   {faq.map(([q, a]) => <><h3>{q}</h3><p>{a}</p></>)}
