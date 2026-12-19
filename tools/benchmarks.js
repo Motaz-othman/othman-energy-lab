@@ -1,6 +1,6 @@
 // Benchmarks page: writes data-centers/benchmarks/index.html from shared/data/home-cities.json
 // (33 cities x 7 plants, Cooling Plant Selector default inputs; the JSON is produced by running the selector for every city).
-// Usage: node tools/benchmarks.js   (then node tools/build.js to refresh the sitemap)
+// Usage: node tools/benchmarks.js   (the sitemap and llms.txt follow automatically at the next npm run build)
 // The full table is written into the page (readable without JavaScript); the inline script switches metric, region and sort, and exports CSV.
 const fs=require('fs'), path=require('path');
 const ROOT=path.join(__dirname,'..','public'), B='https://www.oenergylab.com/';

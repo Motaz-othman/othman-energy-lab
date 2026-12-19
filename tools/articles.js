@@ -1,5 +1,5 @@
 // Articles: writes articles/index.html and articles/<slug>/index.html from the content below (one template).
-// Usage: node tools/articles.js   (then node tools/build.js to refresh the sitemap)
+// Usage: node tools/articles.js   (the sitemap and llms.txt follow automatically at the next npm run build)
 const fs=require('fs'), path=require('path');
 const ROOT=path.join(__dirname,'..','public'), B='https://www.oenergylab.com/';
 // author as shown on every article ("By Eng. Mutaz Othman"): name and profile URL inline, so each page's markup stands on its own
