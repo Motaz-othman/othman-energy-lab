@@ -1,7 +1,8 @@
 ---
 // Home page. Content is read from the published site at build time (src/lib/home/content.mjs): a new tool, article,
 // lesson or benchmark city appears here at the next build. Editorial names and order: src/data/home-curation.json.
-import '../styles/home.css';
+// home.css is inlined in the head (about 4 KB compressed): no extra request before the first paint
+import homeCss from '../styles/home.css?raw';
 import { loadTools, loadArticles, loadLearning, loadBenchmarks, curation } from '../lib/home/content.mjs';
 
 const tools = loadTools();
@@ -72,9 +73,12 @@ const year = new Date().getFullYear();
 <meta name="author" content="Mutaz Othman">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700&display=swap">
-<link rel="preload" as="image" href="/shared/img/home/airflow-3d.webp" fetchpriority="high">
+<!-- font stylesheet loads without blocking the first paint; text shows in the fallback font until Manrope arrives -->
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700&display=swap"></noscript>
+<link rel="preload" as="image" href="/shared/img/home/airflow-3d.webp" imagesrcset="/shared/img/home/airflow-3d-800.webp 800w, /shared/img/home/airflow-3d.webp 1400w" imagesizes="(max-width: 760px) 109vw, 73vw" fetchpriority="high">
 <script type="application/ld+json" set:html={json(ld)}></script>
+<style is:inline set:html={homeCss.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s*\n\s*/g, '')}></style>
 </head>
 <body id="top">
 <a class="skip" href="#main">Skip to content</a>
@@ -104,13 +108,13 @@ const year = new Date().getFullYear();
     </div>
     <div hidden class="plant"><video aria-label="Cooling plant operating example in Dubai: valves, pumps, chillers and the cooling tower change state month by month over a year" controls loop muted playsinline preload="none" poster="/shared/img/home/plant-sim.jpg" src="/shared/img/home/plant-sim.mp4" width="1280" height="664"></video></div>
     <div class="scene" id="iso" role="img" aria-label="3D airflow and temperature in a 400 kW open data hall with a fan wall: streamlines from 20 °C supply air to over 38 °C rack exhaust. Drag to rotate.">
-      <img class="poster" src="/shared/img/home/airflow-3d.webp" alt="" width="1400" height="929" fetchpriority="high" decoding="async">
+      <img class="poster" src="/shared/img/home/airflow-3d.webp" srcset="/shared/img/home/airflow-3d-800.webp 800w, /shared/img/home/airflow-3d.webp 1400w" sizes="(max-width: 760px) 109vw, 73vw" alt="" width="1400" height="929" fetchpriority="high" decoding="async">
     </div>
   </div>
   <div class="controls">
     <a class="simlink" href="/data-centers/airflow-simulation/">Open airflow simulation ↗</a>
     <span id="caption" data-air="400 kW data hall · precomputed example" data-plant={`Dubai · ${bench.basis.MW} MW IT`} aria-live="polite">400 kW data hall · precomputed example</span>
-    <div class="actions" hidden><button id="motion" type="button" aria-pressed="false">Play flow</button><button id="layer" type="button" aria-pressed="false">Show contours</button><button id="reset" type="button">Reset view</button></div>
+    <div class="actions"><button id="motion" type="button" aria-pressed="false">Play flow</button><button id="layer" type="button" aria-pressed="false">Show contours</button><button id="reset" type="button">Reset view</button></div>
     <div class="key" aria-label="Air temperature scale, 20 to over 38 °C">20<i></i>38+ °C</div>
   </div>
 </div></div></div>

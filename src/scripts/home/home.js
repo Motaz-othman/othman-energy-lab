@@ -118,23 +118,31 @@ const iso = $('iso'), plant = document.querySelector('.plant'), video = plant.qu
 const caption = $('caption'), motion = $('motion'), layer = $('layer'), reset = $('reset'), actions = document.querySelector('.actions'), key = document.querySelector('.key');
 const AIR = { href: simlink.getAttribute('href'), text: simlink.textContent };
 let flow = null, starting = null;
-const canWebGL = (() => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
+// cheap capability test only: the WebGL context itself is created when the 3D view starts
+const canWebGL = 'WebGL2RenderingContext' in window;
 const saveData = navigator.connection?.saveData;
 
 function startFlow() {
   if (starting) return starting;
+  // WebGL can be present but disabled (settings, blocklisted GPU): check for a real context before any download
+  let gl = null; try { gl = document.createElement('canvas').getContext('webgl2'); } catch { /* none */ }
+  if (!gl) { actions.hidden = true; return (starting = Promise.resolve()); }
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
   starting = Promise.all([import('./flow3d.js'), fetch('/shared/data/home-flow.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })])
     .then(([m, data]) => { flow = m.mountFlow(iso, data); iso.classList.add('live'); actions.hidden = false; })
     .catch(() => { starting = null; actions.hidden = true; });
   return starting;
 }
 if (canWebGL && !saveData) {
-  // start when the hero is on screen and the browser is idle, so the 3D code never delays the first paint
-  const idle = window.requestIdleCallback || (cb => setTimeout(cb, 600));
+  // The still image is the same view as the 3D model. The interactive model (three.js + 81 KB of flow data)
+  // loads only on intent: pointer over or touching the model, focus on its controls, or Play / Show contours.
+  // Nothing heavy runs on page load, and nothing at all for visitors who only scroll past.
   actions.hidden = false;
-  const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); idle(() => startFlow(), { timeout: 2500 }); } });
-  io.observe(iso);
-} else actions.hidden = true;
+  const intent = () => { startFlow(); ['pointerenter', 'pointerdown', 'touchstart'].forEach(ev => iso.removeEventListener(ev, intent)); actions.removeEventListener('focusin', intent); };
+  ['pointerenter', 'pointerdown'].forEach(ev => iso.addEventListener(ev, intent));
+  iso.addEventListener('touchstart', intent, { passive: true });
+  actions.addEventListener('focusin', intent);
+} else actions.hidden = true;   // no WebGL 2 or data saver: the still image stays, no 3D download
 
 motion.addEventListener('click', async () => {
   await startFlow(); if (!flow) return;
@@ -149,6 +157,12 @@ layer.addEventListener('click', async () => {
 });
 reset.addEventListener('click', () => flow?.reset());
 
+// the cooling plant video plays only while it is on screen and the tab is visible
+let plantOn = false, videoSeen = false;
+const syncVideo = () => { if (plantOn && videoSeen && !document.hidden && !RM) video.play().catch(() => {}); else video.pause(); };
+new IntersectionObserver(es => { videoSeen = es[es.length - 1].isIntersecting; syncVideo(); }).observe(plant);
+document.addEventListener('visibilitychange', syncVideo);
+
 $$('.switch button').forEach((btn, n) => btn.addEventListener('click', () => {
   $$('.switch button').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
   const isPlant = n === 1;
@@ -157,5 +171,5 @@ $$('.switch button').forEach((btn, n) => btn.addEventListener('click', () => {
   simlink.textContent = isPlant ? 'Open cooling selector ↗' : AIR.text;
   simlink.href = isPlant ? '/data-centers/cooling-plant/' : AIR.href;
   caption.textContent = isPlant ? caption.dataset.plant : layer.getAttribute('aria-pressed') === 'true' ? 'Temperature slice · 1.2 m' : caption.dataset.air;
-  if (isPlant) { if (!RM) video.play().catch(() => {}); } else video.pause();
+  plantOn = isPlant; syncVideo();
 }));
