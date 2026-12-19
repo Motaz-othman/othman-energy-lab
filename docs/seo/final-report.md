@@ -1,6 +1,8 @@
-# SEO branch: final report (19 December 2026)
+# SEO branch: final report (19 December 2026, updated 20 December after merging main)
 
-Branch `seo-technical`, PR #1. Status: SEO quality gate conditionally approved by the owner; this report answers the conditions. Next step: independent review. Not merged, not deployed to production.
+Branch `seo-technical`, PR #1. Status: the owner approved the final SEO quality gate. Merging and the production deploy are conditionally approved, provided the independent review leaves no unresolved material issues. That review is pending. Not merged, not deployed to production.
+
+Reviewed head: merge commit `21c6c49`. It contains b3e6c38 plus main's Learn Step 2 commits (95d84c6…f803ae6). The report commit follows it.
 
 Detailed companions: [page-report.md](page-report.md) (page by page), [search-intent.md](search-intent.md) (intent per page, generated), [core-web-vitals.md](core-web-vitals.md) (deferred CWV plan), [proposals-for-approval.md](proposals-for-approval.md).
 
@@ -38,24 +40,45 @@ No two indexable pages share a title. The other overlaps (0.25–0.40) are betwe
 ## 6. Preview noindex does not reach production
 
 - The noindex header is a host rule in vercel.json: `X-Robots-Tag: noindex` when the host is not `www.oenergylab.com`.
-- A routing simulation over the 26 sitemap URLs shows the rule applies as intended:
-  - www.oenergylab.com: 26 indexable, 0 noindex;
-  - preview host: 26 noindex;
-  - othman-energy-lab1.vercel.app: 26 redirected to www;
+- A routing simulation over the 27 sitemap URLs, re-run after the merge, shows the rule applies as intended:
+  - www.oenergylab.com: 27 indexable, 0 noindex;
+  - preview host: 27 noindex;
+  - othman-energy-lab1.vercel.app: 27 redirected to www;
   - the apex oenergylab.com: Vercel's domain layer redirects it with a 308 to www before this rule runs.
 - The current production pages return 200 without X-Robots-Tag.
 - In the build, only `404.html` carries a robots meta (`noindex`), which is correct.
 - After the merge, `node scripts/seo/verify-live.mjs --production` fails if any canonical production URL returns X-Robots-Tag.
 
+## Merge of main (Learn Step 2), 20 December 2026
+
+Main gained the Learn Step 2 lesson after the branch was cut. Four conflicts were resolved, in the source generator first and then by regenerating the pages:
+- `tools/learn.js`: Step 2, previous/next lesson navigation, lesson thumbnails, print CSS and the PDF note are kept from main. The approved SEO changes are kept: Step 1's search title and description, and trailing-slash internal links. Main's new `index.html` links are written in trailing-slash form.
+- `public/learn/data-center-cooling-roadmap/index.html` and `step-1-basis-of-design/index.html`: regenerated from the merged generator.
+- `public/sitemap.xml`: stays removed. The build generates it, and it now includes Step 2.
+
+New page covered: `/learn/data-center-cooling-roadmap/step-2-air-distribution-containment/`.
+- It is in sitemap.xml and llms.txt, has a search-intent entry and a lastmod, and its canonical is its own URL.
+- It has 1 h1, the heading order is correct, and the JSON-LD parses.
+- It is linked from `/`, `/learn/`, the roadmap and Step 1.
+- One change was needed: its meta description was 253 characters, so it was shortened to 165 using main's own wording. Step 1 had its description shortened the same way earlier.
+- The lesson body and the calculator script are identical to main. Only the meta description and the JSON-LD author node differ; the author node is the same Person node used on every page.
+- On the preview: the page returns 200 with `X-Robots-Tag: noindex` (preview host), the PDF returns 200, and the URL without a trailing slash returns 308.
+
+Checks across all 27 indexable pages: no duplicate titles, no duplicate descriptions, every canonical matches its URL, every page has exactly 1 h1, all JSON-LD parses, and every internal link resolves.
+- Heading-level skips exist on 4 pages: the Cooling Plant tool form (h1→h4), the `/learn/` cards (h1→h3), the roadmap (h1→h3) and the Step 1 lesson (h1→h4).
+- All four are identical on main and at b3e6c38; the merge did not cause them.
+- They sit in the tool or card markup, so fixing them would change the UI. They are left as they are.
+
 ## Checks at the final commit
 
-- Build: 27 pages (26 indexable), 278 redirect cases, 0 errors, and the 4 accepted warnings.
+- Build: 28 pages (27 indexable), 288 redirect cases, 0 errors, and the 4 accepted warnings.
 - Tests: 16 files passed and 2 skipped; 163 tests passed and 2 skipped. The two skipped tests also skip on main: the reference duct cases, and the OpenFOAM run, which needs WSL.
-- Earlier on the preview deployment: verify-live passed all 204 checks with 0 failures.
-- In a local browser, main vs branch, 26 pages at 390 px and 1366 px:
+- Preview deployment of 21c6c49: verify-live checked 199 URL cases with 211 passes and 0 failures. sitemap.xml has 27 URLs and includes Step 2, and so does llms.txt.
+- In a local browser, main vs branch, 26 pages at 390 px and 1366 px (before the merge):
   - 0 page errors and 0 overflow;
   - the tool areas are pixel-identical;
   - results are identical for all 7 tools.
+  - The merge changes no tool files.
 
 ## Open items, not in this branch
 
