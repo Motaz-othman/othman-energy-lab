@@ -13,11 +13,13 @@ import { engineeringAssessment } from '../../src/lib/airflowsim/engineering';
 import { openFoamCase } from '../../src/lib/airflowsim/openfoam';
 
 /** Verification cases (plan, section 3). Synthetic halls; V1 = the default 40-rack hall. */
-const CASES: Record<string, Partial<HallInput>> = { V1: {} };
+const CASES: Record<string, Partial<HallInput>> = { V1: {}, 'V1-low': { leakage: 'low' }, 'V1-open': { containment: 'none' } };
+/** Grid of both models: GRID=quick (default) or standard. */
+const GRID_MODE = (process.env.GRID ?? 'quick') as 'quick' | 'standard';
 const K0 = 273.15, CP = 1006;
 const [cmd, id = 'V1', dir = 'verification/openfoam/run/V1'] = process.argv.slice(2);
 const inp = { ...DEFAULT_INPUT, ...CASES[id] } as HallInput;
-const m = buildModel(inp, 'quick');
+const m = buildModel(inp, GRID_MODE);
 
 async function browserRun(): Promise<RunResult> {
   const enc = new TextEncoder();
@@ -27,7 +29,7 @@ async function browserRun(): Promise<RunResult> {
   wasi.initialize(inst as never);
   const x = inst.exports as unknown as FfdExports;
   if (x.ffd_init() !== 0) throw new Error('solver init');
-  return runSolver(x, modelRunOptions({ ...m, mode: 'quick' } as never));
+  return runSolver(x, modelRunOptions({ ...m, mode: GRID_MODE } as never));
 }
 
 const arr = (a: ArrayLike<number>) => Array.from(a);
@@ -82,20 +84,25 @@ function compare() {
   const tLast = times[times.length - 1];
   const log = readFileSync(join(caseDir, 'log.buoyantSimpleFoam'), 'utf8');
   const residualsMet = /SIMPLE solution converged/.test(log);
-  const C = readField(join(caseDir, tLast, 'C')), Tof = readField(join(caseDir, tLast, 'T')), Pof = readField(join(caseDir, tLast, 'p_rgh')), Uof = readField(join(caseDir, tLast, 'U'));
+  // time-averaged fields (fieldAverage over the last iterations, written by the workflow) when present
+  const mean = existsSync(join(caseDir, tLast, 'TMean'));
+  const fld = (f: string) => readField(join(caseDir, tLast, mean ? `${f}Mean` : f));
+  const C = readField(join(caseDir, tLast, 'C')), Tof = fld('T'), Pof = fld('p_rgh'), Uof = fld('U');
   // map each OpenFOAM cell to the browser cell with the same centre (same grid: blockMesh reproduces it)
   const [nx, ny, nz] = B.dims, IX = (i: number, j: number, k: number) => i + (nx + 2) * (j + (ny + 2) * k);
   const xs = Array.from({ length: nx }, (_, i) => B.x[IX(i + 1, 1, 1)]), ys = Array.from({ length: ny }, (_, j) => B.y[IX(1, j + 1, 1)]), zs = Array.from({ length: nz }, (_, k) => B.z[IX(1, 1, k + 1)]);
   const near = (a: number[], v: number) => { let b = 0; for (let q = 1; q < a.length; q++) if (Math.abs(a[q] - v) < Math.abs(a[b] - v)) b = q; return b; };
-  const n = B.T.length, T = B.T.slice(), P = B.P.slice(), cellU = new Map<number, number[]>();
+  const n = B.T.length, T = B.T.slice(), P = B.P.slice(), cellU = new Map<number, number[]>(), acc = new Map<number, number[]>();
   let maxOff = 0; const hit = new Set<number>();
   const pRef = Pof.reduce((s, v) => s + v[0], 0) / Pof.length;
   C.forEach((c, q) => {
     const i = near(xs, c[0]), j = near(ys, c[1]), k = near(zs, c[2]);
     maxOff = Math.max(maxOff, Math.abs(xs[i] - c[0]), Math.abs(ys[j] - c[1]), Math.abs(zs[k] - c[2]));
     const b = IX(i + 1, j + 1, k + 1); hit.add(b);
-    T[b] = Tof[q][0] - K0; P[b] = (Pof[q][0] - pRef) / m.flow.rho; cellU.set(b, Uof[q]);
+    const a = acc.get(b) ?? [0, 0, 0, 0, 0, 0]; a[0] += Tof[q][0] - K0; a[1] += (Pof[q][0] - pRef) / m.flow.rho; a[2] += Uof[q][0]; a[3] += Uof[q][1]; a[4] += Uof[q][2]; a[5]++; acc.set(b, a);
   });
+  // a refined OpenFOAM mesh puts several cells in one browser cell: plain average (uniform 2 x 2 x 2 split)
+  for (const [b, a] of acc) { T[b] = a[0] / a[5]; P[b] = a[1] / a[5]; cellU.set(b, [a[2] / a[5], a[3] / a[5], a[4] / a[5]]); }
   // return temperature through the browser routine: face velocity = OpenFOAM velocity of the return cell
   const U = new Array(n).fill(0), V = new Array(n).fill(0), W = new Array(n).fill(0);
   for (const p of m.ports) if (p.kind === 'return') for (const f of p.faces) { const u = cellU.get(f.cell) ?? [0, 0, 0]; (f.comp === 'U' ? U : f.comp === 'V' ? V : W)[f.idx] = u[f.comp === 'U' ? 0 : f.comp === 'V' ? 1 : 2]; }
@@ -149,7 +156,7 @@ function compare() {
   const pass = (k: keyof typeof A) => A[k].pass;
   const outcome = !converged ? 'not comparable (OpenFOAM convergence requirement not met)'
     : (['A1', 'A2', 'A3', 'A8'] as const).every(pass) ? ((['A4', 'A5', 'A6', 'A7'] as const).every(pass) ? 'agree' : 'partial') : 'disagree';
-  const res = { case: id, openfoamTime: +tLast, mapping: { openfoamCells: C.length, browserCellsMapped: hit.size, maxCentreOffset_m: +maxOff.toExponential(2) },
+  const res = { case: id, grid: GRID_MODE, variant: process.env.VARIANT ?? 'base', meanFields: mean, openfoamTime: +tLast, mapping: { openfoamCells: C.length, browserCellsMapped: hit.size, maxCentreOffset_m: +maxOff.toExponential(2) },
     convergence: { residualControlsMet: residualsMet, rackFrontDriftLast500It_K: Number.isFinite(drift) ? +drift.toFixed(3) : null }, outcome, criticalDisagreement: crit.length > 0, ...A,
     perRack: sB.racks.map((k, i) => ({ id: k.id, browser: +k.tIn.toFixed(2), openfoam: +sO.racks[i].tIn.toFixed(2), dPbrowser: +sB.dP[i].toFixed(2), dPopenfoam: +sO.dP[i].toFixed(2) })) };
   writeFileSync(join(dir, 'comparison.json'), JSON.stringify(res, null, 1));
