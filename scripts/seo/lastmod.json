@@ -1,6 +1,6 @@
 {
   "/": {
-    "hash": "6e426374b2b59ecb",
+    "hash": "100aca2c44135194",
     "lastmod": "2026-12-19"
   },
   "/about/": {
@@ -92,19 +92,23 @@
     "lastmod": "2026-12-19"
   },
   "/learn/": {
-    "hash": "f7a1d5d03ff21112",
+    "hash": "111f966dd635f306",
     "lastmod": "2026-12-19"
   },
   "/learn/data-center-cooling-roadmap/": {
-    "hash": "a463270df3fd64bf",
+    "hash": "3efb9de696f8fc95",
     "lastmod": "2026-12-19"
   },
   "/learn/data-center-cooling-roadmap/step-1-basis-of-design/": {
-    "hash": "14a72f012f0eb59a",
+    "hash": "67ff05c8b7e84ac0",
     "lastmod": "2026-12-19"
   },
   "/learn/data-center-cooling-roadmap/step-2-air-distribution-containment/": {
-    "hash": "a4a2194976aef17b",
+    "hash": "8005947107c2d6ab",
+    "lastmod": "2026-12-19"
+  },
+  "/learn/data-center-cooling-roadmap/step-3-liquid-cooling-at-the-rack/": {
+    "hash": "82562f9b7c0df9ca",
     "lastmod": "2026-12-19"
   }
 }
