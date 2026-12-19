@@ -1,19 +1,8 @@
-// Home page behaviour: menu, directory and article filters, site search, recently opened, continue reading,
+// Home page behaviour: directory and article filters, recently opened, continue reading,
 // hero switch (airflow 3D / cooling plant video), climate benchmark chart, and the on-demand 3D airflow preview.
 const $ = id => document.getElementById(id);
 const $$ = (q, root = document) => [...root.querySelectorAll(q)];
 const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const gtagEvent = (name, params) => { if (typeof window.gtag === 'function') window.gtag('event', name, params); };
-
-// ---------- menu (phones) ----------
-const menu = $('menu'), nav = $('nav');
-function closeMenu() { nav.classList.remove('open'); menu.setAttribute('aria-expanded', 'false'); menu.setAttribute('aria-label', 'Open menu'); }
-menu.addEventListener('click', () => {
-  const open = !nav.classList.contains('open');
-  nav.classList.toggle('open', open); menu.setAttribute('aria-expanded', String(open)); menu.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
-});
-nav.addEventListener('click', e => { if (e.target.closest('a')) closeMenu(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && nav.classList.contains('open')) { closeMenu(); menu.focus(); } });
 
 // ---------- filters: directory and articles ----------
 const ARTICLES_SHOWN = 6;
@@ -32,11 +21,22 @@ function applyFilter(catalog, choice) {
     more.setAttribute('aria-expanded', String(expanded));
   }
 }
-$$('.catalog').forEach(c => $$('.filters button', c).forEach(b => b.addEventListener('click', () => applyFilter(c, b.dataset.filter))));
+// the chosen filter is kept in the address (?directory=Simulations, ?articles=Energy): reload and shared links keep it
+function remember(catalog, choice) {
+  const u = new URL(location.href);
+  if (choice === 'All') u.searchParams.delete(catalog.id); else u.searchParams.set(catalog.id, choice);
+  history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+}
+const choose = (catalog, choice) => { applyFilter(catalog, choice); remember(catalog, choice); };
+$$('.catalog').forEach(c => $$('.filters button', c).forEach(b => b.addEventListener('click', () => choose(c, b.dataset.filter))));
 const articles = $('articles');
 $('more')?.addEventListener('click', () => { expanded = !expanded; applyFilter(articles, 'All'); if (!expanded) articles.scrollIntoView({ behavior: RM ? 'auto' : 'smooth' }); });
 applyFilter(articles, 'All');
-$$('a[data-filter]').forEach(a => a.addEventListener('click', () => applyFilter($('directory'), a.dataset.filter)));
+$$('a[data-filter]').forEach(a => a.addEventListener('click', () => choose($('directory'), a.dataset.filter)));
+for (const c of $$('.catalog')) {
+  const want = new URLSearchParams(location.search).get(c.id);
+  if (want && $$('.filters button', c).some(b => b.dataset.filter === want)) applyFilter(c, want);
+}
 
 // ---------- local history: recently opened tools, last chapter topic ----------
 const load = k => { try { return JSON.parse(localStorage.getItem('oel-' + k)); } catch { return null; } };
@@ -64,43 +64,7 @@ document.addEventListener('click', e => {
 });
 updateHistory();
 
-// ---------- site search ----------
-const dialog = $('search'), input = $('query'), out = $('matches'), count = $('count');
-let index = null, loading = null;
-const getIndex = () => loading ||= fetch('/search-index.json').then(r => r.json()).then(d => (index = d)).catch(() => (index = []));
-function runSearch() {
-  if (!index) { count.textContent = 'Loading…'; getIndex().then(runSearch); return; }
-  const terms = input.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
-  const hits = terms.length ? index.filter(r => { const s = `${r.n} ${r.t} ${r.g} ${r.k}`.toLowerCase(); return terms.every(t => s.includes(t)); })
-    // names first, then the rest in index order (tools, learning, articles)
-    .map((r, i) => [r, terms.every(t => r.n.toLowerCase().includes(t)) ? 0 : 1, i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(x => x[0])
-    : index.filter(r => !/section$/.test(r.t));
-  out.replaceChildren(); out.scrollTop = 0;
-  count.textContent = hits.length ? `${hits.length} ${terms.length ? 'matching' : ''} resources`.replace('  ', ' ') : 'No match. Try a broader term such as cooling.';
-  for (const r of hits.slice(0, 60)) {
-    const li = document.createElement('li'), a = document.createElement('a'), small = document.createElement('small');
-    a.href = r.h; small.textContent = `${r.t} · ${r.g}`; a.append(small, r.n); li.append(a); out.append(li);
-  }
-}
-let searchTimer;
-input.addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 80); });
-input.addEventListener('keydown', e => {
-  if (e.key === 'Enter') { const a = out.querySelector('a'); if (a) { gtagEvent('search', { search_term: input.value }); a.click(); } }
-  if (e.key === 'ArrowDown') { e.preventDefault(); out.querySelector('a')?.focus(); }
-});
-out.addEventListener('keydown', e => {
-  const links = $$('a', out), i = links.indexOf(document.activeElement);
-  if (e.key === 'ArrowDown') { e.preventDefault(); links[Math.min(i + 1, links.length - 1)]?.focus(); }
-  if (e.key === 'ArrowUp') { e.preventDefault(); (i > 0 ? links[i - 1] : input).focus(); }
-});
-out.addEventListener('click', e => { if (e.target.closest('a')) { gtagEvent('search', { search_term: input.value }); dialog.close(); } });
-function openSearch() { closeMenu(); input.value = ''; dialog.showModal(); input.focus(); runSearch(); }
-$$('.search').forEach(b => { b.addEventListener('click', openSearch); b.addEventListener('pointerenter', getIndex, { once: true }); b.addEventListener('focus', getIndex, { once: true }); });
-$('closeSearch').addEventListener('click', () => dialog.close());
-dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });   // click on the backdrop
-document.addEventListener('keydown', e => {
-  if (e.key === '/' && !dialog.open && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName)) { e.preventDefault(); openSearch(); }
-});
+// site search and the header menu: shared on every page (public/shared/js/site.js, search.js)
 
 // ---------- climate benchmarks ----------
 const B = JSON.parse($('bench-data').textContent), city = $('city');

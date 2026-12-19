@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build && node scripts/clean-out.mjs",
+    "build": "astro build && node scripts/clean-out.mjs && node scripts/site-chrome.mjs",
     "preview": "astro preview",
     "test": "vitest run",
     "build:ffd": "node ffd/build.mjs"

@@ -3,6 +3,8 @@
 // lesson or benchmark city appears here at the next build. Editorial names and order: src/data/home-curation.json.
 // home.css is inlined in the head (about 4 KB compressed): no extra request before the first paint
 import homeCss from '../styles/home.css?raw';
+// shared header, footer and search styles (public/shared/css/chrome.css), inlined here like home.css
+import chromeCss from '../../public/shared/css/chrome.css?raw';
 import { loadTools, loadArticles, loadLearning, loadBenchmarks, curation } from '../lib/home/content.mjs';
 
 const tools = loadTools();
@@ -78,22 +80,12 @@ const year = new Date().getFullYear();
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700&display=swap"></noscript>
 <link rel="preload" as="image" href="/shared/img/home/airflow-3d.webp" imagesrcset="/shared/img/home/airflow-3d-800.webp 800w, /shared/img/home/airflow-3d.webp 1400w" imagesizes="(max-width: 760px) 109vw, 73vw" fetchpriority="high">
 <script type="application/ld+json" set:html={json(ld)}></script>
-<style is:inline set:html={homeCss.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s*\n\s*/g, '')}></style>
+<style is:inline set:html={(chromeCss + homeCss).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s*\n\s*/g, '')}></style>
 </head>
 <body id="top">
 <a class="skip" href="#main">Skip to content</a>
-<header class="dark"><div class="wrap row">
-  <a class="brand" href="/" aria-label="Othman Energy Lab home"><img alt="" src="/shared/img/logo.png?v=2" width="39" height="39">Othman Energy Lab</a>
-  <button id="menu" type="button" aria-expanded="false" aria-label="Open menu" aria-controls="nav"><span aria-hidden="true"></span></button>
-  <nav id="nav" aria-label="Main">
-    <a href="#directory">Tools &amp; simulations</a>
-    <a href="#benchmarks">Benchmarks</a>
-    <a href="#learn">Learn</a>
-    <a href="#articles">Articles</a>
-    <a href="/about/">About</a>
-  </nav>
-  <button class="search" type="button" aria-label="Search all resources" aria-keyshortcuts="/"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 7 7"/></svg></button>
-</div></header>
+<!-- site header, written at build time (scripts/site-chrome.mjs) -->
+<header class="sitebar" data-page="home"></header>
 
 <main id="main">
 <div class="dark"><div class="hero"><div class="wrap">
@@ -127,7 +119,7 @@ const year = new Date().getFullYear();
 
 <section class="section wrap catalog" id="directory" aria-labelledby="h-dir">
   <p class="tag">Engineering solutions</p>
-  <div class="row heading"><h2 id="h-dir">Tools &amp; simulations</h2><button type="button" class="search findall">Search all resources <span aria-hidden="true">⌕</span></button></div>
+  <div class="row heading"><h2 id="h-dir">Tools &amp; simulations</h2><button type="button" class="search findall" data-search>Search all resources <span aria-hidden="true">⌕</span></button></div>
   <div class="filters" role="group" aria-label="Filter tools">
     {['All', ...toolGroups, ...toolTypes].map((f, i) => <button type="button" data-filter={f} aria-pressed={String(i === 0)}>{f}</button>)}
   </div>
@@ -216,22 +208,7 @@ const year = new Date().getFullYear();
 </section>
 </main>
 
-<dialog id="search" aria-labelledby="searchLabel">
-  <div class="row"><label id="searchLabel" for="query">Search all resources</label><button id="closeSearch" type="button" aria-label="Close search">×</button></div>
-  <input type="search" id="query" placeholder="Try airflow, duct sizing or storage" autocomplete="off" aria-controls="matches" aria-describedby="count">
-  <div id="count" role="status"></div>
-  <ul id="matches" aria-label="Results"></ul>
-</dialog>
-
-<footer class="dark"><div class="wrap">
-  <div class="cols">
-    <div><a class="brand" href="#top"><img alt="" src="/shared/img/logo.png?v=2" width="39" height="39" loading="lazy">Othman Energy Lab</a>
-    <p>Engineering simulation and design resources for HVAC, energy and data centers.</p></div>
-    <section aria-label="Engineering"><b>Engineering</b><a href="#directory">Tools &amp; simulations</a><a href="/data-centers/">Data centers</a><a href="/hvac/">HVAC</a><a href="/data-centers/benchmarks/">Climate benchmarks</a></section>
-    <section aria-label="Othman Energy Lab"><b>Othman Energy Lab</b><a href="/about/">About</a><a href="/learn/">Learning paths</a><a href="/articles/">Articles</a><a href="/contact/">Contact</a></section>
-  </div>
-  <div class="end">© {year} Othman Energy Lab<a href="#top">Back to top ↑</a></div>
-</div></footer>
+<footer class="sitefoot"></footer>
 
 <script>import '../scripts/home/home.js';</script>
 <script is:inline src="/shared/js/site.js" defer></script>

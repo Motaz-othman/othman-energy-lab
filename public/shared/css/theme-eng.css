@@ -1,7 +1,7 @@
 /* Engineering style (sample): loaded only with ?style=eng (kept for the visit; ?style=off returns to the current style).
    White and light-grey surfaces, navy text, one engineering blue, square corners, thin rules instead of shadows,
    Barlow (DIN-style) with tabular figures, dark navy header and footer. */
-@import url("https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap");
+/* Barlow: linked in the head of the tool pages at build time (scripts/site-chrome.mjs); general pages use Manrope */
 
 html.eng{
   --font:"Barlow","Segoe UI",Roboto,Helvetica,Arial,sans-serif;

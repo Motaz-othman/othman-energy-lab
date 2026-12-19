@@ -27,20 +27,8 @@ p{color:#445e71}
 .skip:focus{top:12px}
 .ic{flex:none;display:inline-block;vertical-align:-2px}
 
-/* header */
-header{border-bottom:1px solid #ffffff29;position:relative;z-index:4}
-header .row{height:78px}
-.brand{gap:11px;font-weight:700;font-size:23px;letter-spacing:-1px;justify-content:flex-start}
-.brand img{width:39px;height:39px}
-header nav{display:flex;align-items:center;margin-left:auto;gap:29px;font-size:15px}
+/* header, footer and search dialog: shared site chrome (public/shared/css/chrome.css, inlined with this file) */
 .search{display:flex;align-items:center;justify-content:center;min-height:44px}
-header .search{margin-left:28px;width:44px}
-#menu{display:none;width:44px;height:44px;position:relative}
-#menu span,#menu span:before,#menu span:after{position:absolute;left:11px;width:22px;height:2px;background:currentColor;content:'';transition:transform .2s}
-#menu span{top:21px}#menu span:before{left:0;top:-7px}#menu span:after{left:0;top:7px}
-#menu[aria-expanded=true] span{background:transparent}
-#menu[aria-expanded=true] span:before{transform:translateY(7px) rotate(45deg)}
-#menu[aria-expanded=true] span:after{transform:translateY(-7px) rotate(-45deg)}
 
 /* tags */
 .tag{font:700 12px/1.4 Manrope,Arial,sans-serif;letter-spacing:1.8px;text-transform:uppercase;color:var(--sea);display:flex;gap:13px;align-items:center}
@@ -163,34 +151,15 @@ select{padding:10px 12px;background:#fff;border:1px solid #88a2b1;border-radius:
 #about p{max-width:680px;margin-bottom:18px}
 #about h2{margin-bottom:0}
 
-/* search */
-dialog{padding:22px;width:min(92%,640px);border:0;color:#0b2539;max-height:83vh}
-dialog::backdrop{background:#071624bf}
-dialog label{font-size:20px;font-weight:700;margin:0}
-#closeSearch{font-size:29px;width:44px;height:44px}
-#query{font-size:16px;width:100%;padding:12px;margin:12px 0;border:1px solid #7893a4;border-radius:0}
-#count{color:#506a77;font-size:13px}
-#matches{list-style:none;padding:0;margin:12px 0 0;overflow:auto;max-height:48vh}
-#matches a{display:block;border-top:1px solid var(--line);padding:12px 4px;font-weight:700}
-#matches a:focus-visible{outline-offset:-3px}
-#matches small{display:block;color:var(--sea);font-weight:400}
 
-/* footer */
-.cols{display:grid;grid-template-columns:2fr 1fr 1fr;gap:4vw;padding:52px 0}
-.cols p{font-size:14px;max-width:340px;margin-top:15px}
-.cols section a{display:block;color:#c5d4df;font-size:14px;margin-top:9px}
-.end{border-top:1px solid #ffffff2f;padding:20px 0;color:#b5c9d6;font-size:13px}
 
 /* ---------- tablet ---------- */
 @media(max-width:1050px){
-  header nav{gap:14px;font-size:13px}
-  header .search{margin-left:10px}
   .discover a>span{font-size:17px}
   .discover small{font-size:12px}
   .controls{gap:8px;font-size:12px}
 }
 @media(max-width:960px){
-  .brand{font-size:19px}
   .grid{grid-template-columns:36% 60%;gap:4%}
   .chart{padding:22px}
   .bar{font-size:13px}
@@ -203,21 +172,11 @@ dialog label{font-size:20px;font-weight:700;margin:0}
   .controls{flex-wrap:wrap}
   .controls .actions{order:4}
   .intro{width:50%}
-  .brand{font-size:17px}
-  .brand img{width:29px;height:29px}
   .directory p{font-size:14px}
 }
 
 /* ---------- phone ---------- */
 @media(max-width:760px){
-  header .row{height:60px}
-  .brand{font-size:18px;gap:7px;min-height:44px}
-  .brand img{width:31px;height:31px}
-  #menu{display:block;order:2}
-  header .search{margin-left:auto;order:1}
-  header nav{display:none;position:absolute;top:100%;left:0;width:100%;padding:10px 5% 18px;background:var(--deep);font-size:16px}
-  header nav.open{display:block}
-  header nav a{display:block;padding:12px;border-bottom:1px solid #fff3}
   .tag{font-size:10px}
   .tag:before{width:23px}
   h1{font-size:clamp(27px,8.65vw,44px);margin:9px 0 12px}
@@ -291,10 +250,6 @@ dialog label{font-size:20px;font-weight:700;margin:0}
   .text{font-size:14px}
   .text.quiet{margin:12px 0 0;display:block;width:fit-content}
   #about p{margin-top:18px}
-  .cols{padding:33px 0;grid-template-columns:1fr 1fr;gap:25px 12px}
-  .cols>div{grid-column:1/-1}
-  .cols section a{padding:4px 0}
-  .end{font-size:11px}
 }
 @media(max-width:365px){
   .controls{font-size:10px}

@@ -7,10 +7,11 @@
 // src/data/home-curation.json only shortens names, sets groups and orders the known items.
 import fs from 'node:fs';
 import path from 'node:path';
-import CUR from '../../data/home-curation.json';
 
 const ROOT = process.cwd(), PUB = path.join(ROOT, 'public'), PAGES = path.join(ROOT, 'src', 'pages');
-const NOT_AREAS = new Set(['shared', 'articles', 'learn', 'about', 'contact', 'airflow', '_assets']);
+// read with fs (not a JSON import) so plain Node can use this module too (scripts/site-chrome.mjs, after the build)
+const CUR = JSON.parse(fs.readFileSync(path.join(ROOT, 'src', 'data', 'home-curation.json'), 'utf8'));
+const NOT_AREAS = new Set(['shared', 'articles', 'learn', 'about', 'contact', 'airflow', '_assets', 'tools', 'benchmarks']);   // tools/, benchmarks/: directory pages, not focus areas
 const SUFFIX = /\s*·\s*Othman Energy Lab\s*$/;
 const WPM = 200;
 
@@ -144,6 +145,9 @@ export function loadLearning() {
 export function searchIndex({ tools, articles, learning }) {
   const idx = [];
   for (const t of tools) idx.push({ n: t.name, t: t.type, g: t.group, h: t.href, k: [t.longName, t.desc, t.tags].join(' ') });
+  // directory pages (the main navigation's destinations)
+  idx.push({ n: 'All tools', t: 'Directory', g: 'Tools', h: '/tools/', k: 'calculators simulations benchmarks ' + tools.map(t => t.name).join(' ') });
+  idx.push({ n: 'Benchmarks', t: 'Directory', g: 'Benchmarks', h: '/benchmarks/', k: 'climate cities cooling plant energy pPUE water CO2' });
   for (const p of learning) {
     idx.push({ n: p.title, t: 'Learning path', g: p.group, h: p.href, k: [p.longTitle, p.desc, ...p.roadmap.map(s => s.title)].join(' ') });
     for (const l of p.lessons) {

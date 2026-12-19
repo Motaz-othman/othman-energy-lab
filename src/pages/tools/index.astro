@@ -1,0 +1,66 @@
+---
+// All tools, grouped by discipline (the URL's first folder: /data-centers/, /hvac/). Read from the published pages at
+// build time (src/lib/home/content.mjs): a new tool appears here, in the Tools menu and on the home page at the next build.
+import DirectoryPage from '../../layouts/DirectoryPage.astro';
+import { loadTools, loadArticles } from '../../lib/home/content.mjs';
+import fs from 'node:fs';
+
+const tools = loadTools();
+const articles = loadArticles(tools);
+const strip = (s: string) => s.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').trim();
+const label = (area: string) => {
+  const f = `public/${area}/index.html`;
+  const h1 = fs.existsSync(f) ? (fs.readFileSync(f, 'utf8').match(/<h1[^>]*>([\s\S]*?)<\/h1>/) || [])[1] : '';
+  return h1 ? strip(h1) : area.replace(/-/g, ' ').replace(/\b./g, s => s.toUpperCase());
+};
+const areas = [...new Set(tools.map(t => t.area))].map(a => ({ id: a, label: label(a), href: `/${a}/`, tools: tools.filter(t => t.area === a) }));
+const TYPE_ORDER = ['Calculator', 'Simulation', 'Benchmark'];
+const types = [...new Set(tools.map(t => t.type))].sort((a, b) => (TYPE_ORDER.indexOf(a) + 1 || 99) - (TYPE_ORDER.indexOf(b) + 1 || 99));
+const guide = (t: { name: string }) => articles.find(a => a.tool === t.name);
+const title = 'Engineering tools: calculators, simulations and benchmarks · Othman Energy Lab';
+const desc = `All ${tools.length} free engineering tools of the lab, by discipline: data center cooling simulation, airflow, tank sizing, duct sizing and climate benchmarks.`;
+// type filter; the chosen type is kept in the address (?type=Simulation), so reload and shared links keep it
+const FILTER_JS = `(() => {
+  const btns = [...document.querySelectorAll('.filters button')], discs = [...document.querySelectorAll('.disc')];
+  function apply(ty) {
+    btns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.type === ty)));
+    let any = false;
+    discs.forEach(d => { let n = 0; d.querySelectorAll('.tool').forEach(t => { const on = ty === 'All' || t.dataset.type === ty; t.hidden = !on; n += on; }); d.hidden = !n; any = any || n > 0; });
+    document.querySelector('.none').hidden = any;
+  }
+  btns.forEach(b => b.addEventListener('click', () => {
+    apply(b.dataset.type);
+    const u = new URL(location.href);
+    if (b.dataset.type === 'All') u.searchParams.delete('type'); else u.searchParams.set('type', b.dataset.type);
+    history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+  }));
+  const want = new URLSearchParams(location.search).get('type');
+  if (want && btns.some(b => b.dataset.type === want)) apply(want);
+})();`;
+---
+<DirectoryPage title={title} desc={desc} path="/tools/" name="Tools">
+  <Fragment slot="intro">
+    <h1>Engineering tools</h1>
+    <p class="lead">Every calculator, simulation and benchmark in the lab, grouped by discipline. They run in the browser with no account.</p>
+    <div class="filters" role="group" aria-label="Filter tools by type">
+      {['All', ...types].map((ty, i) => <button type="button" data-type={ty} aria-pressed={String(i === 0)}>{ty === 'All' ? 'All' : ty + 's'}</button>)}
+    </div>
+  </Fragment>
+  {areas.map(a => (
+    <section class="disc" aria-labelledby={`h-${a.id}`}>
+      <div class="dischead"><h2 id={`h-${a.id}`}>{a.label}</h2><a href={a.href}>{a.label} overview →</a></div>
+      <div class="cards">
+        {a.tools.map(t => (
+          <article class="tool" data-type={t.type}>
+            <small>{t.type}</small>
+            <h3><a href={t.href}>{t.longName}</a></h3>
+            <p>{t.blurb}</p>
+            {guide(t) && <a class="guide" href={guide(t)!.href}>Guide: {guide(t)!.title}</a>}
+          </article>
+        ))}
+      </div>
+    </section>
+  ))}
+  <p class="none" hidden>No tool of this type yet.</p>
+  <script is:inline set:html={FILTER_JS}></script>
+</DirectoryPage>

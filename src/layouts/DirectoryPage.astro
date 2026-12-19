@@ -1,0 +1,63 @@
+---
+// Directory pages (/tools/, /benchmarks/): same head, analytics and page frame as the other general pages.
+// The header, footer and breadcrumb markup is written at build time by scripts/site-chrome.mjs.
+interface Props { title: string; desc: string; path: string; name: string; }
+const { title, desc, path, name } = Astro.props;
+const url = 'https://www.oenergylab.com' + path;
+const ld = { '@context': 'https://schema.org', '@graph': [
+  { '@type': 'CollectionPage', name, url, description: desc, isPartOf: { '@id': 'https://www.oenergylab.com/#website' }, inLanguage: 'en' },
+  { '@type': 'BreadcrumbList', itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://www.oenergylab.com/' },
+    { '@type': 'ListItem', position: 2, name, item: url },
+  ] },
+] };
+const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
+---
+<!DOCTYPE html>
+<html lang="en" class="eng">
+<head>
+<!-- Google tag (gtag.js) -->
+<script is:inline async src="https://www.googletagmanager.com/gtag/js?id=GTM-WMV8R23W"></script>
+<script is:inline>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-FSNWF5QMP9');
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title>
+<meta name="description" content={desc}>
+<link rel="icon" href="/shared/img/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/shared/img/apple-touch-icon.png">
+<meta name="theme-color" content="#071624">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Othman Energy Lab">
+<meta property="og:title" content={title.replace(/\s*·\s*Othman Energy Lab$/, '')}>
+<meta property="og:description" content={desc}>
+<meta property="og:url" content={url}>
+<meta property="og:image" content="https://www.oenergylab.com/shared/img/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<link rel="canonical" href={url}>
+<meta name="twitter:card" content="summary_large_image">
+<meta name="author" content="Mutaz Othman">
+<link rel="stylesheet" href="/shared/css/base.css">
+<link rel="stylesheet" href="/shared/css/theme-eng.css?v=9">
+<link rel="stylesheet" href="/shared/css/directory.css">
+<script type="application/ld+json" set:html={json(ld)}></script>
+<slot name="head" />
+</head>
+<body>
+<header class="sitebar" data-page={path.replace(/\//g, '')}></header>
+<main class="wrap dir">
+  <div class="dirhead">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> / {name}</nav>
+    <slot name="intro" />
+  </div>
+  <slot />
+</main>
+<footer class="sitefoot"></footer>
+<script is:inline src="/shared/js/site.js"></script>
+</body>
+</html>

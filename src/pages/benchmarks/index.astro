@@ -1,0 +1,53 @@
+---
+// Benchmarks directory: the benchmark tools (type Benchmark in src/lib/home/content.mjs), the cities of the climate
+// benchmark set (public/shared/data/home-cities.json) and related reading. A new benchmark tool or city appears at the next build.
+import DirectoryPage from '../../layouts/DirectoryPage.astro';
+import { loadTools, loadArticles, loadBenchmarks } from '../../lib/home/content.mjs';
+
+const tools = loadTools();
+const bench = tools.filter(t => t.type === 'Benchmark');
+const cities = loadBenchmarks().cities.slice().sort((a, b) => a.name.localeCompare(b.name));
+const plant = tools.find(t => t.href === '/data-centers/cooling-plant/');
+const reading = loadArticles(tools).filter(a => a.group === 'Energy' || bench.some(b => b.name === a.tool));
+const title = 'Benchmarks: cooling plant performance by climate · Othman Energy Lab';
+const desc = `Benchmarks for data center cooling: electricity, pPUE, water and CO₂ of seven cooling plants in ${cities.length} cities, from the same hourly model as the tools.`;
+---
+<DirectoryPage title={title} desc={desc} path="/benchmarks/" name="Benchmarks">
+  <Fragment slot="intro">
+    <h1>Benchmarks</h1>
+    <p class="lead">Reference results to compare a design against: seven cooling plants across {cities.length} climates, calculated with the same hourly model as the tools.</p>
+  </Fragment>
+
+  <section aria-labelledby="h-sets">
+    <div class="dischead"><h2 id="h-sets">Benchmark sets</h2></div>
+    <div class="cards">
+      {bench.map(t => (
+        <article class="tool">
+          <small>{t.type}</small>
+          <h3><a href={t.href}>{t.longName}</a></h3>
+          <p>{t.desc || t.blurb}</p>
+        </article>
+      ))}
+    </div>
+  </section>
+
+  {plant && (
+    <section aria-labelledby="h-cities">
+      <div class="dischead"><h2 id="h-cities">Cities in the climate set</h2></div>
+      <p class="note">Open a city in the {plant.name.toLowerCase()} to run the hourly comparison with your own load and design inputs.</p>
+      <ul class="cities">
+        {cities.map(c => <li><a href={`${plant.href}?city=${encodeURIComponent(c.id)}`}>{c.name}</a></li>)}
+      </ul>
+    </section>
+  )}
+
+  {reading.length > 0 && (
+    <section aria-labelledby="h-read">
+      <div class="dischead"><h2 id="h-read">Related reading</h2><a href="/articles/">All articles →</a></div>
+      <ul class="reading">
+        {reading.map(a => <li><a href={a.href}>{a.title}</a><small>{a.minutes} min read</small></li>)}
+      </ul>
+    </section>
+  )}
+
+</DirectoryPage>
