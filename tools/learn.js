@@ -237,7 +237,19 @@ const LESSONS=[{n:1,slug:'step-1-basis-of-design',file:'step-1.html',title:'Step
   desc:'Step 2 of the data center cooling design roadmap: rack airflow, the air / liquid heat split, cooling unit options, hot and cold aisle containment, bypass and recirculation, fan wall selection with N+1, row layout, outage checks and on-site verification.',
   links:{'m2':'','m2-l1':'#cooling-units','m2-l2':'#fan-wall','m2-l3':'#cooling-units','m2-r1':'#air-paths','m2-r2':'#air-paths','m2-r3':'#air-paths','m2-r4':'#leaks'},
   thumb:'5A.svg',card:'Rack airflow, containment, bypass and recirculation, and the fan wall count for the 20 MW example, with an N+1 outage check.',
-  next:'Step 3, liquid cooling technology cooling loop (coming soon)'}];
+  next:'Step 3, liquid cooling technology cooling loop (coming soon)',
+  // narrow screens: wide drawings keep a legible minimum width and scroll sideways like the tables; print: the PDF edition
+  css:`<style>
+@media (max-width:640px){.lfig.wide>a{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:10px}.lfig.wide img{min-width:600px}.lfig.wide img[width="1100"]{min-width:720px}}
+@page{size:A4;margin:14mm 14mm 16mm}
+@media print{*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{background:#fff}.sitebar,.sitefoot,.crumbs,.lnav,.lcalc,.noprint{display:none!important}
+.wrap,.art{max-width:none;padding:0;margin:0}.art p,.art li{font-size:11pt;line-height:1.45}.art table{font-size:9.5pt}
+.art h1{font-size:22pt}.art h2{break-before:page;border-top:0;padding-top:0;margin-top:0;font-size:16pt}.art h2#heat-path{break-before:auto;margin-top:18px}
+.art h2,.art h3{break-after:avoid}.lfig,.tw,.art tr,.eq,.ldel{break-inside:avoid}
+.lfig img{max-height:92mm;width:auto;max-width:100%;margin:0 auto;border:0}.lfig img[width="1100"]{max-height:110mm}.lfig figcaption{font-size:9pt}
+.art a{color:inherit;text-decoration:none}.art ol a[href^="http"]::after{content:" " attr(href);font-size:8pt;color:#555;word-break:break-all}}
+</style>`}];
 const lessonLink=id=>{ for(const s of LESSONS) if(id in s.links) return `<p class="rlesson"><a href="${s.slug}/index.html${s.links[id]}">Read the lesson: ${s.title} →</a></p>`; return ''; };
 const list=a=>`<ul>${a.map(x=>`<li>${x}</li>`).join('')}</ul>`;
 const tags=a=>`<div class="rstd">${a.map(x=>`<span>${x}</span>`).join('')}</div>`;
@@ -367,7 +379,7 @@ for(const s of LESSONS){
     isPartOf:{'@type':'LearningResource',name:'Data Center Cooling Design Roadmap',url:B+'learn/data-center-cooling-roadmap/'},author:{'@id':B+'about/#mutaz-othman'},publisher:{'@id':B+'#org'}},
     {'@type':'BreadcrumbList',itemListElement:[['Home',''],['Learn','learn/'],['Data Center Cooling Design Roadmap','learn/data-center-cooling-roadmap/'],[s.title,`learn/data-center-cooling-roadmap/${s.slug}/`]].map(([n,u],i)=>({'@type':'ListItem',position:i+1,name:n,item:B+u}))}]};
   const body=fs.readFileSync(path.join(__dirname,'lessons',s.file),'utf8');
-  const html=`${head(s.title,s.desc,url,root,`${LCSS}\n<script type="application/ld+json">${JSON.stringify(ld)}</script>`)}
+  const html=`${head(s.title,s.desc,url,root,`${LCSS}${s.css?'\n'+s.css:''}\n<script type="application/ld+json">${JSON.stringify(ld)}</script>`)}
 <body>
 <header class="sitebar" data-root="${root}" data-page="learn"></header>
 <main class="wrap">
