@@ -40,6 +40,8 @@
 .art table{border-collapse:collapse;width:100%;font-size:14px}
 .art th,.art td{border-bottom:1px solid var(--border);padding:7px 8px;text-align:left;vertical-align:top}
 .art th{background:var(--surface)}
+.art .eqi{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:1px 6px;color:var(--text);overflow-wrap:anywhere}
+.art ol{padding-left:22px}
 .art .cta{margin:28px 0 8px}
 .art a:not(.btn),.alist a{color:var(--brand-ink)}
 .art a:not(.btn):hover{text-decoration-thickness:2px}
@@ -59,11 +61,11 @@
 <header class="sitebar" data-root="../../" data-page="articles"></header>
 <main class="wrap">
 <article class="art">
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="../../index.html">Home</a> / <a href="../index.html">Articles</a></nav>
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../../">Home</a> / <a href="../">Articles</a></nav>
   <h1>How to size a chilled-water ride-through tank for a data center</h1>
-  <p class="meta">By <a href="../../about/index.html#founder">Eng. Mutaz Othman</a> · 22 November 2026</p>
+  <p class="meta">By <a href="../../about/#founder">Eng. Mutaz Othman</a> · 22 November 2026</p>
   <figure class="artpic"><img src="../../shared/img/articles/ride-through-tank-sizing.jpg" alt="" loading="lazy" decoding="async"><figcaption>Photo: <a href="https://commons.wikimedia.org/wiki/File:Power_generator_of_a_hospital_data_center.jpg" rel="noopener">Mikael Häggström</a>, CC0, via Wikimedia Commons</figcaption></figure>
-<p>When the grid fails, the generators start within seconds, but the chillers need minutes to restart and reach full capacity. A chilled-water ride-through tank carries the cooling load through that gap. This article shows how to size it; the free <a href="../../data-centers/ride-through-tank/index.html">Ride-Through Tank</a> tool does the calculation for any load.</p>
+<p>When the grid fails, the generators start within seconds, but the chillers need minutes to restart and reach full capacity. A chilled-water ride-through tank carries the cooling load through that gap. This article shows how to size it; the free <a href="../../data-centers/ride-through-tank/">Ride-Through Tank</a> tool does the calculation for any load.</p>
 <h2>The equation</h2>
 <p>The tank stores cooling as the temperature difference between the chilled-water supply and return:</p>
 <p class="eq">Volume (m³) = Load (kW) × time (h) × 3,600 / (4,180 × ΔT × η) × (1 + margin)</p>
@@ -87,7 +89,7 @@
 <p>About 10 minutes with quick-restart chillers (typical data center specification), 15–20 minutes with standard chillers, and 15 minutes for Tier IV or liquid cooling with little thermal mass.</p>
 <h3>What else must be on UPS?</h3>
 <p>The chilled-water pumps and the CDUs or air handlers, or the tank cannot deliver its cooling during the gap.</p>
-  <p class="cta"><a class="btn primary" href="../../data-centers/ride-through-tank/index.html">Open the Ride-Through Tank →</a></p>
+  <p class="cta"><a class="btn primary" href="../../data-centers/ride-through-tank/">Open the Ride-Through Tank →</a></p>
 </article>
 </main>
 <footer class="sitefoot" data-root="../../"></footer>

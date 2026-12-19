@@ -15,13 +15,13 @@ const esc=s=>String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g
 
 // links to our own tools and articles, used only where a step really uses them (paths from the roadmap page)
 const L={
-  plant:['Cooling Plant Selector','../../data-centers/cooling-plant/index.html'],
-  ride:['Ride-Through Tank','../../data-centers/ride-through-tank/index.html'],
-  rack:['Liquid Rack Cooling','../../data-centers/rack-cooling/index.html'],
-  hr:['Cooling towers vs adiabatic vs dry coolers','../../articles/cooling-towers-vs-adiabatic-vs-dry-coolers/index.html'],
-  peak:['Peak Shaving Tank','../../data-centers/peak-shaving-tank/index.html'],
-  co2:['Low-Carbon Cooling Selector','../../data-centers/low-carbon-cooling/index.html'],
-  mlc:['ASHRAE 90.4 MLC explained','../../articles/ashrae-90-4-mlc/index.html'],
+  plant:['Cooling Plant Selector','../../data-centers/cooling-plant/'],
+  ride:['Ride-Through Tank','../../data-centers/ride-through-tank/'],
+  rack:['Liquid Rack Cooling','../../data-centers/rack-cooling/'],
+  hr:['Cooling towers vs adiabatic vs dry coolers','../../articles/cooling-towers-vs-adiabatic-vs-dry-coolers/'],
+  peak:['Peak Shaving Tank','../../data-centers/peak-shaving-tank/'],
+  co2:['Low-Carbon Cooling Selector','../../data-centers/low-carbon-cooling/'],
+  mlc:['ASHRAE 90.4 MLC explained','../../articles/ashrae-90-4-mlc/'],
 };
 
 // type: 'sub' = design step, 'opt' = design option; badge: short neutral label
@@ -290,10 +290,10 @@ ${extra||''}
 <header class="sitebar" data-root="${root}" data-page="learn"></header>
 <main class="wrap">
   <div class="rhead">
-    <nav class="crumbs" aria-label="Breadcrumb"><a href="${root}index.html">Home</a> / <a href="../index.html">Learn</a> / Data Center Cooling Design Roadmap</nav>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="${root}">Home</a> / <a href="../">Learn</a> / Data Center Cooling Design Roadmap</nav>
     <h1>${title}</h1>
     <p class="lead">Start from the project brief, then seven design steps to the construction stage. Click any step for details.</p>
-    <p class="rlessons">Lessons: ${LESSONS.map(s=>`<a href="${s.slug}/index.html">${s.title} →</a>`).join(' · ')}</p>
+    <p class="rlessons">Lessons: ${LESSONS.map(s=>`<a href="${s.slug}/">${s.title} →</a>`).join(' · ')}</p>
     <div class="rtools">
       <div class="rkey"><span><i class="k1"></i>Main step</span><span><i class="k2"></i>Design step</span><span><i class="k3"></i>Design option</span><span class="rsc air">Air cooling</span><span class="rsc liq">Liquid cooling</span></div>
       <label class="rsearch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="rq" type="search" placeholder="Search: CDU, CFD, hot aisle…" aria-label="Search the roadmap"></label>
@@ -362,11 +362,11 @@ for(const s of LESSONS){
 <header class="sitebar" data-root="${root}" data-page="learn"></header>
 <main class="wrap">
 <article class="art">
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="${root}index.html">Home</a> / <a href="../../index.html">Learn</a> / <a href="../index.html">Data Center Cooling Design Roadmap</a> / Step ${s.n}</nav>
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="${root}">Home</a> / <a href="../../">Learn</a> / <a href="../">Data Center Cooling Design Roadmap</a> / Step ${s.n}</nav>
   <h1>${s.title}</h1>
-  <p class="meta">Data Center Cooling Design Roadmap · Step ${s.n} of ${ROADMAP.length} · By <a href="${root}about/index.html#founder">Eng. Mutaz Othman</a></p>
+  <p class="meta">Data Center Cooling Design Roadmap · Step ${s.n} of ${ROADMAP.length} · By <a href="${root}about/#founder">Eng. Mutaz Othman</a></p>
 ${body}
-  <div class="lnav"><a class="btn" href="../index.html">← Back to the roadmap</a><span>Next: Step 2, air cooling distribution and containment (coming soon)</span></div>
+  <div class="lnav"><a class="btn" href="../">← Back to the roadmap</a><span>Next: Step 2, air cooling distribution and containment (coming soon)</span></div>
 </article>
 </main>
 <footer class="sitefoot" data-root="${root}"></footer>
@@ -399,19 +399,19 @@ ${[70,112,154].map((y,i)=>`<rect x="160" y="${y}" width="80" height="22" rx="6" 
 <header class="sitebar" data-root="${root}" data-page="learn"></header>
 <main class="wrap">
   <div class="lhead">
-    <nav class="crumbs" aria-label="Breadcrumb"><a href="${root}index.html">Home</a> / Learn</nav>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="${root}">Home</a> / Learn</nav>
     <h1>Learn</h1>
     <p>Step-by-step roadmaps for designing cooling systems, from the project brief to the construction stage.</p>
   </div>
   <div class="lgrid">
-    <a class="card tcard" href="data-center-cooling-roadmap/index.html">
+    <a class="card tcard" href="data-center-cooling-roadmap/">
       <div class="thumb" aria-hidden="true">${thumb}</div>
       <div class="tbody"><div class="tmeta"><span class="tag top">Roadmap</span><span>Data Centers</span></div>
         <h3>Data Center Cooling Design Roadmap</h3>
         <p>Seven design steps from the project brief to the construction stage, with the decisions, inputs and deliverables for each.</p>
         <span class="open">Open roadmap →</span></div>
     </a>
-${LESSONS.map(s=>`    <a class="card tcard" href="data-center-cooling-roadmap/${s.slug}/index.html">
+${LESSONS.map(s=>`    <a class="card tcard" href="data-center-cooling-roadmap/${s.slug}/">
       <div class="thumb lthumb" aria-hidden="true"><img src="data-center-cooling-roadmap/${s.slug}/fig2.png" alt="" loading="lazy"></div>
       <div class="tbody"><div class="tmeta"><span class="tag top">Lesson</span><span>Roadmap step ${s.n}</span></div>
         <h3>${s.title}</h3>

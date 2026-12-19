@@ -59,11 +59,11 @@
 <header class="sitebar" data-root="../../" data-page="articles"></header>
 <main class="wrap">
 <article class="art">
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="../../index.html">Home</a> / <a href="../index.html">Articles</a></nav>
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../../">Home</a> / <a href="../">Articles</a></nav>
   <h1>How to use the Cooling Plant Selector</h1>
-  <p class="meta">By <a href="../../about/index.html#founder">Eng. Mutaz Othman</a> · 22 November 2026 · updated 13 December 2026</p>
+  <p class="meta">By <a href="../../about/#founder">Eng. Mutaz Othman</a> · 22 November 2026 · updated 13 December 2026</p>
   <figure class="artpic"><img src="../../shared/img/articles/how-to-use-cooling-plant-selector.jpg" alt="" loading="lazy" decoding="async"><figcaption>Photo: <a href="https://commons.wikimedia.org/wiki/File:Chiller_in_a_large_commercial_building,_Brisbane.jpg" rel="noopener">Kgbo</a>, CC BY-SA 4.0, via Wikimedia Commons</figcaption></figure>
-<p>The <a href="../../data-centers/cooling-plant/index.html">Cooling Plant Selector</a> compares seven cooling plants for a data hall with a liquid cooling loop and an air cooling loop, hour by hour over a full weather year (8,760 hours): air-cooled chillers, alone, with free-cooling dry coolers, or with dry coolers and adiabatic pre-cooling; and water-cooled chillers with cooling towers, adiabatic coolers, hybrid dry coolers and towers, or dry coolers only (no water), each with plate heat exchanger free cooling. It reports cooling electricity, peak power, water, carbon, cooling pPUE and WUE for every plant, and lets you watch each plant run hour by hour. This guide walks through the inputs, the simulation and how to read the results.</p>
+<p>The <a href="../../data-centers/cooling-plant/">Cooling Plant Selector</a> compares seven cooling plants for a data hall with a liquid cooling loop and an air cooling loop, hour by hour over a full weather year (8,760 hours): air-cooled chillers, alone, with free-cooling dry coolers, or with dry coolers and adiabatic pre-cooling; and water-cooled chillers with cooling towers, adiabatic coolers, hybrid dry coolers and towers, or dry coolers only (no water), each with plate heat exchanger free cooling. It reports cooling electricity, peak power, water, carbon, cooling pPUE and WUE for every plant, and lets you watch each plant run hour by hour. This guide walks through the inputs, the simulation and how to read the results.</p>
 <h2>1. Site &amp; weather</h2>
 <p>The inputs sit in tabs at the top of the page. In <b>Site &amp; weather</b>, pick one of the 33 built-in data center cities: Gulf cities (Dubai, Abu Dhabi, Riyadh, Jeddah, Dammam, Manama), major US markets (Northern Virginia, Dallas, Phoenix, Atlanta, Columbus, Silicon Valley, Hillsboro, Reno and others), Europe and Asia-Pacific. Each city loads its airport station's measured typical year (TMYx 2011–2025, 8,760 hours) and its ASHRAE 2025 design conditions; <b>Station details</b> shows the station and its climate zone. For another site, use <b>Weather file</b> to upload an EPW file or a CSV with hourly dry-bulb and humidity; a sample CSV shows the format.</p>
 <p><b>Custom peak values</b> are optional. Left blank, the tool checks two coincident design cases from the ASHRAE extremes: Case A with the extreme dry-bulb and Case B with the extreme wet-bulb. Enter a stricter dry-bulb or wet-bulb, such as an ASHRAE 20-year return period, to replace the extreme.</p>
@@ -108,7 +108,7 @@
 <p>Cooling towers and their free cooling depend on the wet-bulb temperature, not the dry-bulb. A humid city such as Mumbai keeps a high wet-bulb all year, so it gets fewer free-cooling hours than Dubai with its dry winters.</p>
 <h3>How are the carbon emissions calculated?</h3>
 <p>Annual cooling electricity × the local grid emission factor, plus water × the energy to supply it (3.5 kWh/m³ for Gulf desalination) × the grid factor, plus refrigerant leakage × its GWP.</p>
-  <p class="cta"><a class="btn primary" href="../../data-centers/cooling-plant/index.html">Open the Cooling Plant Selector →</a></p>
+  <p class="cta"><a class="btn primary" href="../../data-centers/cooling-plant/">Open the Cooling Plant Selector →</a></p>
 </article>
 </main>
 <footer class="sitefoot" data-root="../../"></footer>

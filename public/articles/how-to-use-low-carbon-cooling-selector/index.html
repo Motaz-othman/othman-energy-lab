@@ -40,6 +40,8 @@
 .art table{border-collapse:collapse;width:100%;font-size:14px}
 .art th,.art td{border-bottom:1px solid var(--border);padding:7px 8px;text-align:left;vertical-align:top}
 .art th{background:var(--surface)}
+.art .eqi{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:1px 6px;color:var(--text);overflow-wrap:anywhere}
+.art ol{padding-left:22px}
 .art .cta{margin:28px 0 8px}
 .art a:not(.btn),.alist a{color:var(--brand-ink)}
 .art a:not(.btn):hover{text-decoration-thickness:2px}
@@ -59,15 +61,15 @@
 <header class="sitebar" data-root="../../" data-page="articles"></header>
 <main class="wrap">
 <article class="art">
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="../../index.html">Home</a> / <a href="../index.html">Articles</a></nav>
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../../">Home</a> / <a href="../">Articles</a></nav>
   <h1>How to use the Low-Carbon Cooling Selector</h1>
-  <p class="meta">By <a href="../../about/index.html#founder">Eng. Mutaz Othman</a> · 24 November 2026</p>
+  <p class="meta">By <a href="../../about/#founder">Eng. Mutaz Othman</a> · 24 November 2026</p>
   <figure class="artpic"><img src="../../shared/img/articles/how-to-use-low-carbon-cooling-selector.jpg" alt="" loading="lazy" decoding="async"><figcaption>Photo: <a href="https://commons.wikimedia.org/wiki/File:Power_County_Wind_Farm_002.jpg" rel="noopener">ENERGY.GOV</a>, Public domain, via Wikimedia Commons</figcaption></figure>
-<p>The <a href="../../data-centers/low-carbon-cooling/index.html">Low-Carbon Cooling Selector</a> finds the data center cooling system with the lowest carbon and gives its yearly emissions in tonnes of CO₂ equivalent. It adds three sources: the electricity the cooling plant uses, the energy needed to supply its water, and the refrigerant that leaks from the chillers.</p>
+<p>The <a href="../../data-centers/low-carbon-cooling/">Low-Carbon Cooling Selector</a> finds the data center cooling system with the lowest carbon and gives its yearly emissions in tonnes of CO₂ equivalent. It adds three sources: the electricity the cooling plant uses, the energy needed to supply its water, and the refrigerant that leaks from the chillers.</p>
 <h2>1. Choose the location</h2>
 <p>Pick the city. Its grid emission factor and water supply energy fill in automatically: US cities use the EPA eGRID subregion rates, Sydney the Australian National Greenhouse Accounts factors, other countries Our World in Data / Ember. Type your own values to replace them, for example a green-power contract.</p>
 <h2>2. Compare systems or enter your own numbers</h2>
-<ul><li><b>Compare systems</b>: enter the cooling load, average load and liquid-cooled share. The tool runs seven cooling plants over the city's measured weather year, the same model as the <a href="../../data-centers/cooling-plant/index.html">Cooling Plant Selector</a>.</li>
+<ul><li><b>Compare systems</b>: enter the cooling load, average load and liquid-cooled share. The tool runs seven cooling plants over the city's measured weather year, the same model as the <a href="../../data-centers/cooling-plant/">Cooling Plant Selector</a>.</li>
 <li><b>My own numbers</b>: enter the yearly cooling electricity, water use and refrigerant charge of your system, from the design, a utility bill or the BMS.</li></ul>
 <h2>3. Set the refrigerant</h2>
 <p>Choose the refrigerant and its yearly leak rate, and the charge per kW for water-cooled and air-cooled chillers. Low-GWP refrigerants such as R-1234ze(E) remove almost all of the leakage share.</p>
@@ -80,7 +82,7 @@
 <p>US cities use the EPA eGRID2023 subregion rates; Sydney uses the Australian National Greenhouse Accounts factors (NSW 2025–26); other countries use Our World in Data / Ember, latest year. You can type your own factor, for example a green-power contract.</p>
 <h3>Does it include the IT equipment?</h3>
 <p>No. Only the cooling system: chillers, heat-rejection fans, pumps, CRAH, fan walls and CDUs. IT electricity and UPS losses are not included.</p>
-  <p class="cta"><a class="btn primary" href="../../data-centers/low-carbon-cooling/index.html">Open the Low-Carbon Cooling Selector →</a></p>
+  <p class="cta"><a class="btn primary" href="../../data-centers/low-carbon-cooling/">Open the Low-Carbon Cooling Selector →</a></p>
 </article>
 </main>
 <footer class="sitefoot" data-root="../../"></footer>

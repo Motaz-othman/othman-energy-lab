@@ -40,6 +40,8 @@
 .art table{border-collapse:collapse;width:100%;font-size:14px}
 .art th,.art td{border-bottom:1px solid var(--border);padding:7px 8px;text-align:left;vertical-align:top}
 .art th{background:var(--surface)}
+.art .eqi{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:1px 6px;color:var(--text);overflow-wrap:anywhere}
+.art ol{padding-left:22px}
 .art .cta{margin:28px 0 8px}
 .art a:not(.btn),.alist a{color:var(--brand-ink)}
 .art a:not(.btn):hover{text-decoration-thickness:2px}
@@ -59,9 +61,9 @@
 <header class="sitebar" data-root="../../" data-page="articles"></header>
 <main class="wrap">
 <article class="art">
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="../../index.html">Home</a> / <a href="../index.html">Articles</a></nav>
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../../">Home</a> / <a href="../">Articles</a></nav>
   <h1>NVIDIA GB300 NVL72 liquid cooling: coolant flow, supply temperature and minimum flow</h1>
-  <p class="meta">By <a href="../../about/index.html#founder">Eng. Mutaz Othman</a> · 22 November 2026</p>
+  <p class="meta">By <a href="../../about/#founder">Eng. Mutaz Othman</a> · 22 November 2026</p>
   <figure class="artpic"><img src="../../shared/img/articles/gb300-nvl72-liquid-cooling.jpg" alt="" loading="lazy" decoding="async"><figcaption>Photo: <a href="https://commons.wikimedia.org/wiki/File:U.S._Department_of_Energy_-_Science_-_477_021_010_(9444538061).jpg" rel="noopener">U.S. Department of Energy</a>, Public domain, via Wikimedia Commons</figcaption></figure>
 <p>The NVIDIA GB300 NVL72 is a rack-scale system of 72 GPUs cooled directly by liquid. Designing the facility water and the CDU loop starts from what one rack needs.</p>
 <h2>Key figures per rack</h2>
@@ -73,7 +75,7 @@
 <p>Variable-flow control saves pump energy at idle, but the racks hold very little coolant. If the load jumps from idle to full power, the coolant heats up until the CDU pump ramps up and its control valve opens. The safe minimum flow is the lowest idle flow from which that jump does not push the return past its limit, and never below the vendor minimum. A small buffer tank on the CDU loop can cover the response gap; beyond that, a bigger tank only lowers the supply temperature rise.</p>
 <h2>Pump trip</h2>
 <p>If the CDU pump stops, the coolant reaches its limit within seconds. Run the standby CDU pump in parallel with automatic changeover, and keep the CDUs and facility pumps on UPS.</p>
-<p>The <a href="../../data-centers/rack-cooling/index.html">Liquid Rack Cooling</a> tool calculates the flow, safe minimum flow, minimum buffer tank and pump-trip time for the GB300 NVL72 and other GPU and CPU platforms.</p>
+<p>The <a href="../../data-centers/rack-cooling/">Liquid Rack Cooling</a> tool calculates the flow, safe minimum flow, minimum buffer tank and pump-trip time for the GB300 NVL72 and other GPU and CPU platforms.</p>
 <h2>Frequently asked questions</h2>
 <h3>What coolant flow does an NVIDIA GB300 NVL72 rack need?</h3>
 <p>About 59 L/min at 25 °C supply up to 177 L/min at 45 °C supply, holding the return at about 55 °C (Lenovo GB300 NVL72 data), plus the operating margin.</p>
@@ -83,7 +85,7 @@
 <p>Only if the water in the CDU and its pipes cannot cover the time the control valve and pump take to respond. Beyond that minimum, a bigger tank only lowers the supply temperature rise.</p>
 <h3>What happens if the CDU pump trips?</h3>
 <p>The racks hold very little heat: the coolant reaches its limit within seconds, so the standby CDU pump should run in parallel with automatic changeover.</p>
-  <p class="cta"><a class="btn primary" href="../../data-centers/rack-cooling/index.html">Open the Liquid Rack Cooling →</a></p>
+  <p class="cta"><a class="btn primary" href="../../data-centers/rack-cooling/">Open the Liquid Rack Cooling →</a></p>
 </article>
 </main>
 <footer class="sitefoot" data-root="../../"></footer>
