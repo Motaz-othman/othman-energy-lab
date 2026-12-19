@@ -3,10 +3,8 @@
 # V1 diagnosis: baseline and controlled variants, one change each (verification/openfoam/variant.sh);
 # continuation of a saved run (verification/openfoam/continue.sh).
 name: openfoam-verify
+# manual only (2026-12-20): a push never starts a run; dispatch from the Actions tab after approval
 on:
-  push:
-    branches: [airflow-engineering]
-    paths: ['verification/openfoam/**', '.github/workflows/openfoam-verify.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -112,5 +110,7 @@ jobs:
             ${{ env.RUN }}/case/system/**
             ${{ env.RUN }}/case/constant/fvOptions
             ${{ env.RUN }}/case/constant/turbulenceProperties
+            # native face fluxes: the mesh with the saved phi, so control-volume balances use the solver's own fluxes
+            ${{ env.RUN }}/case/constant/polyMesh/**
             ${{ env.RUN }}/case/[1-9]*/*
           if-no-files-found: warn
