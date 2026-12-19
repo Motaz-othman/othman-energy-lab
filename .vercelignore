@@ -1,6 +1,7 @@
 # kept in the repository, not published on the website
-tools/
-dist/
+# (anchored with a leading slash: an unanchored "tools/" also dropped src/pages/tools/, the /tools/ page)
+/tools/
+/dist/
 README.md
 **/README.md
-marketing/
+/marketing/
