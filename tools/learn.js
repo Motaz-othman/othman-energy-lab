@@ -231,7 +231,13 @@ const START={id:'start',dec:'Confirm the project requirements before any design.
 // lessons: one page per roadmap step (body in tools/lessons/), linked from the step and its sub-steps (path from the roadmap page)
 const LESSONS=[{n:1,slug:'step-1-basis-of-design',file:'step-1.html',title:'Step 1: Basis of Design and Loads',
   desc:'Step 1 of the data center cooling design roadmap: the IT load and phasing, rack density and the air / liquid split, site climate and free cooling, redundancy and Tier, ASHRAE air and liquid temperature limits, energy and water targets, and the Basis of Design sheet.',
-  links:{'m1':'','m1-l1':'#it-load','m1-l2':'#rack-density','m1-l3':'#climate','m1-r1':'#redundancy','m1-r2':'#temperatures','m1-r3':'#targets'}}];
+  links:{'m1':'','m1-l1':'#it-load','m1-l2':'#rack-density','m1-l3':'#climate','m1-r1':'#redundancy','m1-r2':'#temperatures','m1-r3':'#targets'},
+  thumb:'fig2.png',card:'The design inputs every later step is sized against: IT load, rack density, climate, Tier, temperatures and targets.'},
+ {n:2,slug:'step-2-air-distribution-containment',file:'step-2.html',title:'Step 2: Air Distribution and Containment',
+  desc:'Step 2 of the data center cooling design roadmap: rack airflow, the air / liquid heat split, cooling unit options, hot and cold aisle containment, bypass and recirculation, fan wall selection with N+1, row layout, outage checks and on-site verification.',
+  links:{'m2':'','m2-l1':'#cooling-units','m2-l2':'#fan-wall','m2-l3':'#cooling-units','m2-r1':'#air-paths','m2-r2':'#air-paths','m2-r3':'#air-paths','m2-r4':'#leaks'},
+  thumb:'5A.svg',card:'Rack airflow, containment, bypass and recirculation, and the fan wall count for the 20 MW example, with an N+1 outage check.',
+  next:'Step 3, liquid cooling technology cooling loop (coming soon)'}];
 const lessonLink=id=>{ for(const s of LESSONS) if(id in s.links) return `<p class="rlesson"><a href="${s.slug}/index.html${s.links[id]}">Read the lesson: ${s.title} →</a></p>`; return ''; };
 const list=a=>`<ul>${a.map(x=>`<li>${x}</li>`).join('')}</ul>`;
 const tags=a=>`<div class="rstd">${a.map(x=>`<span>${x}</span>`).join('')}</div>`;
@@ -347,7 +353,11 @@ const LCSS=`<style>
 .lfig{margin:6px 0 16px}
 .lfig img{display:block;width:100%;height:auto;background:#fff;border:1px solid var(--border);border-radius:10px}
 .lfig figcaption{font-size:13px;color:var(--muted);margin-top:6px}
-@media (min-width:820px){.lfig{float:right;width:46%;margin:4px 0 14px 26px}}
+@media (min-width:820px){.lfig{float:right;width:46%;margin:4px 0 14px 26px}.lfig.wide{float:none;width:auto;margin:10px 0 18px}}
+.lcalc{border-left:4px solid var(--brand);background:var(--surface);border-radius:0 10px 10px 0;padding:6px 18px 12px;margin:18px 0;clear:both}
+.lcalc .lin{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:4px 14px}
+.lcalc input:invalid{border-color:#c0392b}
+.lcalc output{display:block;margin:12px 0;font-size:15px;line-height:1.6;color:var(--text)}
 .lnav{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:34px 0 8px;padding-top:18px;border-top:1px solid var(--border);clear:both}
 .lnav span{color:var(--muted);font-size:14.5px;align-self:center}
 </style>`;
@@ -366,7 +376,7 @@ for(const s of LESSONS){
   <h1>${s.title}</h1>
   <p class="meta">Data Center Cooling Design Roadmap · Step ${s.n} of ${ROADMAP.length} · By <a href="${root}about/index.html#founder">Eng. Mutaz Othman</a></p>
 ${body}
-  <div class="lnav"><a class="btn" href="../index.html">← Back to the roadmap</a><span>Next: Step 2, air cooling distribution and containment (coming soon)</span></div>
+  <div class="lnav"><a class="btn" href="../index.html">← Back to the roadmap</a>${(nx=>nx?`<a class="btn primary" href="../${nx.slug}/index.html">${nx.title} →</a>`:`<span>Next: ${s.next}</span>`)(LESSONS.find(x=>x.n===s.n+1))}</div>
 </article>
 </main>
 <footer class="sitefoot" data-root="${root}"></footer>
@@ -412,10 +422,10 @@ ${[70,112,154].map((y,i)=>`<rect x="160" y="${y}" width="80" height="22" rx="6" 
         <span class="open">Open roadmap →</span></div>
     </a>
 ${LESSONS.map(s=>`    <a class="card tcard" href="data-center-cooling-roadmap/${s.slug}/index.html">
-      <div class="thumb lthumb" aria-hidden="true"><img src="data-center-cooling-roadmap/${s.slug}/fig2.png" alt="" loading="lazy"></div>
+      <div class="thumb lthumb" aria-hidden="true"><img src="data-center-cooling-roadmap/${s.slug}/${s.thumb}" alt="" loading="lazy"></div>
       <div class="tbody"><div class="tmeta"><span class="tag top">Lesson</span><span>Roadmap step ${s.n}</span></div>
         <h3>${s.title}</h3>
-        <p>The design inputs every later step is sized against: IT load, rack density, climate, Tier, temperatures and targets.</p>
+        <p>${s.card}</p>
         <span class="open">Read the lesson →</span></div>
     </a>`).join('\n')}
   </div>

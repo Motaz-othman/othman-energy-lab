@@ -53,7 +53,11 @@
 .lfig{margin:6px 0 16px}
 .lfig img{display:block;width:100%;height:auto;background:#fff;border:1px solid var(--border);border-radius:10px}
 .lfig figcaption{font-size:13px;color:var(--muted);margin-top:6px}
-@media (min-width:820px){.lfig{float:right;width:46%;margin:4px 0 14px 26px}}
+@media (min-width:820px){.lfig{float:right;width:46%;margin:4px 0 14px 26px}.lfig.wide{float:none;width:auto;margin:10px 0 18px}}
+.lcalc{border-left:4px solid var(--brand);background:var(--surface);border-radius:0 10px 10px 0;padding:6px 18px 12px;margin:18px 0;clear:both}
+.lcalc .lin{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:4px 14px}
+.lcalc input:invalid{border-color:#c0392b}
+.lcalc output{display:block;margin:12px 0;font-size:15px;line-height:1.6;color:var(--text)}
 .lnav{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:34px 0 8px;padding-top:18px;border-top:1px solid var(--border);clear:both}
 .lnav span{color:var(--muted);font-size:14.5px;align-self:center}
 </style>
@@ -263,7 +267,7 @@
 <li><b>Setting only an annual PUE target.</b> Add a peak MW target and a water target, because those are what the utility and the water supplier will ask about.</li>
 </ol>
 
-  <div class="lnav"><a class="btn" href="../index.html">← Back to the roadmap</a><span>Next: Step 2, air cooling distribution and containment (coming soon)</span></div>
+  <div class="lnav"><a class="btn" href="../index.html">← Back to the roadmap</a><a class="btn primary" href="../step-2-air-distribution-containment/index.html">Step 2: Air Distribution and Containment →</a></div>
 </article>
 </main>
 <footer class="sitefoot" data-root="../../../"></footer>
