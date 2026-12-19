@@ -87,29 +87,7 @@ jobs:
       - name: Compare against the acceptance criteria
         run: |
           # instantaneous final fields first (the converged answer if the residual controls are met) ...
-          T=$(ls "$RUN/case" | grep -E '^[0-9]+
-      - name: Upload logs and results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: openfoam-${{ matrix.variant }}
-          path: |
-            ${{ env.RUN }}/comparison.json
-            ${{ env.RUN }}/comparison.txt
-            ${{ env.RUN }}/comparison_inst.json
-            ${{ env.RUN }}/comparison_inst.txt
-            ${{ env.RUN }}/case/stopped_by_budget
-            ${{ env.RUN }}/case/Allrun
-            ${{ env.RUN }}/browser.json
-            ${{ env.RUN }}/case/log.*
-            ${{ env.RUN }}/case/allrun.out
-            ${{ env.RUN }}/case/postProcessing/**
-            ${{ env.RUN }}/case/system/**
-            ${{ env.RUN }}/case/constant/fvOptions
-            ${{ env.RUN }}/case/constant/turbulenceProperties
-            ${{ env.RUN }}/case/[1-9]*/*
-          if-no-files-found: warn
- | sort -n | tail -1); mkdir -p "$RUN/mean.hold"
+          T=$(ls "$RUN/case" | grep -E '^[0-9]+$' | sort -n | tail -1); mkdir -p "$RUN/mean.hold"
           mv "$RUN/case/$T"/*Mean* "$RUN/mean.hold/" 2>/dev/null || true
           node verification/openfoam/of.mjs compare ${{ matrix.case }} "$RUN" > "$RUN/comparison_inst.txt"; mv "$RUN/comparison.json" "$RUN/comparison_inst.json"
           mv "$RUN/mean.hold"/* "$RUN/case/$T/" 2>/dev/null || true
@@ -123,6 +101,10 @@ jobs:
           path: |
             ${{ env.RUN }}/comparison.json
             ${{ env.RUN }}/comparison.txt
+            ${{ env.RUN }}/comparison_inst.json
+            ${{ env.RUN }}/comparison_inst.txt
+            ${{ env.RUN }}/case/stopped_by_budget
+            ${{ env.RUN }}/case/Allrun
             ${{ env.RUN }}/browser.json
             ${{ env.RUN }}/case/log.*
             ${{ env.RUN }}/case/allrun.out
