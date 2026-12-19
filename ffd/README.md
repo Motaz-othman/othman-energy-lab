@@ -21,9 +21,27 @@ the binary, and the tool page must carry this credit:
 To update, copy the folder from a newer commit over `src/`, change the commit above, and
 rebuild. Do not edit `src/`; browser changes go in `wasm/`.
 
-**One upstream file is replaced in the build:** `wasm/advection_patched.c` is a copy of `src/advection.c` with
-one change (see "Semi-Lagrangian trace at inlets and outlets" below); `build.mjs` compiles it instead of
-`src/advection.c`. When updating `src/`, re-copy `advection.c` and re-apply the six marked lines.
+**Two upstream files are replaced in the build:**
+- `wasm/advection_patched.c` is a copy of `src/advection.c` with one change (see "Semi-Lagrangian trace at inlets
+  and outlets" below); `build.mjs` compiles it instead of `src/advection.c`. When updating `src/`, re-copy
+  `advection.c` and re-apply the six marked lines.
+- `wasm/solver_gs_patched.c` is a copy of `src/solver_gs.c` with one change (2026-12-19, performance):
+  - Upstream `Gauss_Seidel()`, the implicit diffusion solve of u, v, w, always runs 20 forward + backward sweep
+    pairs. The patched version stops when a backward sweep changes no cell by more than `GS_TOL` × the largest
+    |x|, and still runs at most 20 pairs.
+  - `GS_TOL` defaults to 1e-8, about round-off for this check. In practice 7 to 11 pairs per solve are run, and the
+    results change by at most 0.001 K.
+  - `FFD_CFLAGS=-DGS_TOL=0 npm run build:ffd` restores the upstream behaviour bit for bit: a sweep pair that
+    changes nothing is a fixed point, so stopping there equals running all 20. This was checked by field hash on
+    six configurations.
+  - `ffd_gs_pairs()` returns the pairs run, for checks.
+  - When updating `src/`, re-copy `solver_gs.c` and re-apply the marked lines in `Gauss_Seidel()`.
+
+Two further performance changes in `wasm/ffd_wasm.c` give bit-identical fields (checked by hash against the
+previous build, which is the `GS_TOL=0` build):
+- the multigrid smoother skips the boundary tests on interior rows, with the same terms in the same order;
+- each inlet's boundary cells are indexed once, so `ffd_set_inlet_T` and `ffd_set_inlet_band` no longer scan every
+  boundary cell on every call. That scan cost grew with racks × boundary cells.
 
 ## Browser wrapper
 

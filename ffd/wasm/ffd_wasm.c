@@ -256,24 +256,50 @@ static void w_mg_coarsen(void) {
     for(i=0; i<c->n; i++) if(c->ap[i] <= 1e-12*(fabs(c->ae[i])+fabs(c->an[i])+fabs(c->af[i])+1e-30)) c->ap[i] = 0;
   }
 }
-/* one Gauss-Seidel sweep on A x = b (A = ap - sum a_nb), forward (dir > 0) or backward */
+/* one Gauss-Seidel sweep on A x = b (A = ap - sum a_nb), forward (dir > 0) or backward.
+   Rows inside the grid (0 < j < nj-1, 0 < k < nk-1) skip the boundary tests: the same terms in the same order as the
+   tested loop, so the result is bit-identical (Phase 5 performance work, 2026-12-19). */
+#define W_MG_END(ie) do { int q = (ie) + row; REAL s; if(ap[q] > 0) { s = b[q]; \
+    if((ie)>0) s += ae[q-1]*x[q-1]; if((ie)<ni-1) s += ae[q]*x[q+1]; \
+    s += an[q-sj]*x[q-sj]; s += an[q]*x[q+sj]; s += af[q-sk]*x[q-sk]; s += af[q]*x[q+sk]; x[q] = s/ap[q]; } } while(0)
 static void w_mg_gs(MGL *g, int dir) {
   int ni = g->ni, nj = g->nj, nk = g->nk, sj = ni, sk = ni*nj, i, j, k;
   REAL *ap = g->ap, *ae = g->ae, *an = g->an, *af = g->af, *x = g->x, *b = g->b;
   int k0 = dir>0 ? 0 : nk-1, k1 = dir>0 ? nk : -1, j0 = dir>0 ? 0 : nj-1, j1 = dir>0 ? nj : -1, i0 = dir>0 ? 0 : ni-1, i1 = dir>0 ? ni : -1;
-  for(k=k0; k!=k1; k+=dir) for(j=j0; j!=j1; j+=dir) for(i=i0; i!=i1; i+=dir) {
-    int q = i + sj*j + sk*k; REAL s;
-    if(ap[q] <= 0) continue;
-    s = b[q];
-    if(i>0) s += ae[q-1]*x[q-1];
-    if(i<ni-1) s += ae[q]*x[q+1];
-    if(j>0) s += an[q-sj]*x[q-sj];
-    if(j<nj-1) s += an[q]*x[q+sj];
-    if(k>0) s += af[q-sk]*x[q-sk];
-    if(k<nk-1) s += af[q]*x[q+sk];
-    x[q] = s/ap[q];
+  for(k=k0; k!=k1; k+=dir) for(j=j0; j!=j1; j+=dir) {
+    int row = sj*j + sk*k;
+    if(ni > 2 && j>0 && j<nj-1 && k>0 && k<nk-1) {
+      W_MG_END(i0);
+      for(i=i0+dir; i!=i1-dir; i+=dir) {
+        int q = i + row; REAL s;
+        if(ap[q] <= 0) continue;
+        s = b[q];
+        s += ae[q-1]*x[q-1];
+        s += ae[q]*x[q+1];
+        s += an[q-sj]*x[q-sj];
+        s += an[q]*x[q+sj];
+        s += af[q-sk]*x[q-sk];
+        s += af[q]*x[q+sk];
+        x[q] = s/ap[q];
+      }
+      W_MG_END(i1-dir);
+      continue;
+    }
+    for(i=i0; i!=i1; i+=dir) {
+      int q = i + row; REAL s;
+      if(ap[q] <= 0) continue;
+      s = b[q];
+      if(i>0) s += ae[q-1]*x[q-1];
+      if(i<ni-1) s += ae[q]*x[q+1];
+      if(j>0) s += an[q-sj]*x[q-sj];
+      if(j<nj-1) s += an[q]*x[q+sj];
+      if(k>0) s += af[q-sk]*x[q-sk];
+      if(k<nk-1) s += af[q]*x[q+sk];
+      x[q] = s/ap[q];
+    }
   }
 }
+#undef W_MG_END
 static void w_mg_resid(MGL *g) {
   int ni = g->ni, nj = g->nj, nk = g->nk, sj = ni, sk = ni*nj, i, j, k;
   REAL *ap = g->ap, *ae = g->ae, *an = g->an, *af = g->af, *x = g->x, *b = g->b, *r = g->r;
@@ -791,14 +817,36 @@ double *ffd_get_coord(int axis) {
 double ffd_time(void) { return w_ready ? mytime.t : 0; }
 int ffd_steps(void) { return w_ready ? mytime.step_current : 0; }
 
+/* Boundary cells of each inlet (BINDEX entries in their original order), built once: the per-rack calls below
+   then touch only their own cells instead of scanning every boundary cell (same cells, same order, same result). */
+static int *w_inl_off = 0, *w_inl_n = 0;
+static int w_inl_index(void) {
+  int n, id, nb = bc.nb_inlet, *cnt;
+  if(w_inl_off) return 0;
+  w_inl_off = (int*) calloc(nb+1, sizeof(int)); cnt = (int*) calloc(nb+1, sizeof(int));
+  if(!w_inl_off || !cnt) { free(w_inl_off); free(cnt); w_inl_off = 0; return 1; }
+  for(n=0; n<geom.index; n++) { id = BINDEX[4][n]; if(id>=0 && id<nb) w_inl_off[id+1]++; }
+  for(id=0; id<nb; id++) w_inl_off[id+1] += w_inl_off[id];
+  w_inl_n = (int*) malloc((w_inl_off[nb] > 0 ? w_inl_off[nb] : 1)*sizeof(int));
+  if(!w_inl_n) { free(w_inl_off); free(cnt); w_inl_off = 0; return 1; }
+  for(n=0; n<geom.index; n++) { id = BINDEX[4][n]; if(id>=0 && id<nb) w_inl_n[w_inl_off[id] + cnt[id]++] = n; }
+  free(cnt);
+  return 0;
+}
+static void w_free_inl(void) { free(w_inl_off); free(w_inl_n); w_inl_off = 0; w_inl_n = 0; }
+
 int ffd_set_inlet_T(int id, double T) {
   int n, count = 0;
   int imax = geom.imax, jmax = geom.jmax;
   int IMAX = imax+2, IJMAX = (imax+2)*(jmax+2);
+  int m;
   if(!w_ready || id<0 || id>=bc.nb_inlet) return -1;
-  for(n=0; n<geom.index; n++) {
-    int c = IX(BINDEX[0][n], BINDEX[1][n], BINDEX[2][n]);
-    if(BINDEX[4][n]==id && var[FLAGP][c]==INLET) {
+  if(w_inl_index()!=0) return -2;
+  for(m=w_inl_off[id]; m<w_inl_off[id+1]; m++) {
+    int c;
+    n = w_inl_n[m];
+    c = IX(BINDEX[0][n], BINDEX[1][n], BINDEX[2][n]);
+    if(var[FLAGP][c]==INLET) {
       var[TEMPBC][c] = T;
       count++;
     }
@@ -814,12 +862,14 @@ int ffd_set_inlet_band(int id, double zlo, double zhi, double factor, double T) 
   int imax = geom.imax, jmax = geom.jmax;
   int IMAX = imax+2, IJMAX = (imax+2)*(jmax+2);
   if(!w_ready || id<0 || id>=bc.nb_inlet) return -1;
+  int m;
   if(w_band_v0()!=0) return -2;
-  for(n=0; n<geom.index; n++) {
-    int i = BINDEX[0][n], j = BINDEX[1][n], k = BINDEX[2][n];
-    int c = IX(i, j, k);
+  if(w_inl_index()!=0) return -2;
+  for(m=w_inl_off[id]; m<w_inl_off[id+1]; m++) {
+    int i, j, k, c;
     REAL zc;
-    if(BINDEX[4][n]!=id || var[FLAGP][c]!=INLET) continue;
+    n = w_inl_n[m]; i = BINDEX[0][n]; j = BINDEX[1][n]; k = BINDEX[2][n]; c = IX(i, j, k);
+    if(var[FLAGP][c]!=INLET) continue;
     zc = k>0 ? 0.5*(var[GZ][IX(i,j,k)] + var[GZ][IX(i,j,k-1)]) : var[GZ][c];
     if(zc < zlo || zc >= zhi) continue;
     var[VXBC][c] = factor*w_v0x[c]; var[VYBC][c] = factor*w_v0y[c]; var[VZBC][c] = factor*w_v0z[c];
@@ -852,6 +902,7 @@ void ffd_free(void) {
   free(w_src); w_src = 0; free(w_pn); w_pn = 0;
   w_free_band();
   w_free_gap();
+  w_free_inl();
   free(w_ou); free(w_ov); free(w_ow); w_ou = w_ov = w_ow = 0; w_ohave = 0;
   free_data(var);
   free_index(BINDEX);

@@ -1,4 +1,4 @@
-# Airflow Simulator engineering enhancement: Phases 0 to 4
+# Airflow Simulator engineering enhancement: Phases 0 to 5
 
 Branch `airflow-engineering` (from production `d6c474b`). Development branch only: nothing here is merged or
 published. Screening disclaimer unchanged: the tool is a screening model; verify detailed design with full CFD.
@@ -631,3 +631,121 @@ configuration.
   sealed with medium gaps: runs (25 s), largest |Δp| 9.6 Pa, overall CHECK; sealed with low gaps: 130 Pa, airflow
   INCONCLUSIVE, distribution CHECK, overall INCONCLUSIVE, external static pressure distinction in panel, report and
   Excel; OpenFOAM export refused with the explanation; no console errors.
+
+## Phase 5: performance (first round) and optimisation proposal
+
+Requested after review of Phases 3 and 4 (2026-12-19):
+- find the runtime bottlenecks before changing the numerical method;
+- assess adaptive time stepping, initialisation, convergence acceleration, WebAssembly optimisation and parallel
+  execution.
+
+Targets, all on the refined solver:
+
+| Run | Target |
+|---|---|
+| Quick, 40 racks | 15 s |
+| Quick, 100 racks | 45 s |
+| Quick, 504 racks | 180 s |
+| Standard, 40 racks | 120 s |
+
+Constraints: no empirical factors and no weakened safeguards.
+
+### Measurement method
+
+- **Pinning.** The reference laptop (Core Ultra 5 135H) mixes performance and efficiency cores. Unpinned
+  single-thread timings varied by up to 2× depending on the core. Every timing below is therefore pinned to one
+  performance core at high priority.
+- **Pairing.** Baseline and candidate ran at the same time on two different performance cores, with the same case
+  and the same input.
+- **Earlier timings.** The Phase 3 timings were unpinned and are not directly comparable with these (Quick 40 racks:
+  26.7 s unpinned, 21.0 s pinned for the same code).
+- **Fields.** Compared by SHA-256 of T, U, V, W and p after 200 steps. Results compared through the full
+  engineering digest.
+
+### Where the time goes (profile of the refined solver)
+
+| Function | Quick 40 racks | Quick 504 racks (per step) | Role |
+|---|---|---|---|
+| `Gauss_Seidel` (upstream) | 40 % | 16 %¹ | implicit diffusion of u, v, w: always 20 sweep pairs, about 120 sweeps per step |
+| `w_mg_gs`, `w_mg_vcycle` | 22 % | 26 % | multigrid preconditioner of the pressure solve |
+| `w_project_cg` | 15 % | 24 % | conjugate-gradient pressure solve (13 to 19 iterations per step) |
+| `coef_diff`, `nu_t_chen_zero_equ` | 7 % | 12 % | diffusion coefficients and turbulence model (4 × per step) |
+| `ffd_set_inlet_T` | < 1 % | up to 55 %² | per-rack boundary update: scanned every boundary cell on every call |
+
+¹ Profiled after the tolerance change below. ² Under memory contention from a parallel run. Normally about 2 %, but
+the cost grows with racks × boundary cells.
+
+**Step counts are set by the safeguards, not by the solver.** A Quick 40-rack run takes:
+- 250 screening steps of 1 s, of which the 200 s convergence window is the main part;
+- 1300 refined steps of 0.2 s: 260 s of simulated time, again mainly the 200 s fresh window.
+
+Both windows are convergence safeguards and were not shortened.
+
+### Options assessed
+
+| Option | Assessment | Adopted |
+|---|---|---|
+| Diffusion sweeps to a round-off tolerance | The diffusion system is strongly diagonally dominant at the refined step: 7 to 11 of the 20 pairs reach 1e-8 relative change. Results change by at most 0.001 K | **yes** |
+| Multigrid smoother without boundary tests on interior rows | Same arithmetic, same order | **yes** (bit-identical) |
+| Per-inlet boundary cell index | Removes the racks × boundary cells scan | **yes** (bit-identical) |
+| Larger time step / adaptive step in the refined stage | The step is set by the Courant number for accuracy (Phase 3). A larger step brings back the false PASS | no |
+| Shorter convergence windows or looser solver tolerances | Weakens safeguards | no |
+| Better initial field | Affects only the screening transient, at most about 8 % of the steps. A warm start from a previous run still needs both full windows | not worth it now |
+| Convergence acceleration of the steady state | Cannot beat the window length, which dominates | no |
+| Cache-friendly loop order (CG, temperature step, momentum Gauss-Seidel) | Upstream loops run the largest stride innermost. Bit-identical for element-wise loops; dot products and the momentum Gauss-Seidel change only in rounding. Estimated 10 to 20 % on large grids | proposed (next round) |
+| Parallel execution (WebAssembly threads) | See the proposal below. Estimated 1.6 to 2.2× on four performance cores | proposed (larger step) |
+
+### Results (committed solver against the new build, pinned, simultaneous)
+
+| Case | Committed (s) | New (s) | Speed-up | Target (s) | Peak / rack / server / Δp difference | Hotspot | Verdicts | Mass, heat |
+|---|---|---|---|---|---|---|---|---|
+| Quick 40 racks, contained | 21.0 | 16.9 | 1.24 | 15 | 0 / 0 / 0 / 0 | same | same (CHECK) | same |
+| Quick 40 racks, open | 18.7 | 15.3 | 1.22 | – | 0 | same | same (FAIL) | same |
+| Quick 40 racks, pressure gaps | 21.3 | 17.1 | 1.25 | – | 0 | same | same (CHECK) | same |
+| Quick 40 racks, enclosed | 18.9 | 15.3 | 1.24 | – | 0 | same | same (CHECK) | same |
+| Quick 100 racks | 51.3 | 43.1 | 1.19 | 45 | 0 | same | same (CHECK) | same |
+| Quick 504 racks | 338.7 | 271.6 | 1.25 | 180 | 0 | same | same (CHECK) | same |
+| Standard 40 racks | 209.8 | 188.1 | 1.12 | 120 | 0 | same | same (CHECK) | same |
+
+- **Differences.** "0" means zero to 0.001 K and 0.001 Pa. The largest difference, on the 504-rack hall with one
+  unit off, was a server inlet of 0.001 K.
+- **Example and conservation.** The worked example changes by at most 4e-7 K in temperature and 2e-8 m/s in
+  velocity. Step counts are unchanged.
+- **Targets.** Quick 100 racks is met. Quick 40 racks is within 2 s. Quick 504 racks (1.5× short) and Standard
+  40 racks (1.6× short) are not met.
+
+### Optimisation proposal (for review before further production changes)
+
+1. **Adopt this round.**
+   - Two changes are bit-identical; the third changes results by at most 0.001 K, with no verdict or hotspot change.
+   - One flag (`GS_TOL=0`) reverts the third.
+2. **Next round, single thread: cache-friendly loops.**
+   - Reorder the element-wise loops of the pressure solve, the temperature step and the multigrid transfers so that
+     the unit stride is innermost (bit-identical).
+   - Then the dot products and the momentum Gauss-Seidel order (rounding-level changes). Verify them by the same
+     benchmark.
+   - Expected 10 to 20 % on Standard and large halls. Probably enough for Quick 40 racks (15 s); not enough for 504
+     racks or Standard.
+3. **Parallel execution, the only option found that can reach the 504-rack and Standard targets.**
+   - **Build:** WebAssembly threads (shared memory, a small pool of web workers) on the pressure solve, advection,
+     coefficients and temperature step.
+   - **Smoother:** the multigrid smoother becomes a multicolour (red-black) Gauss-Seidel. It is still a symmetric
+     preconditioner and the same CG tolerance applies, so the pressure is the same to the solver tolerance.
+   - **Page headers:** threads need cross-origin isolation on the tool page only (`Cross-Origin-Opener-Policy:
+     same-origin`, `Cross-Origin-Embedder-Policy: credentialless`, so that the analytics tag still loads).
+     Chrome, Edge and Firefox support this. Safari falls back to the current single thread, with identical results
+     apart from rounding.
+   - **Effort:** the largest of the three options (build, worker pool, partitioned loops, fallback, tests).
+   - **Expected gain:** 1.6 to 2.2× on four performance cores.
+4. **Not proposed.** Any change to the time step, the windows, the tolerances or the refinement policy.
+
+### Regression and verification
+
+- Field hashes:
+  - `GS_TOL=0` build against the committed solver: identical on six configurations (contained, 100 racks, cold
+    containment, open with columns and trays, pressure gaps, enclosed), Quick, and on Standard;
+  - new build against the experimental build: identical.
+- Worked example regenerated (see above).
+- Full suite: **192 passed, 2 skipped**. Production build passes. Browser (production build, enclosed project with
+  medium gaps): 15.2 s (25 s on the Phase 4 build, unpinned), below-threshold wording in panel, report and Excel,
+  OpenFOAM export refused, no console errors.
