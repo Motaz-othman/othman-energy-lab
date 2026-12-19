@@ -1,0 +1,43 @@
+{
+  "_note": "Home page editorial overrides. Tools, articles, lessons and benchmarks are discovered from the published pages at build time (src/lib/home/content.mjs). Entries here only shorten names, set a group or type, and order the known items. A new tool, article or lesson appears on the home page without an entry, using its page title and meta description.",
+  "groups": ["HVAC", "Data centers", "Energy", "Storage"],
+  "areaGroups": { "data-centers": "Data centers", "hvac": "HVAC" },
+  "tools": {
+    "/data-centers/airflow-simulation/": { "name": "Data hall airflow", "type": "Simulation", "group": "Data centers", "blurb": "Locate hot spots and test fan wall failures.", "tags": "CFD FFD fan wall FWU temperature containment" },
+    "/hvac/duct-sizing/": { "name": "Duct sizing", "type": "Calculator", "group": "HVAC", "blurb": "Check velocity, friction loss and duct dimensions.", "tags": "pressure friction velocity ASHRAE" },
+    "/data-centers/cooling-plant/": { "name": "Cooling plant selector", "type": "Simulation", "group": "Energy", "blurb": "Compare annual cooling energy in seven systems.", "tags": "chiller cooling tower free cooling PUE WUE HVAC" },
+    "/data-centers/rack-cooling/": { "name": "Liquid rack cooling", "type": "Calculator", "group": "Data centers", "blurb": "Check coolant flow and supply temperature.", "tags": "GPU liquid CDU direct-to-chip GB300" },
+    "/data-centers/peak-shaving-tank/": { "name": "Peak shaving tank", "type": "Calculator", "group": "Storage", "blurb": "Shift cooling demand away from peak hours.", "tags": "tank thermal storage TES energy" },
+    "/data-centers/ride-through-tank/": { "name": "Ride-through tank", "type": "Calculator", "group": "Storage", "blurb": "Size a cooling reserve for power interruptions.", "tags": "water thermal storage TES UPS generator" },
+    "/data-centers/low-carbon-cooling/": { "name": "Low-carbon cooling", "type": "Calculator", "group": "Energy", "blurb": "Compare carbon emissions across cooling options.", "tags": "carbon CO2 refrigerant grid" },
+    "/data-centers/benchmarks/": { "name": "Climate benchmarks", "type": "Benchmark", "group": "Energy", "blurb": "Compare cooling performance across {cities} cities.", "tags": "weather climate HVAC pPUE" }
+  },
+  "articles": {
+    "how-the-airflow-simulation-works": { "title": "How the data hall airflow simulation works", "tags": "CFD FFD" },
+    "how-to-use-duct-sizing-calculator": { "title": "How to size a duct and check friction loss", "tags": "duct sizing calculator" },
+    "cooling-towers-vs-adiabatic-vs-dry-coolers": { "title": "Cooling towers, adiabatic coolers or dry coolers?", "group": "Energy", "tags": "HVAC heat rejection water" },
+    "gb300-nvl72-liquid-cooling": { "title": "Liquid cooling for NVIDIA GB300 NVL72 racks", "tags": "GPU CDU" },
+    "ashrae-90-4-mlc": { "title": "ASHRAE 90.4 mechanical load limits by climate zone", "group": "Energy", "tags": "MLC code compliance" },
+    "ride-through-tank-sizing": { "title": "How to size a chilled-water ride-through tank", "tags": "thermal storage" },
+    "how-to-use-cooling-plant-selector": { "title": "Using the cooling plant selector", "tags": "chiller HVAC" },
+    "how-to-use-low-carbon-cooling-selector": { "title": "Comparing low-carbon cooling options", "tags": "carbon" },
+    "how-to-use-peak-shaving-tank": { "title": "Using the peak shaving tank calculator", "tags": "thermal storage" }
+  },
+  "articleOrder": ["how-the-airflow-simulation-works", "how-to-use-duct-sizing-calculator", "cooling-towers-vs-adiabatic-vs-dry-coolers", "gb300-nvl72-liquid-cooling", "ashrae-90-4-mlc", "ride-through-tank-sizing", "how-to-use-cooling-plant-selector", "how-to-use-low-carbon-cooling-selector", "how-to-use-peak-shaving-tank"],
+  "learn": {
+    "data-center-cooling-roadmap": {
+      "title": "Data center cooling roadmap",
+      "group": "Data centers",
+      "lead": "Start with the design requirements before selecting cooling equipment.",
+      "lessons": {
+        "step-1-basis-of-design": { "title": "Basis of design", "topics": { "it-load": "IT loads", "rack-density": "Rack density", "climate": "Climate", "redundancy": "Redundancy", "bod": "Design sheet" } }
+      }
+    }
+  },
+  "discover": [
+    { "label": "Calculators", "note": "Size ducts, racks and tanks", "href": "#directory", "filter": "Calculators", "icon": "calc" },
+    { "label": "Simulations", "note": "Study airflow and energy", "href": "#directory", "filter": "Simulations", "icon": "sim" },
+    { "label": "Learning paths", "note": "Follow a design sequence", "href": "#learn", "icon": "path" },
+    { "label": "Articles", "note": "Read methods and examples", "href": "#articles", "icon": "doc" }
+  ]
+}
