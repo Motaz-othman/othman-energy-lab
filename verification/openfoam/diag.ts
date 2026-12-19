@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { buildModel, DEFAULT_INPUT, type HallInput } from '../../src/lib/airflowsim/ffdmodel';
 
 const [dir, tDir, out = join(dir, 'diag.json')] = process.argv.slice(2);
-const m = buildModel({ ...DEFAULT_INPUT } as HallInput, 'quick');
+const m = buildModel({ ...DEFAULT_INPUT } as HallInput, (process.env.GRID ?? 'quick') as 'quick' | 'standard');
 const B = JSON.parse(readFileSync(join(dir, 'browser.json'), 'utf8'));
 const K0 = 273.15;
 function readField(file: string): number[][] {
@@ -19,7 +19,8 @@ function readField(file: string): number[][] {
   return o;
 }
 const cd = join(dir, 'case', tDir);
-const C = readField(join(cd, 'C')), Tf = readField(join(cd, 'T')), Uf = readField(join(cd, 'U')), Pf = readField(join(cd, 'p_rgh'));
+const mf = (f: string) => { try { return readField(join(cd, f + 'Mean')); } catch { return readField(join(cd, f)); } };
+const C = readField(join(cd, 'C')), Tf = mf('T'), Uf = mf('U'), Pf = mf('p_rgh');
 const [nx, ny, nz] = B.dims, IX = (i: number, j: number, k: number) => i + (nx + 2) * (j + (ny + 2) * k);
 const xs = Array.from({ length: nx }, (_, i) => B.x[IX(i + 1, 1, 1)]), ys = Array.from({ length: ny }, (_, j) => B.y[IX(1, j + 1, 1)]), zs = Array.from({ length: nz }, (_, k) => B.z[IX(1, 1, k + 1)]);
 const near = (a: number[], v: number) => { let b = 0; for (let q = 1; q < a.length; q++) if (Math.abs(a[q] - v) < Math.abs(a[b] - v)) b = q; return b; };

@@ -17,14 +17,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { variant: base,    case: V1,      grid: quick }
-          - { variant: sst,     case: V1,      grid: quick }
-          - { variant: laminar, case: V1,      grid: quick }
-          - { variant: upwind,  case: V1,      grid: quick }
-          - { variant: refine,  case: V1,      grid: quick }
-          - { variant: low,     case: V1-low,  grid: quick }
-          - { variant: open,    case: V1-open, grid: quick }
-          - { variant: std,     case: V1,      grid: standard }
+          # round 2 (round 1: base, upwind, refine, low, open, std done; laminar diverged, not meaningful)
+          - { variant: sst,         spec: sst,                     case: V1, grid: quick }
+          - { variant: sst-refine,  spec: sst+refine,              case: V1, grid: quick }
+          - { variant: refine2,     spec: refine2+parallel,        case: V1, grid: quick }
+          - { variant: std-refine,  spec: std+refine+parallel,     case: V1, grid: standard }
     env:
       RUN: verification/openfoam/run/${{ matrix.variant }}
       VARIANT: ${{ matrix.variant }}
@@ -48,7 +45,7 @@ jobs:
           npx esbuild verification/openfoam/of.ts --bundle --platform=node --format=esm --outfile=verification/openfoam/of.mjs --log-level=error
           node verification/openfoam/of.mjs gen ${{ matrix.case }} "$RUN" 2>&1 | grep -v '^wasi' || true
           test -f "$RUN/browser.json"
-          bash verification/openfoam/variant.sh "$VARIANT" "$RUN/case"
+          bash verification/openfoam/variant.sh "${{ matrix.spec }}" "$RUN/case"
       - name: Run OpenFOAM (exported Allrun)
         # OpenFOAM's bashrc aborts under the default "bash -e": source it without -e, check results explicitly
         shell: bash --noprofile --norc {0}
