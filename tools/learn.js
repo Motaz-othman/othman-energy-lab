@@ -277,7 +277,7 @@ ${extra||''}
   const title='Data Center Cooling Design Roadmap';
   const desc='Step-by-step roadmap for designing a data center cooling system: basis of design, containment, cooling plant and heat rejection, calculations, controls and design deliverables, up to the construction stage.';
   const ld={'@context':'https://schema.org','@graph':[{'@type':'LearningResource',name:title,description:desc,url,learningResourceType:'Roadmap',inLanguage:'en',
-    author:{'@id':B+'about/#mutaz-othman'},publisher:{'@id':B+'#org'}},
+    publisher:{'@id':B+'#org'}},
     {'@type':'BreadcrumbList',itemListElement:[['Home',''],['Learn','learn/'],[title,'learn/data-center-cooling-roadmap/']].map(([n,u],i)=>({'@type':'ListItem',position:i+1,name:n,item:B+u}))}]};
   const body=ROADMAP.map((m,i)=>`
   <section class="rm" id="${m.id}">
@@ -354,7 +354,7 @@ const LCSS=`<style>
 for(const s of LESSONS){
   const url=`${B}learn/data-center-cooling-roadmap/${s.slug}/`, root='../../../';
   const ld={'@context':'https://schema.org','@graph':[{'@type':'TechArticle',headline:s.title,description:s.desc,url,mainEntityOfPage:url,inLanguage:'en',learningResourceType:'Lesson',
-    isPartOf:{'@type':'LearningResource',name:'Data Center Cooling Design Roadmap',url:B+'learn/data-center-cooling-roadmap/'},author:{'@id':B+'about/#mutaz-othman'},publisher:{'@id':B+'#org'}},
+    isPartOf:{'@type':'LearningResource',name:'Data Center Cooling Design Roadmap',url:B+'learn/data-center-cooling-roadmap/'},author:{'@type':'Person','@id':B+'about/#mutaz-othman',name:'Mutaz Othman',url:B+'about/'},publisher:{'@id':B+'#org'}},
     {'@type':'BreadcrumbList',itemListElement:[['Home',''],['Learn','learn/'],['Data Center Cooling Design Roadmap','learn/data-center-cooling-roadmap/'],[s.title,`learn/data-center-cooling-roadmap/${s.slug}/`]].map(([n,u],i)=>({'@type':'ListItem',position:i+1,name:n,item:B+u}))}]};
   const body=fs.readFileSync(path.join(__dirname,'lessons',s.file),'utf8');
   const html=`${head(s.title,s.desc,url,root,`${LCSS}\n<script type="application/ld+json">${JSON.stringify(ld)}</script>`)}
@@ -388,7 +388,8 @@ ${body}
 ${[70,112,154].map((y,i)=>`<rect x="160" y="${y}" width="80" height="22" rx="6" style="fill:var(--brand)"/><text x="200" y="${y+15}" text-anchor="middle" style="fill:#fff;font-size:11px;font-weight:700">Step ${i+1}</text>
 <path d="M160 ${y+11}C135 ${y+11} 130 ${y+4} 112 ${y+4}M160 ${y+11}C135 ${y+11} 130 ${y+18} 112 ${y+18}M240 ${y+11}C265 ${y+11} 270 ${y+4} 288 ${y+4}M240 ${y+11}C265 ${y+11} 270 ${y+18} 288 ${y+18}" style="fill:none;stroke:color-mix(in srgb,var(--brand) 55%,transparent);stroke-width:1.3;stroke-dasharray:3 3"/>
 <rect x="40" y="${y-2}" width="72" height="11" rx="4" class="lab"/><rect x="40" y="${y+13}" width="72" height="11" rx="4" class="lab"/><rect x="288" y="${y-2}" width="72" height="11" rx="4" class="lab"/><rect x="288" y="${y+13}" width="72" height="11" rx="4" class="lab"/>`).join('')}</svg>`;
-  const ldL={"@context":"https://schema.org","@type":"CollectionPage","name":"Learn · Othman Energy Lab","url":url,"description":desc,"isPartOf":{"@id":B+"#website"},"publisher":{"@id":B+"#org"},"hasPart":[{"@type":"Course","name":"Data center cooling roadmap","url":B+"learn/data-center-cooling-roadmap/","provider":{"@id":B+"#org"}}]};
+  const ldL={"@context":"https://schema.org","@graph":[{"@type":"CollectionPage","name":"Learn · Othman Energy Lab","url":url,"description":desc,"isPartOf":{"@id":B+"#website"},"publisher":{"@id":B+"#org"},"hasPart":[{"@type":"LearningResource","name":"Data Center Cooling Design Roadmap","url":B+"learn/data-center-cooling-roadmap/","learningResourceType":"Roadmap"}]},
+    {"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":B},{"@type":"ListItem","position":2,"name":"Learn","item":url}]}]};
   const html=`${head(title,desc,url,root,`<script type="application/ld+json">${JSON.stringify(ldL)}</script>
 <style>
 .lhead{padding:36px 0 10px}.lhead h1{font-size:clamp(28px,3.6vw,40px);letter-spacing:-.025em;margin:6px 0 8px}.lhead p{margin:0;color:var(--text2);font-size:16px;max-width:62ch}

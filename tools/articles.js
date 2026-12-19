@@ -2,7 +2,8 @@
 // Usage: node tools/articles.js   (then node tools/build.js to refresh the sitemap)
 const fs=require('fs'), path=require('path');
 const ROOT=path.join(__dirname,'..','public'), B='https://www.oenergylab.com/';
-const PERSON={'@id':B+'about/#mutaz-othman'}, ORG={'@id':B+'#org'};
+// author as shown on every article ("By Eng. Mutaz Othman"): name and profile URL inline, so each page's markup stands on its own
+const PERSON={'@type':'Person','@id':B+'about/#mutaz-othman',name:'Mutaz Othman',url:B+'about/'}, ORG={'@id':B+'#org'};
 const GA=`<!-- Google tag (gtag.js) -->
 <script async src="https://www.googletagmanager.com/gtag/js?id=GTM-WMV8R23W"></script>
 <script>
@@ -302,7 +303,7 @@ for(const a of ARTICLES){
   if(a.keep) continue;   // page edited by hand after generation: listed, never rewritten
   const url=`${B}articles/${a.slug}/`, root='../../';
   const ld=[{'@type':'TechArticle',headline:a.title,description:a.desc,url,mainEntityOfPage:url,datePublished:a.date,dateModified:a.date,inLanguage:'en',
-    author:PERSON,publisher:ORG,image:B+'shared/img/og-image.png',about:{'@type':'WebApplication',name:a.tool[0],url:B+a.tool[1]}},
+    author:PERSON,publisher:ORG,image:`${B}shared/img/articles/${a.slug}.jpg`,about:{'@type':'WebApplication',name:a.tool[0],url:B+a.tool[1]}},
     crumbs([['Home',''],['Articles','articles/'],[a.title,`articles/${a.slug}/`]])];
   if(a.faq) ld.push({'@type':'FAQPage',mainEntity:a.faq.map(([q,ans])=>({'@type':'Question',name:q,acceptedAnswer:{'@type':'Answer',text:ans.replace(/<[^>]+>/g,'')}}))});
   const faqHtml=a.faq?`<h2>Frequently asked questions</h2>\n${a.faq.map(([q,ans])=>`<h3>${q}</h3>\n<p>${ans}</p>`).join('\n')}\n`:'';
