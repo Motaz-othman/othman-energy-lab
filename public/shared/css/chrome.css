@@ -45,7 +45,7 @@
 .oel-panel{display:none;position:absolute;top:100%;right:0;z-index:50;background:#fff;color:#0b2539;border:1px solid #d5dfe4;border-top:3px solid #007171;
   padding:18px 24px 14px;width:min(600px,90vw);grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:6px 32px;font-size:15px;line-height:1.35}
 .oel-dd.open .oel-panel{display:grid}
-@media (hover:hover) and (min-width:761px){.oel-dd:hover .oel-panel{display:grid}}
+/* hover opening is done in site.js, so the open state, aria-expanded and Escape always agree */
 .oel-panel ul{list-style:none;margin:6px 0 4px;padding:0}
 .oel-head .oel-disc{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#007171}
 .oel-head .oel-panel li a{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:9px 0;border-top:1px solid #e3eaee;font-weight:600;color:#0b2539}

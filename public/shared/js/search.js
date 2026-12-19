@@ -4,12 +4,9 @@
 (function () {
   if (window.OELSearch) return;
   const gtagEvent = (name, params) => { if (typeof window.gtag === 'function') window.gtag('event', name, params); };
-  const dialog = document.createElement('dialog');
-  dialog.id = 'oel-search'; dialog.setAttribute('aria-labelledby', 'oel-slabel');
-  dialog.innerHTML = '<div class="oel-srow"><label id="oel-slabel" for="oel-q">Search all resources</label><button id="oel-close" type="button" aria-label="Close search">×</button></div>' +
-    '<input type="search" id="oel-q" placeholder="Try airflow, duct sizing or storage" autocomplete="off" aria-controls="oel-matches" aria-describedby="oel-count">' +
-    '<div id="oel-count" role="status"></div><ul id="oel-matches" aria-label="Results"></ul>';
-  document.body.appendChild(dialog);
+  // the dialog is created and opened by site.js at the moment of the click, so text typed while this file loads is kept
+  const dialog = document.getElementById('oel-search');
+  if (!dialog) return;
   const input = dialog.querySelector('#oel-q'), out = dialog.querySelector('#oel-matches'), count = dialog.querySelector('#oel-count');
   let index = null, loading = null, timer, opener = null;
   const getIndex = () => loading || (loading = fetch('/search-index.json').then(r => r.json()).then(d => (index = d)).catch(() => (index = [])));
@@ -43,7 +40,6 @@
     if (e.key === 'ArrowUp') { e.preventDefault(); (i > 0 ? links[i - 1] : input).focus(); }
   });
   out.addEventListener('click', e => { if (e.target.closest('a')) { gtagEvent('search', { search_term: input.value }); dialog.close(); } });
-  dialog.querySelector('#oel-close').addEventListener('click', () => dialog.close());
   dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });   // click on the backdrop
   dialog.addEventListener('close', () => { if (opener && document.contains(opener)) opener.focus(); opener = null; });
   // a page restored by Back shows the page as it was left, without the dialog
@@ -51,6 +47,7 @@
 
   window.OELSearch = {
     prefetch: getIndex,
-    open(from) { opener = from || document.activeElement; input.value = ''; if (!dialog.open) dialog.showModal(); input.focus(); run(); },
+    // site.js has already shown the dialog and cleared the field; keep whatever the visitor typed meanwhile
+    open(from) { opener = from || opener; if (!dialog.open) dialog.showModal(); if (document.activeElement !== input && !out.contains(document.activeElement)) input.focus(); run(); },
   };
 })();

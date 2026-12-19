@@ -37,22 +37,47 @@ const SITE={name:'Othman Energy Lab', tagline:'Choose the right system.', email:
     const head=document.querySelector('.oel-head'); if(!head) return;
     const menu=head.querySelector('.oel-menu'), nav=head.querySelector('.oel-nav'), dd=head.querySelector('.oel-dd'), ddb=dd&&dd.querySelector('.oel-ddb');
     const setMenu=open=>{ nav.classList.toggle('open',open); menu.setAttribute('aria-expanded',String(open)); menu.setAttribute('aria-label',open?'Close menu':'Open menu'); };
-    const setDd=open=>{ if(!dd) return; dd.classList.toggle('open',open); ddb.setAttribute('aria-expanded',String(open)); };
+    // one state for the Tools menu: the .open class and aria-expanded always change together, whether opened by click or hover
+    let byHover=false, hush=false, leaveT=0;
+    const setDd=open=>{ if(!dd) return; clearTimeout(leaveT); dd.classList.toggle('open',open); ddb.setAttribute('aria-expanded',String(open)); if(!open) byHover=false; };
     menu.addEventListener('click',()=>{ const open=!nav.classList.contains('open'); setMenu(open); if(!open) setDd(false); });
-    if(ddb) ddb.addEventListener('click',()=>setDd(!dd.classList.contains('open')));
+    if(ddb) ddb.addEventListener('click',()=>{
+      if(dd.classList.contains('open')&&byHover){ byHover=false; return; }   // opened by hovering: a click keeps it open
+      setDd(!dd.classList.contains('open'));
+    });
+    // desktop mouse: opens on hover, closes shortly after the pointer leaves; after Escape it stays shut until the pointer leaves
+    const hoverOk=matchMedia('(hover:hover) and (min-width:761px)');
+    if(dd){
+      dd.addEventListener('pointerenter',e=>{ if(e.pointerType!=='mouse'||!hoverOk.matches) return; clearTimeout(leaveT); if(!hush&&!dd.classList.contains('open')){ setDd(true); byHover=true; } });
+      dd.addEventListener('pointerleave',e=>{ if(e.pointerType!=='mouse') return; hush=false; if(byHover) leaveT=setTimeout(()=>setDd(false),150); });
+    }
     document.addEventListener('click',e=>{ if(dd&&dd.classList.contains('open')&&!nav.classList.contains('open')&&!dd.contains(e.target)) setDd(false); });
     document.addEventListener('keydown',e=>{
       if(e.key!=='Escape') return;
       if(nav.classList.contains('open')){ setMenu(false); setDd(false); menu.focus(); }
-      else if(dd&&dd.classList.contains('open')){ setDd(false); ddb.focus(); }
+      else if(dd&&dd.classList.contains('open')){ const hovered=byHover; setDd(false); hush=dd.matches(':hover'); if(!hovered||dd.contains(document.activeElement)) ddb.focus(); }
     });
     // leaving the page (and coming back with Back) shows the page without open menus
     addEventListener('pagehide',()=>{ setMenu(false); setDd(false); });
     // search: loads /shared/js/search.js on first use
     let loading=null;
     const load=()=>loading||(loading=new Promise(res=>{ const s=document.createElement('script'); s.src='/shared/js/search.js'; s.onload=res; document.head.appendChild(s); }));
-    const open=from=>{ setMenu(false); setDd(false); load().then(()=>window.OELSearch.open(from)); };
-    const warm=()=>load().then(()=>window.OELSearch.prefetch());
+    const shell=()=>{
+      let d=document.getElementById('oel-search'); if(d) return d;
+      d=document.createElement('dialog'); d.id='oel-search'; d.setAttribute('aria-labelledby','oel-slabel');
+      d.innerHTML='<div class="oel-srow"><label id="oel-slabel" for="oel-q">Search all resources</label><button id="oel-close" type="button" aria-label="Close search">×</button></div>'+
+        '<input type="search" id="oel-q" placeholder="Try airflow, duct sizing or storage" autocomplete="off" aria-controls="oel-matches" aria-describedby="oel-count">'+
+        '<div id="oel-count" role="status"></div><ul id="oel-matches" aria-label="Results"></ul>';
+      document.body.appendChild(d); d.querySelector('#oel-close').addEventListener('click',()=>d.close()); return d;
+    };
+    const open=from=>{
+      setMenu(false); setDd(false);
+      const opener=from||document.activeElement, d=shell(), q=d.querySelector('#oel-q');
+      if(!d.open){ q.value=''; if(!window.OELSearch) d.querySelector('#oel-count').textContent='Loading…'; d.showModal(); }
+      q.focus();                                                  // in the same tap or key press: keystrokes land in the field at once
+      load().then(()=>window.OELSearch.open(opener));
+    };
+    const warm=()=>{ shell(); load().then(()=>window.OELSearch.prefetch()); };
     document.querySelectorAll('.oel-search,[data-search]').forEach(b=>{ b.addEventListener('click',()=>open(b)); b.addEventListener('pointerenter',warm,{once:true}); b.addEventListener('focus',warm,{once:true}); });
     document.addEventListener('keydown',e=>{
       const a=document.activeElement;
