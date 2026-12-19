@@ -156,12 +156,16 @@ ${entries.map(([pat, body]) => `    ${pat}\n    {\n${bc(body)}\n    }`).join('\n
   const ent = (pairs: Array<[FoamPatch['kind'] | 'walls', string]>): Array<[string, string]> =>
     pairs.filter(([k]) => k === 'walls' || g(k)).map(([k, b]) => [k === 'walls' ? 'walls' : k === 'fwu' ? '"fwu_.*"' : k === 'return' ? '"return_.*"' : k === 'rackFront' ? '"rack_front_.*"' : '"rack_back_.*"', b]);
 
+  // mass flow rates (rho x the browser's volume flow): the OpenFOAM density varies with temperature (Boussinesq), so
+  // fixed volume flows at a rack's cold front and hot back would not balance and the room would lose air at every rack
+  // (verification run V1, 2026-12-19: 3.6 % mass imbalance). The browser model is incompressible at rho.
+  const rho = m.flow.rho;
   files['0.orig/U'] = field('volVectorField', 'U', '[0 1 -1 0 0 0 0]', 'uniform (0 0 0)', ent([
     ['walls', 'type noSlip;'],
-    ['fwu', `type flowRateInletVelocity; volumetricFlowRate constant ${n6(qF)}; value uniform (0 0 0);`],
+    ['fwu', `type flowRateInletVelocity; massFlowRate constant ${n6(rho * qF)}; value uniform (0 0 0);`],
     ['return', 'type pressureInletOutletVelocity; value uniform (0 0 0);'],
-    ['rackFront', `type flowRateOutletVelocity; volumetricFlowRate constant ${n6(qR)}; value uniform (0 0 0);`],
-    ['rackBack', `type flowRateInletVelocity; volumetricFlowRate constant ${n6(qR)}; value uniform (0 0 0);`],
+    ['rackFront', `type flowRateOutletVelocity; massFlowRate constant ${n6(rho * qR)}; value uniform (0 0 0);`],
+    ['rackBack', `type flowRateInletVelocity; massFlowRate constant ${n6(rho * qR)}; value uniform (0 0 0);`],
   ]));
   const tBacks = P.filter(p => p.kind === 'rackBack').map(p => [p.name, `type outletMappedUniformInlet;
 outlets { ${p.front} { fraction 1; offset ${n6(inp.dT)}; timeDelay 0; } }
@@ -438,10 +442,10 @@ Rack inlet temperatures (area-averaged T on each rack front) are written to post
 
 | Patch | Boundary condition |
 |---|---|
-| fwu_* | flowRateInletVelocity ${n6(qF)} m³/s, T fixed ${n6(T0)} K |
+| fwu_* | flowRateInletVelocity, mass flow ${n6(m.flow.rho * qF)} kg/s (${n6(qF)} m³/s at ${n6(m.flow.rho)} kg/m³), T fixed ${n6(T0)} K |
 | return_* | prghPressure 1e5 Pa, inletOutlet for T, k, epsilon |
-| rack_front_* | flowRateOutletVelocity ${n6(qR)} m³/s (air drawn into the rack) |
-| rack_back_* | flowRateInletVelocity ${n6(qR)} m³/s, T = front average + ${inp.dT} K |
+| rack_front_* | flowRateOutletVelocity, mass flow ${n6(m.flow.rho * qR)} kg/s (${n6(qR)} m³/s; air drawn into the rack) |
+| rack_back_* | flowRateInletVelocity, mass flow ${n6(m.flow.rho * qR)} kg/s, T = front average + ${inp.dT} K |
 | walls | noSlip, adiabatic, wall functions |
 
 The rack model is the one used in the browser (after Han, Tian, VanGilder, Zuo and Faulkner 2021,

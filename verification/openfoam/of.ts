@@ -104,7 +104,8 @@ function compare() {
   for (const nm of names) { q[nm] = lastRow(ppFile(`${nm}_q`))[1]; qT[nm] = lastRow(ppFile(`${nm}_qT`))[1]; }
   const fw = names.filter((s) => s.startsWith('fwu')), rt = names.filter((s) => s.startsWith('return'));
   const qIn = -fw.reduce((s, k) => s + q[k], 0), qOut = rt.reduce((s, k) => s + q[k], 0);
-  const heatOut = CP * (rt.reduce((s, k) => s + qT[k], 0) + fw.reduce((s, k) => s + qT[k], 0));
+  // heat removed relative to the supply temperature (absolute K would let a small mass imbalance swamp the heat)
+  const Ts = inp.tSup + K0, heatOut = CP * [...rt, ...fw].reduce((s, k) => s + qT[k] - Ts * q[k], 0);
   const ofImb = Math.abs(qIn - qOut) / qIn, ofHeat = heatOut / (m.heatKW * 1000);
   // rack intakes (same cells and areas as the browser runner)
   const rackTin = m.racks.map((r) => { let s = 0, a = 0; r.cells.forEach((c, k) => { s += T[c] * r.areas[k]; a += r.areas[k]; }); return s / a; });
