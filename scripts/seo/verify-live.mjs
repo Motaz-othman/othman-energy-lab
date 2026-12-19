@@ -4,7 +4,8 @@
 //   node scripts/seo/verify-live.mjs --preview https://<preview-host>   path rules on a preview (stays on that host)
 //   node scripts/seo/verify-live.mjs --production                      www, the production alias and the apex domain
 //   options: --json <file>  write the result (for scheduled monitoring); --limit <n> pages (default all)
-// Protected previews: set VERCEL_AUTOMATION_BYPASS_SECRET (sent as x-vercel-protection-bypass).
+// Protected previews: set VERCEL_AUTOMATION_BYPASS_SECRET (sent as x-vercel-protection-bypass) or VERCEL_OIDC_TOKEN
+// from `vercel env pull` (sent as x-vercel-trusted-oidc-idp-token). Never commit either.
 // Page list: the live sitemap of the target (so it also checks that the sitemap is served).
 import fs from 'node:fs';
 import { ORIGIN, ALIAS_HOSTS, IMMUTABLE_VALUE, ENGINE_SAMPLES } from './config.mjs';
@@ -14,7 +15,9 @@ const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.a
 const preview = arg('--preview'), production = process.argv.includes('--production');
 if (!preview && !production) { console.error('usage: --preview <url> | --production'); process.exit(2); }
 const base = preview ? new URL(preview).origin : ORIGIN;
-const headers = process.env.VERCEL_AUTOMATION_BYPASS_SECRET ? { 'x-vercel-protection-bypass': process.env.VERCEL_AUTOMATION_BYPASS_SECRET } : {};
+const headers = {};
+if (process.env.VERCEL_AUTOMATION_BYPASS_SECRET) headers['x-vercel-protection-bypass'] = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+if (process.env.VERCEL_OIDC_TOKEN) headers['x-vercel-trusted-oidc-idp-token'] = process.env.VERCEL_OIDC_TOKEN;   // local dev token (vercel env pull), same-project previews
 
 async function get(url, method = 'GET') {
   for (let i = 0; i < 3; i++) {
@@ -48,7 +51,7 @@ let cases = buildCases(urls);
 if (preview) {
   // path rules only, moved onto the preview host; alias rows do not apply to a preview
 
-  cases = cases.filter((c) => !['alias', 'preview'].includes(c.kind)).map((c) => ({ ...c, from: c.from.replace(ORIGIN, base), to: c.to.replace(ORIGIN, base), noindex: true }));
+  cases = cases.filter((c) => !['alias', 'preview'].includes(c.kind) && c.from.startsWith(ORIGIN)).map((c) => ({ ...c, from: c.from.replace(ORIGIN, base), to: c.to.replace(ORIGIN, base), noindex: true }));
   cases.push(...buildCases(urls).filter((c) => c.kind === 'preview').map((c) => ({ ...c, from: c.from.replace(`https://${PREVIEW_HOST}`, base), to: c.to.replace(`https://${PREVIEW_HOST}`, base) })));
 } else {
   cases = cases.filter((c) => c.kind !== 'preview');
