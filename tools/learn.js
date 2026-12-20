@@ -387,7 +387,7 @@ const lessonV2=(s,body,url,root,ld)=>{
   const lk=`<div class="lk"><a href="#references">References</a><a href="Step-${s.n}.pdf">PDF edition (A4)</a><a href="../">Roadmap overview</a></div>`;
   const short=s.title.replace(/^Step \d+:\s*/,'');
   const pv=LESSONS.find(x=>x.n===s.n-1), nx=LESSONS.find(x=>x.n===s.n+1);
-  return `${head(s.seoTitle||s.title,s.desc,url,root,`<link rel="stylesheet" href="${root}shared/css/lesson.css?v=5">\n<script type="application/ld+json">${JSON.stringify(ld)}</script>`)}
+  return `${head(s.seoTitle||s.title,s.desc,url,root,`<link rel="stylesheet" href="${root}shared/css/lesson.css?v=6">\n<script type="application/ld+json">${JSON.stringify(ld)}</script>`)}
 <body class="lv2">
 <header class="sitebar" data-root="${root}" data-page="learn"></header>
 <div class="lwrap">
@@ -402,7 +402,7 @@ ${figs(nbsp(body)).replace(H2,'<h2 id="$1"><span class="sn">$2</span> $3</h2>')}
 </div>
 <footer class="sitefoot" data-root="${root}"></footer>
 <script src="${root}shared/js/site.js"></script>
-<script src="${root}shared/js/lesson.js?v=5"></script>
+<script src="${root}shared/js/lesson.js?v=6"></script>
 </body>
 </html>
 `;

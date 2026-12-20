@@ -14,7 +14,7 @@
 <h2 id="it-load">1.1 IT load and phasing</h2>
 <div class="sp">
 <div class="sp-t"><p>The IT load is the electrical power drawn by the IT racks. Almost all of it ends up as heat, so it is the largest load on the cooling system and the starting point for the whole design. The owner sets the target IT load, and it must be agreed at the start of the project.</p></div>
-<figure class="lfig"><a href="fig1.png"><img src="fig1.png" alt="Bar chart: IT load in operation of 5 MW in 2027, 12.5 MW in 2028 and 20 MW in 2029, against a final build-out of 20 MW" width="1260" height="1050" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 1.1</b> — Phasing of a 20 MW IT hall</span><span class="cs">Original chart of the example phasing schedule.</span></figcaption></figure>
+<figure class="lfig"><a href="fig1.png"><img src="fig1.png" alt="Bar chart: IT load in operation of 5 MW in 2027, 12.5 MW in 2028 and 20 MW in 2029, against a final build-out of 20 MW" width="1260" height="1050" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 1.1</b> — Phasing of a 20 MW IT hall</span></figcaption></figure>
 <div class="sp-b">
 <p>A data center is usually built and filled phase by phase rather than starting at full capacity (Fig. 1.1). Capacity follows the business plan: more IT is added as customers and demand grow.</p>
 <p>Size anything that is hard to change later (pipes, headers, plant space) for the final load, and add equipment phase by phase. Then check that the plant can run steadily at the Phase 1 load: a plant built for 20 MW that runs at 5 MW on day one is often below the minimum load of its chillers and pumps.</p>
@@ -37,7 +37,7 @@
 <li>airflow per rack;</li>
 <li>how the heat splits between liquid and air.</li>
 </ul></div>
-<figure class="lfig"><a href="fig2.png"><img src="fig2.png" alt="Stacked bars of heat to liquid and to air: AI racks 14.6 MW liquid and 1.62 MW air, air racks 3.75 MW air, whole hall 14.6 MW liquid (73%) and 5.37 MW air (27%)" width="1260" height="1050" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 1.2</b> — Heat to liquid and to air</span><span class="cs">Original chart of the example rack density map.</span></figcaption></figure>
+<figure class="lfig"><a href="fig2.png"><img src="fig2.png" alt="Stacked bars of heat to liquid and to air: AI racks 14.6 MW liquid and 1.62 MW air, air racks 3.75 MW air, whole hall 14.6 MW liquid (73%) and 5.37 MW air (27%)" width="1260" height="1050" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 1.2</b> — Heat to liquid and to air</span></figcaption></figure>
 <div class="sp-b">
 <p>The rack load decides which racks are air-cooled and which are liquid-cooled. Above a certain rack power, air can no longer remove the heat efficiently. The split between liquid and air for each rack is:</p>
 <div class="eq" role="math" aria-label="Q liquid equals f liq times P rack. Q air equals one minus f liq, times P rack">
@@ -66,7 +66,7 @@
 <h2 id="climate">1.3 Site climate and free cooling</h2>
 <div class="sp">
 <div class="sp-t"><p>The designer checks the site carefully and collects two kinds of weather data. Extreme design values size the equipment. An hourly weather year estimates annual energy and water use, and shows which cooling system gets the most free cooling.</p></div>
-<figure class="lfig"><a href="fig3.png"><img src="fig3.png" alt="Dallas design temperatures: ASHRAE extreme annual 40.5 °C (size here), ASHRAE 0.4% 38.9 °C, hottest hour in the hourly file 38.3 °C" width="1260" height="1050" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 1.3</b> — Dallas design temperatures <a class="cr" href="#ref-2">[2]</a> <a class="cr" href="#ref-3">[3]</a></span><span class="cs">[2] ASHRAE Climatic Design Conditions 2025, Dallas–Fort Worth Intl AP; [3] TMYx 2011–2025 hourly file.</span></figcaption></figure>
+<figure class="lfig"><a href="fig3.png"><img src="fig3.png" alt="Dallas design temperatures: ASHRAE extreme annual 40.5 °C (size here), ASHRAE 0.4% 38.9 °C, hottest hour in the hourly file 38.3 °C" width="1260" height="1050" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 1.3</b> — Dallas design temperatures <a class="cr" href="#ref-2">[2]</a> <a class="cr" href="#ref-3">[3]</a></span></figcaption></figure>
 <div class="sp-b">
 <p>Do not size from the hourly file. A typical year is assembled from typical months, so it misses the hottest hours. For Dallas–Fort Worth, the hottest hour in the TMYx 2011–2025 file is 38.3 °C, while the ASHRAE extreme annual dry-bulb is 40.5 °C (Fig. 1.3).</p>
 <p>The plant can free cool, rejecting heat without running compressors, when the outdoor air is colder than the water supply temperature by at least the approach of the equipment in between. For dry coolers:</p>
@@ -94,7 +94,7 @@
 <h2 id="redundancy">1.4 Redundancy and Tier</h2>
 <div class="sp">
 <div class="sp-t"><p>Confirm the Tier (Uptime Institute) or the Rated level (ANSI/TIA-942) that the project adopts. The owner chooses it. It sets how many spare units the plant has, how many distribution paths, and whether cooling must continue through a power failure.</p></div>
-<figure class="lfig"><a href="fig4.png"><img src="fig4.png" alt="Redundancy: N is 4 duty units; N+1 adds one standby unit, N+2 adds two, 2N adds four" width="1260" height="1050" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 1.4</b> — Redundancy: N + R</span><span class="cs">Original diagram. Four duty units shown as an example.</span></figcaption></figure>
+<figure class="lfig"><a href="fig4.png"><img src="fig4.png" alt="Redundancy: N is 4 duty units; N+1 adds one standby unit, N+2 adds two, 2N adds four" width="1260" height="1050" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 1.4</b> — Redundancy: N + R</span></figcaption></figure>
 <div class="sp-b">
 <p>Redundancy is written as:</p>
 <div class="eq" role="math" aria-label="Installed units equals N plus R">
@@ -117,7 +117,7 @@
 <h3>Air</h3>
 <div class="sp">
 <div class="sp-t"><p>ASHRAE TC 9.9’s Thermal Guidelines for Data Processing Environments (5th edition, 2021) define the server inlet conditions. The <b>recommended</b> range is 18–27 °C for classes A1 to A4. The <b>allowable</b> range is wider and depends on the equipment class.</p></div>
-<figure class="lfig"><a href="fig5.png"><img src="fig5.png" alt="ASHRAE air classes: recommended 18–27 °C for A1 to A4 and 18–22 °C for H1; allowable A1 15–32, A2 10–35, A3 5–40, A4 5–45, H1 5–25 °C" width="1260" height="1050" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 1.5</b> — ASHRAE air classes (°C) <a class="cr" href="#ref-1">[1]</a></span><span class="cs">[1] ASHRAE TC 9.9, Thermal Guidelines for Data Processing Environments, 5th ed. (2021).</span></figcaption></figure>
+<figure class="lfig"><a href="fig5.png"><img src="fig5.png" alt="ASHRAE air classes: recommended 18–27 °C for A1 to A4 and 18–22 °C for H1; allowable A1 15–32, A2 10–35, A3 5–40, A4 5–45, H1 5–25 °C" width="1260" height="1050" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 1.5</b> — ASHRAE air classes (°C) <a class="cr" href="#ref-1">[1]</a></span></figcaption></figure>
 <div class="sp-b">
 <p>The upper dew point in the recommended range is 15 °C. The IT vendor’s data sheet sets the final limits for each device. The hot aisle temperature follows from the inlet temperature:</p>
 <div class="eq" role="math" aria-label="Hot aisle temperature equals inlet temperature plus server temperature rise">
@@ -137,7 +137,7 @@
 <h3>Liquid</h3>
 <div class="sp">
 <div class="sp-t"><p>The ASHRAE liquid cooling classes set the maximum <b>facility water (FWS)</b> supply temperature that the IT equipment must accept. The higher the class, the fewer hours the chillers run and the more hours the plant free cools (Fig. 1.6).</p></div>
-<figure class="lfig"><a href="fig6.png"><img src="fig6.png" alt="Dallas free-cooling hours by W class: W17 22%, W27 56%, W32 73%, W40 97%, W45 100% of the year" width="1260" height="1050" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 1.6</b> — Dallas free-cooling hours by W class <a class="cr" href="#ref-1">[1]</a> <a class="cr" href="#ref-3">[3]</a></span><span class="cs">Original chart. Class limits from ASHRAE TC 9.9 [1]; hours from the hourly weather year [3].</span></figcaption></figure>
+<figure class="lfig"><a href="fig6.png"><img src="fig6.png" alt="Dallas free-cooling hours by W class: W17 22%, W27 56%, W32 73%, W40 97%, W45 100% of the year" width="1260" height="1050" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 1.6</b> — Free-cooling hours by W class, Dallas <a class="cr" href="#ref-1">[1]</a> <a class="cr" href="#ref-3">[3]</a></span></figcaption></figure>
 <div class="sp-b">
 <p>The rack loop behind the CDU, the technology cooling system (TCS), runs warmer than the facility water by the CDU approach. ASHRAE gives it separate “S” classes.</p>
 <div class="eq" role="math" aria-label="TCS supply temperature equals FWS supply temperature plus CDU approach">
@@ -161,7 +161,7 @@
 <h2 id="targets">1.6 Energy, water and peak targets</h2>
 <div class="sp">
 <div class="sp-t"><p>Every data center has targets for annual energy and water use, set by the client. The engineer works to those targets and proposes systems that can meet them.</p></div>
-<figure class="lfig"><a href="fig7.png"><img src="fig7.png" alt="How PUE is built: IT energy 100; facility energy 123 = IT 100 + cooling 15 + electrical losses 6 + lighting and other 2; PUE = 1.23" width="1260" height="1050" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 1.7</b> — How PUE is built (illustrative)</span><span class="cs">Original diagram. Illustrative energy shares.</span></figcaption></figure>
+<figure class="lfig"><a href="fig7.png"><img src="fig7.png" alt="How PUE is built: IT energy 100; facility energy 123 = IT 100 + cooling 15 + electrical losses 6 + lighting and other 2; PUE = 1.23" width="1260" height="1050" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 1.7</b> — How PUE is built (illustrative)</span></figcaption></figure>
 <div class="sp-b">
 <div class="eq" role="math" aria-label="PUE equals facility energy divided by IT energy. WUE equals site water in litres divided by IT energy in kilowatt hours">
 <div class="eb"><div class="el"><span class="t">PUE = <span class="fr"><span>facility energy</span><span>IT energy</span></span></span></div>
