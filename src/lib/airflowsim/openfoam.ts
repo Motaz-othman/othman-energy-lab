@@ -60,7 +60,21 @@ export function foamPatches(m: FfdModel): FoamPatch[] {
   return P;
 }
 
+/** Temporary export restriction (2026-12-20): this export writes one airflow for every rack and does not include
+ *  equipment heat sources, so a hall with different rack loads, or with PDU/CDU/other heat sources, would not be
+ *  represented. Returns the reason the case cannot be exported, or null. To be replaced by the per-rack export. */
+export function foamExportRestriction(m: FfdModel): string | null {
+  const q0 = m.racks[0]?.q ?? 0;
+  const mixed = m.racks.filter(r => Math.abs(r.q - q0) > 1e-9 * Math.max(1, q0)).map(r => r.id);
+  const eq = m.equip ?? [];
+  if (!mixed.length && !eq.length) return null;
+  const why = [mixed.length ? `${mixed.length} rack(s) have a different load from rack ${m.racks[0]?.id} (${mixed.slice(0, 6).join(', ')}${mixed.length > 6 ? ', …' : ''})` : '', eq.length ? `${eq.length} additional heat source(s) (${eq.map(e => e.name).join(', ')})` : ''].filter(Boolean).join(' and ');
+  return `The OpenFOAM export does not yet support this hall: ${why}. The exported case would give every rack the same airflow and leave out the additional heat sources, so it would not represent this model. Export is disabled for this configuration until the per-rack export is released; the browser simulation itself is not affected.`;
+}
+
 export function openFoamCase(m: FfdModel): Record<string, string> {
+  const blocked = foamExportRestriction(m);
+  if (blocked) throw new Error(blocked);
   const inp = m.input, P = foamPatches(m), T0 = inp.tSup + K0, tRef = inp.tSup + inp.dT / 2 + K0;
   const files: Record<string, string> = {};
 

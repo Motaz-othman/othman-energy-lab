@@ -11,7 +11,7 @@ import { CLASSES, flowCheck, limitsOf, rciRating } from '../lib/airflowsim/metri
 import { UNITS } from '../lib/airflowsim/units';
 import { VALIDATION } from '../lib/airflowsim/validation';
 import { stl, csv, projectJson, readProject } from '../lib/airflowsim/exports';
-import { openFoamCase } from '../lib/airflowsim/openfoam';
+import { openFoamCase, foamExportRestriction } from '../lib/airflowsim/openfoam';
 import { EXAMPLE_FILE, fetchExample, modelHash, sha256 } from '../lib/airflowsim/example';
 import { SCALARS, scalarAt, autoRange, cssScale, colourOf, streamlines, meshStats, pressureZones } from '../lib/airflowsim/scalars';
 import { estimate, remainingSteps, stepMs, calibrate, fmtDur, machineFactor } from '../lib/airflowsim/estimate';
@@ -397,6 +397,7 @@ export default function AirflowSim() {
   const cadModel = () => (rec && !stale ? rec.model : preview);
   const exportFoam = async () => {
     const m = cadModel(); if (!m) return;
+    { const why = foamExportRestriction(m); if (why) { window.alert(why); return; } }
     if (m.gap && !window.confirm('This project uses pressure-driven rack gaps. The OpenFOAM case does not reproduce them: every rack keeps its fixed airflow with no gap flow, so its results correspond to a run without rack-gap flow (see README.md in the case). Export anyway?')) return;
     const JSZip = (await import('jszip')).default, zip = new JSZip(), dir = zip.folder('airflow-simulation-openfoam');
     for (const [n, t] of Object.entries(openFoamCase(m))) dir.file(n, t, n.startsWith('Allr') || n === 'Allclean' ? { unixPermissions: '755' } : undefined);
