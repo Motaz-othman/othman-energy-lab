@@ -8,7 +8,7 @@ import { modelRunOptions } from '../src/lib/airflowsim/ffdrunner';
 import { makeField, summarise } from '../src/lib/airflowsim/field';
 import { EXAMPLE_FILE, decodeExample, modelHash, sha256 } from '../src/lib/airflowsim/example';
 import { projectJson } from '../src/lib/airflowsim/exports';
-import { writeProject, readProjectFile, resultStatus, decodeRun, encodeRun, inputKey, emptyInfo, type WriteState, type ProjectV2 } from '../src/lib/airflowsim/project';
+import { writeProject, readProjectFile, resultStatus, decodeRun, encodeRun, inputKey, emptyInfo, projectSignature, type WriteState, type ProjectV2 } from '../src/lib/airflowsim/project';
 
 const raw = gunzipSync(readFileSync(`public/airflow/${EXAMPLE_FILE}`));
 const { result } = decodeExample(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength));
@@ -102,6 +102,64 @@ describe('project file version 2', () => {
     expect(resultStatus(noFields, sc(1), now)).toMatchObject({ state: 'current', fields: false, reason: expect.stringMatching(/without fields/) });
     const unknown = { ...p.results[0], build: { solver: null, model: null } };
     expect(resultStatus(unknown, sc(1), now).state).toBe('outdated');
+  });
+
+  it('is never current when the saved or the current solver or model identifier is missing', async () => {
+    const st = await state();
+    const o = readProjectFile(writeProject(st, { fields: true }));
+    if (o.version !== 2) throw new Error('version');
+    const p = o.project, r = p.results[0], inp = p.scenarios[0].inp, now = { solver: st.solver, model: r.build.model };
+    expect(resultStatus(r, inp, now).state).toBe('current');   // reference: everything known and equal
+    // current identifiers missing (solver file not loadable, model not buildable for these inputs)
+    expect(resultStatus(r, inp, { ...now, solver: null })).toMatchObject({ state: 'outdated', reason: expect.stringMatching(/current solver build could not be established/) });
+    expect(resultStatus(r, inp, { ...now, model: null })).toMatchObject({ state: 'outdated', reason: expect.stringMatching(/current model version could not be established/) });
+    expect(resultStatus(r, inp, { solver: null, model: null }).state).toBe('outdated');
+    expect(resultStatus(r, inp, { solver: '', model: '' }).state).toBe('outdated');
+    // saved identifiers missing, alone or together with the current ones
+    for (const build of [{ solver: null, model: r.build.model }, { solver: r.build.solver, model: null }, { solver: null, model: null }] as const) {
+      expect(resultStatus({ ...r, build }, inp, now)).toMatchObject({ state: 'outdated', reason: expect.stringMatching(/not recorded/) });
+      expect(resultStatus({ ...r, build }, inp, { solver: null, model: null }).state).toBe('outdated');
+    }
+    // a file whose result has no build block at all reads as unknown, and is outdated
+    const j = JSON.parse(writeProject(st, { fields: false })); delete j.results[0].build;
+    const o2 = readProjectFile(JSON.stringify(j));
+    if (o2.version !== 2) throw new Error('version');
+    expect(resultStatus(o2.project.results[0], inp, now).state).toBe('outdated');
+  });
+
+  it('detects every material project change as unsaved, but not view, selection or results', async () => {
+    const st = await state();
+    const sig = (s: WriteState) => projectSignature(s);
+    const base = sig(st);
+    expect(sig(structuredClone(st))).toBe(base);
+    const changed: [string, (s: WriteState) => void][] = [
+      ['project name', (s) => { s.info.project = 'Hall B'; }],
+      ['document number', (s) => { s.info.docNo = 'AF-002'; }],
+      ['revision', (s) => { s.info.rev = 'C'; }],
+      ['revision history', (s) => { s.info.history.push({ rev: 'C', date: '2026-12-21', desc: 'x', by: 'y' }); }],
+      ['scenario name', (s) => { s.scenarios[1].name = 'FWU-2 failed'; }],
+      ['scenario type', (s) => { s.scenarios[2].type = 'normal'; }],
+      ['scenario added', (s) => { s.scenarios.push({ id: 4, name: 'New', type: 'normal', inp: DEFAULT_INPUT }); }],
+      ['scenario removed', (s) => { s.scenarios.pop(); }],
+      ['scenario input', (s) => { s.scenarios[0].inp = { ...DEFAULT_INPUT, supplyT: 20 }; }],
+      ['failure helper result', (s) => { s.scenarios[1].worst = []; }],
+      ['grid', (s) => { s.settings.grid = 'quick'; }],
+      ['fine grid allowed', (s) => { s.settings.allowFine = false; }],
+      ['airflow basis', (s) => { s.settings.flowBasis = 'dT'; }],
+      ['units', (s) => { s.settings.units = 'SI'; }],
+      ['input level', (s) => { s.settings.inputLevel = 'advanced'; }],
+      ['assessment margins', (s) => { s.analysis = { margins: { thermal: 3, airflow: 0.05 } }; }],
+      ['export history', (s) => { s.exports.push({ ...s.exports[0], at: '2026-12-21T09:00:00.000Z', kind: 'csv' }); }],
+    ];
+    for (const [what, f] of changed) { const s = structuredClone(st); f(s); expect(sig(s), what).not.toBe(base); }
+    const same: [string, (s: WriteState) => void][] = [
+      ['view', (s) => { s.settings.view = { view: 'plan', field: 'T', zCut: 0.5 }; }],
+      ['active scenario', (s) => { s.settings.active = 1; }],
+      ['comparison selection', (s) => { s.settings.compare = []; }],
+      ['results', (s) => { s.results = []; }],
+      ['result attached to a scenario', (s) => { (s.scenarios[0] as any).rec = rec; (s.scenarios[1] as any).saved = { at: 'x' }; }],
+    ];
+    for (const [what, f] of same) { const s = structuredClone(st); f(s); expect(sig(s), what).toBe(base); }
   });
 
   it('version 1 files still open as one scenario\'s inputs and grid', () => {

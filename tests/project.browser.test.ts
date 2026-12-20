@@ -146,4 +146,36 @@ describe.skipIf(!READY)('project file version 2 in the browser', () => {
     expect(await page.$$eval('.af-scnt tr', (t) => t.length)).toBe(2);
     await ctx.close();
   }, 120_000);
+it('desktop: unsaved changes cover project information, scenario names and calculation settings; saving clears them; the view does not count', async () => {
+    const ctx = await context(1440, 900), page = await ctx.newPage();
+    const asked: string[] = []; page.on('dialog', (d) => { asked.push(d.message()); d.dismiss(); });
+    await ready(page);
+    await page.waitForTimeout(800);
+    // Asks only when the project differs from what was opened or last saved: New project is answered "Cancel"
+    const asksOnNew = async () => { const n = asked.length; await menu(page, 'Project'); await page.click('.ws-pop button:has-text("New project")'); await page.waitForTimeout(300); return asked.length > n && /unsaved changes/i.test(asked[asked.length - 1]); };
+    const saveNow = async () => { await download(page, async () => { await menu(page, 'Project'); await page.click('.ws-pop button:has-text("Save project")'); }); await page.waitForTimeout(300); };
+    expect(await asksOnNew(), 'fresh workspace').toBe(false);
+    // view, field and slice are not project changes
+    await page.click('.ws-vtabs:visible button[role=tab]:has-text("Section")');
+    expect(await asksOnNew(), 'view change').toBe(false);
+    // project information
+    await menu(page, 'Project'); await page.click('.ws-pop button:has-text("Project information")');
+    await page.fill('#rm-project', 'Synthetic hall B'); await page.click('.ws-dlg button[aria-label="Close"]');
+    expect(await asksOnNew(), 'project name').toBe(true);
+    await saveNow();
+    expect(await asksOnNew(), 'after save').toBe(false);
+    // scenario name
+    await menu(page, 'Scenario'); await page.click('.ws-pop button.af-link:has-text("Rename")');
+    await page.fill('input[aria-label="Scenario name"]', 'Base case'); await page.keyboard.press('Enter'); await page.keyboard.press('Escape');
+    expect(await asksOnNew(), 'scenario name').toBe(true);
+    await saveNow();
+    expect(await asksOnNew(), 'after second save').toBe(false);
+    // calculation setting: grid
+    await menu(page, 'Grid'); await page.click('.ws-pop button[role=menuitemradio]:has-text("Standard")');
+    expect(await asksOnNew(), 'grid').toBe(true);
+    // leaving the page warns as well
+    const warned = await page.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+    expect(warned).toBe(true);
+    await ctx.close();
+  }, 120_000);
 });

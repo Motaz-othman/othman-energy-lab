@@ -11,7 +11,7 @@ import { CLASSES, flowCheck, limitsOf, rciRating } from '../lib/airflowsim/metri
 import { UNITS } from '../lib/airflowsim/units';
 import { VALIDATION } from '../lib/airflowsim/validation';
 import { stl, csv } from '../lib/airflowsim/exports';
-import { writeProject, readProjectFile, resultStatus, decodeRun, inputKey, emptyInfo } from '../lib/airflowsim/project';
+import { writeProject, readProjectFile, resultStatus, decodeRun, inputKey, emptyInfo, projectSignature } from '../lib/airflowsim/project';
 import { openFoamCase, foamExportRestriction } from '../lib/airflowsim/openfoam';
 import { EXAMPLE_FILE, fetchExample, modelHash, sha256 } from '../lib/airflowsim/example';
 import { SCALARS, scalarAt, autoRange, cssScale, colourOf, streamlines, meshStats, pressureZones } from '../lib/airflowsim/scalars';
@@ -104,6 +104,7 @@ const FAIL = { none: 'None', standby: 'One unit failed, standby starts', nostand
 const DEC = { SI: { L: 2, T: 1, dT: 1, Q: 2, V: 2, P: 1 }, IP: { L: 1, T: 1, dT: 1, Q: 0, V: 0, P: 1 } };
 const keyOf = (inp, mode) => JSON.stringify(inp) + '|' + mode;
 /** Saved result of a scenario that has no run in this session: its summary and status (outdated once the inputs change). */
+const SYNC = '\u0000sync';   // saved-state marker: take the next rendered project as the saved one
 const savedOf = (x) => (!x.saved ? null : JSON.stringify(x.saved.input) === JSON.stringify(x.inp) ? x.saved : { ...x.saved, status: { state: 'outdated', reason: 'The inputs changed after this result was computed.', fields: false } });
 const fmtN = (v, d) => (Number.isFinite(v) ? v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
 const pct = (v, d = 0) => (Number.isFinite(v) ? `${fmtN(v * 100, d)} %` : '–');
@@ -245,7 +246,7 @@ export default function AirflowSim() {
       const ok = p && p.v === 1 && Array.isArray(p.scen) && p.scen.length > 0;   // kept by an earlier version
       if (ok) {
         setScen(p.scen); setAct(p.act); setMode(p.mode); setSys(p.sys); setLvl(p.lvl); setMTab(p.mTab || 'view'); if (p.vis) { setView(p.vis.view); setFld(p.vis.fld); setZCut(p.vis.zCut); }
-        savedRef.current = JSON.stringify(p.scen.map((x) => x.inp));
+        savedRef.current = SYNC;
         [...(p.runs ?? [])].reverse().forEach((u) => { try { addRec(recOfRun(u.inp, u.mode, u.result, u.wall)); } catch { /* skip a run the current model cannot read */ } });
       }
       restored.current = true;
@@ -258,7 +259,7 @@ export default function AirflowSim() {
     let live = true;
     const t = setTimeout(async () => {
       try { const txt = writeProject(await projState(), { fields: true }); if (live) await idb.set('proj', { v: 2, text: txt, ui: { mTab } }); } catch { /* storage full or blocked: the project stays in memory */ }
-      savedRef.current = JSON.stringify(scen.map((x) => x.inp));
+      savedRef.current = projectSignature({ info: meta, scenarios: scen, settings: { units: sys, inputLevel: lvl, grid: mode, allowFine, flowBasis }, analysis: analysisRef.current, exports: exportsLog });
     }, 800);
     return () => { live = false; clearTimeout(t); };
   }, [scen, act, mode, sys, lvl, mTab, runs, view, fld, zCut, meta, exportsLog, cmp, allowFine, flowBasis]);
@@ -268,7 +269,7 @@ export default function AirflowSim() {
   };
   useEffect(() => { const f = () => { if (!document.fullscreenElement) setVmax(false); }; document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f); }, []);
   const [lay, setLay] = useState(LAY0), layLoaded = useRef(false);
-  const savedRef = useRef(JSON.stringify([DEFAULT_INPUT]));
+  const savedRef = useRef(SYNC);
   useEffect(() => { try { const v = JSON.parse(store.get('af-ws') || 'null'); if (v) setLay({ ...LAY0, ...v, max: false }); } catch { /* ignore */ } layLoaded.current = true; }, []);
   useEffect(() => { if (layLoaded.current) store.set('af-ws', JSON.stringify({ ...lay, max: false })); }, [lay]);
   useEffect(() => { setCancelled(false); }, [inp]);
@@ -554,20 +555,24 @@ The case was not exported, because it would not represent this model.`); return;
   const pdfOf = (kind) => { if (!ready) return; openReport(repList(), { s: cur, rec }, sys, meta, { kind, cmp: cmpIds(), compare }); logExport(`pdf-${kind}`, `${repName()} (print to PDF)`); };
   const xlsxOf = (kind) => { if (!ready || !window.xlsxBlob) return; const file = `${repName()}${kind === 'summary' ? '-summary' : ''}.xlsx`; window.downloadBlob(window.xlsxBlob(sheets(repList(), { s: cur, rec }, sys, meta, kind)), file); logExport(`xlsx-${kind}`, file); };
   const act2 = (fn) => () => { setMenu(null); fn(); };
-  const dirty = JSON.stringify(scen.map((x) => x.inp)) !== savedRef.current;
+  // unsaved changes: anything material the project file holds (information, scenarios and names, calculation and assessment settings, export history)
+  const docSig = projectSignature({ info: meta, scenarios: scen, settings: { units: sys, inputLevel: lvl, grid: mode, allowFine, flowBasis }, analysis: analysisRef.current, exports: exportsLog });
+  if (savedRef.current === SYNC) savedRef.current = docSig;
+  const dirty = docSig !== savedRef.current;
   dirtyRef.current = wide && dirty;
-  const markSaved = () => { savedRef.current = JSON.stringify(scen.map((x) => x.inp)); };
-  const newProject = () => { if (dirty && !window.confirm('Discard the unsaved changes and start a new project?')) return; setScen([{ id: 1, name: 'Base', type: 'normal', inp: DEFAULT_INPUT }]); setAct(1); setCmp([]); setCompare(null); setGridChk(null); setSel(null); setMeta(emptyInfo()); setExportsLog([]); analysisRef.current = { margins: null }; savedRef.current = JSON.stringify([DEFAULT_INPUT]); };
+  const markSaved = (sig) => { savedRef.current = sig; };
+  const newProject = () => { if (dirty && !window.confirm('Discard the unsaved changes and start a new project?')) return; setScen([{ id: 1, name: 'Base', type: 'normal', inp: DEFAULT_INPUT }]); setAct(1); setCmp([]); setCompare(null); setGridChk(null); setSel(null); setMeta(emptyInfo()); setExportsLog([]); analysisRef.current = { margins: null }; savedRef.current = SYNC; };
   /** Save the whole project (file version 2). fields = false: result summaries only, a much smaller file. */
   const saveP2 = async (name, fields = true) => {
-    try { save(writeProject(await projState(), { fields }), name || `airflow-simulation-project-${stamp()}.json`, 'application/json'); markSaved(); }
+    const sig = docSig;
+    try { save(writeProject(await projState(), { fields }), name || `airflow-simulation-project-${stamp()}.json`, 'application/json'); markSaved(sig); }
     catch (e) { setErr(`The project could not be saved: ${e.message}`); }
   };
   const saveAs = () => { const n = window.prompt('File name', `${(meta.project || 'airflow-simulation-project').replace(/[^\w.-]+/g, '_')}-${stamp()}.json`); if (n) saveP2(/\.json$/i.test(n) ? n : `${n}.json`); };
   const openP2 = (file) => file && file.text().then(async (t) => {
     try {
       const p = readProjectFile(t);
-      if (p.version === 1) { setInp(p.input); setMode(p.mode); setErr(''); setTimeout(() => { savedRef.current = JSON.stringify(scen.map((x) => (x.id === cur.id ? p.input : x.inp))); }, 0); return; }   // version 1: inputs of one scenario, as before
+      if (p.version === 1) { setInp(p.input); setMode(p.mode); setErr(''); savedRef.current = SYNC; return; }   // version 1: inputs of one scenario, as before
       if (dirty && !window.confirm('Open this project and replace the current one? Unsaved changes will be lost.')) return;
       await applyProject(p.project); setErr('');
       if (p.dropped.length) window.alert(`Parts of the project file could not be read and were left out:\n\n${p.dropped.join('\n')}`);
@@ -608,7 +613,7 @@ The case was not exported, because it would not represent this model.`); return;
     setRuns([]); setCompare(null); setGridChk(null); setSel(null); setPlacing(null);
     setScen(scen2); setAct(s.active); setCmp(s.compare);
     [...recs].reverse().forEach(addRec);
-    savedRef.current = JSON.stringify(scen2.map((x) => x.inp));
+    savedRef.current = SYNC;
     return recs;
   };
   const exitWs = (e) => { if (dirty && !window.confirm('Leave the workspace? Unsaved project changes will be lost.')) e.preventDefault(); else dirtyRef.current = false; };

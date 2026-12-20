@@ -239,11 +239,24 @@ export interface ResultStatus { state: ResultState; reason: string; fields: bool
 export function resultStatus(r: SavedResult | undefined, scenarioInput: HallInput, now: { solver: string | null; model: string | null }): ResultStatus {
   if (!r) return { state: 'unavailable', reason: 'No result saved for this scenario.', fields: false };
   const fields = !!r.fields;
+  // Current only when the inputs match and both identifiers are known on both sides and equal; anything unknown is outdated.
   if (JSON.stringify(r.input) !== JSON.stringify(scenarioInput)) return { state: 'outdated', reason: 'The inputs changed after this result was computed.', fields };
-  if (r.build.solver && now.solver && r.build.solver !== now.solver) return { state: 'outdated', reason: 'Computed with another solver build.', fields };
-  if (r.build.model && now.model && r.build.model !== now.model) return { state: 'outdated', reason: 'Computed with another model version.', fields };
-  if (!r.build.solver || !r.build.model) return { state: 'outdated', reason: 'Solver build or model version not recorded.', fields };
+  if (!r.build?.solver || !r.build?.model) return { state: 'outdated', reason: 'Solver build or model version not recorded with this result.', fields };
+  if (!now?.solver) return { state: 'outdated', reason: 'The current solver build could not be established, so the result cannot be confirmed as current.', fields };
+  if (!now?.model) return { state: 'outdated', reason: 'The current model version could not be established for these inputs, so the result cannot be confirmed as current.', fields };
+  if (r.build.solver !== now.solver) return { state: 'outdated', reason: 'Computed with another solver build.', fields };
+  if (r.build.model !== now.model) return { state: 'outdated', reason: 'Computed with another model version.', fields };
   return { state: 'current', reason: fields ? 'Same inputs, solver build and model.' : 'Same inputs, solver build and model; saved without fields, run again to view the maps.', fields };
+}
+
+/** Everything material a saved project holds, as one comparable string: project information, scenarios (names, types,
+ *  inputs, failure helper and density search), calculation settings, assessment settings and export history.
+ *  Results are left out (they follow from the inputs and carry their own status); so are the view, the active
+ *  scenario and the comparison selection. Used to detect unsaved changes. */
+export function projectSignature(s: { info: ProjectInfo; scenarios: any[]; settings: { units: any; inputLevel: any; grid: any; allowFine: any; flowBasis: any }; analysis: any; exports: ExportRecord[] }): string {
+  const sc = s.scenarios.map(({ rec: _r, saved: _v, ...x }) => x);
+  const { units, inputLevel, grid, allowFine, flowBasis } = s.settings;
+  return JSON.stringify({ info: s.info, scenarios: sc, settings: { units, inputLevel, grid, allowFine: !!allowFine, flowBasis }, analysis: s.analysis ?? { margins: null }, exports: s.exports });
 }
 
 /** Short, stable hash of a scenario's inputs and grid (FNV-1a, hex): marks whether an export still matches. */
