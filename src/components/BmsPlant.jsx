@@ -2,11 +2,25 @@
 // fixed point panels on the left, a 2D plant drawing with realistic equipment, temperatures on the lines,
 // one status light per item, moving flow on the running lines, and hover / tap details for each line.
 // Everything it shows comes in the `v` object built by the hour and period views in ResultsApp.
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect, createContext, useContext } from 'react';
 import './bms.css';
 
 const COL = { warm: '#e53935', cold: '#2f7bd8', cw: '#f0a020', cwc: '#e046b0', mk: '#7cd3ff', idle: '#6b737c' };
 const TXT = { warm: '#ffb3aa', cold: '#b9d6ff', cw: '#ffd88a', cwc: '#ffc0ea' };
+// workspace mode (Cooling Plant Selector): k = drawing units per screen pixel, so lines, flow and arrows keep a readable
+// size when the drawing is fitted to a small screen; mode = label level (ess: essential, eng: engineering, min: minimal);
+// sel(key, event) opens the details of one piece of equipment. Outside the workspace (tank tools) ws is false: unchanged.
+const BmCtx = createContext({ ws: false, k: 1, mode: 'ess', sel: null });
+const useBm = () => useContext(BmCtx);
+// value written on the drawing (workspace only): lvl 'ess' shows in Essential and Engineering, 'eng' in Engineering only
+const Val = ({ x, y, dy, t, lvl = 'ess', a, c = '#e8edf2' }) => { const { ws, mode } = useBm();
+  if (!ws || !t || mode === 'min' || (lvl === 'eng' && mode !== 'eng')) return null;
+  return <text className={`bm-val${lvl === 'eng' ? ' e' : ''}`} x={x} y={y} dy={dy} textAnchor={a} fill={c}>{t}</text>; };
+// clickable area over a piece of equipment (workspace only): opens its operating details
+const Hot = ({ k, x, y, w, h, label }) => { const { ws, sel } = useBm(); if (!ws || !sel) return null;
+  const open = (e) => { e.stopPropagation(); sel(k, e); };
+  return <rect className="bm-hot" x={x} y={y} width={w} height={h} tabIndex={0} role="button" aria-label={`${label}: operating details`} onClick={open}
+    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(e); } }} />; };
 
 function Defs() {
   return (
@@ -50,10 +64,12 @@ const Valve = ({ x, y, vert }) => (vert
 const Valve3 = ({ x, y }) => (
   <g><path d={`M${x - 10} ${y - 8} L${x - 10} ${y + 8} L${x} ${y} Z M${x + 10} ${y - 8} L${x + 10} ${y + 8} L${x} ${y} Z M${x - 8} ${y - 10} L${x + 8} ${y - 10} L${x} ${y} Z`} fill="url(#bm-brass)" stroke="#5a4510" strokeWidth="1.1" />
     <line x1={x} y1={y} x2={x} y2={y + 14} stroke="#cfd6de" strokeWidth="2" /><path d={`M${x - 10} ${y + 14} A10 8 0 0 0 ${x + 10} ${y + 14} Z`} fill="url(#bm-motor)" stroke="#222" /></g>);
+// valve name; in the workspace Engineering labels it adds the calculated position (open / closed)
+const useVt = () => { const { ws, mode } = useBm(); return (n, on) => (ws && mode === 'eng' ? `${n} ${on ? 'open' : 'closed'}` : n); };
 const Dot = ({ x, y, on }) => <circle cx={x} cy={y} r="4" fill={on ? '#2ecc57' : '#9aa3ad'} stroke="#d0d5db" strokeWidth="1.5" />;
 // equipment label with its status light on the left of the text
 const Lbl = ({ x, y, t, on }) => (<g>{on != null && <Dot x={x + 4} y={y - 4.5} on={on} />}<text className="bm-lbl" x={on != null ? x + 13 : x} y={y}>{t}</text></g>);
-const Tmp = ({ x, y, v, c, a }) => (v == null || !isFinite(v) ? null : <text className="bm-tmp" x={x} y={y} fill={TXT[c]} textAnchor={a}>{v.toFixed(1)} °C{a === 'mixed' ? '' : ''}</text>);
+const Tmp = ({ x, y, v, c, a }) => { const { ws, mode } = useBm(); return (v == null || !isFinite(v) || (ws && mode === 'min') ? null : <text className="bm-tmp" x={x} y={y} fill={TXT[c]} textAnchor={a}>{v.toFixed(1)} °C</text>); };
 
 // finned V-coil unit with its fans in the fan deck at the top of the casing (dry cooler, adiabatic cooler, packaged air-cooled chiller); pads on the sides when wetted
 const Coil = ({ x, y, w, h, on, pads, wet }) => {
@@ -85,17 +101,23 @@ const Tower = ({ on, wet, coil }) => (
 
 // one line: outline, colour, moving flow when running, and a hit area for hover / tap details
 function Line({ d, c, on, info, setTip, still, hl, w = 5 }) {
-  const col = on ? COL[c] : COL.idle;
+  const { ws, k } = useBm(), col = on ? COL[c] : COL.idle;
   const enter = (e) => info && setTip({ x: e.clientX, y: e.clientY, t: info, c, d });
-  return (<g className={hl ? 'bm-hl' : undefined}>
-    {w >= 5 && <path d={d} fill="none" stroke="#111" strokeWidth={w + 3} />}
-    <path d={d} fill="none" stroke={col} strokeWidth={w} className={`bm-p bm-c-${c}`} />
-    {on && !still && <path d={d} className="bm-mv" />}
-    {info && <path d={d} className="bm-hit" tabIndex={0} aria-label={info.join(' ')} onMouseMove={enter} onClick={enter} onMouseLeave={() => setTip(null)}
+  // workspace: pipes keep at least 2.4 px (main) / 1.8 px (branch) on screen; inactive pipes thinner and dimmed;
+  // running pipes carry flow segments 3.4 px wide on a dark casing, a fixed size on screen whatever the zoom
+  const pw = ws ? Math.max(w, (w >= 5 ? 2.4 : 1.8) * k) * (on ? 1 : 0.72) : w;
+  return (<g className={`${hl ? 'bm-hl' : ''}${ws && !on ? ' bm-idle' : ''}`.trim() || undefined}>
+    {w >= 5 && <path d={d} fill="none" stroke="#111" strokeWidth={pw + (ws ? 1.6 * k : 3)} />}
+    <path d={d} fill="none" stroke={col} strokeWidth={pw} className={`bm-p bm-c-${c}`} />
+    {on && !still && !ws && <path d={d} className="bm-mv" />}
+    {on && !still && ws && <><path d={d} className="bm-mvc" strokeWidth={5.6 * k} /><path d={d} className="bm-mv2" strokeWidth={3.4 * k} /></>}
+    {info && <path d={d} className="bm-hit" tabIndex={0} role="img" aria-label={info.join(' ')} onMouseMove={enter} onClick={enter} onMouseLeave={() => setTip(null)}
       onFocus={(e) => { const b = e.target.getBoundingClientRect(); setTip({ x: b.left + b.width / 2, y: b.top + b.height / 2, t: info, c, d }); }} onBlur={() => setTip(null)} />}
   </g>);
 }
-const Chev = ({ x, y, r = 0, c }) => <use href="#bm-chev" transform={`translate(${x} ${y}) rotate(${r})`} stroke={COL[c]} />;
+// direction arrow: stays when the flow is paused; in the workspace at least about 11 px long on screen, light so it reads on the pipe
+const Chev = ({ x, y, r = 0, c }) => { const { ws, k } = useBm(), sc = ws ? Math.max(1, (11 * k) / 9) : 1;
+  return <use href="#bm-chev" className={ws ? 'bm-chv' : undefined} transform={`translate(${x} ${y}) rotate(${r}) scale(${sc})`} stroke={ws ? TXT[c] || '#fff' : COL[c]} />; };
 const fmtT = (v) => (v == null || !isFinite(v) ? '' : `${v.toFixed(1)} °C`);
 const fmtF = (v) => (v == null || !isFinite(v) || v <= 0 ? '' : `${Math.round(v).toLocaleString('en-US')} L/s`);
 
@@ -108,7 +130,9 @@ const clampVB = ({ x, y, w }) => {
   return { x: Math.min(W0 - nw, Math.max(0, x)), y: Math.min(H0 - nh, Math.max(0, y)), w: nw, h: nh };
 };
 
-export default function BmsPlant({ v, flowAuto = true }) {
+// ws: workspace mode (no side panels: values on the drawing, equipment details on demand, technical details drawer);
+// flow: fluid animation on/off (controlled by the workspace); labels: 'ess' | 'eng' | 'min'
+export default function BmsPlant({ v, flowAuto = true, ws = false, flow = false, labels = 'ess' }) {
   const [vb, setVbRaw] = useState(keptVB), vbRef = useRef(vb), svgRef = useRef(null), ptr = useRef({ pts: new Map(), moved: false, pinch: null });
   const setVb = (n) => { const c = clampVB(n); vbRef.current = c; keptVB = c; setVbRaw(c); };
   const toSvg = (cx, cy) => { const r = svgRef.current.getBoundingClientRect(), b = vbRef.current; return [b.x + ((cx - r.left) / r.width) * b.w, b.y + ((cy - r.top) / r.height) * b.h]; };
@@ -137,9 +161,61 @@ export default function BmsPlant({ v, flowAuto = true }) {
   const pUp = (e) => { const P = ptr.current; P.pts.delete(e.pointerId); if (P.pts.size < 2) P.pinch = null; };
   const [tip, setTip] = useState(null), [paused, setPausedRaw] = useState(() => (!flowAuto ? keptFlow !== true : typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches));
   const setPaused = (p) => { if (!flowAuto) keptFlow = !p; setPausedRaw(p); };
-  const still = paused || v.still, T = v.T, F = v.F, L = (d, c, on, info, w) => <Line d={d} c={c} on={on} info={info} setTip={setTip} still={still} w={w} hl={!!tip && tip.d === d} />;
+  const [k, setK] = useState(2), [pop, setPop] = useState(null), gRef = useRef(null);
+  useLayoutEffect(() => { const el = svgRef.current; if (!ws || !el) return undefined; const up = () => { const w = el.getBoundingClientRect().width; if (w > 0) setK(vbRef.current.w / w); };
+    up(); const ro = new ResizeObserver(up); ro.observe(el); return () => ro.disconnect(); }, [ws]);
+  useEffect(() => { if (ws) { const w = svgRef.current?.getBoundingClientRect().width; if (w > 0) setK(vb.w / w); } }, [vb.w, ws]);
+  useEffect(() => { if (!pop) return undefined; const off = (e) => { if (!e.target.closest?.('.bm-pop,.bm-hot')) setPop(null); }, esc = (e) => { if (e.key === 'Escape') setPop(null); };
+    document.addEventListener('pointerdown', off); addEventListener('keydown', esc); return () => { document.removeEventListener('pointerdown', off); removeEventListener('keydown', esc); }; }, [pop]);
+  const sel = (key, e) => { const g = gRef.current?.getBoundingClientRect(), t = e.currentTarget.getBoundingClientRect(); if (!g) return;
+    setTip(null); setPop((p) => (p && p.key === key ? null : { key, x: t.left - g.left + t.width / 2, y: t.top - g.top + t.height / 2, gw: g.width, gh: g.height })); };
+  const still = (ws ? !flow : paused) || v.still, T = v.T, F = v.F, L = (d, c, on, info, w) => <Line d={d} c={c} on={on} info={info} setTip={setTip} still={still} w={w} hl={!!tip && tip.d === d} />;
   const pre = v.hxOn && !v.chOn ? 'cold' : 'warm';   // water after the free-cooling equipment is chilled water when the chillers are off
   const tipBox = tip && (() => { const r = document.getElementById('bm-graphic')?.getBoundingClientRect(); return r ? { left: Math.min(tip.x - r.left + 12, r.width - 270), top: tip.y - r.top + 14 } : null; })();
+  if (ws) {
+    const panel = pop && v.panels.find((p) => p.k === pop.key);
+    const pw = Math.min(260, (pop?.gw || 300) - 16), pl = pop ? Math.max(8, Math.min(pop.x - pw / 2, pop.gw - pw - 8)) : 0, below = pop && pop.y < pop.gh * 0.55;
+    return (
+      <BmCtx.Provider value={{ ws: true, k, mode: labels, sel }}>
+      <div className={`bm bm-ws bm-l-${labels}${still ? ' bm-still' : ''}`} style={{ '--k': k, '--fo': `${-18 * k}px`, '--fd': `${7 * k}px ${11 * k}px` }}>
+        <div className="bm-graphic" id="bm-graphic" ref={gRef}>
+          {tip && tipBox && <div className="bm-tip" style={tipBox}><b>{tip.t[0]}</b>{tip.t.slice(1).filter(Boolean).join(' · ')}</div>}
+          {panel && <div className="bm-pop" role="dialog" aria-label={panel.t} style={{ left: pl, width: pw, ...(below ? { top: pop.y + 14 } : { bottom: pop.gh - pop.y + 14 }) }}>
+            <div className="bm-poph"><b>{panel.t}</b><button type="button" onClick={() => setPop(null)} aria-label="Close">×</button></div>
+            <table><tbody>{panel.rows.filter(Boolean).map(([kk, val, dot]) => <tr key={kk}><td>{kk}</td><td>{val}{dot != null && <span className={`bm-dot ${dot ? 'on' : 'off'}`} />}</td></tr>)}</tbody></table></div>}
+          <svg ref={svgRef} viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} style={{ touchAction: zoomed ? 'none' : 'pan-y', cursor: zoomed ? 'grab' : undefined }}
+            onPointerDown={pDown} onPointerMove={pMove} onPointerUp={pUp} onPointerCancel={pUp} onDoubleClick={() => setVb(FIT)}
+            onClickCapture={(e) => { if (ptr.current.moved) { e.stopPropagation(); ptr.current.moved = false; } }} role="group" aria-label="Cooling plant: equipment, lines, temperatures and status; select equipment for its operating details" className={tip ? 'bm-dim' : ''}>
+            <Defs />
+            {v.kind === 'wc' ? <WcPlant v={v} L={L} pre={pre} T={T} F={F} /> : <AcPlant v={v} L={L} pre={pre} T={T} F={F} />}
+            <WsNotes v={v} />
+            {v.amb && labels !== 'min' && <g>
+              <rect x="960" y="40" width="176" height="62" fill="#24282d" stroke="#5d656e" />
+              <rect x="972" y="50" width="8" height="34" rx="4" fill="#e8ebef" stroke="#111" /><rect x="974" y="62" width="4" height="20" fill="#e53935" /><circle cx="976" cy="88" r="7" fill="#e53935" stroke="#111" />
+              <text className="bm-lbl" x="992" y="56">{v.ambT}</text>
+              <text className="bm-sm" x="992" y="74">Dry-bulb</text><text className="bm-tmp" x="1128" y="74" textAnchor="end" fill="#fff">{fmtT(v.amb.db)}</text>
+              {v.amb.wb != null && <><text className="bm-sm" x="992" y="92">Wet-bulb</text><text className="bm-tmp" x="1128" y="92" textAnchor="end" fill="#fff">{fmtT(v.amb.wb)}</text></>}
+            </g>}
+          </svg>
+        </div>
+        <div className="bm-bar">
+  <div className="bm-key" aria-hidden="true"><span><i className="k-on" />running</span><span><i className="k-off" />off</span><span><i className="k-flow" />active flow</span><span><i className="k-idle" />no flow</span></div>
+          <span className="bm-zoom bm-zbr" role="group" aria-label="Zoom the plant drawing">
+            <button type="button" onClick={() => zoomMid(1 / 1.4)} disabled={!zoomed} aria-label="Zoom out">−</button>
+            <output aria-live="polite">{Math.round((W0 / vb.w) * 100)} %</output>
+            <button type="button" onClick={() => zoomMid(1.4)} disabled={vb.w <= W0 / ZMAX + 0.5} aria-label="Zoom in">+</button>
+            <button type="button" onClick={() => setVb(FIT)} disabled={!zoomed} aria-label="Fit the whole drawing">Fit</button>
+          </span>
+        </div>
+        <details className="bm-det">
+          <summary>Technical details<small>{v.detT || 'operating values of every item'}</small></summary>
+          <div className="bm-side">{v.panels.map((p) => (
+            <div className="bm-box" key={p.t}><h3>{p.t}</h3><table><tbody>{p.rows.filter(Boolean).map(([kk, val, dot]) => (
+              <tr key={kk}><td>{kk}</td><td>{val}{dot != null && <span className={`bm-dot ${dot ? 'on' : 'off'}`} />}</td></tr>))}</tbody></table></div>))}</div>
+        </details>
+      </div>
+      </BmCtx.Provider>);
+  }
   return (
     <div className={`bm${still ? ' bm-still' : ''}`}>
       <div className="bm-side">
@@ -181,6 +257,18 @@ export default function BmsPlant({ v, flowAuto = true }) {
     </div>);
 }
 
+// workspace: operating mode (upper left) and, in Engineering, the plant figures under it
+function WsNotes({ v }) {
+  const { mode } = useBm(), lb = v.lab || {}; if (mode === 'min' || !lb.mode) return null;
+  const w = 14 + lb.mode.length * 7.4;
+  return (<g>
+    <rect x="22" y="38" width={w} height="22" fill="#14303f" stroke="#3f88b5" />
+    <text className="bm-mode" x="29" y="54">{lb.mode.toUpperCase()}</text>
+    <Val x={22} y={78} t={lb.plant} lvl="eng" />
+    <Val x={22} y={94} t={lb.plant2} lvl="eng" />
+  </g>);
+}
+
 // CDU cabinet (liquid loop) or fan wall (air loop), shared by both layouts
 function Hall({ v }) {
   return (<g>
@@ -190,6 +278,8 @@ function Hall({ v }) {
         <g stroke="#9aa2ab"><line x1="95" y1="242" x2="95" y2="314" /><line x1="99" y1="242" x2="99" y2="314" /><line x1="103" y1="242" x2="103" y2="314" /></g>
         <g stroke="#6d757e" strokeWidth="2"><line x1="70" y1="350" x2="85" y2="350" /><line x1="70" y1="360" x2="85" y2="360" /><line x1="70" y1="370" x2="85" y2="370" /></g></>}
     <Lbl x={60} y={200} t={v.hallT} on />
+    <Hot k="pts" x={56} y={186} w={64} h={234} label={v.air ? 'Fan walls' : 'CDUs'} />
+    <Val x={60} y={436} t={v.lab?.hall} lvl="eng" />
   </g>);
 }
 const Zones = ({ split }) => (<g>
@@ -201,10 +291,14 @@ const SupplyP1 = ({ v, L, T, F }) => (<g>
   {L('M330 451 V436 H262 V470 H150 V400 H110', 'cold', true, ['Chilled-water supply to the ' + (v.air ? 'fan walls' : 'CDUs') + ' (P-1)', fmtT(T.sup), fmtF(F.loop)])}
   <Pump x={330} y={470} /><Lbl x={294} y={506} t="P-1" on />
   <Chev x={206} y={470} r={180} c="cold" /><Tmp x={160} y={462} v={T.sup} c="cold" />
+  <Val x={160} y={490} t={v.lab?.fSup} lvl="eng" c={TXT.cold} />
+  <Val x={264} y={524} t={v.lab?.p1} /><Val x={264} y={540} t={v.lab?.p1E} lvl="eng" /><Val x={264} y={540} dy="1.25em" t={v.lab?.p1E2} lvl="eng" />
+  <Hot k="p1" x={276} y={440} w={72} h={72} label="Loop pump P-1" />
 </g>);
 
 // water-cooled plants: plate HX-1 for free cooling, chillers with condenser and evaporator shells, condenser water to the outdoor unit
 function WcPlant({ v, L, pre, T, F }) {
+  const vt = useVt(), { ws } = useBm(), lb = v.lab || {};
   const tower = v.id === 'wcc' || v.id === 'hyb', hyb = v.id === 'hyb', inY = tower ? 330 : 320, outD = tower ? 'M956 486 H930 V520 H900' : 'M962 374 H930 V520 H900';
   // hybrid: dry coolers in series ahead of the towers; tower bypass V-5 when the dry section alone does the duty
   const dcOn = hyb && v.cwOn && (v.dcOn ?? v.fanOn), twOn = v.cwOn && (hyb ? (v.twOn ?? v.wet) : v.fanOn);
@@ -217,9 +311,9 @@ function WcPlant({ v, L, pre, T, F }) {
     {L('M520 400 V440 H640 V470', pre, v.cbOn, ['Chiller bypass (V-2)', v.cbOn ? 'open' : 'closed'], 4)}
     {L('M640 470 H344', 'cold', true, ['Chilled water to P-1', fmtT(T.sup), fmtF(F.loop)])}
     <circle cx="520" cy="400" r="4.5" fill={COL[pre]} stroke="#111" /><circle cx="640" cy="470" r="4.5" fill={COL.cold} stroke="#111" />
-    <Valve x={580} y={440} /><Lbl x={598} y={428} t="V-2" on={v.cbOn} />
+    <Valve x={580} y={440} /><Lbl x={598} y={428} t={vt('V-2', v.cbOn)} on={v.cbOn} />
     {/* evaporator isolation V-6: closed with the chillers off, so the loop goes through the bypass V-2 only */}
-    <Valve x={562} y={400} /><Lbl x={496} y={390} t="V-6" on={v.chOn} />
+    <Valve x={562} y={400} /><Lbl x={496} y={390} t={vt('V-6', v.chOn)} on={v.chOn} />
     <SupplyP1 v={v} L={L} T={T} F={F} />
     {/* condenser water: return header from HX-1 and the condenser, supply header through P-2 */}
     {L('M364 228 H384 V80 H820', 'cw', v.hxOn, ['Condenser water leaving HX-1', fmtT(T.cwHX), fmtF(F.cwHX)])}
@@ -232,8 +326,8 @@ function WcPlant({ v, L, pre, T, F }) {
       {L('M956 486 H918', 'cwc', twOn, ['Condenser water from the cooling towers', fmtT(T.cwS), twOn ? fmtF(F.cw) : ''])}
       {L('M918 486 V520 H900', 'cwc', v.cwOn, ['Condenser water to P-2', fmtT(T.cwS), fmtF(F.cw)])}
       <circle cx="885" cy="250" r="4.5" fill={COL.cw} stroke="#111" /><circle cx="918" cy="486" r="4.5" fill={COL.cwc} stroke="#111" />
-      <Valve x={918} y={380} vert /><Lbl x={926} y={410} t="V-5" on={v.cwOn && !twOn} />
-      <Coil x={905} y={150} w={90} h={60} on={dcOn} /><Lbl x={905} y={116} t="Dry coolers" on={dcOn} />
+      <Valve x={918} y={380} vert /><Lbl x={926} y={410} t={vt('V-5', v.cwOn && !twOn)} on={v.cwOn && !twOn} />
+      <Coil x={905} y={150} w={90} h={60} on={dcOn} /><Lbl x={905} y={116} t="Dry coolers" on={dcOn} /><Hot k="out" x={898} y={104} w={104} h={116} label="Dry coolers" />
     </> : <>
       {L(`M820 80 H870 V${inY} H${tower ? 970 : 962}`, 'cw', v.cwOn, ['Condenser water to the ' + v.outT.toLowerCase() + ' (mixed)', fmtT(T.cwMix), fmtF(F.cw)])}
       {L(outD, 'cwc', v.cwOn, ['Condenser water from the ' + v.outT.toLowerCase(), fmtT(T.cwS), fmtF(F.cw)])}
@@ -244,9 +338,12 @@ function WcPlant({ v, L, pre, T, F }) {
     {L('M790 520 H392 V316 H364', 'cwc', v.hxOn, ['Condenser water to HX-1', fmtT(T.cwS), fmtF(F.cwHX)])}
     <circle cx="820" cy="80" r="5" fill={COL.cw} stroke="#111" /><circle cx="790" cy="520" r="5" fill={COL.cwc} stroke="#111" />
     {/* condenser-water control valves: V-3 to HX-1 (free cooling, sets its share of the flow), V-4 to the chiller condensers */}
-    <Valve x={480} y={520} /><Lbl x={466} y={548} t="V-3" on={v.hxOn} />
-    <Valve x={790} y={440} vert /><Lbl x={800} y={468} t="V-4" on={v.chOn} />
+    <Valve x={480} y={520} /><Lbl x={466} y={548} t={vt('V-3', v.hxOn)} on={v.hxOn} />
+    <Valve x={790} y={440} vert /><Lbl x={800} y={468} t={vt('V-4', v.chOn)} on={v.chOn} />
     <Pump x={886} y={520} /><Lbl x={834} y={552} t="P-2" on={v.cwOn} />
+    <Val x={834} y={568} t={lb.p2} /><Val x={834} y={584} t={lb.p2E} lvl="eng" />
+    <Hot k="p2" x={830} y={494} w={76} h={64} label="Condenser pump P-2" />
+    <Hot k="mode" x={300} y={186} w={80} h={156} label="Free-cooling heat exchanger HX-1" />
     <Hall v={v} />
     {/* plate heat exchanger HX-1 */}
     <g className={v.hxOn ? '' : 'bm-off'}>
@@ -269,22 +366,28 @@ function WcPlant({ v, L, pre, T, F }) {
       <rect x="612" y="244" width="76" height="6" fill="#3d444b" />
     </g>
     <Lbl x={590} y={208} t="Chillers" on={v.chOn} />
+    <Val x={590} y={190} t={lb.ch} /><Val x={590} y={174} t={lb.chE} lvl="eng" />
+    <Hot k="ch" x={584} y={196} w={142} h={124} label="Chillers" />
     {/* outdoor unit */}
     {tower ? <Tower on={twOn} wet={v.wet} /> : <Coil x={962} y={300} w={96} h={90} on={v.fanOn} pads={v.id === 'adia'} wet={v.wet} />}
-    <Lbl x={956} y={tower ? 226 : 230} t={v.outT} on={hyb ? twOn : v.fanOn} />
+    <Lbl x={956} y={tower ? (ws ? 212 : 226) : 230} t={v.outT} on={hyb ? twOn : v.fanOn} />
+    <Val x={956} y={tower ? 230 : 248} t={lb.out} />
+    <Hot k="out" x={950} y={tower ? 198 : 216} w={110} h={tower ? 284 : 190} label={v.outT} />
     {v.water && <>
       {L(tower ? 'M1140 440 H1096 V481 H1056' : 'M1140 345 H1066', 'mk', v.water.make > 0, ['Make-up water', '', v.water.mkT], 3.5)}
       {tower && <Valve x={1076} y={481} />}
-      {tower ? <><text className="bm-sm" x="1138" textAnchor="end" y="416">Make-up</text><text className="bm-sm" x="1138" textAnchor="end" y="430">{v.water.mkT}</text></>
-        : <text className="bm-sm" x="1138" textAnchor="end" y="337">Make-up {v.water.mkT}</text>}
-      {tower && <>{L('M1044 492 V540 H1140', 'mk', v.water.blow > 0, ['Blowdown to drain', '', v.water.blT], 3)}<text className="bm-sm" x="1138" textAnchor="end" y="558">Blowdown {v.water.blT}</text></>}
+      {ws ? <WsWater v={v} tower={tower} /> : <>{tower ? <><text className="bm-sm" x="1138" textAnchor="end" y="416">Make-up</text><text className="bm-sm" x="1138" textAnchor="end" y="430">{v.water.mkT}</text></>
+        : <text className="bm-sm" x="1138" textAnchor="end" y="337">Make-up {v.water.mkT}</text>}</>}
+      {tower && <>{L('M1044 492 V540 H1140', 'mk', v.water.blow > 0, ['Blowdown to drain', '', v.water.blT], 3)}{!ws && <text className="bm-sm" x="1138" textAnchor="end" y="558">Blowdown {v.water.blT}</text>}</>}
       {v.water.evap > 0 && <g className="bm-vap" stroke="#cfe9f7" strokeWidth="2" fill="none" strokeLinecap="round">{[994, 1006, 1018].map((k) => <path key={k} d={`M${k} ${tower ? 268 : 270} q4 -6 0 -12 q-4 -6 0 -12`} />)}</g>}
-      <text className="bm-sm" x="1030" y={tower ? 252 : 252}>Evaporation</text><text className="bm-sm" x="1030" y={tower ? 265 : 265}>{v.water.evT}</text>
+      {!ws && <><text className="bm-sm" x="1030" y={tower ? 252 : 252}>Evaporation</text><text className="bm-sm" x="1030" y={tower ? 265 : 265}>{v.water.evT}</text></>}
     </>}
     {/* flow arrows and temperatures */}
     <Chev x={200} y={232} c="warm" /><Chev x={460} y={400} c={pre} />{v.chOn && <Chev x={610} y={360} r={-90} c={pre} />}{v.chOn && <Chev x={700} y={380} r={90} c="cold" />}<Chev x={560} y={470} r={180} c="cold" />
     {v.hxOn && <Chev x={384} y={150} r={-90} c="cw" />}{v.cwOn && <><Chev x={600} y={80} c="cw" /><Chev x={870} y={hyb ? 122 : 190} r={90} c="cw" /><Chev x={600} y={520} r={180} c="cwc" /></>}{v.chOn && <><Chev x={760} y={258} c="cw" /><Chev x={790} y={380} r={-90} c="cwc" /></>}{v.hxOn && <Chev x={392} y={360} r={-90} c="cwc" />}
     <Tmp x={130} y={224} v={T.ret} c="warm" /><Tmp x={414} y={392} v={T.mid} c={pre} /><Tmp x={708} y={370} v={v.chOn ? T.sup : null} c="cold" />
+    <Val x={130} y={252} t={lb.fLoop} lvl="eng" c={TXT.warm} />{v.cwOn && <Val x={560} y={540} t={lb.fCw} lvl="eng" c={TXT.cwc} />}
+    {v.hxOn && <Val x={392} y={140} dy="1.4em" t={lb.fHX} lvl="eng" c={TXT.cw} />}{v.chOn && <Val x={730} y={250} dy="-1.35em" t={lb.fCond} lvl="eng" c={TXT.cw} />}
     {v.hxOn && <Tmp x={392} y={140} v={T.cwHX} c="cw" />}{v.chOn && <Tmp x={730} y={250} v={T.cwCond} c="cw" />}
     {v.cwOn && <text className="bm-tmp" x={hyb ? 724 : 876} y={hyb ? 72 : inY - 10} fill={TXT.cw}>{fmtT(T.cwMix)}{T.cwMix != null && isFinite(T.cwMix) ? ' mixed' : ''}</text>}
     {v.cwOn && <Tmp x={560} y={512} v={T.cwS} c="cwc" />}
@@ -293,7 +396,7 @@ function WcPlant({ v, L, pre, T, F }) {
 
 // air-cooled plants: packaged chillers outdoors; free-cooling dry coolers on the loop through the 3-way valve V-1
 function AcPlant({ v, L, pre, T, F }) {
-  const fc = v.fc;
+  const fc = v.fc, vt = useVt(), lb = v.lab || {};
   return (<g>
     <Zones split={520} />
     {fc ? <>
@@ -301,9 +404,11 @@ function AcPlant({ v, L, pre, T, F }) {
       {L('M390 232 H600 V270 H640', 'warm', v.hxOn, ['Loop to the dry coolers', fmtT(T.ret), v.hxOn ? fmtF(F.loop) : ''])}
       {L('M380 222 V150 H800 V380', 'warm', v.byOn, ['V-1 bypass to the chillers', fmtT(T.ret), v.byOn ? fmtF(F.loop) : ''])}
       {L('M640 312 H610 V380 H800', pre, v.hxOn, ['Loop leaving the dry coolers', fmtT(T.mid), v.hxOn ? fmtF(F.loop) : ''])}
-      <Valve3 x={380} y={232} /><Lbl x={338} y={276} t="V-1" on={v.hxOn} />
+      <Valve3 x={380} y={232} /><Lbl x={338} y={276} t={vt('V-1', v.hxOn)} on={v.hxOn} /><Hot k="mode" x={360} y={212} w={40} h={46} label="Free-cooling valve V-1" />
       <Coil x={640} y={250} w={120} h={80} on={v.hxOn} />
       <Lbl x={640} y={214} t="Dry coolers" on={v.hxOn} />
+      <Val x={640} y={198} t={lb.dc} />
+      <Hot k="dc" x={634} y={200} w={132} h={142} label="Free-cooling dry coolers" />
       <circle cx="800" cy="380" r="4.5" fill={COL[pre]} stroke="#111" />
     </> : L('M110 232 H800 V380', 'warm', true, ['Loop return to the chillers', fmtT(T.ret), fmtF(F.loop)])}
     {L('M800 380 H830', pre, true, null)}
@@ -312,11 +417,13 @@ function AcPlant({ v, L, pre, T, F }) {
     {L('M860 424 H830', 'cold', v.chOn, ['Chilled water leaving the chillers', fmtT(T.sup), v.chOn ? fmtF(F.loop) : ''])}
     {L('M830 424 H780 V470 H344', 'cold', true, ['Chilled water to P-1', fmtT(T.sup), fmtF(F.loop)])}
     <circle cx="830" cy="380" r="4" fill={COL[pre]} stroke="#111" /><circle cx="830" cy="424" r="4" fill={COL.cold} stroke="#111" />
-    <Valve x={830} y={402} vert /><Lbl x={790} y={407} t="V-2" on={v.cbOn} />
+    <Valve x={830} y={402} vert /><Lbl x={790} y={407} t="V-2" on={v.cbOn} /><Val x={803} y={407} dy="1.2em" t={v.cbOn ? 'open' : 'closed'} lvl="eng" />
     <SupplyP1 v={v} L={L} T={T} F={F} />
     <Hall v={v} />
     <g className={v.chOn ? '' : 'bm-off'}><Coil x={860} y={360} w={150} h={80} on={v.chOn} pads={v.id === 'acad'} wet={v.wet} /></g>
     <Lbl x={860} y={326} t={v.id === 'acad' ? 'Air-cooled chillers + pads' : 'Air-cooled chillers'} on={v.chOn} />
+    <Val x={860} y={308} t={lb.ch} /><Val x={860} y={292} t={lb.chE} lvl="eng" /><Val x={860} y={276} t={lb.out} lvl="eng" />
+    <Hot k="ch" x={852} y={314} w={166} h={140} label="Air-cooled chillers" />{v.water && <Hot k="pads" x={1012} y={340} w={40} h={80} label="Chiller pads" />}
     {v.tc != null && v.chOn && <text className="bm-tmp" x="870" y="470" fill="#7fe0a8">condensing {v.tc.toFixed(1)} °C</text>}
     {v.water && <>
       {L('M1140 400 H1018', 'mk', v.water.make > 0, ['Pad water', '', v.water.mkT], 3)}
@@ -325,6 +432,17 @@ function AcPlant({ v, L, pre, T, F }) {
     </>}
     <Chev x={200} y={232} c="warm" />{fc && v.hxOn && <><Chev x={500} y={232} c="warm" /><Chev x={610} y={350} r={90} c={pre} /></>}{fc && v.byOn && <Chev x={600} y={150} c="warm" />}<Chev x={600} y={470} r={180} c="cold" />
     <Tmp x={130} y={224} v={T.ret} c="warm" />{fc && v.hxOn && <Tmp x={616} y={356} v={T.mid} c={pre} />}
+    <Val x={130} y={252} t={lb.fLoop} lvl="eng" c={TXT.warm} />
+  </g>);
+}
+
+// workspace: water use of the towers / pads beside the unit (period totals or hourly rates, as calculated); hidden in Minimal
+function WsWater({ v, tower }) {
+  const { mode } = useBm(); if (mode === 'min') return null; const w = v.water;
+  return (<g>
+    <Val x={1060} y={tower ? 300 : 410} t="Evaporation" /><Val x={1060} y={tower ? 316 : 426} t={w.evT} c="#cfe9f7" />
+    <Val x={1138} y={tower ? 416 : 337} a="end" t={`Make-up ${w.mkT}`} lvl="eng" c="#9fdcff" />
+    {tower && <Val x={1138} y={558} a="end" t={`Blowdown ${w.blT}`} lvl="eng" c="#9fdcff" />}
   </g>);
 }
 
