@@ -326,7 +326,7 @@ const INPUT_NAMES={lcp:'Liquid loop share (%)',acp:'Air loop share (%)',lcs:'Liq
     ['xpdf','xport','rptBtn'].forEach(id=>$(id)&&($(id).disabled=true));
     if(rbx) rbx.querySelector('p').innerHTML='<b>Inputs changed.</b><br>Run the simulation again to see the results for the new inputs.'; };
   addEventListener('oel:run',stale);
-  const go=()=>{ if(SIMPEND){ SIMPEND.then(go); return; } if(rbx) rbx.querySelector('p').innerHTML=msg0; sec.classList.remove('pending'); $('runSim').hidden=true; ['xpdf','xport','rptBtn'].forEach(id=>$(id)&&($(id).disabled=false)); sec.scrollIntoView({behavior:'smooth',block:'start'}); };
+  const go=()=>{ if(SIMPEND){ SIMPEND.then(go); return; } if(rbx) rbx.querySelector('p').innerHTML=msg0; sec.classList.remove('pending'); $('runSim').hidden=true; ['xpdf','xport','rptBtn'].forEach(id=>$(id)&&($(id).disabled=false)); window.dispatchEvent(new CustomEvent('oel:shown')); };
   if(sec&&$('runSim')){ ['xpdf','xport','rptBtn'].forEach(id=>$(id)&&($(id).disabled=true)); $('runSim').onclick=go; $('runSim2').onclick=go; }
 })();
 // ---------- export: every results table as an Excel workbook, one sheet each ----------

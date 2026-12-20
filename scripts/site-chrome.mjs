@@ -73,6 +73,8 @@ const SPECULATION ='<script type="speculationrules">{"prefetch":[{"source":"docu
 const LESSON = /<body class="lv2"/;
 // the Data Hall Airflow Simulation keeps its own styling (its work is managed separately): no tool-platform.css
 const AIRFLOW = /^\/data-centers\/airflow-simulation\//;
+// the Cooling Plant Selector has its own engineering workspace (workspace.css, same suite as the airflow tool): no tool-platform.css
+const OWN_WS = /^\/data-centers\/cooling-plant\//;
 let n = 0;
 function stamp(file) {
   let h = fs.readFileSync(file, 'utf8');
@@ -100,7 +102,7 @@ function stamp(file) {
   // head additions (the home page inlines chrome.css and loads Manrope itself)
   const head = kind === 'home' ? SPECULATION
     : (AIRFLOW.test(p) ? `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="${FONT_TOOL}">` : SELF_FONTS[kind]) +
-      `<link rel="stylesheet" href="/shared/css/chrome.css">${kind === 'content' ? '<link rel="stylesheet" href="/shared/css/platform-tokens.css">' + (LESSON.test(h) ? '' : '<link rel="stylesheet" href="/shared/css/platform.css">') : kind === 'tool' && !AIRFLOW.test(p) ? '<link rel="stylesheet" href="/shared/css/tool-platform.css">' : ''}${VT_OPTIN}${SPECULATION}`;
+      `<link rel="stylesheet" href="/shared/css/chrome.css">${kind === 'content' ? '<link rel="stylesheet" href="/shared/css/platform-tokens.css">' + (LESSON.test(h) ? '' : '<link rel="stylesheet" href="/shared/css/platform.css">') : kind === 'tool' && !AIRFLOW.test(p) && !OWN_WS.test(p) ? '<link rel="stylesheet" href="/shared/css/tool-platform.css">' : ''}${VT_OPTIN}${SPECULATION}`;
   h = h.replace('</head>', head + '\n</head>');
 
   // skip link and its target

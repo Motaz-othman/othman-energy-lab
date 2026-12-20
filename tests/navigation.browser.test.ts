@@ -222,7 +222,8 @@ describe.skipIf(!READY)('Tools menu', () => {
   });
   const expectState = async (p: Page, open: boolean, step: string) => { expect(await state(p), step).toEqual({ visible: open, expanded: open }); };
 
-  for (const url of ['/articles/', '/data-centers/cooling-plant/']) {
+  // a tool page with the site header (the Cooling Plant Selector and the Airflow Simulation have their own workspace header)
+  for (const url of ['/articles/', '/data-centers/peak-shaving-tank/']) {
     it(`hover opens it, Escape closes it while still hovering, leaving closes it (${url})`, async () => {
       const p = await open(url);
       await expectState(p, false, 'start');
@@ -291,7 +292,7 @@ describe.skipIf(!READY)('Search captures typing immediately', () => {
   const results = (p: Page) => p.$$eval('#oel-matches a', as => as.map(a => a.lastChild!.textContent));
 
   it('first use on a slow connection: text typed at once is kept and searched', async () => {
-    const p = await open('/data-centers/cooling-plant/', 1366, 900, { slow: 1500 });
+    const p = await open('/data-centers/peak-shaving-tank/', 1366, 900, { slow: 1500 });
     await p.click('.oel-search');
     await p.keyboard.type('duct', { delay: 20 });                // no waiting: the script and index are still loading
     expect(await p.inputValue('#oel-q')).toBe('duct');
@@ -304,7 +305,7 @@ describe.skipIf(!READY)('Search captures typing immediately', () => {
   }, 30_000);
 
   it('closed before the search script has loaded: stays closed, focus back on the button', async () => {
-    const p = await open('/data-centers/cooling-plant/', 1366, 900, { slow: 1500 });
+    const p = await open('/data-centers/peak-shaving-tank/', 1366, 900, { slow: 1500 });
     await p.click('.oel-search');
     await p.keyboard.press('Escape');                            // straight away, while search.js is still loading
     await p.waitForTimeout(2500);                                // the script has arrived by now
