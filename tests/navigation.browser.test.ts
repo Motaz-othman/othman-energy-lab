@@ -53,8 +53,9 @@ afterAll(async () => { await browser?.close(); server?.close(); });
 
 async function open(url: string, w = 1366, h = 900, opts: { touch?: boolean; slow?: number } = {}): Promise<Page> {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: !!opts.touch, isMobile: !!opts.touch });
-  // no third-party traffic: fonts, analytics and tag manager answer empty
+  // no third-party traffic: fonts, analytics and tag manager answer empty; Vercel Analytics too (same origin on a deployed site)
   await ctx.route(url => !url.href.startsWith(base), r => r.fulfill({ status: 204, body: '' }));
+  await ctx.route(/\/_vercel\/(insights|speed-insights)\//, r => r.fulfill({ status: 204, body: '' }));
   if (opts.slow) await ctx.route(/\/shared\/js\/search\.js|\/search-index\.json/, async r => { await new Promise(s => setTimeout(s, opts.slow)); await r.continue(); });
   const page = await ctx.newPage();
   page.on('pageerror', e => errors.push(`${url}: ${e.message}`));

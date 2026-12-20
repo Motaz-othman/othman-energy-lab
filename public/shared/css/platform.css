@@ -70,7 +70,7 @@ html[data-kind=content] .goals,html[data-kind=content] .steps{display:grid;grid-
 html[data-kind=content] .steps{grid-template-columns:repeat(4,minmax(0,1fr))}
 html[data-kind=content] .card.goal,html[data-kind=content] .card.step{background:none;border:0;border-bottom:1px solid var(--line);padding:16px 0 14px;display:grid;grid-template-columns:34px 1fr;gap:2px 10px;align-content:start}
 html[data-kind=content] .card.goal::before,html[data-kind=content] .card.goal::after{display:none}
-html[data-kind=content] .card.goal .gn,html[data-kind=content] .card.step .n{grid-row:1/3;font:700 13px/1.6 Manrope,sans-serif;color:var(--copper);background:none;width:auto;height:auto;padding:0;display:block}
+html[data-kind=content] .card.goal .gn,html[data-kind=content] .card.step .n{grid-row:1/3;font:700 13px/1.6 Manrope,sans-serif;color:var(--copper-ink);background:none;width:auto;height:auto;padding:0;display:block}
 html[data-kind=content] .card.goal h3,html[data-kind=content] .card.step h3{font-size:16px;margin:0}
 html[data-kind=content] .card.goal p,html[data-kind=content] .card.step p{font-size:14.5px;margin:0;line-height:1.5}
 html[data-kind=content] .vm{display:grid;grid-template-columns:1fr 1fr;gap:24px}
@@ -98,7 +98,7 @@ html[data-kind=content] .mailc p{margin:0;font-size:15px}
 
 /* ---------- 404 ---------- */
 html[data-kind=content] .nf{padding:48px 0 24px;max-width:640px}
-html[data-kind=content] .nf .code{font:700 13px/1.4 Manrope,sans-serif;letter-spacing:.14em;color:var(--copper)}
+html[data-kind=content] .nf .code{font:700 13px/1.4 Manrope,sans-serif;letter-spacing:.14em;color:var(--copper-ink)}
 html[data-kind=content] .nf .links{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
 
 /* ---------- discipline pages (/data-centers/, /hvac/): tool rows share directory.css ---------- */
