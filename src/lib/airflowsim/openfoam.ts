@@ -6,6 +6,7 @@
 // to 0 only after the mesh is final, so subsetMesh and createPatch cannot overwrite them. Solver: buoyantSimpleFoam,
 // k-epsilon. Target: OpenFOAM v2112 or newer from openfoam.com; Allrun stops on other versions.
 import type { Box, FfdModel } from './ffdmodel';
+import { checkFoamExport } from './foamcheck';
 
 const K0 = 273.15;
 const n6 = (v: number) => (Math.abs(v) < 5e-7 ? '0' : v.toFixed(6).replace(/0+$/, '').replace(/\.$/, ''));
@@ -42,7 +43,11 @@ function faceBox(b: Box, side: '-x' | '+x' | '-y' | '+y' | '-z' | '+z'): Box {
 const boxStr = (b: Box) => `${vec(b.x0, b.y0, b.z0)} ${vec(b.x1, b.y1, b.z1)}`;
 const opposite = { '-x': '+x', '+x': '-x', '-y': '+y', '+y': '-y' } as const;
 
-export interface FoamPatch { name: string; kind: 'fwu' | 'return' | 'rackFront' | 'rackBack'; box: Box; q: number; rack?: string; front?: string }
+/** One named patch. q = volume flow of this patch (m³/s at the model density); dT = air temperature rise of the
+ *  rack or equipment block it belongs to (back / exhaust patches), K. Every rack and equipment block has its own
+ *  patches with its own airflow and rise, so mixed loads are exported as computed (fixed 2026-12-20: the export
+ *  previously wrote the first rack's airflow on every rack). */
+export interface FoamPatch { name: string; kind: 'fwu' | 'return' | 'rackFront' | 'rackBack' | 'equipFront' | 'equipBack'; box: Box; q: number; dT?: number; rack?: string; front?: string }
 
 /** Named boundary patches of the case (besides "walls"). */
 export function foamPatches(m: FfdModel): FoamPatch[] {
@@ -54,9 +59,15 @@ export function foamPatches(m: FfdModel): FoamPatch[] {
   });
   for (const r of m.racks) {
     const id = r.id.replace(/[^A-Za-z0-9]/g, '_');
-    P.push({ name: `rack_front_${id}`, kind: 'rackFront', q: r.q, rack: r.id, box: faceBox(r.box, r.facing) });
-    P.push({ name: `rack_back_${id}`, kind: 'rackBack', q: r.q, rack: r.id, front: `rack_front_${id}`, box: faceBox(r.box, opposite[r.facing]) });
+    P.push({ name: `rack_front_${id}`, kind: 'rackFront', q: r.q, dT: r.dT, rack: r.id, box: faceBox(r.box, r.facing) });
+    P.push({ name: `rack_back_${id}`, kind: 'rackBack', q: r.q, dT: r.dT, rack: r.id, front: `rack_front_${id}`, box: faceBox(r.box, opposite[r.facing]) });
   }
+  // equipment heat sources (PDU, CDU, other): fan-cooled blocks coupled exactly like racks in the browser model
+  (m.equip ?? []).forEach((e, n) => {
+    const facing = (m.input.equip?.[n]?.facing ?? '-x') as '-x' | '+x';
+    P.push({ name: `equip_front_${n + 1}`, kind: 'equipFront', q: e.q, dT: e.dT, rack: e.name, box: faceBox(e.box, facing) });
+    P.push({ name: `equip_back_${n + 1}`, kind: 'equipBack', q: e.q, dT: e.dT, rack: e.name, front: `equip_front_${n + 1}`, box: faceBox(e.box, opposite[facing]) });
+  });
   return P;
 }
 
@@ -100,6 +111,7 @@ boundary
 
   const solids: string[] = [];
   m.racks.forEach(r => solids.push(`    { name solid; type cellSet; action add; source boxToCell; box ${boxStr(r.box)}; } // rack ${r.id}`));
+  (m.equip ?? []).forEach(e => solids.push(`    { name solid; type cellSet; action add; source boxToCell; box ${boxStr(e.box)}; } // ${e.kind} ${e.name}`));
   (m.obstructions ?? []).forEach(b => solids.push(`    { name solid; type cellSet; action add; source boxToCell; box ${boxStr(b)}; } // column / tray`));
   // sealed containment: impermeable panels, removed from the mesh like the racks
   if (m.sealed) (m.containment ?? []).forEach(b => solids.push(`    { name solid; type cellSet; action add; source boxToCell; box ${boxStr(b)}; } // sealed containment`));
@@ -151,33 +163,38 @@ boundaryField
 ${entries.map(([pat, body]) => `    ${pat}\n    {\n${bc(body)}\n    }`).join('\n')}
 }
 `;
-  const qF = m.units.find(u => u.running)?.q ?? 0, qR = m.racks[0]?.q ?? 0;
+  const qF = m.units.find(u => u.running)?.q ?? 0;
   const g = (kind: FoamPatch['kind']) => P.some(p => p.kind === kind);
-  const ent = (pairs: Array<[FoamPatch['kind'] | 'walls', string]>): Array<[string, string]> =>
-    pairs.filter(([k]) => k === 'walls' || g(k)).map(([k, b]) => [k === 'walls' ? 'walls' : k === 'fwu' ? '"fwu_.*"' : k === 'return' ? '"return_.*"' : k === 'rackFront' ? '"rack_front_.*"' : '"rack_back_.*"', b]);
+  // rack and equipment faces share one entry per field (regex) except where the value is per patch (U, T backs)
+  const RE: Record<string, string> = { walls: 'walls', fwu: '"fwu_.*"', return: '"return_.*"', rackFront: '"(rack|equip)_front_.*"', rackBack: '"(rack|equip)_back_.*"' };
+  const ent = (pairs: Array<['walls' | 'fwu' | 'return' | 'rackFront' | 'rackBack', string]>): Array<[string, string]> =>
+    pairs.filter(([k]) => k === 'walls' || g(k)).map(([k, b]) => [RE[k], b]);
+  const faceKinds = (k: FoamPatch['kind']) => P.filter(p => p.kind === k);
+  const fronts2 = [...faceKinds('rackFront'), ...faceKinds('equipFront')], backs2 = [...faceKinds('rackBack'), ...faceKinds('equipBack')];
 
   // mass flow rates (rho x the browser's volume flow): the OpenFOAM density varies with temperature (Boussinesq), so
   // fixed volume flows at a rack's cold front and hot back would not balance and the room would lose air at every rack
   // (verification run V1, 2026-12-19: 3.6 % mass imbalance). The browser model is incompressible at rho.
   const rho = m.flow.rho;
-  files['0.orig/U'] = field('volVectorField', 'U', '[0 1 -1 0 0 0 0]', 'uniform (0 0 0)', ent([
-    ['walls', 'type noSlip;'],
-    ['fwu', `type flowRateInletVelocity; massFlowRate constant ${n6(rho * qF)}; value uniform (0 0 0);`],
-    ['return', 'type pressureInletOutletVelocity; value uniform (0 0 0);'],
-    ['rackFront', `type flowRateOutletVelocity; massFlowRate constant ${n6(rho * qR)}; value uniform (0 0 0);`],
-    ['rackBack', `type flowRateInletVelocity; massFlowRate constant ${n6(rho * qR)}; value uniform (0 0 0);`],
-  ]));
-  const tBacks = P.filter(p => p.kind === 'rackBack').map(p => [p.name, `type outletMappedUniformInlet;
-outlets { ${p.front} { fraction 1; offset ${n6(inp.dT)}; timeDelay 0; } }
-value uniform ${n6(T0 + inp.dT)};`] as [string, string]);
+  // one entry per patch: every fan wall unit, rack and equipment block carries its own computed mass flow
+  const mf = (q: number) => n6(rho * q);
+  files['0.orig/U'] = field('volVectorField', 'U', '[0 1 -1 0 0 0 0]', 'uniform (0 0 0)', [
+    ...ent([['walls', 'type noSlip;'], ['return', 'type pressureInletOutletVelocity; value uniform (0 0 0);']]),
+    ...faceKinds('fwu').map(p => [p.name, `type flowRateInletVelocity; massFlowRate constant ${mf(p.q)}; value uniform (0 0 0);`] as [string, string]),
+    ...fronts2.map(p => [p.name, `type flowRateOutletVelocity; massFlowRate constant ${mf(p.q)}; value uniform (0 0 0);`] as [string, string]),
+    ...backs2.map(p => [p.name, `type flowRateInletVelocity; massFlowRate constant ${mf(p.q)}; value uniform (0 0 0);`] as [string, string]),
+  ]);
+  const tBacks = backs2.map(p => [p.name, `type outletMappedUniformInlet;
+outlets { ${p.front} { fraction 1; offset ${n6(p.dT ?? inp.dT)}; timeDelay 0; } }
+value uniform ${n6(T0 + (p.dT ?? inp.dT))};`] as [string, string]);
   const tCommon = ent([['walls', 'type zeroGradient;'], ['fwu', `type fixedValue; value uniform ${n6(T0)};`],
     ['return', `type inletOutlet; inletValue uniform ${n6(T0)}; value uniform ${n6(T0)};`], ['rackFront', 'type zeroGradient;']]);
   files['0.orig/T'] = field('volScalarField', 'T', '[0 0 0 1 0 0 0]', `uniform ${n6(T0)}`, [...tCommon, ...tBacks]);
   // releases whose outletMappedUniformInlet has no "outlets" dictionary take one outlet patch and an offset
-  const tBacks1 = P.filter(p => p.kind === 'rackBack').map(p => [p.name, `type outletMappedUniformInlet;
+  const tBacks1 = backs2.map(p => [p.name, `type outletMappedUniformInlet;
 outletPatch ${p.front};
-offset ${n6(inp.dT)};
-value uniform ${n6(T0 + inp.dT)};`] as [string, string]);
+offset ${n6(p.dT ?? inp.dT)};
+value uniform ${n6(T0 + (p.dT ?? inp.dT))};`] as [string, string]);
   files['system/T.outletPatch'] = field('volScalarField', 'T', '[0 0 0 1 0 0 0]', `uniform ${n6(T0)}`, [...tCommon, ...tBacks1]);
   // porous containment panels: Darcy-Forchheimer, f = K / L across the panel (pressure drop K rho U^2 / 2 over the
   // panel thickness L), closed along it (large Darcy coefficient), as in the browser model
@@ -221,8 +238,8 @@ ${panels.map((pn, n) => {
       ['rackFront', 'type zeroGradient;'], ['rackBack', turbIn(f)],
     ]));
   }
-  files['0.orig/nut'] = field('volScalarField', 'nut', '[0 2 -1 0 0 0 0]', 'uniform 0', [['walls', 'type nutkWallFunction; value uniform 0;'], ['"(fwu|return|rack).*"', 'type calculated; value uniform 0;']]);
-  files['0.orig/alphat'] = field('volScalarField', 'alphat', '[1 -1 -1 0 0 0 0]', 'uniform 0', [['walls', 'type compressible::alphatWallFunction; value uniform 0;'], ['"(fwu|return|rack).*"', 'type calculated; value uniform 0;']]);
+  files['0.orig/nut'] = field('volScalarField', 'nut', '[0 2 -1 0 0 0 0]', 'uniform 0', [['walls', 'type nutkWallFunction; value uniform 0;'], ['"(fwu|return|rack|equip).*"', 'type calculated; value uniform 0;']]);
+  files['0.orig/alphat'] = field('volScalarField', 'alphat', '[1 -1 -1 0 0 0 0]', 'uniform 0', [['walls', 'type compressible::alphatWallFunction; value uniform 0;'], ['"(fwu|return|rack|equip).*"', 'type calculated; value uniform 0;']]);
 
   // ---- constant
   files['constant/g'] = head('uniformDimensionedVectorField', 'g', 'constant') + `
@@ -392,6 +409,18 @@ rm -f system/topoSetDict
 `;
 
   const nIn = P.filter(p => p.kind === 'fwu').length;
+  const qRs = [...new Set(m.racks.map(r => n6(r.q)))], mixed = qRs.length > 1;
+  const rackLine = mixed
+    ? `${inp.rows} rows x ${inp.racksPerRow} racks, ${m.racks.reduce((a, r) => a + r.airKW, 0).toFixed(1)} kW air-cooled in total, mixed loads (${[...new Set(m.racks.map(r => r.kW))].sort((a, b) => a - b).join(' / ')} kW), server ΔT ${inp.dT} K: each rack has its own airflow (table below).`
+    : `${inp.rows} rows x ${inp.racksPerRow} racks, ${m.racks[0]?.kW ?? inp.pRackKW} kW each, server ΔT ${inp.dT} K: ${n6(m.racks[0]?.q ?? 0)} m³/s per rack.`;
+  const eqLine = (m.equip ?? []).length ? `\n- Equipment heat sources: ${m.equip.map((e, n) => `equip_*_${n + 1} = ${e.name} (${e.kind}) ${e.kW} kW, ΔT ${e.dT} K, ${n6(e.q)} m³/s`).join('; ')}.` : '';
+  const rackTable = mixed ? `
+## Rack airflows (each rack exported with its own load)
+
+| Rack | Load, kW (air-cooled) | Airflow, m³/s | Mass flow, kg/s |
+|---|---|---|---|
+${m.racks.map(r => `| ${r.id} | ${n6(r.airKW)} | ${n6(r.q)} | ${mf(r.q)} |`).join('\n')}
+` : '';
   files['README.md'] = `# Data hall OpenFOAM case
 
 **Beta – not yet tested in OpenFOAM.**
@@ -403,7 +432,7 @@ tool; check it with your OpenFOAM version before relying on it.
 ## Hall
 
 - Model frame: x normal to the fan wall (fan wall at x = 0${m.sides === 2 ? ', second fan wall at x = Lx' : ''}), y along it, z up. Hall ${n6(m.Lx)} x ${n6(m.Ly)} x ${n6(m.Lz)} m.
-- ${inp.rows} rows x ${inp.racksPerRow} racks, ${inp.pRackKW} kW each, server ΔT ${inp.dT} K: ${n6(qR)} m³/s per rack.
+- ${rackLine}${eqLine}
 - ${nIn} running fan wall unit(s) at ${n6(qF)} m³/s, supply ${inp.tSup} °C (${n6(T0)} K). Containment: ${inp.containment}, leakage ${inp.leakage}.
 - Return: ${m.returnMode}.
 
@@ -444,10 +473,10 @@ Rack inlet temperatures (area-averaged T on each rack front) are written to post
 |---|---|
 | fwu_* | flowRateInletVelocity, mass flow ${n6(m.flow.rho * qF)} kg/s (${n6(qF)} m³/s at ${n6(m.flow.rho)} kg/m³), T fixed ${n6(T0)} K |
 | return_* | prghPressure 1e5 Pa, inletOutlet for T, k, epsilon |
-| rack_front_* | flowRateOutletVelocity, mass flow ${n6(m.flow.rho * qR)} kg/s (${n6(qR)} m³/s; air drawn into the rack) |
-| rack_back_* | flowRateInletVelocity, mass flow ${n6(m.flow.rho * qR)} kg/s, T = front average + ${inp.dT} K |
+| rack_front_* | flowRateOutletVelocity, each rack's own mass flow (rack airflow × ${n6(m.flow.rho)} kg/m³; air drawn into the rack) |
+| rack_back_* | flowRateInletVelocity, the same mass flow, T = front average + ${inp.dT} K |${(m.equip ?? []).length ? "\n| equip_front_* / equip_back_* | as the racks, with each block's own airflow and ΔT |" : ''}
 | walls | noSlip, adiabatic, wall functions |
-
+${rackTable}
 The rack model is the one used in the browser (after Han, Tian, VanGilder, Zuo and Faulkner 2021,
 Energy and Buildings 230, 110599): solid rack, front face draws the rack airflow, back face returns it
 at the front average temperature + ΔT.
@@ -477,5 +506,10 @@ Apply the same rise to the OpenFOAM front temperatures when comparing server inl
 
 ${m.assumptions.map(a => `- ${a}`).join('\n')}
 `;
+  // consistency check against the browser model (racks, IT load, equipment, fan wall units): reject, never export, a
+  // case that does not represent the model
+  const chk = checkFoamExport(m, files);
+  if (!chk.ok) throw new Error(`OpenFOAM export rejected: the case does not match the browser model.\n${chk.errors.slice(0, 8).join("\n")}`);
+  files["exportCheck.json"] = JSON.stringify(chk, null, 1) + "\n";
   return files;
 }

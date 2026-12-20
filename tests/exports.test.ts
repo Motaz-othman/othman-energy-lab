@@ -64,7 +64,7 @@ describe('OpenFOAM case: mesh preparation, leakage and version (2026-12-18)', ()
     for (const f of ['U', 'T', 'p_rgh', 'k', 'epsilon']) {
       const t = c[`0.orig/${f}`];
       expect(t, f).toContain('walls');
-      for (const g of ['fwu_', 'return_', 'rack_front_']) expect(t.includes(`"${g}.*"`) || t.includes(g), `${f} ${g}`).toBe(true);
+      for (const g of ['fwu_', 'return_', 'rack_front_']) expect(t.includes(`"${g}.*"`) || t.includes(g) || t.includes(g.replace('rack_', '(rack|equip)_')), `${f} ${g}`).toBe(true);
     }
   });
   it('rack back temperature: outlets form in 0.orig/T, single-outlet fallback chosen by Allrun', () => {

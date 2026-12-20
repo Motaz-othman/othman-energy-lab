@@ -47,6 +47,8 @@ function gen() {
   mkdirSync(join(dir, 'case'), { recursive: true });
   // 1. exported case, unchanged
   for (const [f, t] of Object.entries(openFoamCase(m))) { const p = join(dir, 'case', f); mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, t); }
+  // export consistency check (openFoamCase rejects a mismatch before anything is written): printed for the record
+  { const c = JSON.parse(readFileSync(join(dir, 'case', 'exportCheck.json'), 'utf8')).summary; console.log(`export check ${id}: ${c.racks} racks, IT ${c.itKW} kW, rack airflow ${c.rackFlow_m3s} m³/s, equipment ${c.equipKW} kW, ${c.units.length} running units ${c.units.map((u: { y0: number; y1: number; q_m3s: number }) => `y ${u.y0}-${u.y1} m ${u.q_m3s} m³/s`).join(', ')}; racks by load ${JSON.stringify(c.racksByLoad)}`); }
   // 2. post-processing only (run after the solver, not part of the export): mass flux and flux-weighted T per port
   const names = patchNames();
   writeFileSync(join(dir, 'case', 'system', 'balanceDict'), `FoamFile { version 2.0; format ascii; class dictionary; object balanceDict; }

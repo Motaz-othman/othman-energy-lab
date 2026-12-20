@@ -419,7 +419,9 @@ export default function AirflowSim() {
     if (m.sealed && m.input.containment === 'hot' && m.input.endDoors) { window.alert('The hot aisles are fully enclosed (sealed containment, end doors closed), so the room air leaves only through the rack gaps. The OpenFOAM case keeps fixed rack airflows without gap flow and cannot represent this: it would have no consistent outlet. Open the end doors or choose a containment leakage level to export.'); return; }
     if (m.gap && !window.confirm('This project uses pressure-driven rack gaps. The OpenFOAM case does not reproduce them: every rack keeps its fixed airflow with no gap flow, so its results correspond to a run without rack-gap flow (see README.md in the case). Export anyway?')) return;
     const JSZip = (await import('jszip')).default, zip = new JSZip(), dir = zip.folder('airflow-simulation-openfoam');
-    for (const [n, t] of Object.entries(openFoamCase(m))) dir.file(n, t, n.startsWith('Allr') || n === 'Allclean' ? { unixPermissions: '755' } : undefined);
+    let foam;
+    try { foam = openFoamCase(m); } catch (e) { window.alert(`${e.message}\n\nThe case was not exported, because it would not represent this model. Please report this case.`); return; }
+    for (const [n, t] of Object.entries(foam)) dir.file(n, t, n.startsWith('Allr') || n === 'Allclean' ? { unixPermissions: '755' } : undefined);
     dir.file('constant/triSurface/hall.stl', stl(m));
     const blob = await zip.generateAsync({ type: 'blob', platform: 'UNIX' });
     window.downloadBlob && window.downloadBlob(blob, `airflow-simulation-openfoam-${stamp()}.zip`);

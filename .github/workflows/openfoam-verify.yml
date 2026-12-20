@@ -19,23 +19,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # final consolidated batch (approved 2026-12-20): S1 one unit failed + standby (30 m³/s), S2 two units failed
-          # (20 m³/s against 27.6 m³/s demand), S3 30 kW cluster at row 4's far end (units sized). Each on the 2× mesh with
-          # k-epsilon and SST, as exported and with open-fraction slab diffusion (diagnostic assumption, never the formal
-          # reference). From zero; residual controls checked at the end (noresstop), finite limit 16000 iterations,
-          # fields averaged over the last 4000. V1 rounds 1-4 and P8 done (see docs).
-          - { variant: s1-ke2-exp, spec: refine+fluxes+noresstop, case: S1, grid: quick, end: 16000, avg_from: '12000' }
-          - { variant: s1-ke2-open, spec: refine+fluxes+noresstop+panelalpha, case: S1, grid: quick, end: 16000, avg_from: '12000' }
-          - { variant: s1-sst2-exp, spec: sst+refine+fluxes+noresstop, case: S1, grid: quick, end: 16000, avg_from: '12000' }
-          - { variant: s1-sst2-open, spec: sst+refine+fluxes+noresstop+panelalpha, case: S1, grid: quick, end: 16000, avg_from: '12000' }
-          - { variant: s2-ke2-exp, spec: refine+fluxes+noresstop, case: S2, grid: quick, end: 16000, avg_from: '12000' }
-          - { variant: s2-ke2-open, spec: refine+fluxes+noresstop+panelalpha, case: S2, grid: quick, end: 16000, avg_from: '12000' }
-          - { variant: s2-sst2-exp, spec: sst+refine+fluxes+noresstop, case: S2, grid: quick, end: 16000, avg_from: '12000' }
-          - { variant: s2-sst2-open, spec: sst+refine+fluxes+noresstop+panelalpha, case: S2, grid: quick, end: 16000, avg_from: '12000' }
-          - { variant: s3-ke2-exp, spec: refine+fluxes+noresstop, case: S3, grid: quick, end: 16000, avg_from: '12000' }
-          - { variant: s3-ke2-open, spec: refine+fluxes+noresstop+panelalpha, case: S3, grid: quick, end: 16000, avg_from: '12000' }
-          - { variant: s3-sst2-exp, spec: sst+refine+fluxes+noresstop, case: S3, grid: quick, end: 16000, avg_from: '12000' }
-          - { variant: s3-sst2-open, spec: sst+refine+fluxes+noresstop+panelalpha, case: S3, grid: quick, end: 16000, avg_from: '12000' }
+          # S3 repeat with the corrected exporter (approved 2026-12-20): each rack exported with its own airflow and load,
+          # automatic export consistency check before the run. Same methodology as the final batch (run 50627641499, whose
+          # S3 jobs are invalid: every rack exported at 10 kW). S1/S2 of that batch are retained.
+          - { variant: s3b-ke2-exp, spec: refine+fluxes+noresstop, case: S3, grid: quick, end: 16000, avg_from: '12000' }
+          - { variant: s3b-ke2-open, spec: refine+fluxes+noresstop+panelalpha, case: S3, grid: quick, end: 16000, avg_from: '12000' }
+          - { variant: s3b-sst2-exp, spec: sst+refine+fluxes+noresstop, case: S3, grid: quick, end: 16000, avg_from: '12000' }
+          - { variant: s3b-sst2-open, spec: sst+refine+fluxes+noresstop+panelalpha, case: S3, grid: quick, end: 16000, avg_from: '12000' }
     env:
       RUN: verification/openfoam/run/${{ matrix.variant }}
       VARIANT: ${{ matrix.variant }}
@@ -120,6 +110,7 @@ jobs:
             ${{ env.RUN }}/browser.json
             ${{ env.RUN }}/case/log.*
             ${{ env.RUN }}/case/allrun.out
+            ${{ env.RUN }}/case/exportCheck.json
             ${{ env.RUN }}/case/postProcessing/**
             ${{ env.RUN }}/case/system/**
             ${{ env.RUN }}/case/constant/fvOptions
