@@ -1,5 +1,7 @@
 # Data Hall Airflow Simulation: final verification report (V1 and scenarios S1–S3)
 
+**Verification phase closed 2026-12-20.** Formal classifications stand as recorded: every non-comparable case stays non-comparable. Production safeguard deployed (main f26ee37); the corrected exporter and this documentation stay on `airflow-engineering`, not merged. Next steps: `airflow-development-roadmap.md` (proposal, not started).
+
 Synthetic cases only. Verification branch `airflow-engineering`; nothing merged or published. The browser solver is
 unchanged; no calibration factors; acceptance criteria A1–A9 and the OpenFOAM convergence requirements
 (`airflow-openfoam-verification-plan.md`, section 6) are applied as originally written. Opening-fraction slab
