@@ -36,6 +36,7 @@ const I = [
  ['/learn/data-center-cooling-roadmap/step-4-facility-water-plant/', 'How to design a data center facility water plant and choose its heat rejection.', 'data center chilled water plant design; hybrid dry cooler cooling tower; free cooling hours data center'],
  ['/learn/data-center-cooling-roadmap/step-5-calculations-verification/', 'How to calculate data center cooling loads, pipe sizes, pressure drops and pump heads.', 'data center pump head calculation; chilled water pipe sizing Darcy-Weisbach; data center cooling load calculation'],
  ['/learn/data-center-cooling-roadmap/step-6-controls-monitoring/', 'How to control and monitor a data center cooling plant and its CDUs.', 'data center chiller plant sequence of operation; CDU control; differential pressure reset pump staging'],
+ ['/learn/data-center-cooling-roadmap/step-7-design-deliverables/', 'What a data center cooling design package contains and how to check submittals against it.', 'data center cooling design deliverables; basis of design report; equipment schedule; cause and effect matrix; submittal review'],
  ['/about/', 'Who is behind Othman Energy Lab.', 'Othman Energy Lab; Mutaz Othman'],
  ['/contact/', 'How to contact Othman Energy Lab.', 'Othman Energy Lab contact'],
 ];

@@ -96,11 +96,11 @@
     "lastmod": "2026-12-19"
   },
   "/learn/": {
-    "hash": "36d93b5a1b666bc5",
+    "hash": "9ef081e56279a5c1",
     "lastmod": "2026-12-20"
   },
   "/learn/data-center-cooling-roadmap/": {
-    "hash": "2bb66d153bec36e1",
+    "hash": "4d4cdc92bda7a4fb",
     "lastmod": "2026-12-20"
   },
   "/learn/data-center-cooling-roadmap/step-1-basis-of-design/": {
@@ -124,7 +124,11 @@
     "lastmod": "2026-12-20"
   },
   "/learn/data-center-cooling-roadmap/step-6-controls-monitoring/": {
-    "hash": "405f6fd405030cc1",
+    "hash": "80269983ad28395c",
+    "lastmod": "2026-12-20"
+  },
+  "/learn/data-center-cooling-roadmap/step-7-design-deliverables/": {
+    "hash": "988d8618b594ddd8",
     "lastmod": "2026-12-20"
   },
   "/tools/": {

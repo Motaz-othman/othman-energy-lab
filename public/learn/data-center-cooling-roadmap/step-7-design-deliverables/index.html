@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en" class="eng">
+<head>
+<!-- Analytics (GA4 + Vercel): production host only, see /shared/js/analytics.js -->
+<script async src="/shared/js/analytics.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step 7: Design Deliverables · Othman Energy Lab</title>
+<meta name="description" content="Data center cooling design deliverables: basis of design report, P&amp;IDs, single-line diagrams, equipment schedules, specifications, CFD report, cause-and-effect matrix and submittal review.">
+<link rel="icon" href="../../../shared/img/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../../shared/img/apple-touch-icon.png">
+<meta name="theme-color" content="#0f1b2d">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Othman Energy Lab">
+<meta property="og:title" content="Step 7: Design Deliverables">
+<meta property="og:description" content="Data center cooling design deliverables: basis of design report, P&amp;IDs, single-line diagrams, equipment schedules, specifications, CFD report, cause-and-effect matrix and submittal review.">
+<meta property="og:url" content="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-7-design-deliverables/">
+<meta property="og:image" content="https://www.oenergylab.com/shared/img/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<link rel="canonical" href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-7-design-deliverables/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="author" content="Mutaz Othman">
+<link rel="stylesheet" href="../../../shared/css/base.css">
+<link rel="stylesheet" href="../../../shared/css/theme-eng.css?v=8">
+<link rel="stylesheet" href="../../../shared/css/lesson.css?v=6">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"TechArticle","headline":"Step 7: Design Deliverables","description":"Data center cooling design deliverables: basis of design report, P&IDs, single-line diagrams, equipment schedules, specifications, CFD report, cause-and-effect matrix and submittal review.","url":"https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-7-design-deliverables/","mainEntityOfPage":"https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-7-design-deliverables/","inLanguage":"en","learningResourceType":"Lesson","isPartOf":{"@type":"LearningResource","name":"Data Center Cooling Design Roadmap","url":"https://www.oenergylab.com/learn/data-center-cooling-roadmap/"},"author":{"@type":"Person","@id":"https://www.oenergylab.com/about/#mutaz-othman","name":"Mutaz Othman","url":"https://www.oenergylab.com/about/"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Learn","item":"https://www.oenergylab.com/learn/"},{"@type":"ListItem","position":3,"name":"Data Center Cooling Design Roadmap","item":"https://www.oenergylab.com/learn/data-center-cooling-roadmap/"},{"@type":"ListItem","position":4,"name":"Step 7: Design Deliverables","item":"https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-7-design-deliverables/"}]}]}</script>
+</head>
+<body class="lv2">
+<header class="sitebar" data-root="../../../" data-page="learn"></header>
+<div class="lwrap">
+<main class="art lv" id="main">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../../../">Home</a> / <a href="../../">Learn</a> / <a href="../">Data Center Cooling Design Roadmap</a> / Step 7</nav>
+  <h1>Step 7: Design Deliverables</h1>
+  <p class="meta">Data Center Cooling Design Roadmap · Step 7 of 7 · By <a href="../../../about/#founder">Eng. Mutaz Othman</a></p>
+  <details class="lmtoc"><summary><span class="lb">Contents</span><span class="cur"></span></summary><nav class="pn" aria-label="Lesson contents"><p class="tt">Step 7 of 7 · Design Deliverables</p><ol><li><a href="#package"><span class="n">7.1</span><span>Plan the deliverables package</span></a></li><li><a href="#bod"><span class="n">7.2</span><span>Write the basis of design report</span></a></li><li><a href="#pid"><span class="n">7.3</span><span>Draw the P&amp;IDs</span></a></li><li><a href="#layouts"><span class="n">7.4</span><span>Draw the layouts and single-line diagrams</span></a></li><li><a href="#schedules"><span class="n">7.5</span><span>Issue the equipment schedules</span></a></li><li><a href="#specifications"><span class="n">7.6</span><span>Write the technical specifications</span></a></li><li><a href="#coordination"><span class="n">7.7</span><span>Coordinate the layouts and the CFD report</span></a></li><li><a href="#soo"><span class="n">7.8</span><span>Issue the sequence of operation and the cause-and-effect matrix</span></a></li><li><a href="#submittals"><span class="n">7.9</span><span>Review the submittals against the design</span></a></li><li><a href="#issue"><span class="n">7.10</span><span>Close the open items and issue for construction</span></a></li></ol><div class="lk"><a href="#references">References</a><a href="Step-7.pdf">PDF edition (A4)</a><a href="../">Roadmap overview</a></div></nav></details>
+<p class="lead">Steps 1–6 designed the Dallas cooling system and proved it by calculation. This step turns that work into the documents a contractor builds from and a commissioning agent tests against: the basis of design report, P&amp;IDs, layouts and single-line diagrams, equipment schedules, technical specifications, the coordinated layouts with the CFD report, and the issued sequence of operation with its cause-and-effect matrix. It ends with the submittal review that replaces the bid allowances, and the open items that must close before the package is issued for construction.</p>
+<p class="hint noprint">Select any drawing to enlarge it. The worksheets in <a href="#calc">section 7.9</a> check a chiller submittal and a pump submittal against the design.</p>
+<p class="printonly">Online calculators for this step: chiller submittal check, <a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-7-design-deliverables/#calc">oenergylab.com/learn/data-center-cooling-roadmap/step-7-design-deliverables/#calc</a>; pump submittal check, <a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-7-design-deliverables/#calc2">oenergylab.com/learn/data-center-cooling-roadmap/step-7-design-deliverables/#calc2</a></p>
+<p class="k k-note" data-k="Note">Values in this step are of four kinds. Design values come from Steps 1–6. Project rules, such as tag formats and valve fail positions, are design decisions put forward for review. Manufacturer values come only from certified submittals. Owner decisions are recorded in the basis of design. Where a worked example needs a submitted value, it is marked illustrative.</p>
+
+<h2 id="package"><span class="sn">7.1</span> Plan the deliverables package</h2>
+<p>The roadmap gate for this step is a coordinated, clash-free construction package, issued only when the vendor submittals match the design. Fig. 7.1A maps each deliverable to the steps that feed it, and shows the two checks that follow the issue: submittal review and commissioning.</p>
+<figure class="lfig fw"><a href="1A.svg"><img src="1A.svg" alt="Design deliverables map: Steps 1 to 6 feed seven deliverables, issued as one construction package, then checked through submittal review and commissioning, with deviations fed back to the design" width="948" height="432"></a><figcaption><span class="cw"><span class="ct"><b>Fig. 7.1A</b> — Design deliverables and their sources</span></span><a class="zbtn" href="1A.svg">Enlarge</a></figcaption></figure>
+<p>Each value has one home. The equipment schedule holds the duty of a chiller; the specification holds how that chiller is built and tested, and refers to the schedule by tag. A value repeated in two documents will one day differ between them. ISO 19650 organises the package as information containers, each with a status and a revision, held in a common data environment [<a class="cr" href="#ref-10">10</a>].</p>
+<div class="tw"><table>
+<tr><th>Deliverable</th><th>What it fixes</th><th>What it leaves to others</th><th>Standard</th></tr>
+<tr><td>Basis of design report</td><td>Every design input, assumption and decision, with its basis and status</td><td>Owner sign-off; commissioning tests against it</td><td>ASHRAE Guideline 0, Guideline 1.1 [<a class="cr" href="#ref-7">7</a>, <a class="cr" href="#ref-8">8</a>]</td></tr>
+<tr><td>P&amp;IDs</td><td>Pipes, valves, instruments, control loops, fail positions and tags</td><td>Routing, on the layouts</td><td>ANSI/ISA-5.1 [<a class="cr" href="#ref-9">9</a>]</td></tr>
+<tr><td>Layouts and single-line diagrams</td><td>Equipment positions, routes, main sizes, flow directions, electrical path of each unit</td><td>Feeders and transfer equipment, by the electrical design</td><td>ISO 19650, ASME B31.9 [<a class="cr" href="#ref-10">10</a>, <a class="cr" href="#ref-19">19</a>]</td></tr>
+<tr><td>Equipment schedules</td><td>Duty, quantity and limits for each tag</td><td>Certified performance, weights and sound, by the submittals</td><td>MasterFormat Division 23 [<a class="cr" href="#ref-11">11</a>]</td></tr>
+<tr><td>Technical specifications</td><td>Performance, materials, quality, tests, training and warranty</td><td>Means and methods, by the contractor</td><td>MasterFormat, SectionFormat [<a class="cr" href="#ref-11">11</a>, <a class="cr" href="#ref-12">12</a>]</td></tr>
+<tr><td>Coordinated layouts and CFD report</td><td>Access, clash-free services, final airflow results</td><td>Site verification (Step 2.9)</td><td>ISO 19650, ASHRAE TC 9.9 [<a class="cr" href="#ref-10">10</a>, <a class="cr" href="#ref-20">20</a>]</td></tr>
+<tr><td>Sequence and cause-and-effect matrix</td><td>How each unit runs in each mode and responds to each event</td><td>Delays, deadbands and gains, at commissioning</td><td>ASHRAE Guideline 36, Guideline 0 [<a class="cr" href="#ref-24">24</a>, <a class="cr" href="#ref-7">7</a>]</td></tr>
+</table></div>
+
+<h2 id="bod"><span class="sn">7.2</span> Write the basis of design report</h2>
+<p>The Owner’s Project Requirements (OPR) state what the owner needs. The basis of design (BoD) records how the design meets them: each input, assumption and decision, and the reason for it [<a class="cr" href="#ref-7">7</a>, <a class="cr" href="#ref-8">8</a>]. Commissioning tests the finished system against both. Step 1 opened the BoD as a one-page sheet [<a class="cr" href="#ref-1">1</a>]; Step 7 turns it into the report, with six steps of decisions behind it.</p>
+<p>The most useful column in a BoD is the status of each value. A reader must see at once whether a number was calculated, decided by the owner, adopted as a project rule still to be confirmed, or carried as an allowance until a submittal arrives. The Dallas record uses six statuses:</p>
+<ul class="pts">
+<li><b>Owner decision</b>: set by the brief, or by the owner during design;</li>
+<li><b>Verified</b>: taken from a published standard or certified vendor data;</li>
+<li><b>Design</b>: calculated in Steps 1–6 from verified inputs and owner decisions;</li>
+<li><b>Project criterion</b>: a design rule adopted for this project, pending confirmation;</li>
+<li><b>Allowance</b>: a bid value, replaced by certified data at submittal;</li>
+<li><b>Commissioning</b>: set and recorded on site.</li>
+</ul>
+<div class="tw"><table>
+<tr><th>Decision</th><th>Value</th><th>Basis</th><th>Status</th></tr>
+<tr><td>IT load and phasing</td><td>20 MW; 5 → 12.5 → 20 MW, 2027–2029</td><td>Owner brief [<a class="cr" href="#ref-1">1</a>]</td><td>Owner decision</td></tr>
+<tr><td>Rack mix</td><td>120 × 135 kW hybrid racks, 90 % to liquid; 250 × 15 kW air-cooled racks</td><td>IT vendor data [<a class="cr" href="#ref-1">1</a>]</td><td>Verified</td></tr>
+<tr><td>Redundancy</td><td>N+1 units; Tier III, concurrently maintainable</td><td>Owner brief</td><td>Owner decision</td></tr>
+<tr><td>Server inlet and dew point</td><td>18–27 °C; dew point ≤ 15 °C</td><td>ASHRAE TC 9.9 [<a class="cr" href="#ref-20">20</a>]</td><td>Verified</td></tr>
+<tr><td>Facility water and TCS</td><td>FWS 30 °C; TCS 35 °C with a 5 K CDU approach</td><td>IT vendor and design [<a class="cr" href="#ref-3">3</a>]</td><td>Design; approach to confirm with the CDU</td></tr>
+<tr><td>Heat rejection</td><td>Hybrid: dry coolers ahead of towers; water use limited</td><td>Step 4 [<a class="cr" href="#ref-4">4</a>]</td><td>Owner decision</td></tr>
+<tr><td>Water loops</td><td>Liquid loop 30 / 40 °C, 14,713 kW; air loop 20 / 30 °C, 6,888 kW</td><td>Step 5 [<a class="cr" href="#ref-5">5</a>]</td><td>Design</td></tr>
+<tr><td>Chillers</td><td>3 + 1 × 5,500 kW; 2 + 1 × 3,800 kW</td><td>Step 5</td><td>Design</td></tr>
+<tr><td>Chiller pressure drops</td><td>≤ 60 kPa, evaporator and condenser, at rated flow</td><td>Step 5</td><td>Allowance</td></tr>
+<tr><td>Pump heads</td><td>321.7 / 317.3 / 224.9 / 269.5 kPa; pump efficiency 0.85</td><td>Step 5</td><td>Design; efficiency an allowance</td></tr>
+<tr><td>Pipe sizing</td><td>≤ 400 Pa/m and ≤ 2.4 m/s</td><td>Step 5</td><td>Project criterion</td></tr>
+<tr><td>CDU external pressure</td><td>95 kPa in the bid; 68.5 kPa calculated</td><td>Step 5</td><td>Allowance</td></tr>
+<tr><td>Energy code</td><td>MLC 0.050, preliminary assessment</td><td>Step 5</td><td>Project criterion until ASHRAE 90.4-2025 is confirmed</td></tr>
+<tr><td>Control sequence</td><td>Zone DP set points 70.1 / 139.0 kPa; staging and modes</td><td>Step 6 [<a class="cr" href="#ref-6">6</a>]</td><td>Design; tuning at commissioning</td></tr>
+<tr><td>Standby chiller</td><td>Held in reserve, not run for efficiency</td><td>Step 6</td><td>Owner decision, pending</td></tr>
+</table></div>
+<p>The record stays live. A submittal or a site decision that changes a value also updates its basis and status, with the date and the approver. The owner signs the BoD at each issue.</p>
+<p class="k k-rule" data-k="Rule">A value without a status is treated as unverified.</p>
+
+<h2 id="pid"><span class="sn">7.3</span> Draw the P&amp;IDs</h2>
+<p>A piping and instrumentation diagram (P&amp;ID) shows every pipe, valve, pump, instrument and control loop of a system, but not its routing. Fig. 7.3A is an excerpt of the liquid loop plant sheet, built on the circuit of Step 6 [<a class="cr" href="#ref-6">6</a>]. The issued sheet draws all four trains; the excerpt shows one.</p>
+<figure class="lfig fw"><a href="3A.svg"><img src="3A.svg" alt="P&amp;ID excerpt of one liquid loop plant train: return main with temperature transmitter, exchanger isolation valve, plate exchanger, evaporator bypass with control valve, chiller evaporator with isolation valve and flow transmitter, plant supply temperature, pump with strainer, VFD, check and isolation valves, and the minimum-flow bypass, each actuated valve marked with its fail position" width="974" height="522" loading="lazy"></a><figcaption><span class="cw"><span class="ct"><b>Fig. 7.3A</b> — Liquid loop plant train, P&amp;ID excerpt <a class="cr" href="#ref-9">[9]</a></span></span><a class="zbtn" href="3A.svg">Enlarge</a></figcaption></figure>
+<div class="sp">
+<div class="sp-t"><p>Three tag systems appear on the sheet (Fig. 7.3B). Instrument tags follow ISA-5.1: letters for the measured variable and its function, then a loop number [<a class="cr" href="#ref-9">9</a>]. Equipment tags and line numbers follow a project rule written into the drawing standard. The same tags must appear on the layouts, the schedules, the points schedule and the BMS graphics, so a fault alarm leads to one valve in one place.</p></div>
+<figure class="lfig"><a href="3B.svg"><img src="3B.svg" alt="Tag anatomy: an ISA-5.1 instrument tag (PDT 305), a project equipment tag (CH-L-02) and a project line number (NPS18-FWS-L-002), each broken into its parts" width="496" height="371" loading="lazy"></a><figcaption><span class="cw"><span class="ct"><b>Fig. 7.3B</b> — Instrument, equipment and line tags <a class="cr" href="#ref-9">[9]</a></span></span><a class="zbtn" href="3B.svg">Enlarge</a></figcaption></figure>
+<div class="sp-b">
+<p>Every actuated valve also needs a defined position on loss of power or signal, marked FO (fail open), FC (fail closed) or FL (fail in last position) [<a class="cr" href="#ref-9">9</a>]. The choice decides what the system does in the first seconds of a power loss, before any controller acts. The table gives the positions proposed for Dallas, for confirmation at the P&amp;ID review.</p>
+</div></div>
+<div class="tw"><table>
+<tr><th>Valve</th><th>Position</th><th>Reason</th></tr>
+<tr><td>CDU facility water valve, in each CDU</td><td>FO, if the CDU vendor offers it</td><td>Facility water at 30 °C cannot condense with a room dew point ≤ 15 °C, and losing cooling harms the IT faster than extra cooling. The TCS supply then falls below 35 °C: confirm the IT vendor’s lower limit</td></tr>
+<tr><td>Fan wall and CRAH coil valves</td><td>FO</td><td>Water at 20 °C stays above the 15 °C dew point limit; air cooling continues</td></tr>
+<tr><td>Minimum-flow bypass, FV 107</td><td>FC</td><td>A bypass stuck open robs the zones of pressure; a chiller below its minimum flow stops on its own flow protection</td></tr>
+<tr><td>Evaporator bypass, TV 105</td><td>FL, with a position alarm</td><td>Open sends water past the running chillers; closed pushes evaporator flow above rated (176 L/s in Step 5). Neither is safe, so it holds and alarms</td></tr>
+<tr><td>Chiller and exchanger isolation, MV 111, MV 112</td><td>FL</td><td>A power loss must not change the hydraulic state the restart sequence expects</td></tr>
+<tr><td>Tower bypass, condenser water</td><td>FC (all water to the towers)</td><td>Heat rejection continues; low condenser water temperature matters only when chillers run in cold weather</td></tr>
+<tr><td>CDU field isolation valves, leak response</td><td>FL, closed only on command</td><td>They must not close on a power loss. Whether a leak closes them is an owner decision (Step 6)</td></tr>
+</table></div>
+<p>FO and FC need a spring-return or stored-energy actuator; FL is the normal behaviour of an electric actuator without one. The fail position is written on the P&amp;ID, the valve schedule and the points schedule (Step 6.10).</p>
+
+<h2 id="layouts"><span class="sn">7.4</span> Draw the layouts and single-line diagrams</h2>
+<p>The layouts place every duct, pipe and piece of equipment on each floor and in the plant areas. The single-line diagrams show how they connect. The piping single-line diagram (Fig. 7.4A) carries every piece of equipment by tag, the main sizes, the flow directions and the duties of Step 5 [<a class="cr" href="#ref-5">5</a>]. Routing, supports and expansion are designed to ASME B31.9 [<a class="cr" href="#ref-19">19</a>].</p>
+<figure class="lfig fw"><a href="4A.svg"><img src="4A.svg" alt="Plant piping single-line diagram: liquid loop exchangers, chillers, pumps, mains and five CDU zones; air loop exchangers, chillers, pumps, mains, fan walls and CRAHs; the open condenser water circuit through tower basin, pumps, exchangers and condensers, dry coolers and tower distribution; with tags, quantities, duties and main sizes" width="987" height="524" loading="lazy"></a><figcaption><span class="cw"><span class="ct"><b>Fig. 7.4A</b> — Plant piping single-line diagram <a class="cr" href="#ref-5">[5]</a></span></span><a class="zbtn" href="4A.svg">Enlarge</a></figcaption></figure>
+<p>The single-line diagrams also record the electrical path of each unit, and that is where the mechanical and electrical designs meet. Step 5 fed the units from two paths, alternating A and B, so that one fault cannot take out a unit and its spare [<a class="cr" href="#ref-5">5</a>]. Tier III asks for more: any path must be removable for planned maintenance without affecting the IT load [<a class="cr" href="#ref-13">13</a>]. The table checks what remains with one path out if every unit has a single feed, taking the path that carries more units.</p>
+<div class="tw"><table class="wide">
+<tr><th>System</th><th>Installed</th><th>Needed at design</th><th>Left with one path out</th><th>Result</th></tr>
+<tr><td>Liquid loop chillers</td><td>4</td><td>5,385 kW at Case B</td><td>2 × 5,500 kW</td><td>Enough at Case B; not with free cooling lost</td></tr>
+<tr><td>Liquid loop pumps</td><td>4</td><td>3</td><td>2, at 142 % of BEP</td><td>Runout; manufacturer to confirm (Step 5)</td></tr>
+<tr><td>CDUs, one zone</td><td>3</td><td>2, for 2,916 kW</td><td>1, 1,600 kW</td><td>55 % of the zone load</td></tr>
+<tr><td>Air loop chillers</td><td>3</td><td>2, for 6,888 kW</td><td>1, 3,800 kW</td><td>55 %</td></tr>
+<tr><td>Air loop pumps</td><td>3</td><td>2</td><td>1</td><td>50 % of design flow</td></tr>
+<tr><td>Fan wall units</td><td>13</td><td>12, for 5,446 kW</td><td>6, 2,760 kW</td><td>51 %</td></tr>
+<tr><td>Electrical room CRAHs, one room</td><td>5</td><td>4</td><td>2</td><td>50 %</td></tr>
+<tr><td>Condenser pumps, liquid / air circuit</td><td>4 / 3</td><td>3 / 2</td><td>2 / 1</td><td>67 % / 50 % of design flow</td></tr>
+</table></div>
+<div class="sp">
+<div class="sp-t"><p>Alternating feeds stop one fault from taking out a unit and its spare. They do not keep N units running with a path out for maintenance. Fig. 7.4B shows the zone case. Two arrangements close the gap:</p>
+<ul class="pts">
+<li>each unit, or each motor control centre, fed from both paths through a transfer switch. The CDUs specified offer a factory-fitted automatic transfer switch for A and B supplies [<a class="cr" href="#ref-14">14</a>]. A transfer switch that fails takes out only its own unit, which the N+1 spare covers;</li>
+<li>enough units on each path to carry the load alone, which roughly doubles the installed units.</li>
+</ul></div>
+<figure class="lfig"><a href="4B.svg"><img src="4B.svg" alt="Electrical path coordination for one CDU zone: with alternating single feeds, path A out leaves one CDU at 1,600 kW against 2,916 kW needed; with a transfer switch on each CDU, all three keep running" width="540" height="450" loading="lazy"></a><figcaption><span class="cw"><span class="ct"><b>Fig. 7.4B</b> — One CDU zone with a path out <a class="cr" href="#ref-14">[14]</a></span></span><a class="zbtn" href="4B.svg">Enlarge</a></figcaption></figure>
+<div class="sp-b">
+<p>The choice belongs to the electrical design and the Tier assessment; the mechanical drawings show the result for every unit. The UPS loads stay as Step 5 set them: CDUs, liquid loop pumps and controls, about 146 kW [<a class="cr" href="#ref-5">5</a>].</p>
+</div></div>
+
+<h2 id="schedules"><span class="sn">7.5</span> Issue the equipment schedules</h2>
+<p>A schedule is a contract document: one table per equipment type, one row per tag, the same tags as the drawings. The design team fills the duty columns from the calculations. The certified columns stay blank in the bid and are filled from the approved submittal. Step 5 issued the bid schedule [<a class="cr" href="#ref-5">5</a>]; the issued schedules split it by type and add the tags.</p>
+<div class="tw"><table class="wide tags">
+<tr><th>Tags</th><th>Quantity</th><th>Design duty</th><th>Design limits</th><th>Certified at submittal</th></tr>
+<tr class="grp"><td colspan="5">Chillers, water-cooled centrifugal</td></tr>
+<tr><td>CH-L-01…04</td><td>3 + 1</td><td>5,500 kW; 40 → 30 °C; 131.6 L/s rated</td><td>Condenser water entering 32.2 °C (26.6 °C wet-bulb + 5.56 K); evaporator and condenser ≤ 60 kPa at rated flow, allowance</td><td>Input power at design and part load; minimum and maximum flows; minimum stable load; restart time; weight; sound</td></tr>
+<tr><td>CH-A-01…03</td><td>2 + 1</td><td>3,800 kW; 30 → 20 °C; 90.9 L/s rated</td><td>As above</td><td>As above</td></tr>
+<tr class="grp"><td colspan="5">Pumps, variable speed</td></tr>
+<tr><td>P-L-01…04</td><td>3 + 1</td><td>117.3 L/s at 321.7 kPa; 75 kW motor</td><td>70–120 % of BEP at duty; runout at 142 % of BEP to confirm</td><td>Curve, efficiency, NPSH required, shaft power at runout</td></tr>
+<tr><td>P-A-01…03</td><td>2 + 1</td><td>82.4 L/s at 317.3 kPa; 37 kW motor</td><td>70–120 % of BEP at duty</td><td>As above</td></tr>
+<tr><td>PC-L-01…04 / PC-A-01…03</td><td>3 + 1 / 2 + 1</td><td>225.4 L/s at 224.9 kPa / 163.1 L/s at 269.5 kPa; 75 kW motors</td><td>Open circuit; static lift ≤ 5.0 m</td><td>As above</td></tr>
+<tr class="grp"><td colspan="5">Exchangers, CDUs and air-side units</td></tr>
+<tr><td>HX-L-01…04 / HX-A-01…03</td><td>3 + 1 / 2 + 1</td><td>5,000 kW at 117.3 L/s / 3,500 kW at 82.4 L/s</td><td>1.5 K approach; ≤ 50 kPa each side</td><td>Plate count, frame size, weight</td></tr>
+<tr><td>CDU-Z1-A … CDU-Z5-C</td><td>15</td><td>1,600 kW, 1,150 L/min (illustrative offer, Step 3)</td><td>95 kPa external; facility side ≤ 100 kPa at 35.2 L/s; A and B supplies (7.4)</td><td>Approach at the Dallas duty; pump power; leak detection options</td></tr>
+<tr><td>FWU-01…13</td><td>12 + 1</td><td>≥ 460 kW net, 40 m³/s</td><td>Coil ≤ 50 kPa water side</td><td>Certified fan curve, motor input, fan heat, sound</td></tr>
+<tr><td>CRAH-E1…E10</td><td>2 × (4 + 1)</td><td>≥ 150 kW net</td><td>Coil ≤ 40 kPa</td><td>As above</td></tr>
+<tr class="grp"><td colspan="5">Heat rejection</td></tr>
+<tr><td>CT-L / CT-A</td><td>N + 1 cells</td><td>15.7 MW at 676.1 L/s / 7.6 MW at 326.1 L/s, 26.6 °C wet-bulb</td><td>CTI STD-201 certified; static lift ≤ 5.0 m</td><td>Cell count, fan power, drift, sound, weight</td></tr>
+<tr><td>DC-L / DC-A</td><td>N + 1 modules</td><td>676.1 / 326.1 L/s per circuit</td><td>Coil ≤ 70 kPa; capacity per Step 4</td><td>Module count, fan power, sound</td></tr>
+</table></div>
+<p>Weights, sound, electrical data and part-load performance are certified values. The schedule names them so that the submittal must state them; the design does not invent them.</p>
+
+<h2 id="specifications"><span class="sn">7.6</span> Write the technical specifications</h2>
+<div class="sp">
+<div class="sp-t"><p>The specification says how each system must perform, what it is made of, how it is installed and how it is proved. Each section follows the three-part SectionFormat (Fig. 7.6A) [<a class="cr" href="#ref-12">12</a>] and is numbered to MasterFormat [<a class="cr" href="#ref-11">11</a>]. Duties are not repeated: Part 2 refers to the schedule by tag, so a change is made once.</p></div>
+<figure class="lfig"><a href="6A.svg"><img src="6A.svg" alt="Specification section structure: Part 1 General, Part 2 Products and Part 3 Execution, with owner standards, the equipment schedule and the commissioning tests as inputs" width="548" height="308" loading="lazy"></a><figcaption><span class="cw"><span class="ct"><b>Fig. 7.6A</b> — Specification section structure <a class="cr" href="#ref-12">[12]</a></span></span><a class="zbtn" href="6A.svg">Enlarge</a></figcaption></figure>
+<div class="sp-b">
+<p>The table lists the sections for the Dallas cooling system, with the MasterFormat 2011 numbers and titles [<a class="cr" href="#ref-11">11</a>]. Use the edition the project adopts.</p>
+</div></div>
+<div class="tw"><table>
+<tr><th>Section</th><th>Title</th><th>Dallas content</th></tr>
+<tr><td>23 05 00</td><td>Common Work Results for HVAC</td><td>Motors, valves, supports and identification, to the tag rules of 7.3</td></tr>
+<tr><td>23 05 93</td><td>Testing, Adjusting, and Balancing for HVAC</td><td>Zone DP limits by the test and balance procedure (Step 6.10); flow at every CDU and coil</td></tr>
+<tr><td>23 07 19</td><td>HVAC Piping Insulation</td><td>Where pipe surfaces can fall below the local dew point</td></tr>
+<tr><td>23 08 00</td><td>Commissioning of HVAC</td><td>Functional tests of Step 6.10 against the OPR and BoD [<a class="cr" href="#ref-7">7</a>]</td></tr>
+<tr><td>23 09 23</td><td>Direct-Digital Control System for HVAC</td><td>Controllers, networks, points schedule (Step 6)</td></tr>
+<tr><td>23 09 93</td><td>Sequence of Operations for HVAC Controls</td><td>The issued sequence (7.8)</td></tr>
+<tr><td>23 21 13</td><td>Hydronic Piping</td><td>NPS 18, 12, 30 and 18 mains; ASME B31.9 [<a class="cr" href="#ref-19">19</a>]; pressure tests</td></tr>
+<tr><td>23 21 16</td><td>Hydronic Piping Specialties</td><td>Strainers, air separators, check valves</td></tr>
+<tr><td>23 21 23</td><td>Hydronic Pumps</td><td>Schedule tags; factory test to ANSI/HI 14.6 [<a class="cr" href="#ref-16">16</a>]; operating region [<a class="cr" href="#ref-17">17</a>]</td></tr>
+<tr><td>23 25 13</td><td>Water Treatment for Closed-Loop Hydronic Systems</td><td>Facility water loops; condenser water under 23 25 00</td></tr>
+<tr><td>23 57 19.13</td><td>Plate-Type, Liquid-to-Liquid Heat Exchangers</td><td>1.5 K approach; ≤ 50 kPa each side</td></tr>
+<tr><td>23 64 16.16</td><td>Water-Cooled Centrifugal Water Chillers</td><td>Rating and factory test to AHRI 550/590 [<a class="cr" href="#ref-15">15</a>]</td></tr>
+<tr><td>23 65 00</td><td>Cooling Towers</td><td>CTI STD-201 certified [<a class="cr" href="#ref-18">18</a>]; tower type set in the bid</td></tr>
+<tr><td>23 65 33</td><td>Liquid Coolers</td><td>Dry cooler modules; coil ≤ 70 kPa</td></tr>
+<tr><td>23 73 00</td><td>Indoor Central-Station Air-Handling Units</td><td>Fan wall units (no dedicated section); ≥ 460 kW net, 40 m³/s</td></tr>
+<tr><td>23 81 23</td><td>Computer-Room Air-Conditioners</td><td>Electrical room CRAHs, ≥ 150 kW net</td></tr>
+<tr><td>Project section</td><td>Coolant distribution units</td><td>No MasterFormat 2011 section; base it on the CDU guide specification [<a class="cr" href="#ref-14">14</a>]</td></tr>
+<tr><td>25 55 00</td><td>Integrated Automation Control of HVAC</td><td>Where the project places the BMS in Division 25</td></tr>
+</table></div>
+<p>Part 2 of each section states the factory tests. A chiller is tested at the design point and at part-load points taken from the Step 6 operating range, to the rating standard and its tolerances [<a class="cr" href="#ref-15">15</a>]. A pump is tested to the hydraulic acceptance standard at a grade the designer states [<a class="cr" href="#ref-16">16</a>]. The section lists which tests are witnessed and by whom. Part 3 sets the site tests, manufacturer start-up, commissioning and training; Part 1 sets the submittals, spares, O&amp;M manuals and warranty.</p>
+
+<h2 id="coordination"><span class="sn">7.7</span> Coordinate the layouts and the CFD report</h2>
+<p>Coordination brings the architectural, structural, electrical and mechanical models together and resolves clashes before fabrication [<a class="cr" href="#ref-10">10</a>]. For the cooling system, three things are checked in the model:</p>
+<ul class="pts">
+<li>maintenance access: chiller tube pull, pump and motor removal, strainer and filter access, CDU front and rear access, each from the manufacturer’s installation data; and electrical working space in front of panels to NFPA 70, 110.26 [<a class="cr" href="#ref-25">25</a>];</li>
+<li>the routes of the NPS 18 and NPS 30 mains, with supports, anchors, expansion, and vents and drains at high and low points;</li>
+<li>the pipe volumes, which replace the concept estimates used in Step 6 for transport times and buffering.</li>
+</ul>
+<p>The final CFD report models the coordinated layout, not the concept. Step 2 set the containment and fan wall arrangement and the site test [<a class="cr" href="#ref-2">2</a>]. The Airflow Simulation tool screens layouts and failed-unit cases; it does not replace the issued report. The report contains:</p>
+<ul class="pts">
+<li>geometry and obstructions from the coordinated model, with the load and airflow of each rack;</li>
+<li>fan wall performance from the certified curve, with all units running and with one unit failed;</li>
+<li>boundary conditions, mesh, turbulence model and convergence criteria;</li>
+<li>rack inlet temperatures against the 18–27 °C range, with the worst racks named [<a class="cr" href="#ref-20">20</a>];</li>
+<li>mesh sensitivity results, and the limitations of the model.</li>
+</ul>
+<p class="k k-rule" data-k="Rule">Numerical convergence shows that the equations were solved. It does not show that the model represents the hall, or that the result is independent of the mesh. The report states both limits, and the site test of Step 2.9 is the final check.</p>
+<p class="noprint">Related tool: <a href="../../../data-centers/airflow-simulation/">Airflow Simulation →</a></p>
+<p class="printonly">Related tool: <a href="https://www.oenergylab.com/data-centers/airflow-simulation/">oenergylab.com/data-centers/airflow-simulation/</a></p>
+
+<h2 id="soo"><span class="sn">7.8</span> Issue the sequence of operation and the cause-and-effect matrix</h2>
+<p>Step 6 wrote the sequence of operation [<a class="cr" href="#ref-6">6</a>]. Issued, it becomes section 23 09 93 and the script for commissioning. The cause-and-effect matrix lists each event and how each part of the system responds. The table is the Dallas matrix.</p>
+<div class="tw"><table class="wide">
+<tr><th>Cause</th><th>Chillers</th><th>Facility pumps</th><th>CDUs</th><th>Fan walls and CRAHs</th><th>Valves and heat rejection</th></tr>
+<tr><td>Utility power lost</td><td>Stop; restart on generator in the restart sequence</td><td>Liquid loop continues on UPS; air loop restarts on generator</td><td>Continue on UPS</td><td>Restart on generator</td><td>Actuated valves take their fail positions (7.3)</td></tr>
+<tr><td>Chiller trip</td><td>Next chiller in rotation starts; demand limit on the others</td><td>No change</td><td>No change</td><td>No change</td><td>Condenser flow follows the running chillers</td></tr>
+<tr><td>Facility pump trip</td><td>No change</td><td>Standby starts; running pumps to full speed</td><td>No change</td><td>No change</td><td>No change</td></tr>
+<tr><td>Zone DP transmitter fault</td><td>No change</td><td>Control on the healthy transmitter; fallback logic under revision (Step 6)</td><td>No change</td><td>No change</td><td>No change</td></tr>
+<tr><td>Leak at a CDU</td><td>No change</td><td>No change</td><td>Alarm; field valves close if set to; group control starts the standby CDU</td><td>No change</td><td>Isolation and IT shutdown coordination under revision (Step 6)</td></tr>
+<tr><td>Room dew point approaching the TCS supply</td><td>No change</td><td>No change</td><td>Dew point override raises the TCS set point [<a class="cr" href="#ref-14">14</a>]</td><td>No change</td><td>No change</td></tr>
+<tr><td>Fire alarm, detection only</td><td colspan="5">As the fire strategy approved by the authority having jurisdiction requires. IT equipment needs cooling to keep running, and operators often require cooling to continue on detection [<a class="cr" href="#ref-21">21</a>, <a class="cr" href="#ref-23">23</a>]</td></tr>
+<tr><td>Clean agent discharge, if fitted</td><td colspan="5">Air systems whose operation would reduce the agent concentration are shut down or closed, as the agent system design requires [<a class="cr" href="#ref-22">22</a>]. Approval tests are run in still air, so high-airflow halls need a design for the airflow present [<a class="cr" href="#ref-23">23</a>]</td></tr>
+<tr><td>BMS network lost</td><td colspan="5">Local controllers continue at their last set points; protective interlocks are hardwired (Step 6)</td></tr>
+</table></div>
+<p>Every row also raises an alarm at the BMS. The matrix names responses, not delays: the time between a cause and its effect, and every alarm limit, come from the manufacturer, the fire strategy or commissioning (Step 6). The fan walls and air loop pumps are not on UPS in Step 5, so the air-side temperature rise during generator start is a separate check for the electrical and ride-through design.</p>
+
+<h2 id="submittals"><span class="sn">7.9</span> Review the submittals against the design</h2>
+<div class="sp">
+<div class="sp-t"><p>The gate before issue is that the vendor submittals match the design. Fig. 7.9A shows the review loop. Each allowance in Step 5 is replaced by a certified value, and the calculation it feeds is repeated before the submittal is approved.</p>
+<p>Pressure drop is the most common change. A submitted evaporator drop above the 60 kPa allowance raises the liquid loop pump head by the difference, scaled from rated to operating flow:</p></div>
+<figure class="lfig"><a href="9A.svg"><img src="9A.svg" alt="Submittal review loop: compare the submittal with the design; approve and replace the allowance, or recalculate and accept with a design change or reject for resubmission; update the basis of design, schedules and sequence" width="556" height="386" loading="lazy"></a><figcaption><span class="cw"><span class="ct"><b>Fig. 7.9A</b> — Submittal review loop</span></span><a class="zbtn" href="9A.svg">Enlarge</a></figcaption></figure>
+<div class="sp-b calc">
+<div class="cg">
+<div class="eq" role="math" aria-label="Change in pump head equals submitted pressure drop minus allowance, times operating flow over rated flow squared">
+<div class="eb"><div class="el"><span class="t">Δ<i>H</i> = (Δ<i>p</i><sub>sub</sub> − Δ<i>p</i><sub>allow</sub>) · (<span class="fr"><span><i><span class="vd">V</span></i><sub>op</sub></span><span><i><span class="vd">V</span></i><sub>rated</sub></span></span>)<sup>2</sup></span></div></div>
+<span class="no">(7.1)</span></div>
+<div class="eq" role="math" aria-label="Change in pump input power equals loop flow times change in head divided by wire-to-water efficiency">
+<div class="eb"><div class="el"><span class="t">Δ<i>P</i><sub>el</sub> = <span class="fr"><span><i><span class="vd">V</span></i> · Δ<i>H</i></span><span><i>η</i><sub>ww</sub></span></span></span></div></div>
+<span class="no">(7.2)</span></div>
+<dl class="vars">
+<dt>Δ<i>p</i><sub>sub</sub></dt><dd>submitted pressure drop at rated flow, kPa</dd>
+<dt>Δ<i>p</i><sub>allow</sub></dt><dd>bid allowance, 60 kPa (Step 5)</dd>
+<dt><i><span class="vd">V</span></i><sub>op</sub>, <i><span class="vd">V</span></i><sub>rated</sub></dt><dd>flow per evaporator in normal operation, 117.3 L/s; rated, 131.6 L/s</dd>
+<dt><i><span class="vd">V</span></i></dt><dd>liquid loop flow, 0.3520 m³/s</dd>
+<dt><i>η</i><sub>ww</sub></dt><dd>wire-to-water efficiency, 0.787 (Step 5)</dd>
+</dl>
+</div>
+<p class="cl">Worked example: an evaporator submitted at 75 kPa (illustrative value)</p>
+<div class="eq" role="math" aria-label="Change in head equals 75 minus 60 times 117.3 over 131.6 squared, equals 11.9 kPa. Selection head rises from 321.7 to 333.6 kPa. Change in power equals 0.352 times 11.9 divided by 0.787, equals 5.3 kW">
+<div class="eb"><div class="el"><span class="t">Δ<i>H</i> = (75 − 60) × (117.3 / 131.6)² = <span class="r">11.9 kPa</span>; selection head 321.7 → 333.6 kPa, normal 252.9 → 264.8 kPa</span></div>
+<div class="el"><span class="t">Δ<i>P</i><sub>el</sub> = 0.3520 × 11.9 / 0.787 = <span class="r">5.3 kW</span> at full loop flow</span></div></div></div>
+</div></div>
+<p>The pumps were selected at 321.7 kPa, so a higher evaporator drop means checking the pump curve against the new head before the chiller is approved. The condenser works the same way: the 60 kPa allowance appears as 40.0 kPa in the condenser circuit at its operating flow (Step 5), so a 75 kPa condenser adds 10.0 kPa and 8.6 kW to the condenser pumps. The worksheet repeats these checks, together with the capacity check and the two limits Step 6 left open: minimum evaporator flow and minimum stable load.</p>
+
+<form class="ws" id="calc">
+<div class="wh"><h3>Check a liquid loop chiller submittal</h3><button class="btn" type="reset">Restore allowances</button></div>
+<div class="wg">
+<fieldset><legend class="wl">Inputs</legend>
+<label class="wr"><span>Capacity at the design conditions</span><input type="number" value="5500" min="1000" max="10000" step="any" inputmode="decimal"><span class="u">kW</span></label>
+<label class="wr"><span>Evaporator pressure drop at 131.6 L/s</span><input type="number" value="60" min="5" max="200" step="any" inputmode="decimal"><span class="u">kPa</span></label>
+<label class="wr"><span>Condenser pressure drop at rated flow</span><input type="number" value="60" min="5" max="200" step="any" inputmode="decimal"><span class="u">kPa</span></label>
+<label class="wr"><span>Minimum evaporator flow (manufacturer)</span><input type="number" min="1" max="300" step="any" inputmode="decimal" placeholder="from submittal"><span class="u">L/s</span></label>
+<label class="wr"><span>Minimum stable load (manufacturer)</span><input type="number" min="1" max="100" step="any" inputmode="decimal" placeholder="from submittal"><span class="u">%</span></label>
+</fieldset>
+<div class="wo"><p class="wl">Results</p><output aria-live="polite"></output></div>
+</div>
+<p class="wt">Enter 75 kPa for both pressure drops to repeat the worked example. Then enter the submitted minimum evaporator flow: above 88.0 L/s, the minimum-flow bypass must open during the first 5 MW phase.</p>
+</form>
+<script>
+(()=>{const form=document.getElementById('calc'),fields=[...form.querySelectorAll('input')],req=fields.slice(0,3),opt=fields.slice(3),result=form.querySelector('output');
+req.forEach(el=>{el.required=true});
+const fmt=x=>x.toLocaleString('en-US',{maximumFractionDigits:0}),f1=x=>x.toFixed(1),sg=x=>(x>0.05?'+':x<-0.05?'−':'')+Math.abs(x).toFixed(1);
+const row=(l,v,u,st,cl)=>'<tr'+(cl?' class="'+cl+'"':'')+'><td>'+l+'</td><td class="v">'+v+'</td><td class="u">'+u+'</td><td class="s'+(st?' '+st[0]:'')+'">'+(st?st[1]:'')+'</td></tr>';
+const grp=t=>'<tr class="g"><td colspan="4">'+t+'</td></tr>';
+const msg=(c,b,t)=>'<p class="msg m-'+c+'">'+(b?'<b>'+b+'</b> ':'')+t+'</p>';
+// Step 5: allowance 60 kPa at rated flow; normal 117.3 of 131.6 L/s per evaporator; condenser circuit carries the allowance as 40.0 kPa
+// liquid loop pumps 321.7 kPa selection, 252.9 kPa normal, 352.0 L/s; condenser pumps 224.9 kPa, 193.3 kW; wire-to-water 0.85 x 0.954 x 0.97
+const ETA=0.85*0.954*0.97,KE=(117.3/131.6)**2,KC=40.0/60,QFC=14713,EVE=824,PH1=352.0*0.25,RATED=131.6;
+function update(){
+ if(req.some(el=>!el.validity.valid)||opt.some(el=>!el.validity.valid)){result.innerHTML=msg('bad','','Check the highlighted inputs: values within range.');return}
+ const [cap,dpe,dpc]=req.map(el=>el.valueAsNumber),mn=opt[0].value===''?null:opt[0].valueAsNumber,ms=opt[1].value===''?null:opt[1].valueAsNumber;
+ const dHe=(dpe-60)*KE,sel=321.7+dHe,nor=252.9+dHe,Pl=0.3520*nor/ETA,dPl=0.3520*dHe/ETA,dHc=(dpc-60)*KC,ch=224.9+dHc,Pc=193.3*ch/224.9;
+ let h='',warn='';
+ h+=grp('Capacity')+row('Three duty chillers',fmt(3*cap),'kW',3*cap>=QFC?['ok','≥ 14,713']:['bad','< 14,713'])
+  +row('Load per chiller, free cooling lost',Math.round(QFC/(3*cap)*100),'%');
+ h+=grp('Liquid loop pumps')+row('Evaporator drop at 117.3 L/s',f1(dpe*KE),'kPa')+row('Change in pump head',sg(dHe),'kPa')
+  +row('Selection head',f1(sel),'kPa',sel<=321.7+0.05?['ok','≤ selected']:['warn','> 321.7'])+row('Normal head',f1(nor),'kPa')
+  +row('Input power, normal',f1(Pl),'kW',Math.abs(dPl)>=0.05?[dPl>0?'warn':'ok',sg(dPl)+' kW']:null);
+ h+=grp('Condenser pumps')+row('Condenser drop in the circuit',f1(dpc*KC),'kPa')+row('Pump head',f1(ch),'kPa',ch<=224.9+0.05?['ok','≤ 224.9']:['warn','> 224.9'])
+  +row('Input power',f1(Pc),'kW',Math.abs(Pc-193.3)>=0.05?[Pc>193.3?'warn':'ok',sg(Pc-193.3)+' kW']:null);
+ if(mn!==null){h+=grp('Minimum flow')+row('Minimum / rated flow',Math.round(mn/RATED*100),'%',mn<RATED?null:['bad','≥ rated'])
+   +row('Loop flow at the first phase, 5 MW',f1(PH1),'L/s',mn<=PH1?['ok','≥ minimum']:['warn','< minimum'])
+   +row('Bypass needed below IT load',Math.round(Math.min(mn,352)/352*100),'%');
+  if(mn>=RATED) warn+=msg('bad','Minimum flow at or above the rated flow.','The chiller cannot run with the evaporator bypass of Step 6; check the submitted value.');
+  else if(mn>PH1) warn+=msg('warn','Minimum-flow bypass in use at the first phase.','With 5 MW of IT the loop carries '+f1(PH1)+' L/s, below the '+f1(mn)+' L/s minimum. FV 107 and the lowest DP set point must pass the difference.');}
+ if(ms!==null){const ev=EVE/cap*100;h+=grp('Minimum stable load')+row('Step 6 evening case, 824 kW',f1(ev),'%',ev>=ms?['ok','≥ minimum']:['warn','< minimum']);
+  if(ev<ms) warn+=msg('warn','The Step 6 evening case is below the minimum stable load.','The plant must stay on free cooling longer or the chiller must cycle, as the manufacturer allows.');}
+ if(3*cap<QFC) warn=msg('bad','Not enough capacity.','Three duty chillers cannot carry the liquid loop with free cooling lost (Step 5.9).')+warn;
+ if(dpe>60) warn+=msg('warn','Evaporator drop above the allowance.','The pump selection head rises to '+f1(sel)+' kPa. Check the pump curve before approving the chiller.');
+ if(dpc>60) warn+=msg('warn','Condenser drop above the allowance.','The condenser pump head rises to '+f1(ch)+' kPa. Check the condenser pump curve.');
+ result.innerHTML=warn+'<table><tbody>'+h+'</tbody></table>'
+  +(mn===null||ms===null?msg('info','','Enter the manufacturer’s minimum evaporator flow and minimum stable load to close the Step 6 limits.'):'')
+  +msg('info','','Design conditions: evaporator 40 → 30 °C at 131.6 L/s rated; condenser water entering 32.2 °C. Pressure drops scale with the square of flow (Step 5).');
+}
+form.oninput=update;form.onchange=update;form.onreset=()=>setTimeout(update);form.onsubmit=e=>e.preventDefault();update();})();
+</script>
+
+<p>The pump submittal closes the other Step 5 assumptions: an efficiency of 0.85 at the duty point, and runout at 142 % of BEP when one pump trips. The second worksheet checks a liquid loop pump against both.</p>
+
+<form class="ws" id="calc2">
+<div class="wh"><h3>Check a liquid loop pump submittal</h3><button class="btn" type="reset">Restore Step 5</button></div>
+<div class="wg">
+<fieldset><legend class="wl">Inputs</legend>
+<label class="wr"><span>Head at 117.3 L/s, full speed</span><input type="number" value="321.7" min="100" max="600" step="any" inputmode="decimal"><span class="u">kPa</span></label>
+<label class="wr"><span>Pump efficiency at the normal point</span><input type="number" value="85" min="40" max="95" step="any" inputmode="decimal"><span class="u">%</span></label>
+<label class="wr"><span>Motor efficiency</span><input type="number" value="95.4" min="80" max="99" step="any" inputmode="decimal"><span class="u">%</span></label>
+<label class="wr"><span>BEP flow at full speed</span><input type="number" value="123.5" min="50" max="300" step="any" inputmode="decimal"><span class="u">L/s</span></label>
+<label class="wr"><span>Allowable operating region, upper limit (manufacturer)</span><input type="number" min="100" max="200" step="any" inputmode="decimal" placeholder="from submittal"><span class="u">% BEP</span></label>
+<label class="wr"><span>Shaft power at runout (manufacturer)</span><input type="number" min="1" max="200" step="any" inputmode="decimal" placeholder="from submittal"><span class="u">kW</span></label>
+</fieldset>
+<div class="wo"><p class="wl">Results</p><output aria-live="polite"></output></div>
+</div>
+<p class="wt">Try 82 % pump efficiency: the three pumps then draw 117.3 kW in normal operation, 4.1 kW more than Step 5 assumed.</p>
+</form>
+<script>
+(()=>{const form=document.getElementById('calc2'),fields=[...form.querySelectorAll('input')],req=fields.slice(0,4),opt=fields.slice(4),result=form.querySelector('output');
+req.forEach(el=>{el.required=true});
+const f1=x=>x.toFixed(1),sg=x=>(x>0.05?'+':x<-0.05?'−':'')+Math.abs(x).toFixed(1);
+const row=(l,v,u,st,cl)=>'<tr'+(cl?' class="'+cl+'"':'')+'><td>'+l+'</td><td class="v">'+v+'</td><td class="u">'+u+'</td><td class="s'+(st?' '+st[0]:'')+'">'+(st?st[1]:'')+'</td></tr>';
+const grp=t=>'<tr class="g"><td colspan="4">'+t+'</td></tr>';
+const msg=(c,b,t)=>'<p class="msg m-'+c+'">'+(b?'<b>'+b+'</b> ':'')+t+'</p>';
+// Step 5: duty 117.3 L/s at 321.7 kPa; normal 352.0 L/s at 252.9 kPa on three pumps, 113.2 kW; VFD 0.97; 75 kW motors;
+// one pump tripped: two pumps carry 99.7 % of the loop flow on the Step 5 curve
+const RUN=0.997*352.0/2,MOTOR=75,P5=113.2;
+function update(){
+ if(req.some(el=>!el.validity.valid)||opt.some(el=>!el.validity.valid)){result.innerHTML=msg('bad','','Check the highlighted inputs: values within range.');return}
+ const [H,ep,em,bep]=req.map(el=>el.valueAsNumber),aor=opt[0].value===''?null:opt[0].valueAsNumber,sp=opt[1].value===''?null:opt[1].valueAsNumber;
+ const ww=ep/100*em/100*0.97,P=0.3520*252.9/ww,run=RUN/bep*100;
+ let h='',warn='';
+ h+=grp('Duty point, 117.3 L/s')+row('Head at full speed',f1(H),'kPa',H>=321.7-0.05?['ok','≥ 321.7']:['bad','< 321.7'])+row('Margin over the selection head',sg(H-321.7),'kPa');
+ h+=grp('Normal operation, 352.0 L/s at 252.9 kPa')+row('Wire-to-water efficiency',(ww).toFixed(3),'')+row('Input power, three pumps',f1(P),'kW')
+  +row('Change from Step 5',sg(P-P5),'kW',Math.abs(P-P5)>=0.05?[P>P5?'warn':'ok',P>P5?'higher':'lower']:null);
+ h+=grp('One pump tripped, two at full speed')+row('Flow per running pump',f1(RUN),'L/s')+row('Share of BEP flow',Math.round(run),'%',aor===null?['warn','confirm']:run<=aor?['ok','within']:['bad','outside']);
+ if(sp!==null) h+=row('Shaft power at runout',f1(sp),'kW',sp<=MOTOR?['ok','≤ 75 kW']:['bad','> 75 kW']);
+ if(H<321.7-0.05) warn+=msg('bad','Below the duty.','The pump does not reach 321.7 kPa at 117.3 L/s, the head set by one CDU isolated (Step 5.6).');
+ if(aor!==null&&run>aor) warn+=msg('bad','Runout outside the allowable operating region.','Two pumps cannot carry the loop at full speed until the standby starts. Select a different pump or curve.');
+ if(sp!==null&&sp>MOTOR) warn+=msg('bad','Motor overloaded at runout.','The 75 kW motor does not cover the shaft power at runout.');
+ result.innerHTML=warn+'<table><tbody>'+h+'</tbody></table>'
+  +(aor===null||sp===null?msg('info','','Enter the manufacturer’s allowable operating region and runout shaft power to close the Step 5 runout check.'):'')
+  +msg('info','','Runout flow uses the Step 5 curve: two pumps carry 99.7 % of the loop flow. Recalculate it from the certified curve, and confirm the NPSH margin at runout with the manufacturer.');
+}
+form.oninput=update;form.onchange=update;form.onreset=()=>setTimeout(update);form.onsubmit=e=>e.preventDefault();update();})();
+</script>
+
+<p>The other submittals are checked the same way, each against its schedule row:</p>
+<ul class="pts">
+<li>CDUs: capacity with 30 °C facility water and 35 °C TCS supply, facility-side drop ≤ 100 kPa at 35.2 L/s, and the A and B supply option of 7.4;</li>
+<li>fan walls: ≥ 460 kW net from the certified fan curve, with the fan heat stated;</li>
+<li>towers: CTI certified at 26.6 °C wet-bulb, static lift ≤ 5.0 m; dry coolers: coil ≤ 70 kPa;</li>
+<li>exchangers: 1.5 K approach and ≤ 50 kPa each side at 117.3 and 82.4 L/s.</li>
+</ul>
+
+<h2 id="issue"><span class="sn">7.10</span> Close the open items and issue for construction</h2>
+<p>The package is issued for construction when every allowance is either closed by a certified value or carried as a named risk with an owner. The register collects the open items from Steps 1–7 for Dallas.</p>
+<div class="tw"><table>
+<tr><th>Open item</th><th>Affects</th><th>Closed by</th></tr>
+<tr><td>Chiller evaporator and condenser pressure drops (60 kPa allowances)</td><td>Pump heads and power (7.9)</td><td>Chiller submittal</td></tr>
+<tr><td>Pump efficiency 0.85; runout at 142 % of BEP: operating region, NPSH margin, shaft power, duration</td><td>Pump power; one-pump-tripped case</td><td>Pump submittal</td></tr>
+<tr><td>Chiller minimum and maximum flow, rate of flow change, minimum stable load, condenser water range, restart time</td><td>Bypass sizing, staging, ride-through</td><td>Chiller submittal</td></tr>
+<tr><td>CDU external pressure (95 kPa kept against 68.5 kPa calculated); CDU pump power at the Dallas duty</td><td>Zone pressures; UPS load</td><td>CDU submittal</td></tr>
+<tr><td>Fan wall net capacity and fan heat; tower and dry cooler selections</td><td>Air loop load; heat rejection</td><td>Submittals</td></tr>
+<tr><td>Electrical feed of each unit with a path out (7.4)</td><td>Tier III concurrent maintainability</td><td>Electrical design and Tier assessment</td></tr>
+<tr><td>Air-side temperature rise during generator start (fan walls not on UPS)</td><td>Air-cooled racks during a power loss</td><td>Electrical and ride-through design</td></tr>
+<tr><td>Pipe sizing criteria 400 Pa/m and 2.4 m/s</td><td>Pipe sizes and pump heads</td><td>Project criterion confirmation</td></tr>
+<tr><td>MLC against the original ASHRAE 90.4-2025 requirements</td><td>Code compliance</td><td>Code review</td></tr>
+<tr><td>Standby chiller run for efficiency, or held in reserve</td><td>Air loop staging and spare capacity</td><td>Owner decision</td></tr>
+<tr><td>DP transmitter failure and fallback control logic</td><td>Pump control on sensor faults</td><td>Step 6 revision</td></tr>
+<tr><td>Minimum-flow bypass coordination with Step 5</td><td>Plant hydraulics at low load</td><td>Step 6 revision and chiller submittal</td></tr>
+<tr><td>Selective leak isolation and IT shutdown coordination</td><td>Zone availability after a leak</td><td>Step 6 revision; owner and IT</td></tr>
+<tr><td>IT vendor limits on the rate of temperature change</td><td>CDU tuning</td><td>IT vendor</td></tr>
+<tr><td>Valve fail positions (7.3)</td><td>Behaviour on loss of power</td><td>P&amp;ID review</td></tr>
+<tr><td>Fire strategy response of the cooling system (7.8)</td><td>Cooling during fire events</td><td>Fire engineer and authority having jurisdiction</td></tr>
+<tr><td>Pipe volumes from the coordinated layout</td><td>Transport times and buffering (Step 6)</td><td>Coordinated model (7.7)</td></tr>
+<tr><td>Trim-and-respond amounts, deadbands, delays and PID gains</td><td>Control stability</td><td>Commissioning</td></tr>
+</table></div>
+<p>Before the issue for construction, the design team confirms:</p>
+<ul class="pts">
+<li>the BoD is signed by the owner, with the status of every value current;</li>
+<li>each submittal is approved against its schedule row, and Step 5 sections 5.5–5.8 are repeated with the certified values;</li>
+<li>the P&amp;IDs, layouts, schedules, points schedule and BMS graphics use the same tags;</li>
+<li>the electrical feed of every unit is shown, and one path out leaves N units running;</li>
+<li>the CFD report models the coordinated layout;</li>
+<li>the sequence and the cause-and-effect matrix are issued, with the fire strategy response agreed;</li>
+<li>the functional test procedures of Step 6.10 are ready for commissioning.</li>
+</ul>
+<p>This is the last step of the roadmap. The design passes to construction and commissioning, where the functional tests prove the installed system against the basis of design.</p>
+
+<p class="noprint">Related tools: <a href="../../../data-centers/cooling-plant/">Cooling Plant Selector →</a> · <a href="../../../data-centers/airflow-simulation/">Airflow Simulation →</a> · <a href="../../../data-centers/ride-through-tank/">Ride-Through Tank →</a></p>
+<p class="printonly">Related online tools: <a href="https://www.oenergylab.com/data-centers/cooling-plant/">oenergylab.com/data-centers/cooling-plant/</a> · <a href="https://www.oenergylab.com/data-centers/airflow-simulation/">oenergylab.com/data-centers/airflow-simulation/</a> · <a href="https://www.oenergylab.com/data-centers/ride-through-tank/">oenergylab.com/data-centers/ride-through-tank/</a></p>
+
+<h3 id="references">References</h3>
+<ol>
+<li id="ref-1"><a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-1-basis-of-design/#bod">Othman Energy Lab · Step 1, Basis of Design sheet</a></li>
+<li id="ref-2"><a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-2-air-distribution-containment/#site-test">Othman Energy Lab · Step 2, Air Distribution and Containment · §2.9 site verification</a></li>
+<li id="ref-3"><a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-3-liquid-cooling-at-the-rack/#cdu">Othman Energy Lab · Step 3, Liquid Cooling at the Rack</a></li>
+<li id="ref-4"><a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-4-facility-water-plant/#hybrid">Othman Energy Lab · Step 4, Facility Water System and Heat Rejection</a></li>
+<li id="ref-5"><a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-5-calculations-verification/#schedules">Othman Energy Lab · Step 5, Calculations and Verification · §5.10 equipment schedule</a></li>
+<li id="ref-6"><a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-6-controls-monitoring/#sequence">Othman Energy Lab · Step 6, Controls and Monitoring · §6.10 sequence of operation</a></li>
+<li id="ref-7">ASHRAE Guideline 0-2019 · The Commissioning Process · Owner’s Project Requirements and basis of design</li>
+<li id="ref-8"><a href="https://www.ashrae.org/technical-resources/standards-and-guidelines/titles-purposes-and-scopes">ASHRAE Guideline 1.1-2025 · Application of the Commissioning Process to New HVAC&amp;R Systems (supersedes Guideline 1.1-2007)</a></li>
+<li id="ref-9"><a href="https://www.isa.org/standard/isa-5-1">ANSI/ISA-5.1-2024 · Instrumentation and Control – Symbols and Identification</a></li>
+<li id="ref-10">ISO 19650-1:2018 and ISO 19650-2:2018 · Organization and digitization of information about buildings and civil engineering works, including BIM</li>
+<li id="ref-11"><a href="https://www.nyc.gov/assets/oec/MasterFormat%202011%20Numbers%20and%20Titles.pdf">CSI · MasterFormat Numbers &amp; Titles, 2011 edition · Divisions 23 and 25</a></li>
+<li id="ref-12">CSI · SectionFormat · three-part section structure</li>
+<li id="ref-13">Uptime Institute · Tier Standard: Topology · concurrent maintainability</li>
+<li id="ref-14"><a href="https://www.vertiv.com/4aeef2/globalassets/shared/vertiv-coolchip-cdu-600-guide-specifications-sl-80239.pdf">Vertiv · CoolChip CDU 600/1350/2300 Guide Specifications, SL-80239 · §4.4 automatic transfer switch; controls and dew point override</a></li>
+<li id="ref-15"><a href="https://www.ahrinet.org/system/files/2023-06/ANSI%20AHRI%20Standard%20550%20590-2023%20%28I-P%29.pdf">AHRI Standard 550/590-2023 (I-P) · Performance Rating of Water-Chilling and Heat Pump Water-Heating Packages Using the Vapor Compression Cycle</a></li>
+<li id="ref-16">ANSI/HI 14.6 · Rotodynamic Pumps for Hydraulic Performance Acceptance Tests</li>
+<li id="ref-17">ANSI/HI 9.6.3 · Rotodynamic Pumps — Guideline for Operating Regions</li>
+<li id="ref-18">Cooling Technology Institute · STD-201 · thermal performance certification of cooling towers</li>
+<li id="ref-19"><a href="https://www.asme.org/codes-standards/find-codes-standards/b31-9-building-services-piping">ASME B31.9 · Building Services Piping</a></li>
+<li id="ref-20">ASHRAE TC 9.9 · Thermal Guidelines for Data Processing Environments, 5th edition (2021) · recommended inlet range</li>
+<li id="ref-21">NFPA 75-2024 · Standard for the Fire Protection of Information Technology Equipment</li>
+<li id="ref-22">NFPA 2001 · Standard on Clean Agent Fire Extinguishing Systems · ventilation shutdown where it would affect agent performance</li>
+<li id="ref-23"><a href="https://www.fia.uk.com/static/a9985492-a240-43c9-a73a38f39d00f51d/c2bf2f32-61cd-44d9-b5c9b3baab77a545/Effect%20of%20High%20Airflow%20and%20Aisle%20Containment%20on%20Clean%20Agent%20System%20Performance%20in%20Data%20Centers.%20%20Research%20by%20FSSA%20&amp;%20FIAA.pdf">FSSA and FIA · Effect of High Airflow and Aisle Containment on Clean Agent System Performance in Data Centers</a></li>
+<li id="ref-24"><a href="https://www.ashrae.org/file%20library/technical%20resources/standards%20and%20guidelines/standards%20addenda/g36_2018_x_20210709.pdf">ASHRAE · Addendum x to Guideline 36-2018 · chilled water plant sequences, minimum-flow bypass</a></li>
+<li id="ref-25">NFPA 70 · National Electrical Code · 110.26, spaces about electrical equipment</li>
+</ol>
+
+  <div class="lnav"><div><a class="btn" href="../">← Back to the roadmap</a><a class="btn" href="../step-6-controls-monitoring/">← Step 6: Controls and Monitoring</a></div><span>Next: undefined</span></div>
+</main>
+</div>
+<footer class="sitefoot" data-root="../../../"></footer>
+<script src="../../../shared/js/site.js"></script>
+<script src="../../../shared/js/lesson.js?v=6"></script>
+</body>
+</html>
