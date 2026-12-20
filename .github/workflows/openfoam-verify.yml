@@ -20,16 +20,10 @@ jobs:
       matrix:
         include:
           # round 4 = panel-diffusion diagnostic (V1 closure section 15; approved 2026-12-20). Rounds 1-3 done.
-          # Every job: native face fluxes and passive exhaust tracers (fluxes). 2x jobs continue the round-1/2 fields
-          # at iteration 6000 (k-epsilon: run 50531508150, SST: run 50532496302) for 8000 iterations, averaged over the
-          # last 4000 (the tracers start from zero at the continuation). 4x only if the approved conditions are met.
-          - { variant: p0-smoke,       spec: fluxes+panelalpha,                 case: V1, grid: quick, end: 50, write: 25 }
-          - { variant: p1-ke2-base,    spec: refine+fluxes,                     case: V1, grid: quick, end: 14000, avg_from: '10000', resume_run: '50531508150', resume_artifact: openfoam-refine,     resume_time: '6000' }
-          - { variant: p2-ke2-open,    spec: refine+fluxes+panelalpha,          case: V1, grid: quick, end: 14000, avg_from: '10000', resume_run: '50531508150', resume_artifact: openfoam-refine,     resume_time: '6000' }
-          - { variant: p3-ke2-zero,    spec: refine+fluxes+panelalpha0,         case: V1, grid: quick, end: 14000, avg_from: '10000', resume_run: '50531508150', resume_artifact: openfoam-refine,     resume_time: '6000' }
-          - { variant: p4-sst2-base,   spec: sst+refine+fluxes,                 case: V1, grid: quick, end: 14000, avg_from: '10000', resume_run: '50532496302', resume_artifact: openfoam-sst-refine, resume_time: '6000' }
-          - { variant: p5-sst2-open,   spec: sst+refine+fluxes+panelalpha,      case: V1, grid: quick, end: 14000, avg_from: '10000', resume_run: '50532496302', resume_artifact: openfoam-sst-refine, resume_time: '6000' }
-          - { variant: p6-sst2-zero,   spec: sst+refine+fluxes+panelalpha0,     case: V1, grid: quick, end: 14000, avg_from: '10000', resume_run: '50532496302', resume_artifact: openfoam-sst-refine, resume_time: '6000' }
+          # 2x jobs P0-P6 done (run 50610842205). P7: the conditional 4x run (2x peak change 0.86 K > 0.5 K and the
+          # recirculation verdict changed): k-epsilon 4x, open-fraction diffusion, native fluxes and tracers, continued
+          # from the closure fields at iteration 6328 (run 50537114040); averaged from 10328 if it runs that far.
+          - { variant: p7-ke4-open, spec: refine2+parallel+fluxes+panelalpha, case: V1, grid: quick, end: 14328, avg_from: '10328', resume_run: '50537114040', resume_artifact: openfoam-refine2-cont, resume_time: '6328' }
     env:
       RUN: verification/openfoam/run/${{ matrix.variant }}
       VARIANT: ${{ matrix.variant }}
@@ -118,6 +112,7 @@ jobs:
             ${{ env.RUN }}/case/system/**
             ${{ env.RUN }}/case/constant/fvOptions
             ${{ env.RUN }}/case/constant/turbulenceProperties
+            ${{ env.RUN }}/case/constant/thermophysicalProperties
             # native face fluxes: the mesh with the saved phi, so control-volume balances use the solver's own fluxes
             ${{ env.RUN }}/case/constant/polyMesh/**
             ${{ env.RUN }}/case/[1-9]*/*

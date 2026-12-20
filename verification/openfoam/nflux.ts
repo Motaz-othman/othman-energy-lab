@@ -18,7 +18,8 @@ const [caseDir, time, outArg] = process.argv.slice(2);
 const grid = (process.env.GRID ?? 'quick') as 'quick' | 'standard' | 'fine';
 const m = buildModel({ ...DEFAULT_INPUT } as HallInput, grid);
 const K0 = 273.15, tSup = m.input.tSup;
-const thermo = readFileSync(join(caseDir, 'constant', 'thermophysicalProperties'), 'utf8');
+// thermophysical constants of the export (Cp 1006, rho0 1.198844) unless the case directory has the file
+const tpf = join(caseDir, 'constant', 'thermophysicalProperties'), thermo = existsSync(tpf) ? readFileSync(tpf, 'utf8') : 'Cp 1006; rho0 1.198844;';
 const Cp = +/Cp\s+([\d.eE+-]+)/.exec(thermo)![1], rho0 = +/rho0\s+([\d.eE+-]+)/.exec(thermo)![1], Tstd = 298.15;
 const hSup = Cp * (tSup + K0 - Tstd);
 
@@ -67,7 +68,7 @@ type Acc = { mIn: number; mOut: number; hIn: number; hOut: number; hDiff: number
 const acc = (): Acc => ({ mIn: 0, mOut: 0, hIn: 0, hOut: 0, hDiff: 0, sIn: 0, sOut: 0, sDiff: 0, aIn: 0, aOut: 0, aDiff: 0 });
 function analyse(sfx: '' | 'Mean') {
   const f = (n: string) => readSurf(n + sfx);
-  const phi = f('phi'), Hc = f('phiHc'), Hd = f('phiHd'), Sc = f('phisc'), Sd = f('phisd'), Ac = f('phisAc'), Ad = f('phisAd'), T = readVol(sfx ? 'TMean' : 'T');
+  const phi = f('phi'), Hc = f('phiHc'), Hd = f('phiHd'), Sc = f('phisc'), Sd = f('phisd'), Ac = f('phisAc'), Ad = f('phisAd'), T = readVol(sfx ? 'TMean' : 'T'), S = readVol(sfx ? 'sMean' : 's');
   // add outward flux `sg`*face into an accumulator (sg = +1 if the face normal points out of the region)
   const add = (a: Acc, fi: number, sg: number) => { const q = sg * phi[fi], h = sg * (Hc[fi] - phi[fi] * hSup), s = sg * Sc[fi], s2 = sg * Ac[fi];
     if (q >= 0) { a.mOut += q; a.hOut += h; a.sOut += s; a.aOut += s2; } else { a.mIn -= q; a.hIn -= h; a.sIn -= s; a.aIn -= s2; }
@@ -104,15 +105,18 @@ function analyse(sfx: '' | 'Mean') {
     for (let fi = 0; fi < nInt; fi++) { const o = owner[fi], n = neigh[fi]; if (!inZ[o] && !inZ[n]) continue; const dd = cc(n, d) - cc(o, d); if (Math.abs(dd) < 1e-6) continue; if (inZ[o] && inZ[n]) cand.push({ fi, pos: fc(fi)[d], sg: Math.sign(dd) }); }
     let use = cand; if (!use.length) for (let fi = 0; fi < nInt; fi++) { const o = owner[fi], n = neigh[fi]; if (inZ[o] === inZ[n]) continue; const dd = cc(n, d) - cc(o, d); if (Math.abs(dd) > 1e-6) use.push({ fi, pos: fc(fi)[d], sg: Math.sign(dd) }); }
     const planes = [...new Set(use.map((u) => +u.pos.toFixed(4)))].sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid)); const P = planes[0]; use = use.filter((u) => Math.abs(u.pos - P) < 1e-4);
-    // hot side: mean temperature of the cells on each side of the plane
-    let tl = 0, nl = 0, th = 0, nh = 0; for (const u of use) { const o = owner[u.fi], n = neigh[u.fi]; const [lo, hi] = u.sg > 0 ? [o, n] : [n, o]; tl += T[lo]; nl++; th += T[hi]; nh++; }
-    const hotLow = tl / nl > th / nh; const a = acc();
+    // hot side = the exhaust side: the higher exhaust-tracer fraction in the air just outside the slab (the cells
+    // inside the slab are at nearly one temperature, so they cannot orient the plane)
+    let sl = 0, nl = 0, sh = 0, nh = 0, tl = 0, th = 0;
+    for (let fi = 0; fi < nInt; fi++) { const o = owner[fi], n = neigh[fi]; if (inZ[o] === inZ[n]) continue; if (Math.abs(cc(n, d) - cc(o, d)) < 1e-6) continue; const out = inZ[o] ? n : o;
+      if (cc(out, d) < mid) { sl += S[out]; tl += T[out]; nl++; } else { sh += S[out]; th += T[out]; nh++; } }
+    const hotLow = sl / nl > sh / nh; const a = acc();
     for (const u of use) add(a, u.fi, hotLow ? u.sg : -u.sg);
     // add() counts flow along the hot->cold direction as "out": out = hot->cold leakage, in = cold->hot
     return { zone: z, axis: 'xyz'[d], plane: P, faces: use.length, hotToCold_m3s: +(a.mOut / rho0).toFixed(4), coldToHot_m3s: +(a.mIn / rho0).toFixed(4),
       advHeatHotToCold_kW: +((a.hOut - a.hIn) / 1000).toFixed(3), diffHeatHotToCold_kW: +(-a.hDiff / 1000).toFixed(3),
       tracerAdvHotToCold_kgs: +(a.sOut - a.sIn).toFixed(4), tracerDiffHotToCold_kgs: +(-a.sDiff).toFixed(4), tracerAAdvHotToCold_kgs: +(a.aOut - a.aIn).toFixed(4), tracerADiffHotToCold_kgs: +(-a.aDiff).toFixed(4),
-      Thot: +((hotLow ? tl / nl : th / nh) - K0).toFixed(2), Tcold: +((hotLow ? th / nh : tl / nl) - K0).toFixed(2) };
+      Thot: +((hotLow ? tl / nl : th / nh) - K0).toFixed(2), Tcold: +((hotLow ? th / nh : tl / nl) - K0).toFixed(2), sHot: +(hotLow ? sl / nl : sh / nh).toFixed(4), sCold: +(hotLow ? sh / nh : sl / nl).toFixed(4) };
   });
   const zsum = (k: string) => +zones.reduce((x, z) => x + (z as unknown as Record<string, number>)[k], 0).toFixed(3);
   const containment = { hotToCold_m3s: zsum('hotToCold_m3s'), coldToHot_m3s: zsum('coldToHot_m3s'), advHeat_kW: zsum('advHeatHotToCold_kW'), diffHeat_kW: zsum('diffHeatHotToCold_kW'),
