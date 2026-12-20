@@ -37,7 +37,7 @@
             forAll(tr, q)
             {
                 if (!m.foundObject<volScalarField>(tr[q]))
-                    regIOobject::store(new volScalarField(IOobject(tr[q], m.time().timeName(), m, IOobject::MUST_READ, IOobject::AUTO_WRITE), m));
+                    regIOobject::store(new volScalarField(IOobject(tr[q], Time::timeName(m.time().startTime().value()), m, IOobject::MUST_READ, IOobject::AUTO_WRITE), m));   // from the start time
             }
             DynamicList<word> names;
             auto put = [&](const word& n, const tmp<surfaceScalarField>& f)
