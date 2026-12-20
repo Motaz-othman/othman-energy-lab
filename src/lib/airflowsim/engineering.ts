@@ -117,7 +117,7 @@ export function engineeringAssessment(m: Model, r: Pick<RunResult, 'converged' |
   const withSb = inp.fanControl !== 'demand' && m.standby > 0 ? ((m.running + m.standby) * m.qEach) / qr : NaN;
   items.push({ key: 'airflow', label: ENG_LABEL.airflow, status: arSt, finding: `Supply / required ${f2(ar)}${m.capped ? ' (unit maximum)' : ''}`,
     ...(arSt === 'pass' ? {} : {
-      deficiency: arSt === 'fail' ? `Running units supply ${f2(qs)} m³/s against ${f2(qr)} m³/s required (${(100 * (1 - ar)).toFixed(0)} % short).` : `Supply exceeds the demand by only ${(100 * (ar - 1)).toFixed(1)} %.`,
+      deficiency: arSt === 'fail' ? `Running units supply ${f2(qs)} m³/s against ${f2(qr)} m³/s required (${(100 * (1 - ar)).toFixed(0)} % short).` : `Supply margin over the demand ${(100 * (ar - 1)).toFixed(1)} %, below the ${(100 * mg.airflow).toFixed(0)} % airflow margin.`,
       location: 'Fan wall (all running units)',
       consequence: arSt === 'fail' ? 'Racks draw exhaust air back to their inlets; inlet temperatures and hot-aisle pressure rise.' : 'No margin for leakage, filter loading or uneven distribution.',
       action: arSt === 'fail' ? (Number.isFinite(withSb) ? `Increase the airflow per unit or the running units. Starting the standby unit(s) gives a ratio of ${f2(withSb)} but leaves no redundancy.` : 'Increase the airflow per unit or the number of running units.') + (m.capped ? ' The entered unit maximum limits the airflow.' : '') : 'Confirm the unit airflow at the design external static pressure.' }) });
@@ -201,12 +201,24 @@ export function engineeringAssessment(m: Model, r: Pick<RunResult, 'converged' |
 
   /* 7. convergence & conservation: convergence by group and the conservation balances. The production solver has no
         time-step refinement, so the time-step sensitivity is NOT assessed (stated in the finding and the uncertainty). */
-  const TS_NOTE = 'Time-step sensitivity not assessed: this solver does not refine the time step. Convergence and conservation do not measure the discretisation error.';
+  const TS_NOTE = 'Time-step sensitivity not assessed: this solver does not refine the time step. Convergence and conservation show that the equations were solved to tolerance; they do not measure the discretisation error, and they are neither physical validation nor proof of grid or time-step independence.';
   items.push({ key: 'numerical', label: ENG_LABEL.numerical, status: reliable ? 'pass' : 'inconclusive', uncertainty: TS_NOTE,
-    finding: reliable ? 'Converged; mass and energy balances within 2\u00a0%; time-step sensitivity not assessed' : na.legacy ? 'Earlier solver version' : !na.converged ? (na.failed.length ? `${na.failed.join(', ')} not converged` : 'Not converged') : 'Balance outside 2 %',
+    finding: reliable ? 'Converged; balances within 2\u00a0%; time-step sensitivity not assessed; numerical check only, not physical validation' : na.legacy ? 'Earlier solver version' : !na.converged ? (na.failed.length ? `${na.failed.join(', ')} not converged` : 'Not converged') : 'Balance outside 2 %',
     ...(reliable ? {} : { deficiency: 'Convergence or conservation criteria not met.', consequence: 'Results may change on a converged run; a PASS cannot be given.', action: 'Rerun with more steps or a finer grid; investigate oscillation.' }) });
 
   let overall = worstStatus(items.map((x) => x.status));
   if (overall === 'pass' && items.some((x) => x.key === 'capacity' && x.status === 'na')) overall = 'check';
   return { items, overall, reliable, numerical: na, margins: mg };
+}
+
+/** Limitations that affect the engineering decision, shown under the assessment: items not assessed, an unreliable
+ *  numerical result, and the standing limits of a convergence check on the production solver. */
+export function limitations(a: EngAssessment, belowGrid = false): string[] {
+  const out = a.items.filter((x) => x.status === 'na').map((x) => `${x.label} not assessed: ${x.finding.charAt(0).toLowerCase()}${x.finding.slice(1)}.`);
+  if (a.items.some((x) => x.key === 'capacity' && x.status === 'na')) out[0] += ' Overall cannot be PASS without it.';
+  if (!a.reliable) out.push('Convergence or conservation criteria not met: the results may change; no item can be relied on as PASS.');
+  if (belowGrid) out.push('Run on a grid coarser than recommended: local temperatures and pressures are less certain.');
+  out.push('Convergence & conservation is a numerical check only: not physical validation, and not grid or time-step independence.');
+  out.push('Screening model on the production solver: confirm critical decisions with detailed CFD (Level 3).');
+  return out;
 }

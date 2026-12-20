@@ -104,11 +104,18 @@ describe.skipIf(!READY)('analysis levels in the browser', () => {
     expect(await page.textContent('.ws-res .ws-eng2')).not.toContain('Numerical reliability');
     expect(await page.textContent('.ws-res')).toContain('time-step sensitivity not assessed');
     expect(await page.textContent('.ws-res')).toContain('Quick grid: below the Standard grid recommended');
+    // limitations for the decision: missing capacity, convergence is not validation
+    const lim = await page.textContent('.ws-res .ws-engl');
+    expect(lim).toContain('Cooling capacity not assessed: unit capacity not entered. Overall cannot be PASS without it.');
+    expect(lim).toContain('not physical validation, and not grid or time-step independence');
     // analysis record: collapsed one line, opens to three rows, a row opens that level
-    expect(await page.textContent('.ws-rech')).toMatch(/1PASS.*2CHECK/);
+    // Level 1 shows the overall screening status (worked example: pressure CHECK), not the thermal verdict alone
+    expect(await page.textContent('.ws-rech')).toMatch(/1CHECK.*2CHECK/);
     await page.click('.ws-rech'); expect(await page.$$eval('.ws-rect tr', (r) => r.length)).toBe(3);
+    expect(await page.textContent('.ws-rect tr:first-child')).toContain('Thermal PASS · Pressure CHECK · Numerical PASS');
     await page.click('.ws-rect button:has-text("1 Preliminary screening")'); expect(await tbText(page, 'Level')).toBe('1 Screening');
     expect(await page.textContent('.ws-res')).toContain('Preliminary screening');
+    expect(await page.textContent('.ws-res .ws-engv')).toMatch(/^CHECK\s*Overall/);
     await pickLevel(page, 2);
     // margins (Advanced): a stricter thermal margin turns thermal compliance to CHECK and is an unsaved change
     await page.click('.ws-lv button:has-text("Advanced")');

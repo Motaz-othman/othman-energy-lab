@@ -611,3 +611,9 @@ body.ws-dragging, body.ws-dragging * { user-select: none !important; }
 .ws-eng2 td.ws-st { font-size: 11.5px; font-weight: 700; letter-spacing: .02em; }
 .af-ws .ws-eng2 th, .af-ws .ws-eng2 td, .af-ws .ws-eng2 tbody tr:nth-child(n) td { background: none; border: 0; border-bottom: 1px solid var(--ws-line); box-shadow: none; }
 .af-ws .ws-eng2 thead th { border-bottom-color: #c9d1db; }
+.ws-englh { margin: 12px 0 4px; font-size: 12.5px; font-weight: 600; color: var(--ws-ink); }
+.ws-engl { margin: 0 0 10px; padding-left: 16px; font-size: 12.5px; line-height: 1.45; color: var(--ws-ink2); }
+.ws-engl li { margin: 0 0 3px; }
+.ws-rect th .ws-reci { color: var(--ws-ink); }
+.ws-engd > summary > b { flex: 1; text-align: left; }
+.ws-engd .ws-ora { grid-template-columns: minmax(0, 7.5em) minmax(0, 1fr); }

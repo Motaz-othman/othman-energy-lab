@@ -1,6 +1,6 @@
 {
   "/": {
-    "hash": "d25cc5835710f829",
+    "hash": "84d696ffb83ba969",
     "lastmod": "2026-12-20"
   },
   "/about/": {
@@ -60,8 +60,8 @@
     "lastmod": "2026-12-20"
   },
   "/data-centers/airflow-simulation/": {
-    "hash": "288a40bec7c82800",
-    "lastmod": "2026-12-19"
+    "hash": "9b41daad1974fc83",
+    "lastmod": "2026-12-20"
   },
   "/data-centers/benchmarks/": {
     "hash": "9f60cdb48aed4485",

@@ -7,8 +7,8 @@ import { gunzipSync } from 'node:zlib';
 import { buildModel, DEFAULT_INPUT, GRID, type HallInput } from '../src/lib/airflowsim/ffdmodel';
 import { summarise } from '../src/lib/airflowsim/field';
 import { EXAMPLE_FILE, decodeExample } from '../src/lib/airflowsim/example';
-import { engineeringAssessment, marginsOf, DEFAULT_MARGINS, ENG_LABEL } from '../src/lib/airflowsim/engineering';
-import { RECOMMENDED_GRID, belowRecommendation, gridForLevel, runForLevel, foamExports, readiness, LEVEL_NAME } from '../src/lib/airflowsim/levels';
+import { engineeringAssessment, limitations, marginsOf, DEFAULT_MARGINS, ENG_LABEL } from '../src/lib/airflowsim/engineering';
+import { RECOMMENDED_GRID, belowRecommendation, gridForLevel, runForLevel, foamExports, readiness, screening, screeningText, LEVEL_NAME } from '../src/lib/airflowsim/levels';
 import { writeProject, readProjectFile, inputKey, emptyInfo, projectSignature, type WriteState } from '../src/lib/airflowsim/project';
 
 const raw = gunzipSync(readFileSync(`public/airflow/${EXAMPLE_FILE}`));
@@ -123,5 +123,52 @@ describe('project file version 2: level, grid choice and assessment margins', ()
     const a = st(), sig = projectSignature(a);
     expect(projectSignature({ ...a, analysis: { margins: { ...DEFAULT_MARGINS, thermal: 3 } } })).not.toBe(sig);
     expect(projectSignature({ ...a, settings: { ...a.settings, level: 3 } })).toBe(sig);
+  });
+});
+
+describe('Level 1 screening status (analysis record and panel share it)', () => {
+  it('overall is the worst of thermal, pressure and numerical, not the thermal verdict alone', () => {
+    const x = screening({ inp: DEFAULT_INPUT, model, result, sum });
+    expect(x.thermal.s).toBe('PASS');
+    expect(x.pressure.s).toBe('CHECK');          // worked example: negative rack pressure difference at 11 racks
+    expect(x.numerical.s).toBe('PASS');
+    expect(x.overall).toEqual({ s: 'CHECK', c: 'warn' });
+    expect(screeningText(x)).toBe('Thermal PASS · Pressure CHECK · Numerical PASS');
+  });
+  it('a numerical failure makes the overall CHECK even when thermal passes', () => {
+    const bad = { ...result, converged: false, history: result.history.map((h: { heat: number }) => ({ ...h, heat: 0.9 })) };
+    const x = screening({ inp: DEFAULT_INPUT, model, result: bad, sum });
+    expect(x.thermal.s).toBe('PASS');
+    expect(x.numerical.s).toBe('CHECK');
+    expect(x.overall.s).not.toBe('PASS');
+  });
+  it('a thermal failure makes the overall FAIL', () => {
+    const hot = { ...sum, servers: sum.servers.map((s: { tIn: number }) => ({ ...s, tIn: 40 })) };
+    expect(screening({ inp: DEFAULT_INPUT, model, result, sum: hot }).overall).toEqual({ s: 'FAIL', c: 'bad' });
+  });
+  it('without containment the pressure check is N/A and does not decide the overall', () => {
+    const x = screening({ inp: { ...DEFAULT_INPUT, containment: 'none' }, model, result, sum: { ...sum, lowDP: [] } });
+    expect(x.pressure.s).toBe('N/A');
+    expect(x.overall.s).toBe('PASS');
+  });
+});
+
+describe('Level 2 limitations for the engineering decision', () => {
+  const e = engineeringAssessment(model, result, sum, DEFAULT_MARGINS);
+  const l = limitations(e);
+  it('missing cooling capacity is stated as not assessed, and that the overall cannot be PASS without it', () => {
+    expect(e.items.find((x) => x.key === 'capacity')!.status).toBe('na');
+    expect(l[0]).toMatch(/^Cooling capacity not assessed: unit capacity not entered\. Overall cannot be PASS without it\./);
+  });
+  it('convergence is not presented as physical validation or numerical independence', () => {
+    const n = e.items.find((x) => x.key === 'numerical')!;
+    expect(n.finding).toMatch(/not physical validation/);
+    expect(n.uncertainty).toMatch(/neither physical validation nor proof of grid or time-step independence/);
+    expect(l.join(' ')).toMatch(/numerical check only: not physical validation, and not grid or time-step independence/);
+  });
+  it('other unassessed items, a coarse grid and an unreliable result are listed', () => {
+    expect(l.some((t) => t.startsWith('Equipment failure not assessed'))).toBe(true);
+    expect(limitations(e, true).some((t) => /coarser than recommended/.test(t))).toBe(true);
+    expect(limitations({ ...e, reliable: false }).some((t) => /criteria not met/.test(t))).toBe(true);
   });
 });

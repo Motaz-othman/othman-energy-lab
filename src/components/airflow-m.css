@@ -331,3 +331,5 @@
 .af-m .m-ho .ws-hox, .af-m .m-ho .ws-hoc { height: 44px; font-size: 15px; }
 .af-m .m-list em .s-ok { color: var(--ws-run); font-weight: 600; } .af-m .m-list em .s-warn { color: var(--ws-warn); font-weight: 600; } .af-m .m-list em .s-bad { color: var(--ws-bad); font-weight: 600; }
 .af-m .m-lvb .m-gw { display: none; }
+.af-m .m-res .ws-englh { font-size: 15px; }
+.af-m .m-res .ws-engl { font-size: 14.5px; }

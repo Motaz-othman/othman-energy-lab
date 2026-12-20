@@ -16,7 +16,7 @@ export function LevelRecord({ record, level, open, setOpen, setLevel }) {
       {!open && <span className="ws-recss">{[1, 2, 3].map((n) => <span key={n} className={`ws-recs s-${record[n].cls}${n === level ? ' on' : ''}`}><i>{n}</i>{record[n].sh ?? record[n].st}</span>)}</span>}
     </button>
     {open && <table className="ws-rect"><tbody>{[1, 2, 3].map((n) => <tr key={n} className={n === level ? 'on' : ''}>
-      <th><button type="button" onClick={() => setLevel(n)} aria-current={n === level ? 'true' : undefined}>{n} {LEVEL_NAME[n]}</button><small className="ws-recd">{record[n].d}</small></th>
+      <th><button type="button" onClick={() => setLevel(n)} aria-current={n === level ? 'true' : undefined}>{n} {LEVEL_NAME[n]}</button><small className="ws-recd">{record[n].d}</small>{record[n].items && <small className="ws-recd ws-reci">{record[n].items}</small>}</th>
       <td className={`ws-st s-${record[n].cls}`}>{record[n].st}</td></tr>)}</tbody></table>}
   </div>;
 }

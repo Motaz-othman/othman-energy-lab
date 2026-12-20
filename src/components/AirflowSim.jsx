@@ -12,8 +12,8 @@ import { UNITS } from '../lib/airflowsim/units';
 import { VALIDATION } from '../lib/airflowsim/validation';
 import { stl, csv } from '../lib/airflowsim/exports';
 import { writeProject, readProjectFile, resultStatus, decodeRun, inputKey, emptyInfo, projectSignature } from '../lib/airflowsim/project';
-import { engineeringAssessment, marginsOf, marginsToSave, DEFAULT_MARGINS, STATUS_TEXT, MARGIN_RANGE } from '../lib/airflowsim/engineering';
-import { LEVEL_NAME, LEVEL_SHORT, RECOMMENDED_GRID, belowRecommendation, gridForLevel, runForLevel, foamExports, readiness } from '../lib/airflowsim/levels';
+import { engineeringAssessment, limitations, marginsOf, marginsToSave, DEFAULT_MARGINS, STATUS_TEXT, MARGIN_RANGE } from '../lib/airflowsim/engineering';
+import { LEVEL_NAME, LEVEL_SHORT, RECOMMENDED_GRID, belowRecommendation, gridForLevel, runForLevel, foamExports, readiness, screening, screeningText } from '../lib/airflowsim/levels';
 import { openFoamCase, foamExportRestriction } from '../lib/airflowsim/openfoam';
 import { EXAMPLE_FILE, fetchExample, modelHash, sha256 } from '../lib/airflowsim/example';
 import { SCALARS, scalarAt, autoRange, cssScale, colourOf, streamlines, meshStats, pressureZones } from '../lib/airflowsim/scalars';
@@ -410,10 +410,10 @@ export default function AirflowSim() {
   // (or the newest run, marked below the recommendation), Level 3 its OpenFOAM exports
   const fmtAt = (r) => (r.example ? 'worked example' : r.at ? r.at.slice(11, 16) : '');
   const recordOf = (x, rdy0) => {
-    const r1 = runForLevel(runs, x.inp, 1).run, l2 = runForLevel(runs, x.inp, 2), e2 = l2.run ? engOf(l2.run) : null, ex = foamExports(exportsLog, x.id, x.inp), sv = !r1 ? savedOf(x) : null;
+    const r1 = runForLevel(runs, x.inp, 1).run, sc1 = r1 ? screening(r1) : null, l2 = runForLevel(runs, x.inp, 2), e2 = l2.run ? engOf(l2.run) : null, ex = foamExports(exportsLog, x.id, x.inp), sv = !r1 ? savedOf(x) : null;
     return {
-      1: r1 ? { sh: VERD[r1.sum.res.verdict][0], st: VERD[r1.sum.res.verdict][0], cls: VERD[r1.sum.res.verdict][1], d: `${gridName(r1.mode)} · ${fmtAt(r1)}` }
-        : sv ? { sh: 'saved', st: `${String(sv.summary.verdict ?? '').toUpperCase()} saved`, cls: sv.status.state === 'current' ? 'ok' : 'warn', d: sv.status.state === 'current' ? 'summary only' : 'outdated' } : { sh: '–', st: 'not run', cls: 'na', d: `${gridName(RECOMMENDED_GRID[1])} recommended` },
+      1: r1 ? { sh: sc1.overall.s, st: sc1.overall.s, cls: sc1.overall.c, d: `${gridName(r1.mode)} · ${fmtAt(r1)}`, items: screeningText(sc1) }
+        : sv ? { sh: 'saved', st: 'saved', cls: 'na', d: `${sv.status.state === 'current' ? 'summary only' : 'outdated'} · thermal ${String(sv.summary.verdict ?? '–').toUpperCase()}; run for the full screening` } : { sh: '–', st: 'not run', cls: 'na', d: `${gridName(RECOMMENDED_GRID[1])} recommended` },
       2: e2 ? { st: STATUS_TEXT[e2.overall], cls: ENG_CLS[e2.overall], d: `${gridName(l2.run.mode)} · ${fmtAt(l2.run)}${l2.below ? ' · below recommended grid' : ''}` } : { sh: '–', st: 'not run', cls: 'na', d: `${gridName(RECOMMENDED_GRID[2])} recommended` },
       3: ex.length ? { sh: ex[0].matches ? 'exported' : 'changed', st: ex[0].matches ? 'exported' : 'inputs changed', cls: ex[0].matches ? 'ok' : 'warn', d: `${ex.length} export${ex.length > 1 ? 's' : ''} · last ${ex[0].at.slice(0, 16).replace('T', ' ')}` }
         : { sh: '–', st: rdy0 ? (rdy0.state === 'ready' ? 'ready' : rdy0.state === 'note' ? 'ready, note' : 'not ready') : 'not exported', cls: rdy0 && (rdy0.state === 'blocked' || rdy0.state === 'invalid') ? 'warn' : 'na', d: rdy0 ? (rdy0.state === 'ready' ? 'not exported' : rdy0.text) : 'model preparation for external CFD' },
@@ -429,7 +429,7 @@ export default function AirflowSim() {
   const foamModelOf = (x) => { const r = recOf(x); if (r) return r.model; try { return buildModel(x.inp, mode); } catch { return null; } };
   const hoRows = useMemo(() => (!hoOpen ? [] : scen.map((x, n) => {
     const m = foamModelOf(x), rd = readiness(m, checkInput(x.inp)), l2 = runForLevel(runs, x.inp, 2), r1 = runForLevel(runs, x.inp, 1).run, e2 = l2.run ? engOf(l2.run) : null;
-    return { x, n, m, rdy: rd, ex: foamExports(exportsLog, x.id, x.inp), latest: e2 ? { t: `Level 2 · ${STATUS_TEXT[e2.overall]}`, c: ENG_CLS[e2.overall] } : r1 ? { t: `Level 1 · ${VERD[r1.sum.res.verdict][0]}`, c: VERD[r1.sum.res.verdict][1] } : { t: 'not run', c: 'na' },
+    return { x, n, m, rdy: rd, ex: foamExports(exportsLog, x.id, x.inp), latest: e2 ? { t: `Level 2 · ${STATUS_TEXT[e2.overall]}`, c: ENG_CLS[e2.overall] } : r1 ? (({ overall: o }) => ({ t: `Level 1 · ${o.s}`, c: o.c }))(screening(r1)) : { t: 'not run', c: 'na' },
       reasons: e2 ? e2.items.filter((it) => ['check', 'fail', 'inconclusive'].includes(it.status)).map((it) => `${it.label} ${STATUS_TEXT[it.status]}${it.location ? ` · ${it.location}` : ''}`) : [] };
   })), [hoOpen, scen, runs, mode, exportsLog, mg]);
   const openHandover = (phone) => { setHoSel([cur.id]); if (phone) setSheet('handover'); else setDlg('handover'); };
@@ -1359,7 +1359,8 @@ function EngBlock({ eng, narrow, below, mode, level, stale, margins: m, fdT, loc
       {!stale && x.key === 'thermal' && thermGo && <span className="ws-fbtn"><button type="button" className="ws-sbtn" onClick={() => locate(thermGo)}>{thermGl}</button></span>}
       {!stale && x.key === 'distribution' && x.status === 'check' && worstDp && <span className="ws-fbtn"><button type="button" className="ws-sbtn" onClick={onShowDp}>Show on plan</button><button type="button" className="ws-sbtn" onClick={() => locate({ kind: 'rack', id: worstDp }, 'dp')}>Locate {worstDp}</button></span>}
     </details>)}
-    <p className="ws-lim">Production solver; time-step sensitivity not assessed. Assessing more items does not make the results more accurate.</p>
+    <h4 className="ws-englh">Limitations for this decision</h4>
+    <ul className="ws-engl">{limitations(eng).map((t) => <li key={t}>{t}</li>)}</ul>
   </>;
 }
 
@@ -1436,7 +1437,7 @@ function WsResults({ pre, rec, stale, saved, busy, fT, fdT, fP, fQ, locate, sel,
   const minDP = sum.dP?.length ? Math.min(...sum.dP) : NaN, maxDP = sum.dP?.length ? Math.max(...sum.dP) : NaN;
   const na = numericalAssessment(model, result);
   const pbRows = pressureBands({ ...rec, result, sum, inp }, model, 5);
-  const cont = inp.containment !== 'none', numOk = na.converged && ckOk;
+  const cont = inp.containment !== 'none', numOk = na.converged && ckOk, sc = screening(rec);
   const presChk = cont && (lowN > 0 || !na.pressureOk);
   const presFind = !cont ? 'Not assessed, no containment' : lowN > 0 || na.pressureOk ? `${fP(minDP)} minimum` : !na.resolved ? 'Aisle under-resolved' : 'Δp not converged';
   const numFind = numOk ? 'Converged' : na.legacy ? 'Earlier solver version' : !result.converged ? (na.failed.length ? `${na.failed.join(', ')} not converged` : 'Not converged') : 'Balance outside 2 %';
@@ -1453,11 +1454,12 @@ function WsResults({ pre, rec, stale, saved, busy, fT, fdT, fP, fQ, locate, sel,
     {lvTop}
     {level >= 2 && eng ? <EngBlock eng={eng} narrow={narrow} below={below} mode={rec.mode} level={level} stale={stale} margins={margins} fdT={fdT} locate={locate} thermGo={find.go} thermGl={find.gl} onShowDp={onShowDp} worstDp={worstDp} />
     : level >= 2 && stale ? <p className="ws-lim">Engineering assessment: run again for the current inputs.</p> : <>
-    <h3 className="ws-rh ws-rh0">Preliminary screening<Tip k="Preliminary screening" t={`${lims} Pressure: cold-to-hot static pressure difference at each rack (contained halls). Numerical: solver convergence and energy / mass balance; convergence alone does not mean acceptable performance.`} /></h3>
+    <h3 className="ws-rh ws-rh0">Preliminary screening<Tip k="Preliminary screening" t={`${lims} Pressure: cold-to-hot static pressure difference at each rack (contained halls). Numerical: solver convergence and energy / mass balance; convergence alone does not mean acceptable performance. Overall: the worst of the three.`} /></h3>
+    <div className="ws-engv"><span className={`ws-st s-${sc.overall.c}`}>{sc.overall.s}</span><span>Overall · {gridName(rec.mode)} grid</span></div>
     <table className="ws-asmt"><thead><tr><th>Assessment</th>{!narrow && <th>Finding</th>}<th>Status</th></tr></thead><tbody>
-      <tr><th>{narrow ? 'Thermal performance' : 'Thermal'}</th>{!narrow && <td>{find.f}</td>}<td className={`ws-st s-${find.c}`}>{find.s}</td></tr>
-      <tr><th>{narrow ? 'Pressure differential' : 'Pressure'}</th>{!narrow && <td>{presFind}</td>}<td className={`ws-st s-${!cont ? 'na' : presChk ? 'warn' : 'ok'}`}>{!cont ? 'N/A' : presChk ? 'CHECK' : 'PASS'}</td></tr>
-      <tr><th>{narrow ? 'Numerical convergence' : 'Numerical'}</th>{!narrow && <td>{numFind}</td>}<td className={`ws-st s-${numOk ? 'ok' : 'warn'}`}>{numOk ? 'PASS' : 'CHECK'}</td></tr>
+      <tr><th>{narrow ? 'Thermal performance' : 'Thermal'}</th>{!narrow && <td>{find.f}</td>}<td className={`ws-st s-${sc.thermal.c}`}>{sc.thermal.s}</td></tr>
+      <tr><th>{narrow ? 'Pressure differential' : 'Pressure'}</th>{!narrow && <td>{presFind}</td>}<td className={`ws-st s-${sc.pressure.c}`}>{sc.pressure.s}</td></tr>
+      <tr><th>{narrow ? 'Numerical convergence' : 'Numerical'}</th>{!narrow && <td>{numFind}</td>}<td className={`ws-st s-${sc.numerical.c}`}>{sc.numerical.s}</td></tr>
     </tbody></table>
     {find.c !== 'ok' && <section className={`ws-adet f-therm f-${find.c}`} role={find.c === 'bad' ? 'alert' : undefined}>
       <h4>{narrow ? 'Thermal performance' : find.h}</h4>
@@ -2017,7 +2019,7 @@ function CompareTable({ compare, fT, onShow, current }) {
   return <div className="af-sheet af-compare">
     <div className="af-shead"><h3>Containment compared</h3><span>{compare.mode} grid · same hall, loads and airflow</span></div>
     <div className="af-tw"><table className="af-dt">
-      <thead><tr><th>Containment</th><th>Max inlet</th><th>RCI HI</th><th>RTI</th><th>Recirc.</th><th>Verdict</th><th>Conv.</th><th></th></tr></thead>
+      <thead><tr><th>Containment</th><th>Max inlet</th><th>RCI HI</th><th>RTI</th><th>Recirc.</th><th>Thermal</th><th>Conv.</th><th></th></tr></thead>
       <tbody>{compare.rows.map(({ cont, rec }) => {
         const r = rec.sum.res;
         return <tr key={cont}><th scope="row">{CONT_SHORT[cont]}</th><td>{fT(r.maxInlet)}</td><td>{fmtN(Math.max(0, r.rciHi), 0)} %</td><td>{fmtN(r.rti, 0)} %</td><td>{pct(r.recircAvg)}</td>
@@ -2061,7 +2063,7 @@ function resultTable(rec, sys) {
   const t = (c) => +uT.fromSI(c).toFixed(1);
   const pa = (x) => (sys === 'SI' ? +x.toFixed(2) : +(x / 249.089).toFixed(4)), paU = sys === 'SI' ? 'Pa' : 'in. w.g.';
   return [
-    ['Verdict', VERDICT[r.verdict], ''], ['Converged', result.converged ? 'yes' : 'no', `${result.steps} steps`],
+    ...((sc) => [['Screening status (Level 1)', sc.overall.s, screeningText(sc)]])(screening(rec)), ['Thermal verdict', VERDICT[r.verdict], ''], ['Converged', result.converged ? 'yes' : 'no', `${result.steps} steps`],
     ...numericalAssessment(model, result).groups.map((g) => [`Convergence, ${g.label.toLowerCase()}`, g.ok === null ? 'not monitored' : g.ok ? 'met' : 'NOT met', '']),
     ['Pressure result', rec.inp.containment === 'none' ? 'n/a (no containment)' : numericalAssessment(model, result).pressureOk ? 'converged, aisles resolved' : 'CHECK: trend only', aisleText(numericalAssessment(model, result))],
     ['Max rack inlet', t(r.maxInlet), `${uT.label} (${r.worst?.id ?? ''})`], ['Min rack inlet', t(Math.min(...sum.racks.map((k) => k.tIn))), uT.label],
@@ -2134,7 +2136,8 @@ function kpiRows(list, sys) {
   const uT = UNITS[sys].T, uQ = UNITS[sys].Q, K = list.map((x) => kpis(x.rec)), t = (c) => +uT.fromSI(c).toFixed(1);
   return [
     ['Type', ...list.map((x) => TYPE_LABEL[x.s.type])],
-    ['Verdict', ...list.map((x) => VERDICT[x.rec.sum.res.verdict])],
+    ['Screening status (Level 1)', ...list.map((x) => screening(x.rec).overall.s)],
+    ['Thermal verdict', ...list.map((x) => VERDICT[x.rec.sum.res.verdict])],
     [`Max rack inlet (${uT.label})`, ...K.map((k) => t(k.maxInlet))], [`Max server inlet (${uT.label})`, ...K.map((k) => t(k.maxServer))],
     ['RCI HI (%)', ...K.map((k) => +Math.max(0, k.rciHi).toFixed(1))], ['RTI (%)', ...K.map((k) => +k.rti.toFixed(1))],
     ['Airflow ratio', ...K.map((k) => +k.ar.toFixed(3))], ['Units running', ...K.map((k) => k.running)], [`Airflow per unit (${uQ.label})`, ...K.map((k) => +uQ.fromSI(k.qEach).toFixed(DEC[sys].Q))],
@@ -2158,7 +2161,7 @@ function sheets(list, active, sys, meta, kind = 'full', assess = null) {
     return { name: sheetName(n + 1, x.s.name), head: [0], widths: [36, 18, 18, 18, 16, 16], rows: [[`S${n + 1}. ${x.s.name} – ${TYPE_LABEL[x.s.type]}`], [REPORT_FOOT], ...(r.example ? [[`Results source: precomputed worked example (generated ${r.example.generated}, solver build ${r.example.build}, identical inputs)`]] : []),
       [{ v: 'Result', b: true }, { v: 'Value', b: true }, { v: 'Unit', b: true }], ...resultTable(r, sys),
       ...(assess ? (() => { const e = assess(r); return [[], [{ v: `Engineering assessment (Level 2): ${STATUS_TEXT[e.overall]}`, b: true }], [{ v: 'Item', b: true }, { v: 'Status', b: true }, { v: 'Finding', b: true }, { v: 'Recommended investigation', b: true }],
-        ...e.items.map((it) => [it.label, STATUS_TEXT[it.status], it.finding, it.action ?? '']), ['Production solver; time-step sensitivity not assessed. Margins are preliminary screening policies.']]; })() : []),
+        ...e.items.map((it) => [it.label, STATUS_TEXT[it.status], it.finding, it.action ?? '']), [{ v: 'Limitations for this decision', b: true }], ...limitations(e, belowRecommendation(2, r.mode)).map((t) => [t]), ['Margins are preliminary screening policies, not numerical uncertainty.']]; })() : []),
       ...(diff.length ? [[], [{ v: `Inputs changed vs ${ref.s.name}`, b: true }, { v: ref.s.name, b: true }, { v: x.s.name, b: true }, { v: 'Unit', b: true }], ...diff] : []),
       ...(r.sum.hints.length ? [[], [{ v: 'Engineering observations', b: true }], ...r.sum.hints.map((h, i) => [`${i + 1}. ${h.text}`])] : []),
       [], [{ v: 'Hottest servers', b: true }], [{ v: 'No.', b: true }, { v: 'Rack', b: true }, { v: 'Server', b: true }, { v: 'Height', b: true }, { v: `Inlet (${uT.label})`, b: true }, { v: 'Load (kW)', b: true }], ...hottestServers(r, sys, full ? 10 : 5),
@@ -2275,10 +2278,10 @@ async function openReport(list, active, sys, meta, opts = {}) {
     const r = x.rec, ref = list[0], diff = n > 0 ? inputDiff(r.inp, ref.rec.inp, sys) : [];
     const base = x.s.type === 'mitigation' ? list.find((y) => y.s.id === x.s.baseId) : null;
     let h = `<h2 class="newp">${n + 3}. Scenario S${n + 1}: ${esc(x.s.name)} – ${esc(TYPE_LABEL[x.s.type])}</h2>
-<div class="disc ${verdictCls(r.sum.res.verdict)}"><b>${VERDICT[r.sum.res.verdict]}</b> · max rack inlet ${tF(r.sum.res.maxInlet)} · max server inlet ${tF(kpis(r).maxServer)} · criterion ${esc(limitsOf(r.inp).name)} · ${r.result.converged ? `converged in ${r.result.steps} steps` : 'NOT converged'}</div>
+<div class="disc ${verdictCls(r.sum.res.verdict)}"><b>Thermal ${VERDICT[r.sum.res.verdict]}</b> · screening ${screening(r).overall.s} (${screeningText(screening(r))}) · max rack inlet ${tF(r.sum.res.maxInlet)} · max server inlet ${tF(kpis(r).maxServer)} · criterion ${esc(limitsOf(r.inp).name)} · ${r.result.converged ? `converged in ${r.result.steps} steps` : 'NOT converged'}</div>
 ${full && diff.length ? `<h3>Inputs changed vs S1 ${esc(ref.s.name)}</h3>${tb(diff, ['Input', ref.s.name, x.s.name, 'Unit'])}` : ''}
 <h3>Results</h3>${tbv(resultTable(r, sys), ['Result', 'Value', 'Unit'])}
-${opts.assess ? (() => { const e = opts.assess(r); return `<h3>Engineering assessment (Level 2): ${STATUS_TEXT[e.overall]}</h3>${tb(e.items.map((it) => [it.label, STATUS_TEXT[it.status], it.finding + (it.location ? ` · ${it.location}` : ''), it.action ?? '']), ['Item', 'Status', 'Finding', 'Recommended investigation'])}<p class="sub">Production solver; time-step sensitivity not assessed. Margins (preliminary screening policies, not numerical uncertainty): thermal ${opts.margins.thermal} K, airflow ${Math.round(opts.margins.airflow * 100)} %, capacity ${Math.round(opts.margins.capacity * 100)} %, recirculation ${Math.round(opts.margins.recirc * 100)} %, bypass ${Math.round(opts.margins.bypass * 100)} %.</p>`; })() : ''}
+${opts.assess ? (() => { const e = opts.assess(r); return `<h3>Engineering assessment (Level 2): ${STATUS_TEXT[e.overall]}</h3>${tb(e.items.map((it) => [it.label, STATUS_TEXT[it.status], it.finding + (it.location ? ` · ${it.location}` : ''), it.action ?? '']), ['Item', 'Status', 'Finding', 'Recommended investigation'])}<p class="sub"><b>Limitations for this decision:</b> ${limitations(e, belowRecommendation(2, r.mode)).join(' ')}</p><p class="sub">Margins (preliminary screening policies, not numerical uncertainty): thermal ${opts.margins.thermal} K, airflow ${Math.round(opts.margins.airflow * 100)} %, capacity ${Math.round(opts.margins.capacity * 100)} %, recirculation ${Math.round(opts.margins.recirc * 100)} %, bypass ${Math.round(opts.margins.bypass * 100)} %.</p>`; })() : ''}
 ${fig(++fn, `${x.s.name}: temperature, plan at 1.2 m`, mapImage(r, 'plan', 1.2, sys, 1))}
 ${full && r.sum.worstRow?.length ? `<h3>Rack inlets, hottest row (row ${r.sum.worstRow[0].row + 1})</h3>${inletChartSvg([{ name: x.s.name, vals: r.sum.worstRow.map((k) => k.tIn) }], r.sum.worstRow.map((k) => k.id), limitsOf(r.inp), sys)}${(() => { const sm = serverMapSvg(r, r.sum.worstRow[0].row, sys); return sm ? `<figure>${sm}<figcaption>Figure ${++fn}. ${esc(x.s.name)}: server inlet temperatures on the rack fronts, row ${r.sum.worstRow[0].row + 1}</figcaption></figure>` : ''; })()}` : ''}
 <h3>Hottest servers</h3>${tbv(hottestServers(r, sys, full ? 10 : 5), ['No.', 'Rack', 'Server', 'Height', `Inlet (${uTl})`, 'Load (kW)'])}`;
@@ -2299,7 +2302,7 @@ ${same ? `<h3>Rack inlet temperature, all racks</h3>${inletChartSvg(cmpL.map((y)
 ${cmpL.slice(1).map((y) => fig(++fn, `ΔT = ${y.s.name} − ${ref.s.name}, plan at 1.2 m (blue cooler, red warmer, ±4 K)`, mapImage(y.rec, 'plan', 1.2, sys, 0, null, { kind: 'dT', at: (a, b2, c) => sampleT(y.rec.field, a, b2, c) - sampleT(ref.rec.field, a, b2, c), lo: -4, hi: 4, bands: 16 }))).join('')}`; })() : '';
   const contHtml = opts.compare ? `<h2>${sn++}. Containment comparison</h2><p class="sub">${esc(opts.compare.mode)} grid; same hall, loads and airflow.</p>${tbv(opts.compare.rows.map(({ cont, rec: c }) => [CONT_SHORT[cont], tF(c.sum.res.maxInlet), `${fmtN(Math.max(0, c.sum.res.rciHi), 0)} %`, `${fmtN(c.sum.res.rti, 0)} %`, `${fmtN(c.sum.res.recircAvg * 100, 0)} %`, VERDICT[c.sum.res.verdict], c.result.converged ? 'yes' : 'no']), ['Containment', 'Max inlet', 'RCI HI', 'RTI', 'Recirculation', 'Verdict', 'Converged'])}` : '';
   const findings = list.map((x, n) => { const r = x.rec, k = kpis(r), lim = limitsOf(r.inp), low = r.sum.lowDP?.length ?? 0;
-    return `<li><b>S${n + 1} ${esc(x.s.name)}: ${VERDICT[r.sum.res.verdict]}${opts.assess ? ` · engineering assessment ${STATUS_TEXT[opts.assess(r).overall]}` : ''}</b> · max server inlet ${tF(k.maxServer)} (limit ${tF(lim.recMax)} recommended, ${tF(lim.allMax)} allowable) · hottest rack ${esc(r.sum.res.worst?.id ?? '–')} · RCI HI ${fmtN(Math.max(0, k.rciHi), 0)} % · airflow ratio ${fmtN(k.ar, 2)}${low ? ` · ${low} rack${low > 1 ? 's' : ''} with the hot side above the cold side` : ''}${r.result.converged ? '' : ` · <b>not converged</b>${numericalAssessment(r.model, r.result).failed.length ? ` (${numericalAssessment(r.model, r.result).failed.join(', ').toLowerCase()})` : ''}`}${r.inp.containment !== 'none' && !numericalAssessment(r.model, r.result).pressureOk ? ` · rack pressure: trend only (${numericalAssessment(r.model, r.result).resolved ? 'not converged' : 'aisle under-resolved'})` : ''}</li>`; }).join('');
+    return `<li><b>S${n + 1} ${esc(x.s.name)}: thermal ${VERDICT[r.sum.res.verdict]} · screening ${screening(r).overall.s}${opts.assess ? ` · engineering assessment ${STATUS_TEXT[opts.assess(r).overall]}` : ''}</b> · max server inlet ${tF(k.maxServer)} (limit ${tF(lim.recMax)} recommended, ${tF(lim.allMax)} allowable) · hottest rack ${esc(r.sum.res.worst?.id ?? '–')} · RCI HI ${fmtN(Math.max(0, k.rciHi), 0)} % · airflow ratio ${fmtN(k.ar, 2)}${low ? ` · ${low} rack${low > 1 ? 's' : ''} with the hot side above the cold side` : ''}${r.result.converged ? '' : ` · <b>not converged</b>${numericalAssessment(r.model, r.result).failed.length ? ` (${numericalAssessment(r.model, r.result).failed.join(', ').toLowerCase()})` : ''}`}${r.inp.containment !== 'none' && !numericalAssessment(r.model, r.result).pressureOk ? ` · rack pressure: trend only (${numericalAssessment(r.model, r.result).resolved ? 'not converged' : 'aisle under-resolved'})` : ''}</li>`; }).join('');
   const findHtml = `<div class="disc find"><h3>Summary of findings</h3><ul>${findings}</ul></div>`;
   const bodyHtml0 = `<h2>1. Design basis and assumptions</h2>${tb(basisRows(rec, sys), ['Item', 'Basis'])}<p class="sub">Detailed model assumptions in Appendix B; every input of each scenario in its section and in Appendix A.</p>
 <h2>2. Scenarios</h2>${list.length > 1 ? tbv(kpiRows(list, sys), ['Parameter', ...list.map((x, n) => `S${n + 1} ${x.s.name}`)]) : `<p>One scenario: ${esc(list[0].s.name)}.</p>`}

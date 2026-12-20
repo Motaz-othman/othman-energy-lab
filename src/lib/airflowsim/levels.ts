@@ -7,6 +7,8 @@
 import type { FfdModel, GridMode, HallInput } from './ffdmodel';
 import { foamExportRestriction, openFoamCase } from './openfoam';
 import { inputKey, type ExportRecord } from './project';
+import { limitsOf } from './metrics';
+import { numericalAssessment } from './assessment';
 
 export type Level = 1 | 2 | 3;
 export const LEVELS: Level[] = [1, 2, 3];
@@ -54,3 +56,29 @@ export function readiness(model: FfdModel | null, problems: string[]): Readiness
   if (model.gap) return { state: 'note', text: 'Ready with note: rack-gap flow not represented' };
   return { state: 'ready', text: 'Ready · check passes' };
 }
+
+/** Level 1 screening statuses of one run: the three checks the Preliminary screening panel shows, and the overall
+ *  status (the worst of them). Same rules as the panel, which reads them from here, so the record cannot disagree. */
+export type ScreenCls = 'ok' | 'warn' | 'bad' | 'na';
+export type ScreenItem = { s: string; c: ScreenCls };
+export type Screening = { thermal: ScreenItem; pressure: ScreenItem; numerical: ScreenItem; overall: ScreenItem };
+const SCREEN_TOL = 0.02;
+const SEV: Record<ScreenCls, number> = { na: -1, ok: 0, warn: 1, bad: 2 };
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function screening(rec: { inp: HallInput; model: any; result: any; sum: any }): Screening {
+  const { inp, model, result, sum } = rec, c = limitsOf(inp);
+  const S: { tIn: number }[] = sum.servers ?? [], K: { tIn: number }[] = sum.racks;
+  const thermal: ScreenItem = S.some((x) => x.tIn > c.allMax) || K.some((k) => k.tIn > c.allMax) ? { s: 'FAIL', c: 'bad' }
+    : model.flow.ar < 1 && model.standby === 0 ? { s: 'FAIL', c: 'bad' }
+      : S.some((x) => x.tIn > c.recMax) || K.some((k) => k.tIn > c.recMax) ? { s: 'ABOVE REC.', c: 'warn' } : { s: 'PASS', c: 'ok' };
+  const na = numericalAssessment(model, result), cont = inp.containment !== 'none';
+  const pressure: ScreenItem = !cont ? { s: 'N/A', c: 'na' } : (sum.lowDP?.length ?? 0) > 0 || !na.pressureOk ? { s: 'CHECK', c: 'warn' } : { s: 'PASS', c: 'ok' };
+  const hl = result.history?.[result.history.length - 1];
+  const balOk = !!hl && Math.abs(hl.heat - 1) <= SCREEN_TOL && hl.imbalance <= SCREEN_TOL;
+  const numerical: ScreenItem = na.converged && balOk ? { s: 'PASS', c: 'ok' } : { s: 'CHECK', c: 'warn' };
+  const worst = [thermal, pressure, numerical].reduce((a, x) => (SEV[x.c] > SEV[a.c] ? x : a), { s: '', c: 'na' as ScreenCls });
+  const overall: ScreenItem = worst.c === 'bad' ? { s: 'FAIL', c: 'bad' } : worst.c === 'warn' ? { s: 'CHECK', c: 'warn' } : { s: 'PASS', c: 'ok' };
+  return { thermal, pressure, numerical, overall };
+}
+/** Short text of the three screening checks, for the analysis record. */
+export const screeningText = (x: Screening) => `Thermal ${x.thermal.s} · Pressure ${x.pressure.s} · Numerical ${x.numerical.s}`;
