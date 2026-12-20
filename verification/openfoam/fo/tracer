@@ -1,0 +1,12 @@
+FoamFile { version 2.0; format ascii; class volScalarField; location "0"; object @NAME@; }
+// passive exhaust-air tracer (verification diagnostic only): 1 at every rack exhaust, 0 in the supply air
+dimensions      [0 0 0 0 0 0 0];
+internalField   uniform 0;
+boundaryField
+{
+    walls           { type zeroGradient; }
+    "fwu_.*"        { type fixedValue; value uniform 0; }
+    "return_.*"     { type inletOutlet; inletValue uniform 0; value uniform 0; }
+    "rack_front_.*" { type zeroGradient; }
+    "rack_back_.*"  { type fixedValue; value uniform 1; }
+}

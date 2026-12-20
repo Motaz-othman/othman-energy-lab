@@ -1,0 +1,72 @@
+    // Diagnostics only (no effect on the flow or temperature): native face fluxes and passive exhaust tracers.
+    // Each iteration, from the fields of the last completed iteration (the ones written at a write time):
+    //   phiHc   convective energy flux with the solver's own div(phi,h) interpolation, W along Sf
+    //   phiHd   diffusive energy flux -alphaEff_f snGrad(h) |Sf| (the solver's laplacian(alphaEff,h)), W along Sf;
+    //           alphaEff = laminar alpha + alphat after any panelAlphat scaling, i.e. the energy equation's own
+    //   s       exhaust tracer: 1 at every rack exhaust, 0 at the fan wall units; the energy equation's diffusivity
+    //   sA      the same with no turbulent diffusivity in the porous zones: crosses the containment by advection only
+    //   phi<s>c, phi<s>d   the tracers' convective / diffusive fluxes, kg/s along Sf
+    // The flux fields are written explicitly at write times, consistent with the phi, h, s written there; the
+    // tracers are then advanced one iteration on the current mass flux (same bounded convection scheme as h).
+    nativeFluxes
+    {
+        type            coded;
+        libs            (utilityFunctionObjects);
+        name            nativeFluxes;
+        codeInclude
+        #{
+            #include "fvc.H"
+            #include "fvm.H"
+            #include "fvMatrices.H"
+        #};
+        codeOptions
+        #{
+            -I$(LIB_SRC)/finiteVolume/lnInclude -I$(LIB_SRC)/meshTools/lnInclude
+        #};
+        codeExecute
+        #{
+            const fvMesh& m = mesh();
+            const surfaceScalarField& phi = m.lookupObject<surfaceScalarField>("phi");
+            const volScalarField& he = m.lookupObject<volScalarField>("h");
+            const volScalarField& at = m.lookupObject<volScalarField>("alphat");
+            const volScalarField aEff("aEffDiag", at + dimensionedScalar("aLam", at.dimensions(), @ALAM@));
+            volScalarField aAdv("aAdvDiag", aEff);
+            const wordList zones({@ZONES@});
+            forAll(zones, z) { for (const label c : m.cellZones()[m.cellZones().findZoneID(zones[z])]) aAdv[c] = @ALAM@; }
+            const wordList tr({"s", "sA"});
+            forAll(tr, q)
+            {
+                if (!m.foundObject<volScalarField>(tr[q]))
+                    regIOobject::store(new volScalarField(IOobject(tr[q], m.time().timeName(), m, IOobject::MUST_READ, IOobject::AUTO_WRITE), m));
+            }
+            DynamicList<word> names;
+            auto put = [&](const word& n, const tmp<surfaceScalarField>& f)
+            {
+                if (m.foundObject<surfaceScalarField>(n)) m.lookupObjectRef<surfaceScalarField>(n) = f;
+                else regIOobject::store(new surfaceScalarField(IOobject(n, m.time().timeName(), m, IOobject::NO_READ, IOobject::NO_WRITE), f));
+                names.append(n);
+            };
+            const surfaceScalarField magSf(m.magSf());
+            put("phiHc", fvc::flux(phi, he, "div(phi,h)"));
+            put("phiHd", -fvc::interpolate(aEff)*fvc::snGrad(he)*magSf);
+            forAll(tr, q)
+            {
+                const volScalarField& s = m.lookupObject<volScalarField>(tr[q]);
+                const volScalarField& D = (q == 0 ? aEff : aAdv);
+                put("phi" + tr[q] + "c", fvc::flux(phi, s, "div(phi,h)"));
+                put("phi" + tr[q] + "d", -fvc::interpolate(D)*fvc::snGrad(s)*magSf);
+            }
+            if (m.time().writeTime())
+            {
+                for (const word& n : names) m.lookupObject<surfaceScalarField>(n).write();
+            }
+            forAll(tr, q)
+            {
+                volScalarField& s = m.lookupObjectRef<volScalarField>(tr[q]);
+                const volScalarField& D = (q == 0 ? aEff : aAdv);
+                fvScalarMatrix sEqn(fvm::div(phi, s, "div(phi,h)") - fvm::laplacian(D, s));
+                sEqn.relax(0.7);
+                sEqn.solve();
+            }
+        #};
+    }

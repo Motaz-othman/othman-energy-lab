@@ -19,16 +19,24 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # round 3 = V1 closure (rounds 1-2 done: base, upwind, refine, low, open, std, sst, sst-refine, refine2, std-refine)
-          # k-epsilon 4x continued from its saved iteration 6000 (run 50532496302), not repeated
-          - { variant: refine2-cont, spec: refine2+parallel,     case: V1, grid: quick, end: 30000, resume_run: '50532496302', resume_artifact: openfoam-refine2, resume_time: '6000' }
-          # SST 4x: mesh sensitivity of SST (2x done)
-          - { variant: sst-refine2,  spec: sst+refine2+parallel, case: V1, grid: quick, end: 12000 }
+          # round 4 = panel-diffusion diagnostic (V1 closure section 15; approved 2026-12-20). Rounds 1-3 done.
+          # Every job: native face fluxes and passive exhaust tracers (fluxes). 2x jobs continue the round-1/2 fields
+          # at iteration 6000 (k-epsilon: run 50531508150, SST: run 50532496302) for 8000 iterations, averaged over the
+          # last 4000 (the tracers start from zero at the continuation). 4x only if the approved conditions are met.
+          - { variant: p0-smoke,       spec: fluxes+panelalpha,                 case: V1, grid: quick, end: 50, write: 25 }
+          - { variant: p1-ke2-base,    spec: refine+fluxes,                     case: V1, grid: quick, end: 14000, avg_from: '10000', resume_run: '50531508150', resume_artifact: openfoam-refine,     resume_time: '6000' }
+          - { variant: p2-ke2-open,    spec: refine+fluxes+panelalpha,          case: V1, grid: quick, end: 14000, avg_from: '10000', resume_run: '50531508150', resume_artifact: openfoam-refine,     resume_time: '6000' }
+          - { variant: p3-ke2-zero,    spec: refine+fluxes+panelalpha0,         case: V1, grid: quick, end: 14000, avg_from: '10000', resume_run: '50531508150', resume_artifact: openfoam-refine,     resume_time: '6000' }
+          - { variant: p4-sst2-base,   spec: sst+refine+fluxes,                 case: V1, grid: quick, end: 14000, avg_from: '10000', resume_run: '50532496302', resume_artifact: openfoam-sst-refine, resume_time: '6000' }
+          - { variant: p5-sst2-open,   spec: sst+refine+fluxes+panelalpha,      case: V1, grid: quick, end: 14000, avg_from: '10000', resume_run: '50532496302', resume_artifact: openfoam-sst-refine, resume_time: '6000' }
+          - { variant: p6-sst2-zero,   spec: sst+refine+fluxes+panelalpha0,     case: V1, grid: quick, end: 14000, avg_from: '10000', resume_run: '50532496302', resume_artifact: openfoam-sst-refine, resume_time: '6000' }
     env:
       RUN: verification/openfoam/run/${{ matrix.variant }}
       VARIANT: ${{ matrix.variant }}
       GRID: ${{ matrix.grid }}
       END_TIME: ${{ matrix.end }}
+      WRITE_INTERVAL: ${{ matrix.write }}
+      AVG_FROM: ${{ matrix.avg_from }}
       SOLVER_BUDGET_MIN: 290
     steps:
       - uses: actions/checkout@v4

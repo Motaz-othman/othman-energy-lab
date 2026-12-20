@@ -1,0 +1,26 @@
+    // Diagnostic assumption (verification only, V1 closure section 15): turbulent heat diffusivity alphat in each
+    // porous containment zone multiplied by a fixed factor (@MODE@). buoyantSimpleFoam recomputes alphat from nut in
+    // turbulence->correct() at the end of every iteration; function objects run at the start of the next iteration,
+    // before the energy equation, so the factor applies to every energy solve and to nothing else. Momentum, k,
+    // epsilon/omega, nut and the porosity (airflow resistance, leakage area) are untouched.
+    panelAlphat
+    {
+        type            coded;
+        libs            (utilityFunctionObjects);
+        name            panelAlphat;
+        codeExecute
+        #{
+            volScalarField& at = mesh().lookupObjectRef<volScalarField>("alphat");
+            const wordList zones({@ZONES@});
+            const scalarList fac({@FACS@});
+            label n = 0;
+            forAll(zones, z)
+            {
+                const label zi = mesh().cellZones().findZoneID(zones[z]);
+                if (zi < 0) FatalErrorInFunction << "no cellZone " << zones[z] << exit(FatalError);
+                for (const label c : mesh().cellZones()[zi]) { at[c] *= fac[z]; ++n; }
+            }
+            at.correctBoundaryConditions();
+            if (mesh().time().timeIndex() % 500 == 0) Info<< "panelAlphat: alphat scaled in " << n << " porous-zone cells" << endl;
+        #};
+    }
