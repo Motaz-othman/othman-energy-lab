@@ -53,8 +53,17 @@ function readCrumbs(inner, pagePath, h1) {
   return list;
 }
 
-const FONT_CONTENT = 'https://fonts.googleapis.com/css2?family=Manrope:wght@400..800&display=swap';
 const FONT_TOOL = 'https://fonts.googleapis.com/css2?family=Manrope:wght@400..800&family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap';
+// self-hosted fonts (tools/fonts.mjs): same files as Google Fonts, same origin, with metric-matched fallback faces so the
+// font swap does not reflow the page. The latin files a page needs first are preloaded. The airflow page keeps the
+// Google Fonts links it had (its work is managed separately).
+const FONT_FILES = fs.readdirSync(path.join(PUB, 'shared/fonts'));
+const fontFile = re => { const f = FONT_FILES.find(n => re.test(n)); if (!f) throw new Error('site-chrome: font file missing ' + re); return f; };
+const preload = f => `<link rel="preload" href="/shared/fonts/${f}" as="font" type="font/woff2" crossorigin>`;
+const SELF_FONTS = {
+  content: preload(fontFile(/^manrope-.*-latin-v/)) + '<link rel="stylesheet" href="/shared/css/fonts.css">',
+  tool: preload(fontFile(/^barlow-400-latin-v/)) + preload(fontFile(/^barlow-semi-condensed-600-latin-v/)) + '<link rel="stylesheet" href="/shared/css/fonts.css">',
+};
 // page-transition opt-in, inline: Chrome skips a cross-document view transition when the opt-in is only in an external
 // stylesheet (tested: 0 of 5 navigations with the rule only in chrome.css, 5 of 5 with it inline). Animation rules stay in chrome.css.
 const VT_OPTIN = '<style>@view-transition{navigation:auto}@media (prefers-reduced-motion:reduce){@view-transition{navigation:none}}</style>';
@@ -90,8 +99,8 @@ function stamp(file) {
 
   // head additions (the home page inlines chrome.css and loads Manrope itself)
   const head = kind === 'home' ? SPECULATION
-    : `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>` +
-      `<link rel="stylesheet" href="${kind === 'tool' ? FONT_TOOL : FONT_CONTENT}"><link rel="stylesheet" href="/shared/css/chrome.css">${kind === 'content' ? '<link rel="stylesheet" href="/shared/css/platform-tokens.css">' + (LESSON.test(h) ? '' : '<link rel="stylesheet" href="/shared/css/platform.css">') : kind === 'tool' && !AIRFLOW.test(p) ? '<link rel="stylesheet" href="/shared/css/tool-platform.css">' : ''}${VT_OPTIN}${SPECULATION}`;
+    : (AIRFLOW.test(p) ? `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="${FONT_TOOL}">` : SELF_FONTS[kind]) +
+      `<link rel="stylesheet" href="/shared/css/chrome.css">${kind === 'content' ? '<link rel="stylesheet" href="/shared/css/platform-tokens.css">' + (LESSON.test(h) ? '' : '<link rel="stylesheet" href="/shared/css/platform.css">') : kind === 'tool' && !AIRFLOW.test(p) ? '<link rel="stylesheet" href="/shared/css/tool-platform.css">' : ''}${VT_OPTIN}${SPECULATION}`;
   h = h.replace('</head>', head + '\n</head>');
 
   // skip link and its target

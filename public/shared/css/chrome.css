@@ -16,7 +16,7 @@
 }
 
 /* ---------- header ---------- */
-.oel-head,.oel-foot,#oel-search{font:16px/1.55 Manrope,"Segoe UI",Arial,sans-serif;-webkit-font-smoothing:antialiased;letter-spacing:0}
+.oel-head,.oel-foot,#oel-search{font:16px/1.55 Manrope,"Manrope Fallback","Manrope Fallback R","Segoe UI",Arial,sans-serif;-webkit-font-smoothing:antialiased;letter-spacing:0}
 .oel-head *,.oel-foot *,#oel-search *{box-sizing:border-box}
 .oel-head{background:#071624;color:#f8fcff;border-bottom:1px solid #ffffff29;position:relative;z-index:40;view-transition-name:oel-head}
 .oel-head :focus-visible,.oel-foot :focus-visible,#oel-search :focus-visible,.oel-skip:focus-visible{outline:3px solid #df8242;outline-offset:3px}
@@ -82,7 +82,7 @@ body:has(.af-m)>.oel-head,body:has(.af-m)>.oel-foot{display:none!important}
 /* an open menu stays above fixed page controls (tool buttons, the Inputs/Results button) */
 .oel-head:has(.oel-nav.open),.oel-head:has(.oel-dd.open){z-index:90}
 
-.oel-skip{position:absolute;left:12px;top:-60px;z-index:60;background:#79e1db;color:#072233;padding:10px 14px;font:700 16px Manrope,"Segoe UI",Arial,sans-serif;text-decoration:none}
+.oel-skip{position:absolute;left:12px;top:-60px;z-index:60;background:#79e1db;color:#072233;padding:10px 14px;font:700 16px Manrope,"Manrope Fallback","Manrope Fallback R","Segoe UI",Arial,sans-serif;text-decoration:none}
 .oel-skip:focus{top:12px}
 
 /* ---------- footer ---------- */
@@ -103,7 +103,7 @@ html[data-kind=home] .oel-foot{margin-top:0}
 #oel-search .oel-srow{display:flex;align-items:center;justify-content:space-between}
 #oel-search label{font-size:20px;font-weight:700;margin:0}
 #oel-close{font-family:inherit;font-size:29px;line-height:1;padding:0;width:44px;height:44px;background:none;border:0;cursor:pointer;color:inherit}
-#oel-q{font:16px Manrope,"Segoe UI",Arial,sans-serif;width:100%;padding:12px;margin:12px 0;border:1px solid #7893a4;border-radius:0;color:#0b2539;background:#fff}
+#oel-q{font:16px Manrope,"Manrope Fallback","Manrope Fallback R","Segoe UI",Arial,sans-serif;width:100%;padding:12px;margin:12px 0;border:1px solid #7893a4;border-radius:0;color:#0b2539;background:#fff}
 #oel-count{color:#506a77;font-size:13px}
 #oel-matches{list-style:none;padding:0;margin:12px 0 0;overflow:auto;max-height:48vh}
 #oel-matches a{display:block;border-top:1px solid #d5dfe4;padding:12px 4px;font-weight:700;color:#0b2539;text-decoration:none}
@@ -148,7 +148,7 @@ html[data-kind=home] .oel-foot{margin-top:0}
 /* ---------- general content pages: the home page's light palette and Manrope ----------
    Engineering tools keep their compact fonts and their dark mode until each tool is reviewed. */
 html.eng[data-kind=content]{
-  --font:Manrope,"Segoe UI",Arial,sans-serif; --cond:var(--font); --mono:var(--font);
+  --font:Manrope,"Manrope Fallback","Manrope Fallback R","Segoe UI",Arial,sans-serif; --cond:var(--font); --mono:var(--font);
   --bg:#f4f8f9; --surface:#ffffff; --border:#d5dfe4; --text:#0b2539; --text2:#445e71; --muted:#5d7383;
   --brand:#007171; --brand-ink:#006262; --navy:#071624; --navy2:#102b3e; --accent:#007171;
   color-scheme:light;
