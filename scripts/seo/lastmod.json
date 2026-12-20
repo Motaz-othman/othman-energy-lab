@@ -1,6 +1,6 @@
 {
   "/": {
-    "hash": "872821f1d596f2b3",
+    "hash": "c19e7295dfdeb82f",
     "lastmod": "2026-12-20"
   },
   "/about/": {
@@ -48,7 +48,7 @@
     "lastmod": "2026-12-20"
   },
   "/benchmarks/": {
-    "hash": "73f873d68e8dff8e",
+    "hash": "dce05251f9a73080",
     "lastmod": "2026-12-20"
   },
   "/contact/": {
@@ -64,12 +64,12 @@
     "lastmod": "2026-12-19"
   },
   "/data-centers/benchmarks/": {
-    "hash": "7cb2a5bdeba46545",
-    "lastmod": "2026-12-13"
+    "hash": "9f60cdb48aed4485",
+    "lastmod": "2026-12-20"
   },
   "/data-centers/cooling-plant/": {
-    "hash": "e581bb3e9da87d46",
-    "lastmod": "2026-12-19"
+    "hash": "b5af2785d310b5da",
+    "lastmod": "2026-12-20"
   },
   "/data-centers/low-carbon-cooling/": {
     "hash": "109d49f85aa9c36e",
@@ -116,7 +116,7 @@
     "lastmod": "2026-12-20"
   },
   "/tools/": {
-    "hash": "fa35db683aead748",
+    "hash": "0bfd005328849c4f",
     "lastmod": "2026-12-20"
   }
 }
