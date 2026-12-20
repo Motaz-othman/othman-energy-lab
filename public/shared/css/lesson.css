@@ -31,6 +31,10 @@ body.lv2{background:var(--surface);--lmuted:color-mix(in srgb,var(--muted) 72%,v
 .lv>p,.lv>ul,.lv>ol,.lv>.k{max-width:880px}
 .lv p,.lv li{font-size:inherit;line-height:inherit;color:inherit;margin:0 0 .85em}
 .lv ul,.lv ol{padding-left:1.3em}
+.lv ul.pts{list-style:none;padding:0;margin:0 0 .85em}
+.lv ul.pts>li{position:relative;padding-left:1.15em;margin:0 0 .45em}
+.lv ul.pts>li::before{content:"";position:absolute;left:.1em;top:.68em;width:.38em;height:.38em;background:var(--brand);border-radius:1px}
+.lv>ul.pts{max-width:880px}
 .lv a:not(.btn){color:var(--brand-ink);text-underline-offset:2px}
 .lv .crumbs{font-size:13.5px;color:var(--lmuted);margin:0 0 8px}
 .lv h1{font-size:clamp(28px,3.1vw,38px);line-height:1.15;letter-spacing:-.01em;color:var(--text);margin:0 0 6px}
@@ -46,6 +50,7 @@ body.lv2{background:var(--surface);--lmuted:color-mix(in srgb,var(--muted) 72%,v
 .lv .sp{display:flow-root;margin:20px 0 6px}
 .lv .sp>.sp-t{float:left;width:calc(40% - 22px);margin-right:22px}
 .lv .sp>.lfig{float:right;width:calc(60% - 22.5px);margin:4px 0 22px 22px}
+.lv .sp>.sp-b{clear:left}
 .lv .sp>.sp-b>*{max-width:880px}
 .lv .sp .k{display:flow-root}
 .lv .sp p:last-child{margin-bottom:.85em}
@@ -97,6 +102,9 @@ body.lv2{background:var(--surface);--lmuted:color-mix(in srgb,var(--muted) 72%,v
 .lv th{padding:8px 12px;text-align:left;vertical-align:bottom;font-size:14px;font-weight:700;color:var(--text);background:none;border-bottom:2px solid var(--text)}
 .lv td{padding:9px 12px;text-align:left;vertical-align:top;color:var(--text2);border-bottom:1px solid var(--border)}
 .lv table.n td:not(:first-child),.lv table.n th:not(:first-child){text-align:right}
+.lv tr.grp td{padding-top:14px;font-size:12.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--brand-ink);border-bottom:1px solid var(--border)}
+.lv .lsrc{margin:-10px 0 18px;font-size:13px;line-height:1.45;color:var(--lmuted)}
+.lv .k>ul.pts:last-child{margin-bottom:0}
 .lv tr.tot td{font-weight:700;color:var(--text);border-top:1.5px solid var(--text);border-bottom:1.5px solid var(--text)}
 .lv td.sel,.lv th.sel{background:color-mix(in srgb,var(--brand) 8%,transparent);color:var(--text);font-weight:700}
 .lv table.in td{padding:6px 10px 6px 0}

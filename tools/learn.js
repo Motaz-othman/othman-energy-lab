@@ -245,12 +245,12 @@ const LESSONS=[{n:1,slug:'step-1-basis-of-design',file:'step-1.html',title:'Step
   desc:'Data center cooling basis of design: IT load and phasing, rack density and air / liquid split, climate and free cooling, redundancy, ASHRAE limits and targets.',
   seoTitle:'Data center cooling basis of design (roadmap step 1)',
   links:{'m1':'','m1-l1':'#it-load','m1-l2':'#rack-density','m1-l3':'#climate','m1-r1':'#redundancy','m1-r2':'#temperatures','m1-r3':'#targets'},
-  thumb:'fig2.png',card:'The design inputs every later step is sized against: IT load, rack density, climate, Tier, temperatures and targets.'},
+  thumb:'fig2.png',card:'The design inputs every later step is sized against: IT load, rack density, climate, Tier, temperatures and targets.',ui:2},
  {n:2,slug:'step-2-air-distribution-containment',file:'step-2.html',title:'Step 2: Air Distribution and Containment',
   desc:'Data hall air distribution: rack airflow, air / liquid heat split, cooling units, hot and cold aisle containment, bypass and recirculation, fan wall sizing with N+1.',
   links:{'m2':'','m2-l1':'#cooling-units','m2-l2':'#fan-wall','m2-l3':'#cooling-units','m2-r1':'#air-paths','m2-r2':'#air-paths','m2-r3':'#air-paths','m2-r4':'#leaks'},
   thumb:'5A.svg',card:'Rack airflow, containment, bypass and recirculation, and the fan wall count for the 20 MW example, with an N+1 outage check.',
-  css:LESSON_CSS('heat-path')},
+  css:LESSON_CSS('heat-path'),ui:2},
  {n:3,slug:'step-3-liquid-cooling-at-the-rack',file:'step-3.html',title:'Step 3: Liquid Cooling at the Rack',
   desc:'Direct-to-chip cooling for AI racks: supply temperature and dew point margin, rack flow and pressure drop, cooling zones, pump duty, CDU selection with one unit isolated.',
   links:{'mt':'','m3-r2':'#rack-flow','m3-r4':'#liquid-racks','m3-r3':'#cdu','m4-r2':'#fluid','mt-r3':'#coolant-path'},
@@ -393,7 +393,7 @@ const lessonV2=(s,body,url,root,ld)=>{
   const lk=`<div class="lk"><a href="#references">References</a><a href="Step-${s.n}.pdf">PDF edition (A4)</a><a href="../">Roadmap overview</a></div>`;
   const short=s.title.replace(/^Step \d+:\s*/,'');
   const pv=LESSONS.find(x=>x.n===s.n-1), nx=LESSONS.find(x=>x.n===s.n+1);
-  return `${head(s.seoTitle||s.title,s.desc,url,root,`<link rel="stylesheet" href="${root}shared/css/lesson.css?v=3">\n<script type="application/ld+json">${JSON.stringify(ld)}</script>`)}
+  return `${head(s.seoTitle||s.title,s.desc,url,root,`<link rel="stylesheet" href="${root}shared/css/lesson.css?v=4">\n<script type="application/ld+json">${JSON.stringify(ld)}</script>`)}
 <body class="lv2">
 <header class="sitebar" data-root="${root}" data-page="learn"></header>
 <div class="lwrap">
@@ -408,7 +408,7 @@ ${figs(nbsp(body)).replace(H2,'<h2 id="$1"><span class="sn">$2</span> $3</h2>')}
 </div>
 <footer class="sitefoot" data-root="${root}"></footer>
 <script src="${root}shared/js/site.js"></script>
-<script src="${root}shared/js/lesson.js?v=3"></script>
+<script src="${root}shared/js/lesson.js?v=4"></script>
 </body>
 </html>
 `;

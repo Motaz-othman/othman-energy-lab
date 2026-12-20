@@ -41,7 +41,7 @@ const local = `http://127.0.0.1:${server.address().port}/`;
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'lesson-pdf-'));
 const port = 9300 + Math.floor(Math.random() * 500);
-const proc = spawn(browser, ['--headless=new', '--disable-gpu', '--no-first-run', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
+const proc = spawn(browser, ['--headless=new', '--host-resolver-rules=MAP *.googletagmanager.com 127.0.0.1, MAP *.google-analytics.com 127.0.0.1, MAP analytics.google.com 127.0.0.1, MAP *.doubleclick.net 127.0.0.1', '--disable-gpu', '--no-first-run', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
 const log = (...a) => process.env.DEBUG && console.error('[pdf]', ...a);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let target;
@@ -56,6 +56,7 @@ const send = (method, params = {}) => new Promise((res, rej) => { const id = ++s
 const evaluate = async expression => (await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })).result.value;
 
 try {
+  await send('Network.enable'); await send('Network.setBlockedURLs',{urls:['*googletagmanager.com*','*google-analytics.com*','*analytics.google.com*','*doubleclick.net*','*/_vercel/insights/*','*/_vercel/speed-insights/*']});
   await send('Page.enable');
   for (const { slug, pdf } of jobs) {
     const page = `learn/data-center-cooling-roadmap/${slug}/`;
