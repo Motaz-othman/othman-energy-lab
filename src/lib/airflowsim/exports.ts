@@ -73,6 +73,13 @@ export function readProject(text: string): { input: HallInput; mode: GridMode } 
   let o: any;
   try { o = JSON.parse(text); } catch { throw new Error('Not a JSON file.'); }
   if (!o || o.app !== 'oenergylab-airflow-simulation' || typeof o.input !== 'object') throw new Error('Not a Data Hall Airflow Simulation project file.');
+  const mode: GridMode = ['quick', 'standard', 'fine'].includes(o.mode) ? o.mode : 'quick';
+  return { input: sanitizeInput(o.input), mode };
+}
+
+/** Inputs from a project file: known keys only, each checked against the type of the default (both file versions). */
+export function sanitizeInput(raw: Record<string, unknown>): HallInput {
+  const o = { input: raw as any };
   const input: any = { ...DEFAULT_INPUT };
   const optional: Record<string, string> = { rackGaps: 'string', turbulence: 'string', trays: 'boolean', columns: 'number', rh: 'number', tRho: 'number', customMax: 'number', customRecMin: 'number', customRecMax: 'number', fanControl: 'string', margin: 'number', airPct: 'number', servers: 'number', ruPerServer: 'number', blanking: 'string' };
   for (const [k, v] of Object.entries(o.input)) {
@@ -96,6 +103,5 @@ export function readProject(text: string): { input: HallInput; mode: GridMode } 
   if (input.fanWalls !== 1 && input.fanWalls !== 2) input.fanWalls = 1;
   if (!('autoSize' in o.input)) input.autoSize = false;   // files saved before auto-size keep their hall size
   if (!('unitW' in o.input)) { input.unitW = null; if (!('fwBottom' in o.input)) input.fwBottom = 0.3; if (!('fwTop' in o.input)) input.fwTop = 3.0; }   // older files keep their fan wall
-  const mode: GridMode = ['quick', 'standard', 'fine'].includes(o.mode) ? o.mode : 'quick';
-  return { input, mode };
+  return input;
 }

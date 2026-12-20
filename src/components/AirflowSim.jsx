@@ -10,7 +10,8 @@ import { makeField, summarise, CSS_GRADIENT, T_LO, T_HI, sampleT, sampleVel, rac
 import { CLASSES, flowCheck, limitsOf, rciRating } from '../lib/airflowsim/metrics';
 import { UNITS } from '../lib/airflowsim/units';
 import { VALIDATION } from '../lib/airflowsim/validation';
-import { stl, csv, projectJson, readProject } from '../lib/airflowsim/exports';
+import { stl, csv } from '../lib/airflowsim/exports';
+import { writeProject, readProjectFile, resultStatus, decodeRun, inputKey, emptyInfo } from '../lib/airflowsim/project';
 import { openFoamCase, foamExportRestriction } from '../lib/airflowsim/openfoam';
 import { EXAMPLE_FILE, fetchExample, modelHash, sha256 } from '../lib/airflowsim/example';
 import { SCALARS, scalarAt, autoRange, cssScale, colourOf, streamlines, meshStats, pressureZones } from '../lib/airflowsim/scalars';
@@ -102,6 +103,8 @@ function Tip({ k, t }) {
 const FAIL = { none: 'None', standby: 'One unit failed, standby starts', nostandby: 'One unit failed, no standby' };
 const DEC = { SI: { L: 2, T: 1, dT: 1, Q: 2, V: 2, P: 1 }, IP: { L: 1, T: 1, dT: 1, Q: 0, V: 0, P: 1 } };
 const keyOf = (inp, mode) => JSON.stringify(inp) + '|' + mode;
+/** Saved result of a scenario that has no run in this session: its summary and status (outdated once the inputs change). */
+const savedOf = (x) => (!x.saved ? null : JSON.stringify(x.saved.input) === JSON.stringify(x.inp) ? x.saved : { ...x.saved, status: { state: 'outdated', reason: 'The inputs changed after this result was computed.', fields: false } });
 const fmtN = (v, d) => (Number.isFinite(v) ? v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
 const pct = (v, d = 0) => (Number.isFinite(v) ? `${fmtN(v * 100, d)} %` : '–');
 /** Pressure: Pa (SI) or in. w.g. (I-P). */
@@ -140,7 +143,9 @@ const idb = (() => {
 export default function AirflowSim() {
   const [sys, setSys] = useState('SI');
   // scenarios: each keeps its inputs and its last results; the inputs panel edits the active one
-  const [meta, setMeta] = useState({ project: '', docNo: '', rev: 'A', by: '', date: new Date().toISOString().slice(0, 10), history: [] });
+  const [meta, setMeta] = useState(emptyInfo);
+  // export history (saved with the project) and the assessment settings found in a project file (kept as found)
+  const [exportsLog, setExportsLog] = useState([]), analysisRef = useRef({ margins: null });
   const [scen, setScen] = useState(() => [{ id: 1, name: 'Base', type: 'normal', inp: DEFAULT_INPUT }]);
   const [act, setAct] = useState(1), [cmp, setCmp] = useState([]);
   const cur = scen.find((x) => x.id === act) ?? scen[0];
@@ -212,7 +217,7 @@ export default function AirflowSim() {
   useEffect(() => { setHdrPin(store.get('af-m-hdr') === '1'); }, []);
   // worked example: a genuine precomputed solver result (Quick grid), used only when it matches this build
   const [exLoad, setExLoad] = useState(false), exRef = useRef(null), mobile0 = useRef(null), restored = useRef(false);
-  const recOfRun = (i2, m2, result, wall, example) => { const m = buildModel(i2, m2); return { key: keyOf(i2, m2), inp: i2, mode: m2, model: m, result, field: makeField(m, result), sum: summarise(m, result), wall, ...(example ? { example } : {}) }; };
+  const recOfRun = (i2, m2, result, wall, example, extra) => { const m = buildModel(i2, m2); return { key: keyOf(i2, m2), inp: i2, mode: m2, model: m, result, field: makeField(m, result), sum: summarise(m, result), wall, ...(example ? { example } : {}), ...(extra ?? {}) }; };
   const addRec = (r) => { setRuns((list) => [r, ...list.filter((x) => x.key !== r.key)].slice(0, 16)); const k = JSON.stringify(r.inp); setScen((list) => list.map((x) => (JSON.stringify(x.inp) === k ? { ...x, rec: r } : x))); };
   const loadExample = async () => {
     if (exRef.current) return exRef.current;
@@ -227,8 +232,17 @@ export default function AirflowSim() {
   useEffect(() => {   // phone / tablet: restore the project kept on this device, else open the worked example (desktop opening unchanged)
     if (window.matchMedia(WIDE).matches) { mobile0.current = false; return; }
     mobile0.current = true;
-    idb.get('proj').catch(() => null).then((p) => {
-      const ok = p && p.v === 1 && Array.isArray(p.scen) && p.scen.length > 0;
+    idb.get('proj').catch(() => null).then(async (p) => {
+      if (p && p.v === 2 && typeof p.text === 'string') {   // project file version 2, the same as Project → Save
+        let got = null;
+        try { const o = readProjectFile(p.text); if (o.version === 2) got = { P: o.project, recs: await applyProject(o.project) }; } catch { /* unreadable: start as new */ }
+        if (got) setMTab(p.ui?.mTab || 'view');
+        restored.current = true;
+        const s0 = got && (got.P.scenarios.find((x) => x.id === got.P.settings.active) ?? got.P.scenarios[0]), kEx = keyOf(DEFAULT_INPUT, 'quick');
+        if (!got || (JSON.stringify(s0.inp) === JSON.stringify(DEFAULT_INPUT) && got.P.settings.grid === 'quick' && !got.recs.some((x) => x.key === kEx))) showExample();
+        return;
+      }
+      const ok = p && p.v === 1 && Array.isArray(p.scen) && p.scen.length > 0;   // kept by an earlier version
       if (ok) {
         setScen(p.scen); setAct(p.act); setMode(p.mode); setSys(p.sys); setLvl(p.lvl); setMTab(p.mTab || 'view'); if (p.vis) { setView(p.vis.view); setFld(p.vis.fld); setZCut(p.vis.zCut); }
         savedRef.current = JSON.stringify(p.scen.map((x) => x.inp));
@@ -239,15 +253,15 @@ export default function AirflowSim() {
       if (!ok || (JSON.stringify(s0.inp) === JSON.stringify(DEFAULT_INPUT) && p.mode === 'quick' && !(p.runs ?? []).some((u) => keyOf(u.inp, u.mode) === kEx))) showExample();
     });
   }, []);
-  useEffect(() => {   // keep the phone project on the device: inputs, workspace and the three latest own runs
+  useEffect(() => {   // keep the phone project on the device: the project file (version 2, with the current results' fields)
     if (!mobile0.current || !restored.current) return;
-    const t = setTimeout(() => {
-      const own = runs.filter((r) => !r.example).slice(0, 3).map((r) => ({ inp: r.inp, mode: r.mode, result: r.result, wall: r.wall }));
-      idb.set('proj', { v: 1, scen: scen.map(({ rec: _r, ...x }) => x), act, mode, sys, lvl, mTab, vis: { view, fld, zCut }, runs: own }).catch(() => {});
+    let live = true;
+    const t = setTimeout(async () => {
+      try { const txt = writeProject(await projState(), { fields: true }); if (live) await idb.set('proj', { v: 2, text: txt, ui: { mTab } }); } catch { /* storage full or blocked: the project stays in memory */ }
       savedRef.current = JSON.stringify(scen.map((x) => x.inp));
-    }, 500);
-    return () => clearTimeout(t);
-  }, [scen, act, mode, sys, lvl, mTab, runs, view, fld, zCut]);
+    }, 800);
+    return () => { live = false; clearTimeout(t); };
+  }, [scen, act, mode, sys, lvl, mTab, runs, view, fld, zCut, meta, exportsLog, cmp, allowFine, flowBasis]);
   const resetExample = () => {   // explicit reset: example inputs and its precomputed results (asks before replacing own inputs)
     if (JSON.stringify(inp) !== JSON.stringify(DEFAULT_INPUT) && !window.confirm(`Replace the inputs of S${scen.indexOf(cur) + 1} ${cur.name} with the worked example?`)) return false;
     setInp(DEFAULT_INPUT); setMode('quick'); showExample(); return true;
@@ -277,9 +291,11 @@ export default function AirflowSim() {
   const flow = preview?.flow ?? (() => { try { return flowCheck({ racks: inp.rows * inp.racksPerRow, pRackW: inp.pRackKW * 1000, dTserverK: inp.dT, unitsRunning: inp.unitsRun, qUnit: inp.qUnit, tSupC: inp.tSup, altM: inp.altitude, rh: inp.rh, tRhoC: inp.tRho }); } catch { return null; } })();
   const est = (m) => (counts[m] ? estimate(counts[m], m, GRID[m].maxSteps, speed) : null);
 
-  // the run shown: same inputs (this grid mode first, then any), else the latest run marked as out of date
+  // the run shown: same inputs (this grid mode first, then any), else this scenario's own last run marked as out of
+  // date; a scenario never shows another scenario's run (not run = no result)
   const exact = runs.find((r) => r.key === keyOf(inp, mode)) || runs.find((r) => JSON.stringify(r.inp) === JSON.stringify(inp));
-  const rec = exact || runs[0] || null;
+  const curSaved = !exact && cur.saved ? cur.saved : null, curSv = curSaved ? savedOf(cur) : null;
+  const rec = exact || (curSaved ? null : cur.rec) || null;
   const stale = rec && !exact;
   const model = rec && !stale ? rec.model : preview || rec?.model;
   const lim = limitsOf(rec?.inp || inp);
@@ -311,7 +327,7 @@ export default function AirflowSim() {
       const result = await h.result;
       upd(n, (j) => ({ ...j, done: true }));
       if (result.steps > 0 && width === 1) { calibrate(m.cells, sp.mode, result.ms / result.steps); setSpeed(machineFactor()); }
-      const r = { key: keyOf(sp.inp, sp.mode), inp: sp.inp, mode: sp.mode, model: m, result, field: makeField(m, result), sum: summarise(m, result), wall: performance.now() - t0 };
+      const r = { key: keyOf(sp.inp, sp.mode), inp: sp.inp, mode: sp.mode, model: m, result, field: makeField(m, result), sum: summarise(m, result), wall: performance.now() - t0, at: new Date().toISOString() };
       setRuns((list) => [r, ...list.filter((x) => x.key !== r.key)].slice(0, 16));
       const k = JSON.stringify(sp.inp);
       setScen((list) => list.map((x) => (JSON.stringify(x.inp) === k ? { ...x, rec: r } : x)));
@@ -348,7 +364,7 @@ export default function AirflowSim() {
     setAct(id);
     if (type === 'mitigation' || type === 'failure') setCmp([cur.id, id]);
   };
-  const onDup = (id) => { const o = scen.find((x) => x.id === id); const nid = nextId(); setScen((list) => [...list, { ...o, id: nid, name: `${o.name} copy`, rec: undefined, search: undefined, worst: undefined }]); setAct(nid); };
+  const onDup = (id) => { const o = scen.find((x) => x.id === id); const nid = nextId(); setScen((list) => [...list, { ...o, id: nid, name: `${o.name} copy`, rec: undefined, saved: undefined, search: undefined, worst: undefined }]); setAct(nid); };
   const onRename = (id, name) => patchScen(id, { name });
   const onDelete = (id) => { if (scen.length < 2) return; const rest = scen.filter((x) => x.id !== id); setScen(rest.map((x) => (x.baseId === id ? { ...x, baseId: rest[0].id } : x))); setCmp((c) => c.filter((x) => x !== id)); if (act === id) setAct(rest[0].id); };
   const onType = (id, type) => patchScen(id, (x) => ({ type, inp: scenarioInput(type, x.inp), ...(type === 'mitigation' && !x.baseId ? { baseId: scen.find((y) => y.id !== id)?.id } : {}) }));
@@ -407,12 +423,15 @@ The case was not exported, because it would not represent this model.`); return;
     for (const [n, t] of Object.entries(foam)) dir.file(n, t, n.startsWith('Allr') || n === 'Allclean' ? { unixPermissions: '755' } : undefined);
     dir.file('constant/triSurface/hall.stl', stl(m));
     const blob = await zip.generateAsync({ type: 'blob', platform: 'UNIX' });
-    window.downloadBlob && window.downloadBlob(blob, `airflow-simulation-openfoam-${stamp()}.zip`);
+    const file = `airflow-simulation-openfoam-${stamp()}.zip`;
+    window.downloadBlob && window.downloadBlob(blob, file);
+    let check; try { const c = JSON.parse(foam['exportCheck.json']); check = { ok: !!c.ok, racks: c.summary.racks, itKW: c.summary.itKW, equipKW: c.summary.equipKW, supply_m3s: c.summary.supply_m3s }; } catch { /* no check summary */ }
+    logExport('openfoam', file, check ? { check } : {});
   };
-  const exportStl = () => { const m = cadModel(); m && save(stl(m), `airflow-simulation-geometry-${stamp()}.stl`, 'model/stl'); };
-  const exportCsv = () => { const m = cadModel(); m && save(csv(m, rec && !stale ? rec.result.rackTin : undefined), `airflow-simulation-model-${stamp()}.csv`, 'text/csv'); };
-  const saveProject = () => save(projectJson(inp, mode), `airflow-simulation-project-${stamp()}.json`, 'application/json');
-  const openProject = (file) => file && file.text().then((t) => { try { const p = readProject(t); setInp(p.input); setMode(p.mode); setErr(''); } catch (e) { setErr(e.message); } });
+  const exportStl = () => { const m = cadModel(); if (!m) return; const file = `airflow-simulation-geometry-${stamp()}.stl`; save(stl(m), file, 'model/stl'); logExport('stl', file); };
+  const exportCsv = () => { const m = cadModel(); if (!m) return; const file = `airflow-simulation-model-${stamp()}.csv`; save(csv(m, rec && !stale ? rec.result.rackTin : undefined), file, 'text/csv'); logExport('csv', file); };
+  /** Export history entry for the active scenario (saved with the project). */
+  const logExport = (kind, file, extra = {}) => setExportsLog((l) => [...l, { at: new Date().toISOString(), kind, file, scenario: cur.id, scenarioName: cur.name, grid: rec && !stale ? rec.mode : mode, inputKey: inputKey(inp, mode), ...extra }].slice(-200));
   const repList = () => { const l = scen.map((x) => ({ s: x, rec: recOf(x) })).filter((x) => x.rec); return l.length ? l : [{ s: cur, rec }]; };
   const repName = () => `airflow-simulation-report${meta.docNo ? `-${meta.docNo.replace(/[^\w.-]+/g, '_')}` : ''}-${stamp()}`;
   const cmpIds = () => cmp.filter((id) => scen.some((x) => x.id === id && recOf(x)));
@@ -532,16 +551,66 @@ The case was not exported, because it would not represent this model.`); return;
   /* ======================= desktop workstation ======================= */
   lockRngRef.current = lockRng;
   const ready = !!(rec && !stale);
-  const pdfOf = (kind) => ready && openReport(repList(), { s: cur, rec }, sys, meta, { kind, cmp: cmpIds(), compare });
-  const xlsxOf = (kind) => ready && window.xlsxBlob && window.downloadBlob(window.xlsxBlob(sheets(repList(), { s: cur, rec }, sys, meta, kind)), `${repName()}${kind === 'summary' ? '-summary' : ''}.xlsx`);
+  const pdfOf = (kind) => { if (!ready) return; openReport(repList(), { s: cur, rec }, sys, meta, { kind, cmp: cmpIds(), compare }); logExport(`pdf-${kind}`, `${repName()} (print to PDF)`); };
+  const xlsxOf = (kind) => { if (!ready || !window.xlsxBlob) return; const file = `${repName()}${kind === 'summary' ? '-summary' : ''}.xlsx`; window.downloadBlob(window.xlsxBlob(sheets(repList(), { s: cur, rec }, sys, meta, kind)), file); logExport(`xlsx-${kind}`, file); };
   const act2 = (fn) => () => { setMenu(null); fn(); };
   const dirty = JSON.stringify(scen.map((x) => x.inp)) !== savedRef.current;
   dirtyRef.current = wide && dirty;
   const markSaved = () => { savedRef.current = JSON.stringify(scen.map((x) => x.inp)); };
-  const newProject = () => { if (dirty && !window.confirm('Discard the unsaved changes and start a new project?')) return; setScen([{ id: 1, name: 'Base', type: 'normal', inp: DEFAULT_INPUT }]); setAct(1); setCmp([]); setCompare(null); setGridChk(null); setSel(null); setMeta({ project: '', docNo: '', rev: 'A', by: '', date: new Date().toISOString().slice(0, 10), history: [] }); savedRef.current = JSON.stringify([DEFAULT_INPUT]); };
-  const saveP2 = (name) => { save(projectJson(inp, mode), name || `airflow-simulation-project-${stamp()}.json`, 'application/json'); markSaved(); };
+  const newProject = () => { if (dirty && !window.confirm('Discard the unsaved changes and start a new project?')) return; setScen([{ id: 1, name: 'Base', type: 'normal', inp: DEFAULT_INPUT }]); setAct(1); setCmp([]); setCompare(null); setGridChk(null); setSel(null); setMeta(emptyInfo()); setExportsLog([]); analysisRef.current = { margins: null }; savedRef.current = JSON.stringify([DEFAULT_INPUT]); };
+  /** Save the whole project (file version 2). fields = false: result summaries only, a much smaller file. */
+  const saveP2 = async (name, fields = true) => {
+    try { save(writeProject(await projState(), { fields }), name || `airflow-simulation-project-${stamp()}.json`, 'application/json'); markSaved(); }
+    catch (e) { setErr(`The project could not be saved: ${e.message}`); }
+  };
   const saveAs = () => { const n = window.prompt('File name', `${(meta.project || 'airflow-simulation-project').replace(/[^\w.-]+/g, '_')}-${stamp()}.json`); if (n) saveP2(/\.json$/i.test(n) ? n : `${n}.json`); };
-  const openP2 = (file) => file && file.text().then((t) => { try { const p = readProject(t); setInp(p.input); setMode(p.mode); setErr(''); setTimeout(() => { savedRef.current = JSON.stringify(scen.map((x) => (x.id === cur.id ? p.input : x.inp))); }, 0); } catch (e) { setErr(e.message); } });
+  const openP2 = (file) => file && file.text().then(async (t) => {
+    try {
+      const p = readProjectFile(t);
+      if (p.version === 1) { setInp(p.input); setMode(p.mode); setErr(''); setTimeout(() => { savedRef.current = JSON.stringify(scen.map((x) => (x.id === cur.id ? p.input : x.inp))); }, 0); return; }   // version 1: inputs of one scenario, as before
+      if (dirty && !window.confirm('Open this project and replace the current one? Unsaved changes will be lost.')) return;
+      await applyProject(p.project); setErr('');
+      if (p.dropped.length) window.alert(`Parts of the project file could not be read and were left out:\n\n${p.dropped.join('\n')}`);
+    } catch (e) { setErr(e.message); }
+  });
+  const solverHash = async () => { try { return await sha256(await wasmBytes()); } catch { return null; } };
+  /** Everything the project file holds, from the workspace state. */
+  const projState = async () => {
+    const solver = await solverHash();
+    const buildOf = async (r) => r.build ?? { solver, model: await modelHash(r.model.files, modelRunOptions(r.model)) };
+    const results = [];
+    for (const x of scen) {
+      const r = recOf(x);
+      if (r) results.push({ scenario: x.id, rec: { ...r, build: await buildOf(r) }, current: true });
+      else if (x.rec) results.push({ scenario: x.id, rec: { ...x.rec, build: await buildOf(x.rec) }, current: false });
+      else if (x.saved) { const { status: _s, ...sv } = x.saved; results.push({ scenario: x.id, saved: sv, current: false }); }
+    }
+    return { info: meta, settings: { units: sys, inputLevel: lvl, grid: mode, allowFine, flowBasis, active: act, compare: cmp, view: { view, field: fld, zCut } },
+      analysis: analysisRef.current, scenarios: scen.map(({ rec: _r, saved: _v, ...x }) => x), results, exports: exportsLog, solver, grids: GRID };
+  };
+  /** Replace the workspace with a version 2 project. Full results come back only when computed with this solver build
+   *  and model for the scenario's current inputs; every other saved result stays as a summary with its status. */
+  const applyProject = async (P) => {
+    const solver = await solverHash(), s = P.settings, scen2 = P.scenarios.map((x) => ({ ...x })), recs = [];
+    for (const r of P.results) {
+      const x = scen2.find((y) => y.id === r.scenario); if (!x) continue;
+      let mh = null; try { const m = buildModel(r.input, r.calc.grid); mh = await modelHash(m.files, modelRunOptions(m)); } catch { /* inputs this model cannot build */ }
+      const status = resultStatus(r, x.inp, { solver, model: mh });
+      if (r.fields && status.state === 'current') {
+        try { recs.push(recOfRun(r.input, r.calc.grid, decodeRun(r.fields), r.calc.wall_s != null ? r.calc.wall_s * 1000 : undefined, r.example, { at: r.at, build: r.build })); continue; } catch { /* damaged fields: keep the summary */ }
+      }
+      const { fields: _f, ...sv } = r;
+      x.saved = { ...sv, status };
+    }
+    setMeta({ ...emptyInfo(), ...P.info }); setExportsLog(P.exports); analysisRef.current = P.analysis ?? { margins: null };
+    setSys(s.units); setLvl(s.inputLevel); setMode(s.grid); setAllowFine(s.allowFine || s.grid === 'fine'); setFlowBasis(s.flowBasis);
+    if (s.view) { setView(s.view.view); setFld(s.view.field); setZCut(s.view.zCut); }
+    setRuns([]); setCompare(null); setGridChk(null); setSel(null); setPlacing(null);
+    setScen(scen2); setAct(s.active); setCmp(s.compare);
+    [...recs].reverse().forEach(addRec);
+    savedRef.current = JSON.stringify(scen2.map((x) => x.inp));
+    return recs;
+  };
   const exitWs = (e) => { if (dirty && !window.confirm('Leave the workspace? Unsaved project changes will be lost.')) e.preventDefault(); else dirtyRef.current = false; };
   const rackIdx = (id) => model?.racks.findIndex((r) => r.id === id) ?? -1;
   const elCutFor = (id) => { const w = model?.racks.find((r) => r.id === id); if (!w) return null; const b = w.box, f = w.facing; const v = f === '-y' ? b.y0 - 0.3 : f === '+y' ? b.y1 + 0.3 : f === '-x' ? b.x0 - 0.3 : b.x1 + 0.3; return Math.max(0.1, Math.min(elRange - 0.1, v)); };
@@ -577,6 +646,7 @@ The case was not exported, because it would not represent this model.`); return;
     if (problems.length) return { k: 'bad', t: 'Invalid configuration', d: `${problems.length} input error${problems.length > 1 ? 's' : ''}`, go: () => gotoSec(secOfProblem(problems[0])) };
     if (err) return { k: 'bad', t: 'Solver failure', d: 'see Log', go: () => { setConTab('log'); setLay((l) => ({ ...l, con: l.con === 'collapsed' ? 'compact' : l.con })); } };
     if (cancelled) return { k: 'warn', t: 'Cancelled', d: 'run discarded' };
+    if (!rec && curSv) return curSv.status.state === 'current' ? { k: 'ok', t: 'Saved result', d: 'summary only · run to view fields', tip: curSv.status.reason } : { k: 'warn', t: 'Saved result outdated', d: 'rerun required', tip: curSv.status.reason };
     if (rec && stale) return { k: 'warn', t: 'Results outdated', d: 'rerun required', tip: 'Inputs changed after this run. The views and results still show the previous inputs until you press Run.' };
     if (rec && rec.example) return { k: 'ok', t: 'Worked example', d: `Converged · ${rec.result.steps} steps`, tip: `Precomputed result: the same solver with identical inputs, generated ${rec.example.generated}. Change an input or press Run to calculate on this device.` };
     if (rec && !rec.result.converged) return { k: 'warn', t: rec.result.stopped ? 'Stopped · not converged' : 'Completed without convergence', d: `${rec.result.steps} steps` };
@@ -616,6 +686,7 @@ The case was not exported, because it would not represent this model.`); return;
               <button type="button" role="menuitem" onClick={act2(newProject)}>New project</button>
               <label className="ws-mi" role="menuitem">Open project…<input type="file" accept=".json,application/json" hidden onChange={(e) => { setMenu(null); openP2(e.target.files?.[0]); e.target.value = ''; }} /></label>
               <button type="button" role="menuitem" onClick={act2(() => saveP2())}>Save project <em>.json</em></button>
+              <button type="button" role="menuitem" onClick={act2(() => saveP2(undefined, false))}>Save without result fields <em>smaller file</em></button>
               <button type="button" role="menuitem" onClick={act2(saveAs)}>Save as…</button>
               <hr />
               <button type="button" role="menuitem" onClick={act2(() => setDlg('meta'))}>Project information… <em>{meta.docNo || 'doc no.'}{meta.rev ? ` · rev ${meta.rev}` : ''}</em></button>
@@ -638,7 +709,7 @@ The case was not exported, because it would not represent this model.`); return;
         <div className="ws-tb">
           <WsMenu id="scen" label={<><span className="ws-tl">Scenario</span><b>S{scen.indexOf(cur) + 1} {cur.name}</b></>} menu={menu} setMenu={setMenu} cls="ws-scen" keep>
             <div className="ws-scenp">
-              <ScenarioBar scen={scen} act={cur.id} setAct={(id) => { setPlacing(null); setAct(id); }} recOf={recOf} cmp={cmp} setCmp={setCmp} onAdd={onAdd} onDup={onDup} onRename={onRename} onDelete={onDelete} onType={onType} busy={busy} onRunMissing={onRunMissing}>
+              <ScenarioBar scen={scen} act={cur.id} setAct={(id) => { setPlacing(null); setAct(id); }} recOf={recOf} savedOf={savedOf} cmp={cmp} setCmp={setCmp} onAdd={onAdd} onDup={onDup} onRename={onRename} onDelete={onDelete} onType={onType} busy={busy} onRunMissing={onRunMissing}>
                 <ScenarioTools key={cur.id} s={cur} scen={scen} rec={recOf(cur)} lim={limitsOf(inp)} fT={fT} busy={busy} onWorst={onWorst} onSearch={onSearch} onBase={onBase} />
               </ScenarioBar>
             </div>
@@ -745,7 +816,7 @@ The case was not exported, because it would not represent this model.`); return;
               {lay.res ? <aside className="ws-res" aria-label="Results">
                 <div className="ws-ph"><h2>Results</h2><span className="ws-phs">{rec ? `S${scen.indexOf(cur) + 1} ${cur.name}` : ''}</span>
                   <button type="button" className="ws-ib" onClick={() => setLay((l) => ({ ...l, res: false }))} title="Collapse the results panel" aria-label="Collapse the results panel"><svg viewBox="0 0 16 16"><path d="M6 3l5 5-5 5" /></svg></button></div>
-                <WsResults onShowDp={() => { setPrevView((pv) => pv ?? { view, sCut, eCut, zCut, fld, layer, zm }); setFld('p'); setLayer('dp'); setView('plan'); setSel(null); }} pre={{ itKW, nRacks: inp.rows * inp.racksPerRow, flow, cells: counts[mode], h: GRID[mode].h, modeName: MODES.find(([m]) => m === mode)[1], warn: preview?.warnings ?? [] }} rec={rec} stale={stale} busy={busy} fT={fT} fdT={fdT} fP={fP} fQ={fQ} locate={locate} sel={sel} onExport={() => setMenu('export')} est={est(mode)} mode={mode} problems={problems} />
+                <WsResults onShowDp={() => { setPrevView((pv) => pv ?? { view, sCut, eCut, zCut, fld, layer, zm }); setFld('p'); setLayer('dp'); setView('plan'); setSel(null); }} pre={{ itKW, nRacks: inp.rows * inp.racksPerRow, flow, cells: counts[mode], h: GRID[mode].h, modeName: MODES.find(([m]) => m === mode)[1], warn: preview?.warnings ?? [] }} rec={rec} stale={stale} saved={curSv} busy={busy} fT={fT} fdT={fdT} fP={fP} fQ={fQ} locate={locate} sel={sel} onExport={() => setMenu('export')} est={est(mode)} mode={mode} problems={problems} />
               </aside> : <button type="button" className="ws-rail r" onClick={() => setLay((l) => ({ ...l, res: true }))} title="Show the results panel"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5" /></svg><span>Results</span></button>}
             </div>
             <div className="ws-split h" onPointerDown={drag('con')} onDoubleClick={() => setLay((l) => ({ ...l, conH: null, con: 'compact' }))} role="separator" aria-orientation="horizontal" aria-label="Resize the diagnostics console" />
@@ -851,14 +922,14 @@ The case was not exported, because it would not represent this model.`); return;
               {zones && <span className="m-zones">Static pressure vs {pref === 'room' ? 'room mean' : pref}: {['cold', 'hot', 'ceiling'].filter((k) => k !== pref).map((k) => <span key={k}>{k} <b>{Number.isFinite(zones[k]) ? fP(zones[k] - (zones[pref] || 0)) : '–'}</b></span>)}</span>}
               {layer === 'dp' && view !== '3d' && <span className="af-key"><i className="k-dp" />Hot side above cold side</span>}</div>}
             <button type="button" className="m-diagh" onClick={() => setDiag(true)} aria-haspopup="dialog">
-              <span className={`m-dst s-${status.k}`}>{busy ? `Running · step ${busy.jobs.find((j) => !j.done)?.prog?.steps ?? 0}` : live ? (live.example ? 'Worked example' : live.result.converged ? 'Converged' : 'Not converged') : stale ? 'Outdated' : err ? 'Failed' : 'Not run'}</span>
+              <span className={`m-dst s-${status.k}`}>{busy ? `Running · step ${busy.jobs.find((j) => !j.done)?.prog?.steps ?? 0}` : !rec && curSv ? (curSv.status.state === 'current' ? 'Saved result' : 'Saved, outdated') : live ? (live.example ? 'Worked example' : live.result.converged ? 'Converged' : 'Not converged') : stale ? 'Outdated' : err ? 'Failed' : 'Not run'}</span>
               <span className="m-dsep" aria-hidden="true">·</span>Diagnostics<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 6.5 5 3.5 8 6.5" /></svg></button>
           </section>
 
           {/* Results */}
           <section className={`m-ws ws-res m-res${mTab === 'results' ? ' on' : ''}`} aria-label="Engineering results" aria-hidden={mTab !== 'results'}>
             <div className="m-ph"><h2>Engineering results</h2><span className="ws-phs">{rec ? `S${scen.indexOf(cur) + 1} ${cur.name}` : ''}</span></div>
-            <WsResults narrow onShowDp={mShowDp} pre={{ itKW, nRacks: inp.rows * inp.racksPerRow, flow, cells: counts[mode], h: GRID[mode].h, modeName: MODES.find(([m]) => m === mode)[1], warn: preview?.warnings ?? [] }} rec={rec} stale={stale} busy={busy} fT={fT} fdT={fdT} fP={fP} fQ={fQ} locate={mLocate} sel={sel} onExport={() => setSheet('export')} est={est(mode)} mode={mode} problems={problems} />
+            <WsResults narrow onShowDp={mShowDp} pre={{ itKW, nRacks: inp.rows * inp.racksPerRow, flow, cells: counts[mode], h: GRID[mode].h, modeName: MODES.find(([m]) => m === mode)[1], warn: preview?.warnings ?? [] }} rec={rec} stale={stale} saved={curSv} busy={busy} fT={fT} fdT={fdT} fP={fP} fQ={fQ} locate={mLocate} sel={sel} onExport={() => setSheet('export')} est={est(mode)} mode={mode} problems={problems} />
           </section>
         </div>
 
@@ -878,6 +949,7 @@ The case was not exported, because it would not represent this model.`); return;
                 <button type="button" onClick={mItem(newProject)}>New project</button>
                 <label className="m-li">Open project…<input type="file" accept=".json,application/json" hidden onChange={(e) => { setSheet(null); openP2(e.target.files?.[0]); e.target.value = ''; }} /></label>
                 <button type="button" onClick={mItem(() => saveP2())}>Save project <em>.json</em></button>
+                <button type="button" onClick={mItem(() => saveP2(undefined, false))}>Save without result fields <em>smaller file</em></button>
                 <button type="button" onClick={mItem(() => setDlg('meta'))}>Project information <em>{meta.docNo || 'doc no.'}{meta.rev ? ` · rev ${meta.rev}` : ''}</em></button>
                 <button type="button" onClick={mItem(() => { if (resetExample()) setMTab('view'); })}>Load the worked example <em>400 kW</em></button>
                 <span className="m-lh">Analysis</span>
@@ -895,7 +967,7 @@ The case was not exported, because it would not represent this model.`); return;
                 <a href="/">Othman Energy Lab home</a>
               </div>}
               {sheet === 'scen' && <div className="ws-scenp m-scenp">
-                <ScenarioBar scen={scen} act={cur.id} setAct={(id) => { setPlacing(null); setAct(id); }} recOf={recOf} cmp={cmp} setCmp={setCmp} onAdd={onAdd} onDup={onDup} onRename={onRename} onDelete={onDelete} onType={onType} busy={busy} onRunMissing={() => { setSheet(null); setMTab('view'); onRunMissing(); }}>
+                <ScenarioBar scen={scen} act={cur.id} setAct={(id) => { setPlacing(null); setAct(id); }} recOf={recOf} savedOf={savedOf} cmp={cmp} setCmp={setCmp} onAdd={onAdd} onDup={onDup} onRename={onRename} onDelete={onDelete} onType={onType} busy={busy} onRunMissing={() => { setSheet(null); setMTab('view'); onRunMissing(); }}>
                   <ScenarioTools key={cur.id} s={cur} scen={scen} rec={recOf(cur)} lim={limitsOf(inp)} fT={fT} busy={busy} onWorst={() => { setSheet(null); setMTab('view'); onWorst(); }} onSearch={(r) => { setSheet(null); setMTab('view'); onSearch(r); }} onBase={onBase} />
                 </ScenarioBar></div>}
               {sheet === 'grid' && <div className="m-list">
@@ -1184,11 +1256,23 @@ function WsLegend({ kind, conv, lo, hi, bands, auto, rng, setRng, lock, setLock,
 
 /** Results panel: before a run a design summary (preliminary checks); after a run the conclusion, essential temperatures and indicators.
  *  Detail goes into expandable sections; the export button stays at the bottom of the panel. */
-function WsResults({ pre, rec, stale, busy, fT, fdT, fP, fQ, locate, sel, onExport, est, mode, problems, onShowDp, narrow = false }) {
+function WsResults({ pre, rec, stale, saved, busy, fT, fdT, fP, fQ, locate, sel, onExport, est, mode, problems, onShowDp, narrow = false }) {
   const foot = <div className="ws-resf"><button type="button" className="ws-expb" onClick={onExport} disabled={!rec || stale}>Export report<svg className="ws-dd" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" /></svg></button></div>;
   if (!rec) {
     const f = pre.flow;
+    const sv = saved, ss = sv?.summary, cur = sv?.status.state === 'current';
     return <><div className="ws-resb">
+      {sv && <><h3 className="ws-rh">Saved result<Tip k="Saved result" t="Result read from the project file. Current: same inputs, solver build and model as when it was computed. Outdated: the inputs changed afterwards, or it comes from another solver build or model version. Saved without fields, the maps and the detailed results need a new run." /></h3>
+        <table className="ws-kv ws-pre"><tbody>
+          <tr><th>Status</th><td className={cur ? '' : 's-warn'}>{cur ? 'Current · summary only' : 'Outdated'}</td></tr>
+          {!cur && <tr><th>Reason</th><td>{sv.status.reason}</td></tr>}
+          <tr><th>Verdict</th><td>{String(ss.verdict ?? '–').toUpperCase()}</td></tr>
+          <tr><th>Max server inlet</th><td>{fT(ss.maxServer)}</td></tr>
+          <tr><th>Worst rack recirculation</th><td>{pct(ss.recircWorst, 1)}</td></tr>
+          {Number.isFinite(ss.minDP) && <tr><th>Min cold-to-hot Δp, indicative</th><td>{fP(ss.minDP)}</td></tr>}
+          <tr><th>Calculated</th><td>{sv.calc.grid[0].toUpperCase() + sv.calc.grid.slice(1)}{sv.calc.cellSize ? ` · ${sv.calc.cellSize} m` : ''} · {sv.calc.converged ? 'converged' : sv.calc.stopped ? 'stopped' : 'not converged'} · {sv.calc.steps} steps{sv.at ? ` · ${sv.at.slice(0, 16).replace('T', ' ')}` : ''}</td></tr>
+        </tbody></table>
+        <p className="ws-lim">{cur ? 'Run again to view the maps and the detailed results.' : 'Kept for reference; run again for results of the current inputs.'}</p></>}
       <h3 className="ws-rh">Design summary<Tip k="Design summary" t="Calculated from the inputs before the simulation: a preliminary check only. The simulated results replace this summary after the run." /></h3>
       <table className="ws-kv ws-pre"><tbody>
         <tr><th>Total IT load</th><td>{fmtN(pre.itKW, 0)} kW</td></tr>

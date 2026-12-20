@@ -10,7 +10,7 @@ const TYPE = Object.fromEntries(SCEN_TYPES);
 const fmtN = (v, d) => (Number.isFinite(v) ? v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
 export const SERIES = ['#0b5cad', '#c2410c', '#15803d'];
 
-export function ScenarioBar({ scen, act, setAct, recOf, cmp, setCmp, onAdd, onDup, onRename, onDelete, onType, busy, onRunMissing, children }) {
+export function ScenarioBar({ scen, act, setAct, recOf, savedOf, cmp, setCmp, onAdd, onDup, onRename, onDelete, onType, busy, onRunMissing, children }) {
   const [edit, setEdit] = useState(null), [txt, setTxt] = useState(''), [newType, setNewType] = useState('failure');
   const toggleCmp = (id) => setCmp((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id].slice(-3)));
   const cur = scen.find((s) => s.id === act) ?? scen[0];
@@ -22,7 +22,9 @@ export function ScenarioBar({ scen, act, setAct, recOf, cmp, setCmp, onAdd, onDu
         ? <input autoFocus value={txt} onChange={(e) => setTxt(e.target.value)} onBlur={() => { onRename(s.id, txt.trim() || s.name); setEdit(null); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setEdit(null); }} aria-label="Scenario name" />
         : <button type="button" className="af-scnb" onClick={() => setAct(s.id)} disabled={!!busy} aria-pressed={s.id === act}>{s.name}</button>}</td>
       <td className="ty">{TYPE[s.type]}</td>
-      <td className={`st ${r ? 'ok' : ''}`}>{r ? `${fmtN(kpis(r).maxServer, 1)}°` : 'not run'}</td>
+      {(() => { const v = !r && savedOf ? savedOf(s) : null;   // result kept in the project file: current (summary only) or outdated
+        return v ? <td className={`st ${v.status.state === 'current' ? 'ok' : ''}`} title={v.status.reason}>{`${fmtN(v.summary.maxServer, 1)}° ${v.status.state === 'current' ? 'saved' : 'outdated'}`}</td>
+          : <td className={`st ${r ? 'ok' : ''}`}>{r ? `${fmtN(kpis(r).maxServer, 1)}°` : 'not run'}</td>; })()}
     </tr>; })}</tbody></table>
     {(() => { const miss = cmp.filter((id) => { const x = scen.find((y) => y.id === id); return x && !recOf(x); }).length;
       return cmp.length > 1 && miss > 0 && onRunMissing ? <div className="af-scna"><span>{cmp.length} selected for the report comparison</span><button type="button" className="af-btn" onClick={onRunMissing} disabled={!!busy}>Run {miss} not run</button></div> : null; })()}

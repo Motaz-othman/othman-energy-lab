@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Airflow analysis levels wireframes</title>
+<style>
+:root{color-scheme:light;--bg:#fff;--ink:#17202b;--ink2:#526071;--line:#d9dee4;--soft:#f1f3f5;--acc:#1649b8}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(28px,3.6vw,40px);line-height:1.1;font-weight:600;margin:0 0 10px}
+h2{font-size:21px;font-weight:600;margin:28px 0 8px;padding-top:10px;border-top:2px solid var(--ink)}
+p,li{max-width:80ch}.meta{color:var(--ink2);font-size:14px}.status{border:1px solid var(--ink);padding:1px 8px;font-size:13px;font-weight:600;margin-right:8px}
+.small{font-size:13.5px;color:var(--ink2)}.tag{font-size:11px;font-weight:600;padding:0 5px;border:1px solid currentColor;white-space:nowrap}
+nav.scroll{display:flex;gap:18px;white-space:nowrap;overflow-x:auto;border-bottom:1px solid var(--line);padding:10px max(4vw,16px);font-size:14px}
+nav a{color:var(--acc);text-decoration:none;flex:none}
+.rec{display:flex;gap:10px;align-items:center;font-size:12px;padding:5px 2px;margin-top:8px;border-top:1px solid #e4e8ed;border-bottom:1px solid #e4e8ed}
+.rec span:first-child{font-weight:600;flex:1}
+/* ---------- wireframes: the application's own palette, fixed in both themes ---------- */
+.wf{--h:#101b2b;--tb:#243244;--viz:#1b222c;--cfg:#f1f3f5;--pan:#fff;--sep:#cbd1d8;--wi:#17202b;--wi2:#526071;--wacc:#1649b8;--run:#14713d;--wwarn:#a65d00;--wbad:#b91c1c;--wl:#e4e8ed;
+  color-scheme:light;font:13px/1.35 "IBM Plex Sans","Segoe UI",sans-serif;color:var(--wi);border:1px solid #0b1320;background:var(--cfg);margin:14px 0 6px}
+.wfs{overflow-x:auto;padding-bottom:4px}
+.dk{width:1180px;display:grid;grid-template-rows:34px 40px 500px}
+.wf .hd{background:var(--h);color:#d5dce5;display:flex;align-items:center;gap:14px;padding:0 12px;font-size:13px}
+.wf .hd b{color:#fff;font-weight:600}
+.wf .hd .sp,.wf .tb .sp{flex:1}
+.wf .tb{background:var(--tb);color:#e6ebf1;display:flex;align-items:center;gap:6px;padding:0 8px;border-bottom:1px solid #101b2b}
+.mb{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 9px;border:1px solid #3a4a60;border-radius:3px;background:#2b3a4f;white-space:nowrap;font-size:12.5px;position:relative}
+.mb i{font-style:normal;color:#9fb0c4;font-size:11.5px}
+.mb::after{content:"";width:0;height:0;border:4px solid transparent;border-top-color:#9fb0c4;margin-top:4px}
+.mb.on{background:#33445c;border-color:#7d93b0}
+.new{outline:2px dashed #e0a24a;outline-offset:2px}
+.stt{display:flex;align-items:center;gap:7px;padding:0 9px;height:28px;font-size:12.5px;color:#cfd8e3}
+.stt::before{content:"";width:8px;height:8px;border-radius:50%;background:#3fb56f}
+.runb{height:28px;padding:0 14px;border-radius:3px;background:var(--run);color:#fff;display:inline-flex;align-items:center;font-weight:600;font-size:12.5px}
+.bd{display:grid;grid-template-columns:250px minmax(0,1fr) 330px;min-height:0}
+.cfg{background:var(--cfg);border-right:1px solid var(--sep);overflow:hidden}
+.ph{display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid var(--sep);background:var(--pan)}
+.ph h4{margin:0;font-size:13.5px;font-weight:600;flex:1}
+.ph em{font-style:normal;color:var(--wi2);font-size:11.5px}
+.lv{display:flex;border-bottom:1px solid var(--sep);background:var(--pan)}
+.lv span{flex:1;text-align:center;padding:5px 0;font-size:12px;color:var(--wi2)}
+.lv span.a{color:var(--wi);box-shadow:inset 0 -2px var(--wacc);font-weight:600}
+.sec{padding:6px 10px;border-bottom:1px solid var(--wl);background:var(--pan)}
+.sec>div{display:flex;justify-content:space-between;padding:2px 0;font-size:12px}
+.sec>div span:last-child{color:var(--wi2)}
+.sec h5{margin:2px 0 3px;font-size:12px;font-weight:600}
+.viz{background:var(--viz);position:relative;overflow:hidden;display:grid;grid-template-rows:30px minmax(0,1fr) 92px}
+.vt{display:flex;gap:2px;align-items:center;padding:0 8px;background:#151b23;color:#9fb0c4;font-size:12px}
+.vt span{padding:4px 9px}.vt span.a{color:#fff;box-shadow:inset 0 -2px #7fa5ff}
+.cons{background:var(--pan);border-top:1px solid var(--sep);font-size:12px}
+.cons .ct{display:flex;gap:14px;padding:5px 10px;border-bottom:1px solid var(--wl);color:var(--wi2)}
+.cons .ct span.a{color:var(--wi);font-weight:600}
+.cons p{margin:6px 10px;font-size:12px;max-width:none}
+.res{background:var(--pan);border-left:1px solid var(--sep);overflow:hidden;display:flex;flex-direction:column}
+.res .body{padding:8px 10px;overflow:hidden}
+.vl{display:flex;align-items:center;gap:8px;border:1px solid var(--wi);padding:6px 8px;margin-bottom:8px;font-size:12.5px}
+.stamp{font-weight:600;font-size:11.5px;padding:1px 6px;border:1.5px solid currentColor;white-space:nowrap}
+.s-ok{color:var(--run)}.s-chk{color:var(--wwarn)}.s-bad{color:var(--wbad)}.s-na{color:var(--wi2)}
+.rt{width:100%;border-collapse:collapse;font-size:12px}
+.rt th,.rt td{padding:3px 4px;border-bottom:1px solid var(--wl);text-align:left;font-weight:400}
+.rt th{font-weight:600;border-bottom:1px solid var(--wi);color:var(--wi)}
+.rt td:last-child,.rt th:last-child{text-align:right}
+.rh{font-size:12px;font-weight:600;margin:10px 0 4px}
+.obs{margin:0;padding-left:16px;font-size:12px}
+.obs li{margin-bottom:3px;max-width:none}
+.pop{position:absolute;background:var(--pan);color:var(--wi);border:1px solid #8796a8;box-shadow:0 6px 18px rgba(0,0,0,.28);border-radius:3px;z-index:3;font-size:12.5px;padding:4px 0}
+.pop .it{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:6px;padding:6px 12px;align-items:start}
+.pop .it.a{background:#e8eefb}
+.pop .it small{display:block;color:var(--wi2);font-size:11.5px}
+.pop .it .r{font-size:11.5px;text-align:right;white-space:nowrap}
+.pop hr{border:0;border-top:1px solid var(--wl);margin:4px 0}
+.pop .mh{padding:3px 12px;color:var(--wi2);font-size:11.5px}
+.dlgbg{position:absolute;inset:0;background:rgba(16,27,43,.45);z-index:2}
+.dlg{position:absolute;left:50%;top:22px;transform:translateX(-50%);width:760px;background:var(--pan);border:1px solid #8796a8;box-shadow:0 10px 30px rgba(0,0,0,.35);z-index:3}
+.dlg .b{padding:10px 14px}
+.dlg p{margin:0 0 8px;font-size:12.5px;max-width:none}
+.btn{display:inline-flex;align-items:center;height:28px;padding:0 12px;border:1px solid var(--sep);border-radius:3px;background:var(--pan);font-size:12.5px;margin-right:6px}
+.btn.p{background:var(--tb);color:#fff;border-color:var(--tb)}
+.ck{display:inline-block;width:12px;height:12px;border:1px solid var(--wi2);vertical-align:-2px;margin-right:4px;position:relative}
+.ck.on::after{content:"";position:absolute;left:3px;top:0;width:4px;height:8px;border:solid var(--wi);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.lnk{color:var(--wacc)}
+.cap{font-size:13.5px;color:var(--ink2);margin:0 0 26px}
+/* phone */
+.phones{display:flex;flex-wrap:wrap;gap:22px;margin:14px 0 6px}
+.ph-f{width:300px;height:600px;border:1px solid #0b1320;display:grid;grid-template-rows:44px minmax(0,1fr) 46px;background:var(--cfg);position:relative;overflow:hidden}
+.ph-f .mt{background:var(--tb);color:#e6ebf1;display:flex;align-items:center;gap:6px;padding:0 8px}
+.mt .tbb{display:flex;flex-direction:column;line-height:1.15;padding:3px 7px;border:1px solid #3a4a60;border-radius:3px;background:#2b3a4f;font-size:12px}
+.mt .tbb small{color:#9fb0c4;font-size:10.5px}
+.mt .runb{margin-left:auto;padding:0 10px}
+.ph-f .nav{display:grid;grid-template-columns:repeat(3,1fr);background:var(--pan);border-top:1px solid var(--sep)}
+.ph-f .nav span{display:flex;align-items:center;justify-content:center;font-size:12.5px;color:var(--wi2)}
+.ph-f .nav span.a{color:var(--wi);font-weight:600;box-shadow:inset 0 2px var(--wacc)}
+.ph-f .cnt{overflow:hidden;background:var(--pan);padding:8px 10px}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--pan);border-top:1px solid #8796a8;box-shadow:0 -8px 22px rgba(0,0,0,.3);z-index:3;padding:8px 0 10px}
+.sheet h5{margin:0;padding:4px 12px 8px;font-size:13px;font-weight:600;border-bottom:1px solid var(--wl)}
+.sheet .it{display:grid;grid-template-columns:18px minmax(0,1fr);gap:6px;padding:8px 12px;font-size:12.5px;min-height:44px}
+.sheet .it.a{background:#e8eefb}
+.sheet .it small{display:block;color:var(--wi2);font-size:11.5px}
+.sheet .mh{padding:6px 12px 2px;color:var(--wi2);font-size:11.5px}
+.rad{width:12px;height:12px;border-radius:50%;border:1px solid var(--wi2);margin-top:3px}
+.rad.on{border:4px solid var(--wacc)}
+.dim{position:absolute;inset:0;background:rgba(16,27,43,.45);z-index:2}
+.legend{font-size:13.5px;color:var(--ink2)}
+.legend .new{outline-offset:0;display:inline-block;width:22px;height:12px;vertical-align:-1px;margin-right:6px}
+
+@media print{nav{display:none}.wfs{overflow:visible}}
+</style>
+</head>
+<body>
+<header class="band" style="padding-bottom:10px"><div class="wrap">
+<p class="meta"><span class="status">For visual review</span>Data Hall Airflow Simulation · analysis levels · interface wireframes, revision B · 20 December 2026 · not implemented</p>
+<h1>Analysis levels: desktop and mobile wireframes</h1>
+<p>This revision follows decisions D1 to D5. Level 2 carries the seven-item assessment logic only, and items the production solver cannot support read <i>not assessed</i>. The input tabs are Basic / Detailed / Advanced. A grid is recommended per level with its estimated run time and is never changed silently. Level 3 is <i>OpenFOAM Handover</i>, showing export readiness and history only. The project file (M3) is being built separately; its states appear in W5 and P4.</p>
+<p class="legend"><span class="new"></span>Dashed outline: new or changed element. Everything else is the existing workspace. All values are illustrative (synthetic hall: 40 racks × 10 kW, 3 + 1 fan wall units).</p>
+</div></header>
+<nav class="scroll" aria-label="Wireframes"><a href="#w1">W1 Level menu</a><a href="#w2">W2 Grid recommendation</a><a href="#w3">W3 Level 2 results</a><a href="#w4">W4 OpenFOAM Handover</a><a href="#w5">W5 Project and scenarios</a><a href="#phone">P1–P4 Phone</a><a href="#rules">Interface rules</a></nav>
+<main>
+<section class="band" style="background:var(--soft)"><div class="wrap">
+
+<h2 id="w1">W1 · Level menu: direct access to any level</h2>
+<div class="wfs"><div class="wf dk" role="img" aria-label="Desktop: Level menu open">
+  <div class="hd"><b>Othman Energy Lab</b><span>|</span><span>Airflow Simulation</span><span style="margin-left:18px">Project</span><span>Help</span><span class="sp"></span><span>Exit workspace</span></div>
+  <div class="tb"><span class="mb on new"><i>Level</i> 1 Screening</span><span class="mb"><i>Scenario</i> S2 FWU-1 failed</span><span class="mb"><i>Grid</i> Quick · 0.5 m</span><span class="stt">Converged · 14:02 · 6 s</span><span class="sp"></span><span class="mb">Analysis</span><span class="mb">Export</span><span class="runb">▶ Run</span></div>
+  <div class="bd" style="position:relative">
+    <div class="cfg"><div class="ph"><h4>Configuration</h4><em>SI | I-P</em></div><div class="lv new"><span class="a">Basic</span><span>Detailed</span><span>Advanced</span></div>
+      <div class="sec"><h5>Hall and racks</h5><div><span>Rows × racks</span><span>4 × 10</span></div><div><span>Rack load</span><span>10 kW</span></div><div><span>Containment</span><span>Hot aisle</span></div></div>
+      <div class="sec"><h5>Fan wall</h5><div><span>Units running / standby</span><span>3 / 1</span></div><div><span>Airflow per unit</span><span>10 m³/s</span></div><div><span>Failed units</span><span>FWU-1</span></div></div></div>
+    <div class="viz"><div class="vt"><span class="a">Plan</span><span>Section</span><span>Elevation</span><span>3D</span></div><svg viewBox="0 0 600 340" aria-hidden="true"><rect x="20" y="20" width="560" height="300" fill="none" stroke="#3a4a60"/><g class="rows" data-hot="0"></g></svg>
+      <div class="cons"><div class="ct"><span class="a">Convergence</span><span>Checks</span><span>Mesh</span><span>Boundaries</span><span>Log</span><span>Assumptions</span></div><p>Converged at step 250 · energy balance 0.4 %</p></div></div>
+    <div class="res"><div class="ph"><h4>Results</h4><em>S2 FWU-1 failed · <b class="new">Screening</b></em></div><div class="body">
+      <div class="vl"><span class="stamp s-ok">PASS</span><span>All inlets within 18–27 °C · converged</span></div>
+      <table class="rt"><thead><tr><th>Parameter</th><th>Value</th><th>Status</th></tr></thead><tbody><tr><td>Max server inlet</td><td>24.1 °C</td><td class="s-ok">✓</td></tr><tr><td>Min cold-to-hot Δp, indicative</td><td>1.8 Pa</td><td class="s-ok">✓</td></tr><tr><td>Numerical</td><td>Converged</td><td class="s-ok">✓</td></tr></tbody></table>
+      <div class="rh">Engineering observations</div><ol class="obs"><li>Fan wall unit FWU-1 off: the supply along the fan wall is uneven…</li></ol>
+      <div class="rec new"><span>▸ Analysis record</span><span class="s-ok">1 PASS</span><span class="s-na">2 not run</span><span class="s-na">3 not exported</span></div></div></div>
+    <div class="pop new" style="left:6px;top:-4px;width:460px">
+      <div class="mh">Analysis level for S2 FWU-1 failed: any level can be opened directly</div>
+      <div class="it a"><span class="rad on"></span><span>1 Preliminary screening<small>Recommended grid: Quick · about 6 s</small></span><span class="r s-ok">PASS · 14:02</span></div>
+      <div class="it"><span class="rad"></span><span>2 Engineering assessment<small>Recommended grid: Standard · about 1 min 15 s · seven items</small></span><span class="r s-na">not run</span></div>
+      <div class="it"><span class="rad"></span><span>3 OpenFOAM Handover<small>Case export checked against this model · history</small></span><span class="r s-na">ready · not exported</span></div>
+      <hr><div class="mh">Changing level never starts a run and never changes inputs or the grid already chosen.</div>
+    </div>
+  </div></div></div>
+<p class="cap">The Level menu uses the existing menu component. No sequence is enforced: Level 3 can be opened straight from Level 1. In the results panel the analysis record is collapsed to one line by default.</p>
+
+<h2 id="w2">W2 · Grid recommendation and estimated time, before the run</h2>
+<div class="wfs"><div class="wf dk" role="img" aria-label="Desktop: Grid menu at level 2 with the recommended grid">
+  <div class="hd"><b>Othman Energy Lab</b><span>|</span><span>Airflow Simulation</span><span style="margin-left:18px">Project</span><span>Help</span><span class="sp"></span><span>Exit workspace</span></div>
+  <div class="tb"><span class="mb new"><i>Level</i> 2 Engineering assessment</span><span class="mb"><i>Scenario</i> S2 FWU-1 failed</span><span class="mb on"><i>Grid</i> Quick · 0.5 m <i class="new" style="color:#e0a24a">· Standard recommended</i></span><span class="stt">Ready · est. 6 s on Quick</span><span class="sp"></span><span class="mb">Analysis</span><span class="mb">Export</span><span class="runb">▶ Run</span></div>
+  <div class="bd" style="position:relative">
+    <div class="cfg"></div><div class="viz"><div class="vt"><span class="a">Plan</span></div><svg viewBox="0 0 600 340" aria-hidden="true"><rect x="20" y="20" width="560" height="300" fill="none" stroke="#3a4a60"/><g class="rows" data-hot="0"></g></svg><div class="cons"></div></div>
+    <div class="res"><div class="ph"><h4>Results</h4><em>S2 FWU-1 failed · Engineering assessment</em></div><div class="body">
+      <h5 class="rh">Design summary</h5><table class="rt"><tbody><tr><td>Grid</td><td>Quick · 0.5 m</td></tr><tr><td>Mesh cells</td><td>7,020</td></tr><tr><td>Est. run time</td><td>about 6 s</td></tr><tr class="new"><td>Recommended for this level</td><td>Standard · about 1 min 15 s</td></tr></tbody></table>
+      <p class="small" style="font-size:11.5px;margin:6px 0">A Level 2 result on the Quick grid is reported as "Quick grid, below the recommendation for an engineering assessment".</p></div></div>
+    <div class="pop new" style="left:470px;top:-4px;width:400px">
+      <div class="mh">Grid for S2 FWU-1 failed</div>
+      <div class="it a"><span class="rad on"></span><span>Quick · 0.5 m<small>7,020 cells · about 6 s · your selection, kept</small></span><span class="r"></span></div>
+      <div class="it"><span class="rad"></span><span>Standard · 0.25 m<small>31,464 cells · about 1 min 15 s</small></span><span class="r"><b class="tag">Recommended for Level 2</b></span></div>
+      <div class="it"><span class="rad"></span><span>Fine · 0.2 m<small>minutes · enable first</small></span><span class="r"></span></div>
+      <hr><div class="mh">New scenarios start on the recommended grid. An existing selection changes only when you choose another grid.</div>
+    </div>
+  </div></div></div>
+<p class="cap">The recommendation appears in the existing Grid menu and in the design summary, both with the estimated time. It never replaces the engineer's choice. A new scenario created at Level 2 starts on Standard.</p>
+
+<h2 id="w3">W3 · Level 2 results: seven items, not assessed where the solver cannot support a check, record expanded</h2>
+<div class="wfs"><div class="wf dk" role="img" aria-label="Desktop: engineering assessment results with the analysis record expanded">
+  <div class="hd"><b>Othman Energy Lab</b><span>|</span><span>Airflow Simulation</span><span style="margin-left:18px">Project</span><span>Help</span><span class="sp"></span><span>Exit workspace</span></div>
+  <div class="tb"><span class="mb new"><i>Level</i> 2 Engineering assessment</span><span class="mb"><i>Scenario</i> S2 FWU-1 failed</span><span class="mb"><i>Grid</i> Standard · 0.25 m</span><span class="stt">Converged · 14:31 · 1 min 12 s</span><span class="sp"></span><span class="mb">Analysis</span><span class="mb">Export</span><span class="runb">▶ Run</span></div>
+  <div class="bd">
+    <div class="cfg"><div class="ph"><h4>Configuration</h4><em>SI | I-P</em></div><div class="lv new"><span>Basic</span><span class="a">Detailed</span><span>Advanced</span></div>
+      <div class="sec"><h5>Fan wall</h5><div><span>Units running / standby</span><span>3 / 1</span></div><div><span>Airflow per unit</span><span>10 m³/s</span></div><div><span>Unit cooling capacity</span><span style="color:#a65d00">not entered</span></div><div><span>Failed units</span><span>FWU-1</span></div></div>
+      <div class="sec new"><h5>Assessment margins (Advanced)</h5><div><span>Thermal margin</span><span>2 K</span></div><div><span>Airflow margin</span><span>5 %</span></div><div><span>Capacity margin</span><span>10 %</span></div><div><span>Recirculation threshold</span><span>10 %</span></div><div><span>Bypass threshold</span><span>20 %</span></div></div></div>
+    <div class="viz"><div class="vt"><span class="a">Plan</span><span>Section</span><span>Elevation</span><span>3D</span></div><svg viewBox="0 0 600 340" aria-hidden="true"><rect x="20" y="20" width="560" height="300" fill="none" stroke="#3a4a60"/><g class="rows" data-hot="1"></g></svg>
+      <div class="cons"><div class="ct"><span>Convergence</span><span class="a">Checks (2)</span><span>Mesh</span><span>Boundaries</span><span>Log</span><span>Assumptions</span></div><p>Capacity not assessed: unit cooling capacity not entered. Time-step sensitivity not assessed with this solver.</p></div></div>
+    <div class="res"><div class="ph"><h4>Results</h4><em>S2 FWU-1 failed · <b class="new">Engineering assessment</b></em></div><div class="body">
+      <div class="vl"><span class="stamp s-chk">CHECK</span><span>Distribution: negative Δp at 3 racks, row 4 far end</span></div>
+      <table class="rt new"><thead><tr><th>Item</th><th>Finding</th><th>Status</th></tr></thead><tbody>
+        <tr><td>Cooling capacity</td><td>capacity not entered</td><td class="s-na">NOT ASSESSED</td></tr>
+        <tr><td>Airflow sufficiency</td><td>ratio 1.09</td><td class="s-ok">PASS</td></tr>
+        <tr><td>Thermal compliance</td><td>24.6 °C max</td><td class="s-ok">PASS</td></tr>
+        <tr><td>Airflow distribution</td><td>−0.6 Pa, R4-08…10</td><td class="s-chk">CHECK</td></tr>
+        <tr><td>Recirculation, bypass</td><td>4.6 % / 9 %</td><td class="s-ok">PASS</td></tr>
+        <tr><td>Equipment failure</td><td>no standby left</td><td class="s-chk">CHECK</td></tr>
+        <tr><td>Numerical reliability</td><td>converged, balances 0.4 %</td><td class="s-ok">PASS</td></tr></tbody></table>
+      <p class="small" style="font-size:11.5px;margin:4px 0 0">Overall CHECK. The time-step sensitivity is not assessed by this solver; the results are not more accurate because more items are assessed.</p>
+      <div class="rec open new"><span>▾ Analysis record</span></div>
+      <table class="rt new"><tbody>
+        <tr><td>1 Screening</td><td class="s-ok">PASS</td><td>Quick · 14:02</td></tr>
+        <tr><td><b>2 Assessment</b></td><td class="s-chk">CHECK</td><td>Standard · 14:31</td></tr>
+        <tr><td>3 OpenFOAM Handover</td><td class="s-ok">ready</td><td>not exported</td></tr></tbody></table></div></div>
+  </div></div></div>
+<p class="cap">Same place and layout as the screening table. "Not assessed" covers both a missing input (capacity) and a check this production solver cannot provide (the time-step sensitivity). Neither stops the run, and the overall result cannot be better than CHECK while capacity is not assessed. The record is expanded here; one click collapses it to one line.</p>
+
+<h2 id="w4">W4 · OpenFOAM Handover: export readiness and export history</h2>
+<div class="wfs"><div class="wf dk" role="img" aria-label="Desktop: OpenFOAM Handover dialog">
+  <div class="hd"><b>Othman Energy Lab</b><span>|</span><span>Airflow Simulation</span><span style="margin-left:18px">Project</span><span>Help</span><span class="sp"></span><span>Exit workspace</span></div>
+  <div class="tb"><span class="mb new"><i>Level</i> 3 OpenFOAM Handover</span><span class="mb"><i>Scenario</i> S2 FWU-1 failed</span><span class="mb"><i>Grid</i> Standard · 0.25 m</span><span class="stt">Converged · 14:31</span><span class="sp"></span><span class="mb">Analysis</span><span class="mb">Export</span><span class="runb">▶ Run</span></div>
+  <div class="bd" style="position:relative"><div class="cfg"></div><div class="viz"></div><div class="res"></div><div class="dlgbg"></div>
+    <div class="dlg new" style="width:820px">
+      <div class="ph"><h4>OpenFOAM Handover</h4><em>BETA · starting point for detailed CFD</em><span style="margin-left:10px">✕</span></div>
+      <div class="b">
+        <p>Each case is generated from the scenario inputs and checked against this model before it is written. This page records what was exported; it does not track whether detailed CFD has been run.</p>
+        <table class="rt"><thead><tr><th style="width:26px"></th><th>Scenario</th><th>Latest result</th><th>Export readiness</th><th>Exported</th></tr></thead><tbody>
+          <tr><td><span class="ck"></span></td><td>S1 Base, hot aisle</td><td>Level 2 · PASS</td><td class="s-ok">Ready · check passes</td><td>–</td></tr>
+          <tr><td><span class="ck on"></span></td><td>S2 FWU-1 failed</td><td>Level 2 · CHECK</td><td class="s-ok">Ready · check passes</td><td>1 export · matches inputs</td></tr>
+          <tr><td><span class="ck"></span></td><td>S3 Cold aisle option</td><td>Level 1 · ABOVE REC.</td><td class="s-ok">Ready · check passes</td><td>1 export · <span class="s-chk">inputs changed since</span></td></tr>
+          <tr><td><span class="ck" style="opacity:.4"></span></td><td>S4 Pressure gaps</td><td>Level 1 · PASS</td><td class="s-chk">Ready with note · rack-gap flow not represented</td><td>–</td></tr></tbody></table>
+        <div class="rh">Export history</div>
+        <table class="rt"><thead><tr><th>Date</th><th>Scenario</th><th>File</th><th>Check</th><th>Against current inputs</th></tr></thead><tbody>
+          <tr><td>20 Dec 14:40</td><td>S2 FWU-1 failed</td><td>airflow-simulation-openfoam-2026-12-20.zip</td><td class="s-ok">passed · 400 kW · 30.0 m³/s</td><td class="s-ok">matches</td></tr>
+          <tr><td>19 Dec 16:05</td><td>S3 Cold aisle option</td><td>airflow-simulation-openfoam-2026-12-19.zip</td><td class="s-ok">passed · 400 kW · 30.0 m³/s</td><td class="s-chk">outdated</td></tr></tbody></table>
+        <div class="rh">Reasons for detailed CFD, from the results</div>
+        <ol class="obs"><li>S2: airflow distribution CHECK at R4-08 to R4-10; uneven supply after the FWU-1 failure.</li></ol>
+        <div style="display:flex;align-items:center;margin-top:10px"><span class="btn p">Export selected (1)</span><span class="btn">Close</span></div>
+      </div></div></div></div></div>
+<p class="cap">Readiness comes from the existing restriction and consistency check: ready, ready with a note (pressure-gap confirmation), or not supported with the reason. The history comes from the export records saved in the project file (M3). Reading OpenFOAM results back is deferred (D4), so the dialog offers no such action.</p>
+
+<h2 id="w5">W5 · Project menu and saved-result states (M3, in development)</h2>
+<div class="wfs"><div class="wf dk" role="img" aria-label="Desktop: Project menu and scenario list with saved result states" style="grid-template-rows:34px 40px 360px">
+  <div class="hd"><b>Othman Energy Lab</b><span>|</span><span>Airflow Simulation</span><span style="margin-left:18px;position:relative" class="mb on">Project</span><span>Help</span><span class="sp"></span><span>Exit workspace</span></div>
+  <div class="tb"><span class="mb on"><i>Scenario</i> S1 Base</span><span class="mb"><i>Grid</i> Quick · 0.5 m</span><span class="stt new">Saved result · summary only · run to view fields</span><span class="sp"></span><span class="mb">Export</span><span class="runb">▶ Run</span></div>
+  <div class="bd" style="position:relative"><div class="cfg"></div><div class="viz"></div>
+    <div class="res"><div class="ph"><h4>Results</h4><em>S1 Base</em></div><div class="body">
+      <div class="rh new">Saved result</div><table class="rt new"><tbody><tr><td>Status</td><td>Current · summary only</td></tr><tr><td>Verdict</td><td>PASS</td></tr><tr><td>Max server inlet</td><td>21.8 °C</td></tr><tr><td>Calculated</td><td>Quick · 0.5 m · converged · 250 steps · 2026-12-20 14:02</td></tr></tbody></table>
+      <p class="small" style="font-size:11.5px;margin:4px 0">Run again to view the maps and the detailed results.</p><div class="rh">Design summary</div><p class="small" style="font-size:11.5px;margin:0">(unchanged)</p></div></div>
+    <div class="pop" style="left:116px;top:-40px;width:330px;z-index:4">
+      <div class="it"><span></span><span>New project</span><span></span></div><div class="it"><span></span><span>Open project…<small>version 1 and 2 files</small></span><span></span></div>
+      <div class="it"><span></span><span>Save project<small>.json · with the current results' fields</small></span><span></span></div>
+      <div class="it new"><span></span><span>Save without result fields<small>smaller file · summaries kept</small></span><span></span></div>
+      <div class="it"><span></span><span>Save as…</span><span></span></div></div>
+    <div class="pop" style="left:6px;top:4px;width:420px;z-index:3;margin-top:150px">
+      <div class="mh">Scenarios · 3 · compare up to 3</div>
+      <table class="rt" style="margin:0 10px;width:calc(100% - 20px)"><tbody>
+        <tr><td>S1 Base</td><td>Normal operation</td><td class="s-ok new">21.8° saved</td></tr>
+        <tr><td>S2 FWU-1 failed</td><td>Unit failure</td><td class="new">24.1° outdated</td></tr>
+        <tr><td>S3 Option</td><td>Custom rack loads</td><td class="s-na">not run</td></tr></tbody></table></div>
+  </div></div></div>
+<p class="cap">The project file is being built now (M3). Current: same inputs, solver build and model, full result restored, or a summary when saved without fields. Outdated: inputs changed, or another solver build or model version; the summary is kept for reference. Not run: no result.</p>
+</div></section>
+
+<section class="band" id="phone"><div class="wrap">
+<h2>P1–P4 · Phone: Setup, View and Results kept</h2>
+<div class="phones">
+  <div><div class="ph-f wf" role="img" aria-label="Phone: level and grid sheet">
+    <div class="mt"><span class="tbb"><small>Airflow Simulation</small>S2 FWU-1 failed ▾</span><span class="tbb new"><small>Level</small>2 · Quick ▾</span><span class="runb">▶ Run</span></div>
+    <div class="cnt" style="background:var(--viz)"></div><div class="nav"><span>Setup</span><span class="a">View</span><span>Results</span></div><div class="dim"></div>
+    <div class="sheet new"><h5>Level · S2 FWU-1 failed</h5>
+      <div class="it"><span class="rad"></span><span>1 Preliminary screening<small>PASS · 14:02</small></span></div>
+      <div class="it a"><span class="rad on"></span><span>2 Engineering assessment<small>not run</small></span></div>
+      <div class="it"><span class="rad"></span><span>3 OpenFOAM Handover<small>ready · not exported</small></span></div>
+      <div class="mh">Grid</div>
+      <div class="it a"><span class="rad on"></span><span>Quick · 0.5 m<small>about 6 s · your selection, kept</small></span></div>
+      <div class="it"><span class="rad"></span><span>Standard · 0.25 m · recommended<small>about 1 min 15 s</small></span></div></div></div>
+    <p class="cap" style="max-width:300px;margin-top:6px">P1 · Level and grid in one sheet, with the recommendation and estimated times. The Grid button becomes the Level button.</p></div>
+
+  <div><div class="ph-f wf" role="img" aria-label="Phone: results at level 2">
+    <div class="mt"><span class="tbb"><small>Airflow Simulation</small>S2 FWU-1 failed ▾</span><span class="tbb new"><small>Level</small>2 · Standard ▾</span><span class="runb">▶ Run</span></div>
+    <div class="cnt"><div class="ph" style="padding:4px 0;border:0;background:none"><h4>Engineering results</h4><em class="new">Assessment</em></div>
+      <div class="vl"><span class="stamp s-chk">CHECK</span><span>Distribution, row 4 far end</span></div>
+      <table class="rt"><tbody><tr><td>Cooling capacity</td><td class="s-na">NOT ASSESSED</td></tr><tr><td>Airflow sufficiency</td><td class="s-ok">PASS</td></tr><tr><td>Thermal compliance</td><td class="s-ok">PASS</td></tr><tr><td>Airflow distribution</td><td class="s-chk">CHECK</td></tr><tr><td>Recirculation, bypass</td><td class="s-ok">PASS</td></tr><tr><td>Equipment failure</td><td class="s-chk">CHECK</td></tr><tr><td>Numerical reliability</td><td class="s-ok">PASS</td></tr></tbody></table>
+      <div class="rec new"><span>▸ Analysis record</span><span class="s-ok">1 PASS</span><span class="s-chk">2 CHECK</span><span>3 ready</span></div>
+      <div class="rh">Engineering observations</div><ol class="obs"><li>Fan wall unit FWU-1 off: …</li></ol></div>
+    <div class="nav"><span>Setup</span><span>View</span><span class="a">Results</span></div></div>
+    <p class="cap" style="max-width:300px;margin-top:6px">P2 · Results tab: item and status only, with the record collapsed to one line.</p></div>
+
+  <div><div class="ph-f wf" role="img" aria-label="Phone: OpenFOAM Handover sheet">
+    <div class="mt"><span class="tbb"><small>Airflow Simulation</small>S2 FWU-1 failed ▾</span><span class="tbb new"><small>Level</small>3 · Handover ▾</span><span class="runb">▶ Run</span></div>
+    <div class="cnt"></div><div class="nav"><span>Setup</span><span>View</span><span class="a">Results</span></div><div class="dim"></div>
+    <div class="sheet new" style="top:56px"><h5>OpenFOAM Handover <span style="font-weight:400;color:#526071">· BETA</span></h5>
+      <div class="it"><span class="ck"></span><span>S1 Base, hot aisle<small>Ready · not exported</small></span></div>
+      <div class="it a"><span class="ck on"></span><span>S2 FWU-1 failed<small>Ready · exported 20 Dec 14:40 · matches inputs</small></span></div>
+      <div class="it"><span class="ck"></span><span>S3 Cold aisle option<small>Ready · exported 19 Dec · <span class="s-chk">inputs changed since</span></small></span></div>
+      <div class="mh">Export history: 2 exports · details on desktop and in the project file</div>
+      <div style="padding:8px 12px"><span class="btn p" style="height:40px">Export selected (1)</span><span class="btn" style="height:40px">Close</span></div></div></div>
+    <p class="cap" style="max-width:300px;margin-top:6px">P3 · Handover sheet: readiness and the last export per scenario.</p></div>
+
+  <div><div class="ph-f wf" role="img" aria-label="Phone: scenario sheet with saved result states">
+    <div class="mt"><span class="tbb"><small>Airflow Simulation</small>S1 Base ▾</span><span class="tbb"><small>Level</small>1 · Quick ▾</span><span class="runb">▶ Run</span></div>
+    <div class="cnt"></div><div class="nav"><span>Setup</span><span>View</span><span class="a">Results</span></div><div class="dim"></div>
+    <div class="sheet" style="top:96px"><h5>Scenarios · 3</h5>
+      <div class="it a"><span class="ck"></span><span>S1 Base<small class="s-ok">21.8° saved · summary only</small></span></div>
+      <div class="it"><span class="ck"></span><span>S2 FWU-1 failed<small>24.1° outdated · inputs changed</small></span></div>
+      <div class="it"><span class="ck"></span><span>S3 Option<small>not run</small></span></div>
+      <div class="mh">Projects saved on desktop open here with the same scenarios, results and settings, and the reverse.</div></div></div>
+    <p class="cap" style="max-width:300px;margin-top:6px">P4 · Scenario sheet: the saved-result states from M3.</p></div>
+</div>
+</div></section>
+
+<section class="band" id="rules" style="background:var(--soft)"><div class="wrap">
+<h2>Interface rules applied</h2>
+<ul>
+<li>One new toolbar menu (Level). There is no new permanent panel, banner or card, and no mandatory sequence: any level opens directly.</li>
+<li>The analysis record is one collapsible line in the results panel. It opens to three rows.</li>
+<li>Grid: recommended per level with the estimated time, shown before the run. New scenarios start on the recommendation; an existing selection is never changed silently.</li>
+<li>Level 2: the seven-item assessment logic only, on the production solver. A check the solver cannot support reads <i>not assessed</i>. No accuracy claim.</li>
+<li>Level 3: <i>OpenFOAM Handover</i>, showing export readiness and export history. Nothing suggests that detailed CFD has been completed.</li>
+<li>Mobile: Setup / View / Results unchanged. Level and grid share one sheet; the handover is a sheet.</li>
+<li>Terminology: input tabs Basic / Detailed / Advanced; grid Quick / Standard / Fine.</li>
+</ul>
+</div></section>
+</main>
+
+<script>
+{
+  const hot = [[3, 7], [3, 8], [3, 9]];
+  for (const g of document.querySelectorAll('g.rows')) {
+    const warm = g.dataset.hot === '1'; let s = '<g fill="#3d5d8a"><rect x="24" y="40" width="10" height="56" fill="#5b6574"/><rect x="24" y="104" width="10" height="56"/><rect x="24" y="168" width="10" height="56"/><rect x="24" y="232" width="10" height="56"/></g>';
+    for (let r = 0; r < 4; r++) { const y = 50 + r * 66;
+      for (let k = 0; k < 10; k++) { const isHot = warm && hot.some(([a, b]) => a === r && b === k); s += '<rect x="' + (110 + k * 44) + '" y="' + y + '" width="38" height="22" fill="' + (isHot ? '#c8742c' : (k > 6 && r > 1 ? '#7f9a5a' : '#4f7fae')) + '" stroke="#101b2b"/>'; }
+      s += '<text x="96" y="' + (y + 15) + '" fill="#9fb0c4" font-size="10" text-anchor="end">R' + (r + 1) + '</text>'; }
+    g.innerHTML = s;
+  }
+}
+</script>
+</body>
+</html>
