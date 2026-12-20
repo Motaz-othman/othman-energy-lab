@@ -48,7 +48,7 @@ describe('project file version 2', () => {
     expect(p.scenarios[1].inp.unitsOff).toEqual([0]);
     expect(p.scenarios[2].inp.rackKW).toEqual({ 'R1-01': 20 });
     expect(p.scenarios[1].worst).toEqual([{ unit: 0, name: 'FWU-1', tMax: 24.1 }]);
-    expect(p.settings).toEqual(st.settings);
+    expect(p.settings).toEqual({ ...st.settings, level: 1, gridChosen: true });   // files without them: Level 1, saved grid kept
     expect(p.analysis.margins).toEqual({ thermal: 2, airflow: 0.05 });
     expect(p.exports).toEqual(st.exports);
     expect(p.results).toHaveLength(2);

@@ -12,12 +12,15 @@ import { UNITS } from '../lib/airflowsim/units';
 import { VALIDATION } from '../lib/airflowsim/validation';
 import { stl, csv } from '../lib/airflowsim/exports';
 import { writeProject, readProjectFile, resultStatus, decodeRun, inputKey, emptyInfo, projectSignature } from '../lib/airflowsim/project';
+import { engineeringAssessment, marginsOf, marginsToSave, DEFAULT_MARGINS, STATUS_TEXT, MARGIN_RANGE } from '../lib/airflowsim/engineering';
+import { LEVEL_NAME, LEVEL_SHORT, RECOMMENDED_GRID, belowRecommendation, gridForLevel, runForLevel, foamExports, readiness } from '../lib/airflowsim/levels';
 import { openFoamCase, foamExportRestriction } from '../lib/airflowsim/openfoam';
 import { EXAMPLE_FILE, fetchExample, modelHash, sha256 } from '../lib/airflowsim/example';
 import { SCALARS, scalarAt, autoRange, cssScale, colourOf, streamlines, meshStats, pressureZones } from '../lib/airflowsim/scalars';
 import { estimate, remainingSteps, stepMs, calibrate, fmtDur, machineFactor } from '../lib/airflowsim/estimate';
 import { drawView, fitSize, viewHeight, viewGeom, pick, rackAt, unitAt } from './airflowDraw.js';
 import { drawIso, isoImage, pickFace } from './airflowIso.js';
+import { LevelRecord, Handover } from './airflowLevels.jsx';
 import { ScenarioBar, ScenarioTools, ScenarioCompare } from './airflowScenarios.jsx';
 import { scenarioInput, failureCandidates, densitySearch, passLimit, kpis } from '../lib/airflowsim/scenarios';
 import './airflow.css';
@@ -40,7 +43,10 @@ const checks = (h) => h ? [
 const MODES = [['quick', 'Quick'], ['standard', 'Standard'], ['fine', 'Fine']];
 const CONT = [['none', 'None'], ['cold', 'Cold aisle'], ['hot', 'Hot aisle']];
 const CONT_SHORT = { none: 'None', cold: 'Cold-aisle', hot: 'Hot-aisle' };
-const LEVELS = [['quick', 'Quick'], ['detailed', 'Detailed'], ['advanced', 'Advanced']];
+const LEVELS = [['quick', 'Basic'], ['detailed', 'Detailed'], ['advanced', 'Advanced']];   // input detail tabs (key 'quick' kept for saved files)
+const ENG_CLS = { pass: 'ok', check: 'warn', fail: 'bad', inconclusive: 'warn', na: 'na' };
+const VERD = { pass: ['PASS', 'ok'], warning: ['ABOVE REC.', 'warn'], fail: ['FAIL', 'bad'] };
+const gridName = (m) => MODES.find(([k]) => k === m)?.[1] ?? m;
 const LV = { quick: 0, detailed: 1, advanced: 2 };
 /** Contextual help (ⓘ) by input label: short, engineering-focused. */
 const TIPS = {
@@ -90,6 +96,11 @@ const TIPS = {
   'Relative humidity': 'For the moist-air density (default 50 %).',
   'Density temperature': 'Temperature for the air density (default: the supply air).',
   'Turbulence model': 'Chen zero-equation (default) or constant eddy viscosity, for comparison.',
+  'Thermal margin': 'Level 2: PASS needs every inlet at least this far inside the recommended range. A screening policy, not a numerical uncertainty. Default 2 K.',
+  'Airflow margin': 'Level 2: PASS needs running supply / required airflow of at least 1 + this. Default 5 %.',
+  'Capacity margin': 'Level 2: PASS needs the load at or below (1 − this) × the running capacity. Default 10 %.',
+  'Recirculation threshold': 'Level 2: CHECK when the worst rack draws more than this share of exhaust air. Default 10 %.',
+  'Bypass threshold': 'Level 2: CHECK when more than this share of the supply returns without passing a rack. Default 20 %.',
   'Fine grid': 'Adds the 0.2 m Fine grid and a Quick vs Fine comparison of the rack inlets. Fine runs take minutes.',
 };
 /** ⓘ: shows on hover or keyboard focus (desktop) and on tap (focus) on touch screens. */
@@ -147,6 +158,10 @@ export default function AirflowSim() {
   const [meta, setMeta] = useState(emptyInfo);
   // export history (saved with the project) and the assessment settings found in a project file (kept as found)
   const [exportsLog, setExportsLog] = useState([]), analysisRef = useRef({ margins: null });
+  // analysis level (1 screening, 2 engineering assessment, 3 OpenFOAM Handover); whether the engineer chose the grid
+  // (then a level change keeps it); assessment margins (null = defaults); analysis record open
+  const [level, setLevelS] = useState(1), [gridChosen, setGridChosen] = useState(false), [margins, setMargins] = useState(null), [recOpen, setRecOpen] = useState(false);
+  const [hoSel, setHoSel] = useState([]);
   const [scen, setScen] = useState(() => [{ id: 1, name: 'Base', type: 'normal', inp: DEFAULT_INPUT }]);
   const [act, setAct] = useState(1), [cmp, setCmp] = useState([]);
   const cur = scen.find((x) => x.id === act) ?? scen[0];
@@ -172,6 +187,9 @@ export default function AirflowSim() {
   const [gridChk, setGridChk] = useState(null);
   const [allowFine, setAllowFine] = useState(false);
   const [flowBasis, setFlowBasis] = useState('dT');   // rack airflow from the server ΔT, or entered per kW
+  /** Change the analysis level: never runs, never changes inputs; the grid follows the recommendation only while the engineer has not chosen one. */
+  const setLevel = (n) => { setLevelS(n); setMode((m) => gridForLevel(n, m, gridChosen)); };
+  const pickGrid = (m) => { setMode(m); setGridChosen(true); };
   const [err, setErr] = useState('');
   const [lvl, setLvl] = useState('quick');         // input detail: quick, detailed, advanced (display only; hidden inputs keep their values)
   const at = (l) => LV[lvl] >= LV[l];
@@ -259,10 +277,10 @@ export default function AirflowSim() {
     let live = true;
     const t = setTimeout(async () => {
       try { const txt = writeProject(await projState(), { fields: true }); if (live) await idb.set('proj', { v: 2, text: txt, ui: { mTab } }); } catch { /* storage full or blocked: the project stays in memory */ }
-      savedRef.current = projectSignature({ info: meta, scenarios: scen, settings: { units: sys, inputLevel: lvl, grid: mode, allowFine, flowBasis }, analysis: analysisRef.current, exports: exportsLog });
+      savedRef.current = projectSignature({ info: meta, scenarios: scen, settings: { units: sys, inputLevel: lvl, grid: mode, allowFine, flowBasis }, analysis: { ...analysisRef.current, margins }, exports: exportsLog });
     }, 800);
     return () => { live = false; clearTimeout(t); };
-  }, [scen, act, mode, sys, lvl, mTab, runs, view, fld, zCut, meta, exportsLog, cmp, allowFine, flowBasis]);
+  }, [scen, act, mode, sys, lvl, mTab, runs, view, fld, zCut, meta, exportsLog, cmp, allowFine, flowBasis, level, gridChosen, margins]);
   const resetExample = () => {   // explicit reset: example inputs and its precomputed results (asks before replacing own inputs)
     if (JSON.stringify(inp) !== JSON.stringify(DEFAULT_INPUT) && !window.confirm(`Replace the inputs of S${scen.indexOf(cur) + 1} ${cur.name} with the worked example?`)) return false;
     setInp(DEFAULT_INPUT); setMode('quick'); showExample(); return true;
@@ -301,6 +319,10 @@ export default function AirflowSim() {
   const model = rec && !stale ? rec.model : preview || rec?.model;
   const lim = limitsOf(rec?.inp || inp);
   const live = rec && !stale ? rec : null;
+  // Level 2: the seven-item engineering assessment of a run (production solver; margins from the project settings)
+  const mg = useMemo(() => marginsOf(margins), [margins]);
+  const engOf = (r) => (r ? engineeringAssessment(r.model, r.result, r.sum, mg) : null);
+  const eng = useMemo(() => engOf(live), [live, mg]);
   const auto = useMemo(() => autoRange(fld, live?.field ?? null, live?.model ?? null, pref), [fld, live, pref]);
   const scalar = useMemo(() => (live ? { kind: fld, at: scalarAt(fld, live.field, live.model, pref), lo: (rng ?? auto)[0], hi: (rng ?? auto)[1], bands } : null), [live, fld, rng, auto, bands, pref]);
   const lines = useMemo(() => (live && stream ? streamlines(live.field, live.model, { from: sFrom, perUnit: [6, 12, 24][sDen], perRack: [1, 2, 4][sDen] }) : null), [live, stream, sFrom, sDen]);
@@ -384,6 +406,33 @@ export default function AirflowSim() {
     patchScen(id, { rack, search: res });
   });
   const cmpList = cmp.map((id) => scen.find((x) => x.id === id)).filter(Boolean).map((x) => ({ s: x, rec: recOf(x) }));
+  // analysis record of a scenario: Level 1 newest run of its inputs, Level 2 its assessment on the recommended grid
+  // (or the newest run, marked below the recommendation), Level 3 its OpenFOAM exports
+  const fmtAt = (r) => (r.example ? 'worked example' : r.at ? r.at.slice(11, 16) : '');
+  const recordOf = (x, rdy0) => {
+    const r1 = runForLevel(runs, x.inp, 1).run, l2 = runForLevel(runs, x.inp, 2), e2 = l2.run ? engOf(l2.run) : null, ex = foamExports(exportsLog, x.id, x.inp), sv = !r1 ? savedOf(x) : null;
+    return {
+      1: r1 ? { sh: VERD[r1.sum.res.verdict][0], st: VERD[r1.sum.res.verdict][0], cls: VERD[r1.sum.res.verdict][1], d: `${gridName(r1.mode)} · ${fmtAt(r1)}` }
+        : sv ? { sh: 'saved', st: `${String(sv.summary.verdict ?? '').toUpperCase()} saved`, cls: sv.status.state === 'current' ? 'ok' : 'warn', d: sv.status.state === 'current' ? 'summary only' : 'outdated' } : { sh: '–', st: 'not run', cls: 'na', d: `${gridName(RECOMMENDED_GRID[1])} recommended` },
+      2: e2 ? { st: STATUS_TEXT[e2.overall], cls: ENG_CLS[e2.overall], d: `${gridName(l2.run.mode)} · ${fmtAt(l2.run)}${l2.below ? ' · below recommended grid' : ''}` } : { sh: '–', st: 'not run', cls: 'na', d: `${gridName(RECOMMENDED_GRID[2])} recommended` },
+      3: ex.length ? { sh: ex[0].matches ? 'exported' : 'changed', st: ex[0].matches ? 'exported' : 'inputs changed', cls: ex[0].matches ? 'ok' : 'warn', d: `${ex.length} export${ex.length > 1 ? 's' : ''} · last ${ex[0].at.slice(0, 16).replace('T', ' ')}` }
+        : { sh: '–', st: rdy0 ? (rdy0.state === 'ready' ? 'ready' : rdy0.state === 'note' ? 'ready, note' : 'not ready') : 'not exported', cls: rdy0 && (rdy0.state === 'blocked' || rdy0.state === 'invalid') ? 'warn' : 'na', d: rdy0 ? (rdy0.state === 'ready' ? 'not exported' : rdy0.text) : 'model preparation for external CFD' },
+    };
+  };
+  const foamModel = live?.model ?? preview;
+  const hoOpen = dlg === 'handover' || sheet === 'handover';
+  const rdy = useMemo(() => (level === 3 || recOpen || hoOpen ? readiness(foamModel, problems) : null), [level, recOpen, hoOpen, foamModel, problems]);
+  const record = recordOf(cur, rdy);
+  const recTxt = `${gridName(RECOMMENDED_GRID[level])}${est(RECOMMENDED_GRID[level]) ? ` · ≈ ${fmtDur(est(RECOMMENDED_GRID[level]).typical)}` : ''}`;
+  const curExports = foamExports(exportsLog, cur.id, inp);
+  /** Model exported for a scenario: its current run, else built on the selected grid. */
+  const foamModelOf = (x) => { const r = recOf(x); if (r) return r.model; try { return buildModel(x.inp, mode); } catch { return null; } };
+  const hoRows = useMemo(() => (!hoOpen ? [] : scen.map((x, n) => {
+    const m = foamModelOf(x), rd = readiness(m, checkInput(x.inp)), l2 = runForLevel(runs, x.inp, 2), r1 = runForLevel(runs, x.inp, 1).run, e2 = l2.run ? engOf(l2.run) : null;
+    return { x, n, m, rdy: rd, ex: foamExports(exportsLog, x.id, x.inp), latest: e2 ? { t: `Level 2 · ${STATUS_TEXT[e2.overall]}`, c: ENG_CLS[e2.overall] } : r1 ? { t: `Level 1 · ${VERD[r1.sum.res.verdict][0]}`, c: VERD[r1.sum.res.verdict][1] } : { t: 'not run', c: 'na' },
+      reasons: e2 ? e2.items.filter((it) => ['check', 'fail', 'inconclusive'].includes(it.status)).map((it) => `${it.label} ${STATUS_TEXT[it.status]}${it.location ? ` · ${it.location}` : ''}`) : [] };
+  })), [hoOpen, scen, runs, mode, exportsLog, mg]);
+  const openHandover = (phone) => { setHoSel([cur.id]); if (phone) setSheet('handover'); else setDlg('handover'); };
   const onRunMissing = () => guarded(() => simulateMany(cmpList.filter((x) => !x.rec).map((x) => ({ inp: x.s.inp, mode, name: x.s.name })), 'Running scenarios'));
   const onStop = () => handle.current?.forEach((h) => h.stop());
   const onCancel = () => { stopAll.current = true; setCancelled(true); handle.current?.forEach((h) => h.cancel()); };
@@ -412,27 +461,32 @@ export default function AirflowSim() {
   const stamp = () => new Date().toISOString().slice(0, 10);
   const save = (text, name, type) => window.downloadBlob && window.downloadBlob(new Blob([text], { type }), name);
   const cadModel = () => (rec && !stale ? rec.model : preview);
-  const exportFoam = async () => {
-    const m = cadModel(); if (!m) return;
-    { const why = foamExportRestriction(m); if (why) { window.alert(why); return; } }
-    if (m.gap && !window.confirm('This project uses pressure-driven rack gaps. The OpenFOAM case does not reproduce them: every rack keeps its fixed airflow with no gap flow, so its results correspond to a run without rack-gap flow (see README.md in the case). Export anyway?')) return;
+  /** OpenFOAM case of the active scenario (Export menu), or of scenario x (OpenFOAM Handover; file named after it).
+   *  The restriction, the rack-gap confirmation and the automatic consistency check are unchanged. */
+  const exportFoam = async (x = null) => {
+    const m = x ? foamModelOf(x) : cadModel(); if (!m) return false;
+    { const why = foamExportRestriction(m); if (why) { window.alert(why); return false; } }
+    if (m.gap && !window.confirm(`${x ? `S${scen.indexOf(x) + 1} ${x.name}: t` : 'T'}his project uses pressure-driven rack gaps. The OpenFOAM case does not reproduce them: every rack keeps its fixed airflow with no gap flow, so its results correspond to a run without rack-gap flow (see README.md in the case). Export anyway?`)) return false;
     const JSZip = (await import('jszip')).default, zip = new JSZip(), dir = zip.folder('airflow-simulation-openfoam');
     let foam;
     try { foam = openFoamCase(m); } catch (e) { window.alert(`${e.message}
 
-The case was not exported, because it would not represent this model.`); return; }
+The case was not exported, because it would not represent this model.`); return false; }
     for (const [n, t] of Object.entries(foam)) dir.file(n, t, n.startsWith('Allr') || n === 'Allclean' ? { unixPermissions: '755' } : undefined);
     dir.file('constant/triSurface/hall.stl', stl(m));
     const blob = await zip.generateAsync({ type: 'blob', platform: 'UNIX' });
-    const file = `airflow-simulation-openfoam-${stamp()}.zip`;
+    const file = x ? `airflow-simulation-openfoam-S${scen.indexOf(x) + 1}-${x.name.replace(/[^\w.-]+/g, '_').slice(0, 40)}-${stamp()}.zip` : `airflow-simulation-openfoam-${stamp()}.zip`;
     window.downloadBlob && window.downloadBlob(blob, file);
     let check; try { const c = JSON.parse(foam['exportCheck.json']); check = { ok: !!c.ok, racks: c.summary.racks, itKW: c.summary.itKW, equipKW: c.summary.equipKW, supply_m3s: c.summary.supply_m3s }; } catch { /* no check summary */ }
-    logExport('openfoam', file, check ? { check } : {});
+    const s0 = x ?? cur;
+    logExport('openfoam', file, { grid: m.mode, inputKey: inputKey(s0.inp, m.mode), ...(check ? { check } : {}) }, s0);
+    return true;
   };
   const exportStl = () => { const m = cadModel(); if (!m) return; const file = `airflow-simulation-geometry-${stamp()}.stl`; save(stl(m), file, 'model/stl'); logExport('stl', file); };
   const exportCsv = () => { const m = cadModel(); if (!m) return; const file = `airflow-simulation-model-${stamp()}.csv`; save(csv(m, rec && !stale ? rec.result.rackTin : undefined), file, 'text/csv'); logExport('csv', file); };
   /** Export history entry for the active scenario (saved with the project). */
-  const logExport = (kind, file, extra = {}) => setExportsLog((l) => [...l, { at: new Date().toISOString(), kind, file, scenario: cur.id, scenarioName: cur.name, grid: rec && !stale ? rec.mode : mode, inputKey: inputKey(inp, mode), ...extra }].slice(-200));
+  const logExport = (kind, file, extra = {}, s0 = cur) => setExportsLog((l) => [...l, { at: new Date().toISOString(), kind, file, scenario: s0.id, scenarioName: s0.name, grid: rec && !stale ? rec.mode : mode, inputKey: inputKey(s0.inp, mode), ...extra }].slice(-200));
+  const exportSelected = async () => { for (const id of hoSel) { const x = scen.find((y) => y.id === id); if (x) await exportFoam(x); } };
   const repList = () => { const l = scen.map((x) => ({ s: x, rec: recOf(x) })).filter((x) => x.rec); return l.length ? l : [{ s: cur, rec }]; };
   const repName = () => `airflow-simulation-report${meta.docNo ? `-${meta.docNo.replace(/[^\w.-]+/g, '_')}` : ''}-${stamp()}`;
   const cmpIds = () => cmp.filter((id) => scen.some((x) => x.id === id && recOf(x)));
@@ -536,7 +590,7 @@ The case was not exported, because it would not represent this model.`); return;
       </Sec>
 
       <Sec n={6} title="Physics and solver" err={secErr[6]} sum={`${MODES.find(([m]) => m === mode)[1]} grid · ${fL(GRID[mode].h, sys === 'SI' ? 1 : 1)}`}>
-        <SelR id="aGrid" label="Grid resolution" v={mode} on={setMode} opts={MODES.filter(([m]) => m !== 'fine' || allowFine).map(([m, n]) => [m, `${n} · ${GRID[m].h} m · ${counts[m] ? counts[m].toLocaleString('en-US') : '–'} cells`])} />
+        <SelR id="aGrid" label="Grid resolution" v={mode} on={pickGrid} opts={MODES.filter(([m]) => m !== 'fine' || allowFine).map(([m, n]) => [m, `${n} · ${GRID[m].h} m · ${counts[m] ? counts[m].toLocaleString('en-US') : '–'} cells`])} />
         <CalcR label="Time step / max steps" value={`${GRID[mode].dt} s / ${GRID[mode].maxSteps}`} unit="" />
         <CalcR label="Convergence" value="ΔT < 0.1 K / 200 steps" unit="" tip="Converged when every rack inlet changes less than 0.1 K over 200 steps, the mass imbalance is below 1 % and the energy balance is within 2 %. Fixed criteria (read-only)." />
         {at('advanced') && <>
@@ -546,22 +600,31 @@ The case was not exported, because it would not represent this model.`); return;
           {allowFine && est('fine') && <p className="af-check">Fine grid: about {fmtDur(est('fine').typical)} for this hall here</p>}
         </>}
       </Sec>
+
+      {level >= 2 && at('advanced') && <Sec n={7} title="Assessment margins" sum={marginsToSave(mg) ? 'project values' : 'defaults'}>
+        {[['thermal', 'Thermal margin', U('dT').label, sys === 'SI' ? 1 : 1.8], ['airflow', 'Airflow margin', '%', 100], ['capacity', 'Capacity margin', '%', 100], ['recirc', 'Recirculation threshold', '%', 100], ['bypass', 'Bypass threshold', '%', 100]].map(([k, l, u, f]) => {
+          const raw = margins?.[k], [lo, hi] = MARGIN_RANGE[k], bad = raw != null && !(raw >= lo && raw <= hi);
+          return <Fragment key={k}><PlainR id={`aMg-${k}`} label={l} unit={u} v={raw == null ? null : +(raw * f).toFixed(4)} empty={String(+(DEFAULT_MARGINS[k] * f).toFixed(2))}
+            on={(v) => setMargins((o) => { const n = { ...DEFAULT_MARGINS, ...(o ?? {}), [k]: v == null ? DEFAULT_MARGINS[k] : v / f }; return Object.keys(DEFAULT_MARGINS).every((q) => n[q] === DEFAULT_MARGINS[q]) ? null : n; })} />
+            {bad && <p className="af-check bad">▲ {l}: {lo * f}–{hi * f} {u}; the default {+(DEFAULT_MARGINS[k] * f).toFixed(2)} {u} is used</p>}</Fragment>;
+        })}
+      </Sec>}
     </>);
 
 
   /* ======================= desktop workstation ======================= */
   lockRngRef.current = lockRng;
   const ready = !!(rec && !stale);
-  const pdfOf = (kind) => { if (!ready) return; openReport(repList(), { s: cur, rec }, sys, meta, { kind, cmp: cmpIds(), compare }); logExport(`pdf-${kind}`, `${repName()} (print to PDF)`); };
-  const xlsxOf = (kind) => { if (!ready || !window.xlsxBlob) return; const file = `${repName()}${kind === 'summary' ? '-summary' : ''}.xlsx`; window.downloadBlob(window.xlsxBlob(sheets(repList(), { s: cur, rec }, sys, meta, kind)), file); logExport(`xlsx-${kind}`, file); };
+  const pdfOf = (kind) => { if (!ready) return; openReport(repList(), { s: cur, rec }, sys, meta, { kind, cmp: cmpIds(), compare, assess: level >= 2 ? engOf : null, margins: mg }); logExport(`pdf-${kind}`, `${repName()} (print to PDF)`); };
+  const xlsxOf = (kind) => { if (!ready || !window.xlsxBlob) return; const file = `${repName()}${kind === 'summary' ? '-summary' : ''}.xlsx`; window.downloadBlob(window.xlsxBlob(sheets(repList(), { s: cur, rec }, sys, meta, kind, level >= 2 ? engOf : null)), file); logExport(`xlsx-${kind}`, file); };
   const act2 = (fn) => () => { setMenu(null); fn(); };
   // unsaved changes: anything material the project file holds (information, scenarios and names, calculation and assessment settings, export history)
-  const docSig = projectSignature({ info: meta, scenarios: scen, settings: { units: sys, inputLevel: lvl, grid: mode, allowFine, flowBasis }, analysis: analysisRef.current, exports: exportsLog });
+  const docSig = projectSignature({ info: meta, scenarios: scen, settings: { units: sys, inputLevel: lvl, grid: mode, allowFine, flowBasis }, analysis: { ...analysisRef.current, margins }, exports: exportsLog });
   if (savedRef.current === SYNC) savedRef.current = docSig;
   const dirty = docSig !== savedRef.current;
   dirtyRef.current = wide && dirty;
   const markSaved = (sig) => { savedRef.current = sig; };
-  const newProject = () => { if (dirty && !window.confirm('Discard the unsaved changes and start a new project?')) return; setScen([{ id: 1, name: 'Base', type: 'normal', inp: DEFAULT_INPUT }]); setAct(1); setCmp([]); setCompare(null); setGridChk(null); setSel(null); setMeta(emptyInfo()); setExportsLog([]); analysisRef.current = { margins: null }; savedRef.current = SYNC; };
+  const newProject = () => { if (dirty && !window.confirm('Discard the unsaved changes and start a new project?')) return; setScen([{ id: 1, name: 'Base', type: 'normal', inp: DEFAULT_INPUT }]); setAct(1); setCmp([]); setCompare(null); setGridChk(null); setSel(null); setMeta(emptyInfo()); setExportsLog([]); analysisRef.current = { margins: null }; setMargins(null); setGridChosen(false); setMode(RECOMMENDED_GRID[level]); savedRef.current = SYNC; };
   /** Save the whole project (file version 2). fields = false: result summaries only, a much smaller file. */
   const saveP2 = async (name, fields = true) => {
     const sig = docSig;
@@ -590,8 +653,8 @@ The case was not exported, because it would not represent this model.`); return;
       else if (x.rec) results.push({ scenario: x.id, rec: { ...x.rec, build: await buildOf(x.rec) }, current: false });
       else if (x.saved) { const { status: _s, ...sv } = x.saved; results.push({ scenario: x.id, saved: sv, current: false }); }
     }
-    return { info: meta, settings: { units: sys, inputLevel: lvl, grid: mode, allowFine, flowBasis, active: act, compare: cmp, view: { view, field: fld, zCut } },
-      analysis: analysisRef.current, scenarios: scen.map(({ rec: _r, saved: _v, ...x }) => x), results, exports: exportsLog, solver, grids: GRID };
+    return { info: meta, settings: { units: sys, inputLevel: lvl, grid: mode, allowFine, flowBasis, active: act, compare: cmp, view: { view, field: fld, zCut }, level, gridChosen },
+      analysis: { ...analysisRef.current, margins }, scenarios: scen.map(({ rec: _r, saved: _v, ...x }) => x), results, exports: exportsLog, solver, grids: GRID };
   };
   /** Replace the workspace with a version 2 project. Full results come back only when computed with this solver build
    *  and model for the scenario's current inputs; every other saved result stays as a summary with its status. */
@@ -607,7 +670,7 @@ The case was not exported, because it would not represent this model.`); return;
       const { fields: _f, ...sv } = r;
       x.saved = { ...sv, status };
     }
-    setMeta({ ...emptyInfo(), ...P.info }); setExportsLog(P.exports); analysisRef.current = P.analysis ?? { margins: null };
+    setMeta({ ...emptyInfo(), ...P.info }); setExportsLog(P.exports); analysisRef.current = P.analysis ?? { margins: null }; setMargins(P.analysis?.margins ?? null); setLevelS(s.level ?? 1); setGridChosen(s.gridChosen ?? true);
     setSys(s.units); setLvl(s.inputLevel); setMode(s.grid); setAllowFine(s.allowFine || s.grid === 'fine'); setFlowBasis(s.flowBasis);
     if (s.view) { setView(s.view.view); setFld(s.view.field); setZCut(s.view.zCut); }
     setRuns([]); setCompare(null); setGridChk(null); setSel(null); setPlacing(null);
@@ -712,6 +775,12 @@ The case was not exported, because it would not represent this model.`); return;
 
         {/* 2 · simulation toolbar */}
         <div className="ws-tb">
+          <WsMenu id="level" label={<><span className="ws-tl">Level</span><b>{level} {LEVEL_SHORT[level]}</b></>} menu={menu} setMenu={setMenu} cls="ws-lvm" disabled={!!busy}>
+            <span className="ws-mh">Analysis level<em className="ws-mhn">S{scen.indexOf(cur) + 1} {cur.name}</em></span>
+            {[1, 2, 3].map((n) => <button key={n} type="button" role="menuitemradio" aria-checked={level === n} onClick={act2(() => setLevel(n))}>
+              <span className="ws-lvn">{n} {LEVEL_NAME[n]}<small>{n === 3 ? 'Model preparation for external detailed CFD' : `${gridName(RECOMMENDED_GRID[n])} grid recommended${est(RECOMMENDED_GRID[n]) ? ` · ≈ ${fmtDur(est(RECOMMENDED_GRID[n]).typical)}` : ''}`}</small></span>
+              <em className={`ws-lvs s-${record[n].cls}`}>{record[n].st}</em></button>)}
+          </WsMenu>
           <WsMenu id="scen" label={<><span className="ws-tl">Scenario</span><b>S{scen.indexOf(cur) + 1} {cur.name}</b></>} menu={menu} setMenu={setMenu} cls="ws-scen" keep>
             <div className="ws-scenp">
               <ScenarioBar scen={scen} act={cur.id} setAct={(id) => { setPlacing(null); setAct(id); }} recOf={recOf} savedOf={savedOf} cmp={cmp} setCmp={setCmp} onAdd={onAdd} onDup={onDup} onRename={onRename} onDelete={onDelete} onType={onType} busy={busy} onRunMissing={onRunMissing}>
@@ -719,9 +788,9 @@ The case was not exported, because it would not represent this model.`); return;
               </ScenarioBar>
             </div>
           </WsMenu>
-          <WsMenu id="grid" label={<><span className="ws-tl">Grid</span><b>{MODES.find(([m]) => m === mode)[1]} · {GRID[mode].h} m</b></>} menu={menu} setMenu={setMenu} disabled={!!busy}>
-            {MODES.filter(([m]) => m !== 'fine' || allowFine).map(([m, n]) => <button key={m} type="button" role="menuitemradio" aria-checked={mode === m} onClick={act2(() => setMode(m))}>
-              {n} · {GRID[m].h} m <em>{counts[m] ? counts[m].toLocaleString('en-US') : '–'} cells{est(m) ? ` · ≈ ${fmtDur(est(m).typical)}` : ''}</em></button>)}
+          <WsMenu id="grid" label={<><span className="ws-tl">Grid</span><b>{MODES.find(([m]) => m === mode)[1]} · {GRID[mode].h} m</b>{belowRecommendation(level, mode) && <i className="ws-recn" title={`${gridName(RECOMMENDED_GRID[level])} grid recommended for Level ${level}`}>{gridName(RECOMMENDED_GRID[level])} rec.</i>}</>} menu={menu} setMenu={setMenu} disabled={!!busy}>
+            {MODES.filter(([m]) => m !== 'fine' || allowFine).map(([m, n]) => <button key={m} type="button" role="menuitemradio" aria-checked={mode === m} onClick={act2(() => pickGrid(m))}>
+              {n} · {GRID[m].h} m{m === RECOMMENDED_GRID[level] && <b className="ws-recg">Recommended for Level {level}</b>} <em>{counts[m] ? counts[m].toLocaleString('en-US') : '–'} cells{est(m) ? ` · ≈ ${fmtDur(est(m).typical)}` : ''}</em></button>)}
             {!allowFine && <button type="button" role="menuitem" onClick={act2(() => setAllowFine(true))}>Enable Fine grid <em>0.2 m · minutes</em></button>}
           </WsMenu>
           <button type="button" className={`ws-status s-${status.k}`} onClick={status.go} disabled={!status.go} aria-live="polite">
@@ -748,9 +817,11 @@ The case was not exported, because it would not represent this model.`); return;
             <button type="button" role="menuitem" data-export="csv" onClick={act2(exportCsv)} disabled={!cadModel()}>Inputs and boundary conditions <em>CSV</em></button>
             <button type="button" role="menuitem" data-export="stl" onClick={act2(exportStl)} disabled={!cadModel()}>Geometry <em>STL</em></button>
             <button type="button" role="menuitem" data-export="json" onClick={act2(() => saveP2())}>Project <em>JSON</em></button>
-            <button type="button" role="menuitem" data-export="openfoam" onClick={act2(exportFoam)} disabled={!cadModel()}>OpenFOAM case <em><b className="ws-beta">BETA</b> starting point for detailed CFD</em></button>
+            <button type="button" role="menuitem" data-export="openfoam" onClick={act2(() => exportFoam())} disabled={!cadModel()}>OpenFOAM case <em><b className="ws-beta">BETA</b> model preparation for external detailed CFD</em></button>
           </WsMenu>
-          {!busy ? <button type="button" className="ws-run" onClick={() => { if (boot) return; setSel(null); onRun(); }} disabled={problems.length > 0 || boot} aria-busy={boot} title={boot ? 'Initializing the solver' : problems.length ? 'Fix the input errors first' : 'Run the simulation'}>
+          {!busy && level === 3 ? <button type="button" className="ws-run ws-xcfd" onClick={() => openHandover(false)} title="Prepare an OpenFOAM case for external detailed CFD">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 13.5h11" /></svg>Export CFD Case</button>
+            : !busy ? <button type="button" className="ws-run" onClick={() => { if (boot) return; setSel(null); onRun(); }} disabled={problems.length > 0 || boot} aria-busy={boot} title={boot ? 'Initializing the solver' : problems.length ? 'Fix the input errors first' : 'Run the simulation'}>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2v12l10-6z" /></svg>{boot ? 'Initializing' : 'Run'}</button>
             : <span className="ws-runbusy"><button type="button" className="ws-stop" onClick={onStop} title="Stop and keep the result so far (marked not converged)"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10" /></svg>Stop</button>
               <button type="button" className="ws-cancel" onClick={onCancel} title="Cancel and discard the run">Cancel</button></span>}
@@ -819,9 +890,9 @@ The case was not exported, because it would not represent this model.`); return;
               {lay.res && <div className="ws-split v" onPointerDown={drag('res')} onDoubleClick={() => setLay((l) => ({ ...l, resW: null }))} role="separator" aria-orientation="vertical" aria-label="Resize the results panel" />}
               {/* 5 · results */}
               {lay.res ? <aside className="ws-res" aria-label="Results">
-                <div className="ws-ph"><h2>Results</h2><span className="ws-phs">{rec ? `S${scen.indexOf(cur) + 1} ${cur.name}` : ''}</span>
+                <div className="ws-ph"><h2>Results</h2><span className="ws-phs">{`S${scen.indexOf(cur) + 1} ${cur.name} · Level ${level}`}</span>
                   <button type="button" className="ws-ib" onClick={() => setLay((l) => ({ ...l, res: false }))} title="Collapse the results panel" aria-label="Collapse the results panel"><svg viewBox="0 0 16 16"><path d="M6 3l5 5-5 5" /></svg></button></div>
-                <WsResults onShowDp={() => { setPrevView((pv) => pv ?? { view, sCut, eCut, zCut, fld, layer, zm }); setFld('p'); setLayer('dp'); setView('plan'); setSel(null); }} pre={{ itKW, nRacks: inp.rows * inp.racksPerRow, flow, cells: counts[mode], h: GRID[mode].h, modeName: MODES.find(([m]) => m === mode)[1], warn: preview?.warnings ?? [] }} rec={rec} stale={stale} saved={curSv} busy={busy} fT={fT} fdT={fdT} fP={fP} fQ={fQ} locate={locate} sel={sel} onExport={() => setMenu('export')} est={est(mode)} mode={mode} problems={problems} />
+                <WsResults onShowDp={() => { setPrevView((pv) => pv ?? { view, sCut, eCut, zCut, fld, layer, zm }); setFld('p'); setLayer('dp'); setView('plan'); setSel(null); }} pre={{ itKW, nRacks: inp.rows * inp.racksPerRow, flow, cells: counts[mode], h: GRID[mode].h, modeName: MODES.find(([m]) => m === mode)[1], warn: preview?.warnings ?? [] }} rec={rec} stale={stale} saved={curSv} busy={busy} fT={fT} fdT={fdT} fP={fP} fQ={fQ} locate={locate} sel={sel} onExport={() => setMenu('export')} est={est(mode)} mode={mode} problems={problems} level={level} eng={eng} below={!!live && belowRecommendation(level, live.mode)} record={record} recOpen={recOpen} setRecOpen={setRecOpen} setLevel={setLevel} rdy={rdy} lastExport={curExports[0]} onHandover={() => openHandover(false)} margins={mg} recTxt={recTxt} />
               </aside> : <button type="button" className="ws-rail r" onClick={() => setLay((l) => ({ ...l, res: true }))} title="Show the results panel"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5" /></svg><span>Results</span></button>}
             </div>
             <div className="ws-split h" onPointerDown={drag('con')} onDoubleClick={() => setLay((l) => ({ ...l, conH: null, con: 'compact' }))} role="separator" aria-orientation="horizontal" aria-label="Resize the diagnostics console" />
@@ -834,6 +905,9 @@ The case was not exported, because it would not represent this model.`); return;
         {dlg === 'meta' && <div className="ws-dlg" role="dialog" aria-modal="true" aria-label="Project information" onPointerDown={(e) => { if (e.target === e.currentTarget) setDlg(null); }}>
           <div className="ws-dlgb"><div className="ws-ph"><h2>Project information</h2><span className="ws-sp" /><button type="button" className="ws-ib" onClick={() => setDlg(null)} aria-label="Close"><svg viewBox="0 0 16 16"><path d="M3 3l10 10M13 3 3 13" /></svg></button></div>
             <ReportMeta meta={meta} setMeta={setMeta} startOpen /></div></div>}
+        {dlg === 'handover' && <div className="ws-dlg" role="dialog" aria-modal="true" aria-label="OpenFOAM Handover" onPointerDown={(e) => { if (e.target === e.currentTarget) setDlg(null); }}>
+          <div className="ws-dlgb ws-dlgw"><div className="ws-ph"><h2>OpenFOAM Handover</h2><span className="ws-phs"><b className="ws-beta">BETA</b> model preparation for external detailed CFD</span><span className="ws-sp" /><button type="button" className="ws-ib" onClick={() => setDlg(null)} aria-label="Close"><svg viewBox="0 0 16 16"><path d="M3 3l10 10M13 3 3 13" /></svg></button></div>
+            <Handover rows={hoRows} sel={hoSel} setSel={setHoSel} onExport={exportSelected} onClose={() => setDlg(null)} log={exportsLog} scen={scen} /></div></div>}
         {dlg === 'guide' && <div className="ws-dlg" role="dialog" aria-modal="true" aria-label="User guidance" onPointerDown={(e) => { if (e.target === e.currentTarget) setDlg(null); }}>
           <div className="ws-dlgb"><div className="ws-ph"><h2>User guidance</h2><span className="ws-sp" /><button type="button" className="ws-ib" onClick={() => setDlg(null)} aria-label="Close"><svg viewBox="0 0 16 16"><path d="M3 3l10 10M13 3 3 13" /></svg></button></div>
             <div className="ws-guide" dangerouslySetInnerHTML={{ __html: (typeof document !== 'undefined' && document.querySelector('.afdoc')?.innerHTML) || '' }} /></div></div>}
@@ -869,11 +943,12 @@ The case was not exported, because it would not represent this model.`); return;
 
         {/* simulation toolbar: scenario, grid, run */}
         <div className="m-tb">
-          {busy ? <span className="m-tbrun" title={`${cur.name} · ${MODES.find(([m]) => m === mode)[1]} grid`}>S{scen.indexOf(cur) + 1} · {MODES.find(([m]) => m === mode)[1]}</span> : <>
-            <button type="button" className="m-tbb m-tbs" onClick={() => setSheet('scen')} aria-haspopup="dialog"><span className="m-tbn"><small className="m-appn">Airflow Simulation</small><span>S{scen.indexOf(cur) + 1} {cur.name}</span></span><svg className="ws-dd" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" /></svg></button>
-            <button type="button" className="m-tbb" onClick={() => setSheet('grid')} aria-haspopup="dialog"><span>{MODES.find(([m]) => m === mode)[1]}<span className="m-gw"> grid</span></span><svg className="ws-dd" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" /></svg></button></>}
+          {busy ? <span className="m-tbrun" title={`${cur.name} · Level ${level} · ${MODES.find(([m]) => m === mode)[1]} grid`}>S{scen.indexOf(cur) + 1} · L{level} · {MODES.find(([m]) => m === mode)[1]}</span> : <>
+            <button type="button" className="m-tbb m-tbs" onClick={() => setSheet('scen')} aria-haspopup="dialog" aria-label={`Scenario S${scen.indexOf(cur) + 1} ${cur.name}`}><span className="m-tbn"><small className="m-appn">Airflow Simulation</small><span className="m-sn"><b>S{scen.indexOf(cur) + 1}</b><span>{cur.name}</span></span></span><svg className="ws-dd" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" /></svg></button>
+            <button type="button" className="m-tbb m-lvb" onClick={() => setSheet('level')} aria-haspopup="dialog" aria-label={`Analysis level ${level} ${LEVEL_NAME[level]}, ${MODES.find(([m]) => m === mode)[1]} grid`}><span className="m-tbn"><small className="m-lvl">Level {level}</small><span>{MODES.find(([m]) => m === mode)[1]}<span className="m-gw"> grid</span></span></span><svg className="ws-dd" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" /></svg></button></>}
           <button type="button" className="m-ib m-menu2" onClick={() => setSheet('menu')} aria-label="Application menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></svg></button>
-          {!busy ? <button type="button" className="ws-run m-run" onClick={() => { if (!boot) mRun(); }} disabled={problems.length > 0 || boot} aria-busy={boot}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2v12l10-6z" /></svg>{boot ? 'Initializing' : 'Run'}</button>
+          {!busy && level === 3 ? <button type="button" className="ws-run m-run ws-xcfd" onClick={() => openHandover(true)}>Export CFD Case</button>
+            : !busy ? <button type="button" className="ws-run m-run" onClick={() => { if (!boot) mRun(); }} disabled={problems.length > 0 || boot} aria-busy={boot}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2v12l10-6z" /></svg>{boot ? 'Initializing' : 'Run'}</button>
             : <span className="m-runbusy"><button type="button" className="ws-stop" onClick={onStop} aria-label="Stop and keep the result so far"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10" /></svg><span className="m-bl"><b>Stop</b><small>keep result</small></span></button>
               <button type="button" className="ws-cancel" onClick={onCancel} aria-label="Cancel and discard the run"><span className="m-bl"><b>Cancel</b><small>discard</small></span></button></span>}
         </div>
@@ -933,8 +1008,8 @@ The case was not exported, because it would not represent this model.`); return;
 
           {/* Results */}
           <section className={`m-ws ws-res m-res${mTab === 'results' ? ' on' : ''}`} aria-label="Engineering results" aria-hidden={mTab !== 'results'}>
-            <div className="m-ph"><h2>Engineering results</h2><span className="ws-phs">{rec ? `S${scen.indexOf(cur) + 1} ${cur.name}` : ''}</span></div>
-            <WsResults narrow onShowDp={mShowDp} pre={{ itKW, nRacks: inp.rows * inp.racksPerRow, flow, cells: counts[mode], h: GRID[mode].h, modeName: MODES.find(([m]) => m === mode)[1], warn: preview?.warnings ?? [] }} rec={rec} stale={stale} saved={curSv} busy={busy} fT={fT} fdT={fdT} fP={fP} fQ={fQ} locate={mLocate} sel={sel} onExport={() => setSheet('export')} est={est(mode)} mode={mode} problems={problems} />
+            <div className="m-ph"><h2>Engineering results</h2><span className="ws-phs">{`S${scen.indexOf(cur) + 1} · Level ${level}`}</span></div>
+            <WsResults narrow onShowDp={mShowDp} pre={{ itKW, nRacks: inp.rows * inp.racksPerRow, flow, cells: counts[mode], h: GRID[mode].h, modeName: MODES.find(([m]) => m === mode)[1], warn: preview?.warnings ?? [] }} rec={rec} stale={stale} saved={curSv} busy={busy} fT={fT} fdT={fdT} fP={fP} fQ={fQ} locate={mLocate} sel={sel} onExport={() => setSheet('export')} est={est(mode)} mode={mode} problems={problems} level={level} eng={eng} below={!!live && belowRecommendation(level, live.mode)} record={record} recOpen={recOpen} setRecOpen={setRecOpen} setLevel={setLevel} rdy={rdy} lastExport={curExports[0]} onHandover={() => openHandover(true)} margins={mg} recTxt={recTxt} />
           </section>
         </div>
 
@@ -943,8 +1018,8 @@ The case was not exported, because it would not represent this model.`); return;
 
         {/* bottom sheets */}
         {sheet && <div className="m-sheetw" onPointerDown={(e) => { if (e.target === e.currentTarget) setSheet(null); }}>
-          <div className={`m-sheet m-sh-${sheet}`} role="dialog" aria-modal="true" aria-label={{ menu: 'Menu', scen: 'Scenarios', grid: 'Grid resolution', display: 'Display settings', export: 'Export' }[sheet]}>
-            <div className="m-shh"><h2>{{ menu: 'Menu', scen: 'Scenarios', grid: 'Grid resolution', display: 'Display settings', export: 'Export report' }[sheet]}</h2>
+          <div className={`m-sheet m-sh-${sheet}`} role="dialog" aria-modal="true" aria-label={{ menu: 'Menu', scen: 'Scenarios', grid: 'Grid resolution', level: 'Analysis level and grid', handover: 'OpenFOAM Handover', display: 'Display settings', export: 'Export' }[sheet]}>
+            <div className="m-shh"><h2>{{ menu: 'Menu', scen: 'Scenarios', grid: 'Grid resolution', level: 'Analysis level', handover: 'OpenFOAM Handover', display: 'Display settings', export: 'Export report' }[sheet]}{sheet === 'handover' && <small className="m-shs">BETA · model preparation for external detailed CFD</small>}</h2>
               <button type="button" className="m-ib" onClick={() => setSheet(null)} aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg></button></div>
             <div className="m-shb">
               {sheet === 'menu' && <div className="m-list">
@@ -975,10 +1050,14 @@ The case was not exported, because it would not represent this model.`); return;
                 <ScenarioBar scen={scen} act={cur.id} setAct={(id) => { setPlacing(null); setAct(id); }} recOf={recOf} savedOf={savedOf} cmp={cmp} setCmp={setCmp} onAdd={onAdd} onDup={onDup} onRename={onRename} onDelete={onDelete} onType={onType} busy={busy} onRunMissing={() => { setSheet(null); setMTab('view'); onRunMissing(); }}>
                   <ScenarioTools key={cur.id} s={cur} scen={scen} rec={recOf(cur)} lim={limitsOf(inp)} fT={fT} busy={busy} onWorst={() => { setSheet(null); setMTab('view'); onWorst(); }} onSearch={(r) => { setSheet(null); setMTab('view'); onSearch(r); }} onBase={onBase} />
                 </ScenarioBar></div>}
-              {sheet === 'grid' && <div className="m-list">
-                {MODES.filter(([m]) => m !== 'fine' || allowFine).map(([m, n]) => <button key={m} type="button" aria-pressed={mode === m} onClick={mItem(() => setMode(m))}>{n} · {GRID[m].h} m <em>{counts[m] ? counts[m].toLocaleString('en-US') : '–'} cells{est(m) ? ` · ≈ ${fmtDur(est(m).typical)}` : ''}</em></button>)}
+              {(sheet === 'level' || sheet === 'grid') && <div className="m-list">
+                <span className="m-lh">Level · S{scen.indexOf(cur) + 1} {cur.name}</span>
+                {[1, 2, 3].map((n) => <button key={n} type="button" aria-pressed={level === n} onClick={mItem(() => setLevel(n))}>{n} {LEVEL_NAME[n]} <em><span className={`s-${record[n].cls}`}>{record[n].st}</span> · {record[n].d}</em></button>)}
+                <span className="m-lh">Grid</span>
+                {MODES.filter(([m]) => m !== 'fine' || allowFine).map(([m, n]) => <button key={m} type="button" aria-pressed={mode === m} onClick={mItem(() => pickGrid(m))}>{n} · {GRID[m].h} m{m === RECOMMENDED_GRID[level] ? ` · recommended for Level ${level}` : ''} <em>{counts[m] ? counts[m].toLocaleString('en-US') : '–'} cells{est(m) ? ` · ≈ ${fmtDur(est(m).typical)}` : ''}</em></button>)}
                 {!allowFine && <button type="button" onClick={() => setAllowFine(true)}>Enable Fine grid <em>0.2 m · minutes</em></button>}
               </div>}
+              {sheet === 'handover' && <Handover phone rows={hoRows} sel={hoSel} setSel={setHoSel} onExport={exportSelected} onClose={() => setSheet(null)} log={exportsLog} scen={scen} />}
               {sheet === 'display' && <div className="ws-disp m-disp">
                 <span className="m-lh">Colour scale</span>
                 <div className="m-rng"><RangeCtl conv={convS(fld)} auto={auto} rng={rng} setRng={setRng} />
@@ -1009,7 +1088,7 @@ The case was not exported, because it would not represent this model.`); return;
                 <button type="button" onClick={mItem(exportCsv)} disabled={!cadModel()}>Inputs and boundary conditions <em>CSV</em></button>
                 <button type="button" onClick={mItem(exportStl)} disabled={!cadModel()}>Geometry <em>STL</em></button>
                 <button type="button" onClick={mItem(() => saveP2())}>Project <em>JSON</em></button>
-                <button type="button" onClick={mItem(exportFoam)} disabled={!cadModel()}>OpenFOAM case <em>BETA · starting point for detailed CFD</em></button>
+                <button type="button" onClick={mItem(() => exportFoam())} disabled={!cadModel()}>OpenFOAM case <em>BETA · model preparation for external detailed CFD</em></button>
                 <button type="button" onClick={() => setDlg('meta')}>Report details <em>project, document no., revision</em></button>
               </div>}
             </div>
@@ -1261,12 +1340,45 @@ function WsLegend({ kind, conv, lo, hi, bands, auto, rng, setRng, lock, setLock,
 
 /** Results panel: before a run a design summary (preliminary checks); after a run the conclusion, essential temperatures and indicators.
  *  Detail goes into expandable sections; the export button stays at the bottom of the panel. */
-function WsResults({ pre, rec, stale, saved, busy, fT, fdT, fP, fQ, locate, sel, onExport, est, mode, problems, onShowDp, narrow = false }) {
+/** Level 2: the seven-item engineering assessment (engineering.ts) of the run shown. Items other than PASS open to the
+ *  deficiency, location, consequence, recommended investigation and uncertainty. Values come from the production solver. */
+function EngBlock({ eng, narrow, below, mode, level, stale, margins: m, fdT, locate, thermGo, thermGl, onShowDp, worstDp }) {
+  const D = [['deficiency', 'Deficiency'], ['location', 'Location'], ['consequence', 'Consequence'], ['action', 'Recommended investigation'], ['uncertainty', 'Uncertainty']];
+  const open = eng.items.filter((x) => x.status !== 'pass' || x.key === 'numerical');
+  const mtxt = `Margins: thermal ${fdT(m.thermal)}, airflow ${Math.round(m.airflow * 100)} %, capacity ${Math.round(m.capacity * 100)} %, recirculation ${Math.round(m.recirc * 100)} %, bypass ${Math.round(m.bypass * 100)} % (preliminary screening policies, not numerical uncertainty).`;
+  return <>
+    <h3 className="ws-rh ws-rh0">Engineering assessment<Tip k="Engineering assessment" t={`Seven items, each assessed on its own, from the production solver result. ${mtxt} Overall: the worst item; at least CHECK while the cooling capacity is not assessed.`} /></h3>
+    <div className="ws-engv"><span className={`ws-st s-${ENG_CLS[eng.overall]}`}>{STATUS_TEXT[eng.overall]}</span><span>Overall · {gridName(mode)} grid</span></div>
+    {below && <p className="s-warn ws-pw">{gridName(mode)} grid: below the {gridName(RECOMMENDED_GRID[level])} grid recommended for an engineering assessment.</p>}
+    <table className="ws-eng2"><thead><tr><th>Item · finding</th><th>Status</th></tr></thead><tbody>
+      {eng.items.map((x) => <tr key={x.key}><th>{x.label}<small>{x.finding}</small></th><td className={`ws-st s-${ENG_CLS[x.status]}`}>{STATUS_TEXT[x.status]}</td></tr>)}
+    </tbody></table>
+    {open.map((x) => <details key={x.key} className={`ws-engd f-${ENG_CLS[x.status]}`} open={!narrow && (x.status === 'fail')}>
+      <summary><b>{x.label}</b><span className={`ws-st s-${ENG_CLS[x.status]}`}>{STATUS_TEXT[x.status]}</span></summary>
+      <dl className="ws-ora">{D.filter(([k]) => x[k]).map(([k, t]) => <Fragment key={k}><dt>{t}</dt><dd>{x[k]}</dd></Fragment>)}</dl>
+      {!stale && x.key === 'thermal' && thermGo && <span className="ws-fbtn"><button type="button" className="ws-sbtn" onClick={() => locate(thermGo)}>{thermGl}</button></span>}
+      {!stale && x.key === 'distribution' && x.status === 'check' && worstDp && <span className="ws-fbtn"><button type="button" className="ws-sbtn" onClick={onShowDp}>Show on plan</button><button type="button" className="ws-sbtn" onClick={() => locate({ kind: 'rack', id: worstDp }, 'dp')}>Locate {worstDp}</button></span>}
+    </details>)}
+    <p className="ws-lim">Production solver; time-step sensitivity not assessed. Assessing more items does not make the results more accurate.</p>
+  </>;
+}
+
+function WsResults({ pre, rec, stale, saved, busy, fT, fdT, fP, fQ, locate, sel, onExport, est, mode, problems, onShowDp, narrow = false, level = 1, eng, below, record, recOpen, setRecOpen, setLevel, rdy, lastExport, onHandover, margins, recTxt }) {
+  const lvTop = record && <>
+    <LevelRecord record={record} level={level} open={recOpen} setOpen={setRecOpen} setLevel={setLevel} />
+    {level === 3 && <><h3 className="ws-rh">OpenFOAM Handover<Tip k="OpenFOAM Handover" t="Model preparation for external detailed CFD: the OpenFOAM case is generated from the scenario inputs and checked against this model before it is written. The handover records exports; it does not run, track or report detailed CFD." /></h3>
+      <table className="ws-kv ws-pre"><tbody>
+        <tr><th>Export readiness</th><td className={`s-${{ ready: 'ok', note: 'warn', blocked: 'bad', invalid: 'bad' }[rdy?.state] ?? 'na'}`}>{rdy?.text ?? '–'}</td></tr>
+        <tr><th>Last export</th><td className={lastExport && !lastExport.matches ? 's-warn' : ''}>{lastExport ? `${lastExport.at.slice(0, 16).replace('T', ' ')} · ${lastExport.matches ? 'matches the inputs' : 'inputs changed since'}` : 'not exported'}</td></tr>
+      </tbody></table>
+      <span className="ws-fbtn"><button type="button" className="ws-sbtn" onClick={onHandover}>Export CFD Case…</button></span></>}
+  </>;
   const foot = <div className="ws-resf"><button type="button" className="ws-expb" onClick={onExport} disabled={!rec || stale}>Export report<svg className="ws-dd" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" /></svg></button></div>;
   if (!rec) {
     const f = pre.flow;
     const sv = saved, ss = sv?.summary, cur = sv?.status.state === 'current';
     return <><div className="ws-resb">
+      {lvTop}
       {sv && <><h3 className="ws-rh">Saved result<Tip k="Saved result" t="Result read from the project file. Current: same inputs, solver build and model as when it was computed. Outdated: the inputs changed afterwards, or it comes from another solver build or model version. Saved without fields, the maps and the detailed results need a new run." /></h3>
         <table className="ws-kv ws-pre"><tbody>
           <tr><th>Status</th><td className={cur ? '' : 's-warn'}>{cur ? 'Current · summary only' : 'Outdated'}</td></tr>
@@ -1288,6 +1400,7 @@ function WsResults({ pre, rec, stale, saved, busy, fT, fdT, fP, fQ, locate, sel,
         <tr><th>Grid</th><td>{pre.modeName} · {pre.h} m</td></tr>
         {pre.cells ? <tr><th>Mesh cells</th><td>{pre.cells.toLocaleString('en-US')}</td></tr> : null}
         <tr><th>Est. run time</th><td>{est ? `${fmtDur(est.typical)}` : '–'}</td></tr>
+        {recTxt && <tr><th>Recommended for Level {level}</th><td className={belowRecommendation(level, mode) ? 's-warn' : ''}>{recTxt}</td></tr>}
       </tbody></table>
       <h3 className="ws-rh">Readiness</h3>
       {busy ? <p className="ws-ready">Simulation running…</p>
@@ -1337,7 +1450,10 @@ function WsResults({ pre, rec, stale, saved, busy, fT, fdT, fP, fQ, locate, sel,
   const flag = (bad, warn, txt) => (bad ? <td className="ws-st s-bad">{txt}</td> : warn ? <td className="ws-st s-warn">{txt}</td> : <td className="ws-st" />);
   return <><div className={`ws-resb${stale ? ' stale' : ''}`}>
     {stale && <div className="ws-outd" role="status"><b>Results outdated — rerun required</b><span>Inputs changed after this run.</span></div>}
-    <h3 className="ws-rh ws-rh0">Engineering assessment<Tip k="Engineering assessment" t={`${lims} Pressure: cold-to-hot static pressure difference at each rack (contained halls). Numerical: solver convergence and energy / mass balance; convergence alone does not mean acceptable performance.`} /></h3>
+    {lvTop}
+    {level >= 2 && eng ? <EngBlock eng={eng} narrow={narrow} below={below} mode={rec.mode} level={level} stale={stale} margins={margins} fdT={fdT} locate={locate} thermGo={find.go} thermGl={find.gl} onShowDp={onShowDp} worstDp={worstDp} />
+    : level >= 2 && stale ? <p className="ws-lim">Engineering assessment: run again for the current inputs.</p> : <>
+    <h3 className="ws-rh ws-rh0">Preliminary screening<Tip k="Preliminary screening" t={`${lims} Pressure: cold-to-hot static pressure difference at each rack (contained halls). Numerical: solver convergence and energy / mass balance; convergence alone does not mean acceptable performance.`} /></h3>
     <table className="ws-asmt"><thead><tr><th>Assessment</th>{!narrow && <th>Finding</th>}<th>Status</th></tr></thead><tbody>
       <tr><th>{narrow ? 'Thermal performance' : 'Thermal'}</th>{!narrow && <td>{find.f}</td>}<td className={`ws-st s-${find.c}`}>{find.s}</td></tr>
       <tr><th>{narrow ? 'Pressure differential' : 'Pressure'}</th>{!narrow && <td>{presFind}</td>}<td className={`ws-st s-${!cont ? 'na' : presChk ? 'warn' : 'ok'}`}>{!cont ? 'N/A' : presChk ? 'CHECK' : 'PASS'}</td></tr>
@@ -1368,6 +1484,7 @@ function WsResults({ pre, rec, stale, saved, busy, fT, fdT, fP, fQ, locate, sel,
         : <p>{na.legacy ? 'This result comes from an earlier solver version that checked only the rack inlet change and the global balances: run again for the full convergence assessment.' : !result.converged ? `Convergence criteria not met after ${result.steps} steps: ${grpRows.filter((x) => x[1] !== 'met').map((x) => `${x[0]} ${x[1]}`).join('; ')}.` : `Balance check outside 2 %: ${ck.filter((x) => !x.ok).map((x) => `${x.name} ${pct(x.v, 2)}`).join(', ')}.`}</p>}
       <p className="ws-anote">Treat the results as indicative until the run converges.</p>
     </section>}
+    </>}
     <h3 className="ws-rh">Inlet temperatures<Tip k="Inlet temperatures" t={`${lims} Server inlet: air in front of each server layer. Rack inlet: average over the rack face. The overall verdict is the worse of the two.`} /></h3>
     <table className="ws-kv"><tbody>
       {hotS && <Row k="Peak server inlet" sub={`${hotS.rack} · #${hotS.n}`} v={fT(hotS.tIn)} t={hotS.tIn} />}
@@ -2029,7 +2146,7 @@ function coverRows(meta) {
 }
 const sheetName = (n, name) => `S${n} ${name}`.replace(/[\[\]:*?/\\]/g, ' ').slice(0, 31);
 
-function sheets(list, active, sys, meta, kind = 'full') {
+function sheets(list, active, sys, meta, kind = 'full', assess = null) {
   const full = kind !== 'summary';
   const uT = UNITS[sys].T, paU = sys === 'SI' ? 'Pa' : 'in. w.g.', ref = list[0];
   const scen = list.map((x, n) => {
@@ -2040,6 +2157,8 @@ function sheets(list, active, sys, meta, kind = 'full') {
     const diff = n > 0 ? inputDiff(inp, ref.rec.inp, sys) : [];
     return { name: sheetName(n + 1, x.s.name), head: [0], widths: [36, 18, 18, 18, 16, 16], rows: [[`S${n + 1}. ${x.s.name} – ${TYPE_LABEL[x.s.type]}`], [REPORT_FOOT], ...(r.example ? [[`Results source: precomputed worked example (generated ${r.example.generated}, solver build ${r.example.build}, identical inputs)`]] : []),
       [{ v: 'Result', b: true }, { v: 'Value', b: true }, { v: 'Unit', b: true }], ...resultTable(r, sys),
+      ...(assess ? (() => { const e = assess(r); return [[], [{ v: `Engineering assessment (Level 2): ${STATUS_TEXT[e.overall]}`, b: true }], [{ v: 'Item', b: true }, { v: 'Status', b: true }, { v: 'Finding', b: true }, { v: 'Recommended investigation', b: true }],
+        ...e.items.map((it) => [it.label, STATUS_TEXT[it.status], it.finding, it.action ?? '']), ['Production solver; time-step sensitivity not assessed. Margins are preliminary screening policies.']]; })() : []),
       ...(diff.length ? [[], [{ v: `Inputs changed vs ${ref.s.name}`, b: true }, { v: ref.s.name, b: true }, { v: x.s.name, b: true }, { v: 'Unit', b: true }], ...diff] : []),
       ...(r.sum.hints.length ? [[], [{ v: 'Engineering observations', b: true }], ...r.sum.hints.map((h, i) => [`${i + 1}. ${h.text}`])] : []),
       [], [{ v: 'Hottest servers', b: true }], [{ v: 'No.', b: true }, { v: 'Rack', b: true }, { v: 'Server', b: true }, { v: 'Height', b: true }, { v: `Inlet (${uT.label})`, b: true }, { v: 'Load (kW)', b: true }], ...hottestServers(r, sys, full ? 10 : 5),
@@ -2159,6 +2278,7 @@ async function openReport(list, active, sys, meta, opts = {}) {
 <div class="disc ${verdictCls(r.sum.res.verdict)}"><b>${VERDICT[r.sum.res.verdict]}</b> · max rack inlet ${tF(r.sum.res.maxInlet)} · max server inlet ${tF(kpis(r).maxServer)} · criterion ${esc(limitsOf(r.inp).name)} · ${r.result.converged ? `converged in ${r.result.steps} steps` : 'NOT converged'}</div>
 ${full && diff.length ? `<h3>Inputs changed vs S1 ${esc(ref.s.name)}</h3>${tb(diff, ['Input', ref.s.name, x.s.name, 'Unit'])}` : ''}
 <h3>Results</h3>${tbv(resultTable(r, sys), ['Result', 'Value', 'Unit'])}
+${opts.assess ? (() => { const e = opts.assess(r); return `<h3>Engineering assessment (Level 2): ${STATUS_TEXT[e.overall]}</h3>${tb(e.items.map((it) => [it.label, STATUS_TEXT[it.status], it.finding + (it.location ? ` · ${it.location}` : ''), it.action ?? '']), ['Item', 'Status', 'Finding', 'Recommended investigation'])}<p class="sub">Production solver; time-step sensitivity not assessed. Margins (preliminary screening policies, not numerical uncertainty): thermal ${opts.margins.thermal} K, airflow ${Math.round(opts.margins.airflow * 100)} %, capacity ${Math.round(opts.margins.capacity * 100)} %, recirculation ${Math.round(opts.margins.recirc * 100)} %, bypass ${Math.round(opts.margins.bypass * 100)} %.</p>`; })() : ''}
 ${fig(++fn, `${x.s.name}: temperature, plan at 1.2 m`, mapImage(r, 'plan', 1.2, sys, 1))}
 ${full && r.sum.worstRow?.length ? `<h3>Rack inlets, hottest row (row ${r.sum.worstRow[0].row + 1})</h3>${inletChartSvg([{ name: x.s.name, vals: r.sum.worstRow.map((k) => k.tIn) }], r.sum.worstRow.map((k) => k.id), limitsOf(r.inp), sys)}${(() => { const sm = serverMapSvg(r, r.sum.worstRow[0].row, sys); return sm ? `<figure>${sm}<figcaption>Figure ${++fn}. ${esc(x.s.name)}: server inlet temperatures on the rack fronts, row ${r.sum.worstRow[0].row + 1}</figcaption></figure>` : ''; })()}` : ''}
 <h3>Hottest servers</h3>${tbv(hottestServers(r, sys, full ? 10 : 5), ['No.', 'Rack', 'Server', 'Height', `Inlet (${uTl})`, 'Load (kW)'])}`;
@@ -2179,7 +2299,7 @@ ${same ? `<h3>Rack inlet temperature, all racks</h3>${inletChartSvg(cmpL.map((y)
 ${cmpL.slice(1).map((y) => fig(++fn, `ΔT = ${y.s.name} − ${ref.s.name}, plan at 1.2 m (blue cooler, red warmer, ±4 K)`, mapImage(y.rec, 'plan', 1.2, sys, 0, null, { kind: 'dT', at: (a, b2, c) => sampleT(y.rec.field, a, b2, c) - sampleT(ref.rec.field, a, b2, c), lo: -4, hi: 4, bands: 16 }))).join('')}`; })() : '';
   const contHtml = opts.compare ? `<h2>${sn++}. Containment comparison</h2><p class="sub">${esc(opts.compare.mode)} grid; same hall, loads and airflow.</p>${tbv(opts.compare.rows.map(({ cont, rec: c }) => [CONT_SHORT[cont], tF(c.sum.res.maxInlet), `${fmtN(Math.max(0, c.sum.res.rciHi), 0)} %`, `${fmtN(c.sum.res.rti, 0)} %`, `${fmtN(c.sum.res.recircAvg * 100, 0)} %`, VERDICT[c.sum.res.verdict], c.result.converged ? 'yes' : 'no']), ['Containment', 'Max inlet', 'RCI HI', 'RTI', 'Recirculation', 'Verdict', 'Converged'])}` : '';
   const findings = list.map((x, n) => { const r = x.rec, k = kpis(r), lim = limitsOf(r.inp), low = r.sum.lowDP?.length ?? 0;
-    return `<li><b>S${n + 1} ${esc(x.s.name)}: ${VERDICT[r.sum.res.verdict]}</b> · max server inlet ${tF(k.maxServer)} (limit ${tF(lim.recMax)} recommended, ${tF(lim.allMax)} allowable) · hottest rack ${esc(r.sum.res.worst?.id ?? '–')} · RCI HI ${fmtN(Math.max(0, k.rciHi), 0)} % · airflow ratio ${fmtN(k.ar, 2)}${low ? ` · ${low} rack${low > 1 ? 's' : ''} with the hot side above the cold side` : ''}${r.result.converged ? '' : ` · <b>not converged</b>${numericalAssessment(r.model, r.result).failed.length ? ` (${numericalAssessment(r.model, r.result).failed.join(', ').toLowerCase()})` : ''}`}${r.inp.containment !== 'none' && !numericalAssessment(r.model, r.result).pressureOk ? ` · rack pressure: trend only (${numericalAssessment(r.model, r.result).resolved ? 'not converged' : 'aisle under-resolved'})` : ''}</li>`; }).join('');
+    return `<li><b>S${n + 1} ${esc(x.s.name)}: ${VERDICT[r.sum.res.verdict]}${opts.assess ? ` · engineering assessment ${STATUS_TEXT[opts.assess(r).overall]}` : ''}</b> · max server inlet ${tF(k.maxServer)} (limit ${tF(lim.recMax)} recommended, ${tF(lim.allMax)} allowable) · hottest rack ${esc(r.sum.res.worst?.id ?? '–')} · RCI HI ${fmtN(Math.max(0, k.rciHi), 0)} % · airflow ratio ${fmtN(k.ar, 2)}${low ? ` · ${low} rack${low > 1 ? 's' : ''} with the hot side above the cold side` : ''}${r.result.converged ? '' : ` · <b>not converged</b>${numericalAssessment(r.model, r.result).failed.length ? ` (${numericalAssessment(r.model, r.result).failed.join(', ').toLowerCase()})` : ''}`}${r.inp.containment !== 'none' && !numericalAssessment(r.model, r.result).pressureOk ? ` · rack pressure: trend only (${numericalAssessment(r.model, r.result).resolved ? 'not converged' : 'aisle under-resolved'})` : ''}</li>`; }).join('');
   const findHtml = `<div class="disc find"><h3>Summary of findings</h3><ul>${findings}</ul></div>`;
   const bodyHtml0 = `<h2>1. Design basis and assumptions</h2>${tb(basisRows(rec, sys), ['Item', 'Basis'])}<p class="sub">Detailed model assumptions in Appendix B; every input of each scenario in its section and in Appendix A.</p>
 <h2>2. Scenarios</h2>${list.length > 1 ? tbv(kpiRows(list, sys), ['Parameter', ...list.map((x, n) => `S${n + 1} ${x.s.name}`)]) : `<p>One scenario: ${esc(list[0].s.name)}.</p>`}

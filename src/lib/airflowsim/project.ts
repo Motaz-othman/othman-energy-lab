@@ -1,5 +1,5 @@
 // Project file, version 2 (2026-12-20): the whole project in one file - project information, every scenario with
-// its own inputs, mesh and analysis settings, assessment margins (reserved until the assessment is in production),
+// its own inputs, mesh and analysis settings (analysis level, grid), assessment margins (Level 2, engineering.ts),
 // the results with their calculation settings and the solver and model versions they were computed with, and the
 // export history. Results are saved as a compact summary; the full result fields are optional (they make the file
 // large: about 0.5 MB per Quick run, 2 MB per Standard run). Version 1 files (one scenario's inputs) still open.
@@ -65,6 +65,10 @@ export interface ProjectSettings {
   units: 'SI' | 'IP'; inputLevel: string; grid: GridMode; allowFine: boolean; flowBasis: string;
   active: number; compare: number[];
   view?: { view: string; field: string; zCut: number };
+  /** Analysis level open when saved (1 screening, 2 engineering assessment, 3 OpenFOAM Handover). Missing: 1. */
+  level?: 1 | 2 | 3;
+  /** The engineer chose the grid (a level change then keeps it). Missing (files before levels): true, the saved grid is kept. */
+  gridChosen?: boolean;
 }
 
 export interface ProjectV2 {
@@ -72,7 +76,8 @@ export interface ProjectV2 {
   generator: { solver: string | null; fields: boolean };
   info: ProjectInfo;
   settings: ProjectSettings;
-  /** Assessment settings. `margins` is reserved for the engineering assessment (not in this build): kept as found. */
+  /** Assessment settings. `margins`: engineering assessment margins (engineering.ts Margins; null = defaults). Numbers are kept
+   *  as found; the assessment ignores any value outside its range (marginsOf). */
   analysis: { margins: Record<string, number> | null; [k: string]: unknown };
   scenarios: Scenario[];
   results: SavedResult[];
@@ -208,6 +213,7 @@ export function readProjectFile(text: string): OpenedProject {
     grid: GRIDS.includes(st.grid) ? st.grid : 'quick', allowFine: !!st.allowFine, flowBasis: st.flowBasis === 'kw' ? 'kw' : 'dT',
     active, compare: Array.isArray(st.compare) ? st.compare.filter((x: unknown) => ids.has(x as number)).slice(-3) : [],
     ...(st.view && typeof st.view === 'object' ? { view: { view: str(st.view.view, 20) || 'plan', field: str(st.view.field, 10) || 'T', zCut: num(st.view.zCut) ?? 1.2 } } : {}),
+    level: st.level === 2 || st.level === 3 ? st.level : 1, gridChosen: typeof st.gridChosen === 'boolean' ? st.gridChosen : true,
   };
   const inf = o.info ?? {};
   const info: ProjectInfo = { ...Object.fromEntries(Object.entries(inf).filter(([, v]) => typeof v === 'string').map(([k, v]) => [k, str(v, 400)])),

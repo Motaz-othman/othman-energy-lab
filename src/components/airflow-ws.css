@@ -544,3 +544,70 @@ body.ws-dragging, body.ws-dragging * { user-select: none !important; }
 .af-ws .ws-asmt thead th:first-child { padding-right: 6px; }
 .af-m .m-res .ws-asmt thead th:first-child { width: auto; }
 .af-ws .ws-more .ws-kv td { white-space: normal; overflow-wrap: anywhere; }
+
+/* analysis levels (2026-12-20): Level menu, grid recommendation, analysis record, Level 2 assessment, OpenFOAM Handover */
+.ws-lvm .ws-pop { min-width: 400px; }
+.ws-mhn { font-weight: 400; color: var(--ws-ink2) !important; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-pop > button .ws-lvn { display: flex; flex-direction: column; text-align: left; }
+.ws-lvn small { font-size: 12px; font-weight: 400; color: var(--ws-ink2); }
+.ws-pop em.ws-lvs { font-size: 11.5px; font-weight: 700; letter-spacing: .02em; white-space: nowrap; }
+.ws-pop em.ws-lvs.s-ok { color: var(--ws-run); } .ws-pop em.ws-lvs.s-warn { color: var(--ws-warn); } .ws-pop em.ws-lvs.s-bad { color: var(--ws-bad); } .ws-pop em.ws-lvs.s-na { font-weight: 500; }
+.ws-recg { margin-left: 8px; font-size: 11px; font-weight: 600; color: var(--ws-acc); }
+.ws-tb .ws-mb .ws-recn { font-style: normal; font-size: 11.5px; color: #f4c27a; }
+.ws-xcfd svg { fill: none !important; stroke: currentColor; stroke-width: 1.7; width: 13px !important; height: 13px !important; }
+.ws-rec { margin: 0 0 10px; border: 1px solid var(--ws-line); border-radius: 2px; background: #fafbfc; }
+.ws-rech { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 30px; padding: 4px 8px; border: 0; background: none; color: var(--ws-ink); font-size: 12.5px; text-align: left; }
+.ws-recc { width: 10px; height: 10px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; }
+.ws-recl { font-weight: 600; white-space: nowrap; }
+.ws-recss { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-left: auto; }
+.ws-recs { display: inline-flex; gap: 4px; align-items: baseline; font-size: 11px; font-weight: 700; letter-spacing: .02em; white-space: nowrap; color: var(--ws-ink2); }
+.ws-recs i { font-style: normal; font-weight: 500; color: var(--ws-ink2); }
+.ws-recs.on i { color: var(--ws-acc); font-weight: 700; }
+.af-ws .ws-recs.s-ok { color: var(--ws-run); } .af-ws .ws-recs.s-na { font-weight: 500; }
+.ws-rect { width: 100%; border-collapse: collapse; font-size: 12.5px; border-top: 1px solid var(--ws-line); }
+.ws-rect th, .ws-rect td { padding: 4px 8px; text-align: left; vertical-align: baseline; border-bottom: 1px solid var(--ws-line); }
+.ws-rect tr:last-child th, .ws-rect tr:last-child td { border-bottom: 0; }
+.ws-rect th { width: auto; }
+.ws-rect th .ws-recd { display: block; font-size: 12px; font-weight: 400; }
+.ws-rect td.ws-st { width: 1%; text-align: right; }
+.ws-rect th button { border: 0; background: none; padding: 0; font: inherit; font-weight: 500; color: var(--ws-acc); text-align: left; }
+.ws-rect tr.on th button { font-weight: 700; color: var(--ws-ink); }
+.ws-rect td.ws-st { white-space: nowrap; font-size: 11px; font-weight: 700; }
+.af-ws .ws-rect th, .af-ws .ws-rect td, .af-ws .ws-rect tbody tr:nth-child(n) td { background: none; border: 0; border-bottom: 1px solid var(--ws-line); box-shadow: none; }
+.af-ws .ws-rect tr:last-child th, .af-ws .ws-rect tr:last-child td { border-bottom: 0; }
+.af-ws .ws-hot2 th, .af-ws .ws-hot2 td, .af-ws .ws-hot2 tbody tr:nth-child(n) td { background: none; box-shadow: none; }
+.ws-recd { color: var(--ws-ink2); }
+.ws-engv { display: flex; align-items: baseline; gap: 10px; margin: 2px 0 6px; font-size: 13px; color: var(--ws-ink2); }
+.ws-engv .ws-st { font-size: 13px; font-weight: 700; letter-spacing: .03em; }
+.af-ws .ws-eng thead th:first-child { width: 42%; }
+.af-ws .ws-eng thead th:last-child { width: 96px; }
+.ws-engd { margin: 4px 0 0; padding: 4px 0 2px; border-bottom: 1px solid var(--ws-line); font-size: 13px; }
+.ws-engd > summary { display: flex; justify-content: space-between; gap: 10px; cursor: pointer; font-size: 12.5px; }
+.ws-engd > summary b { font-weight: 600; }
+.ws-engd > summary .ws-st { font-size: 11px; font-weight: 700; }
+.ws-engd .ws-fbtn { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+.ws-dlgb.ws-dlgw { width: min(940px, 94vw); }
+.ws-dlgw .ws-ph .ws-phs { margin-left: 10px; }
+.ws-ho { padding: 6px 16px 0; font-size: 13px; }
+.ws-hot2 { width: 100%; border-collapse: collapse; margin: 2px 0 8px; }
+.ws-hot2 th, .ws-hot2 td { padding: 5px 8px 5px 0; border-bottom: 1px solid var(--ws-line); text-align: left; vertical-align: baseline; }
+.ws-hot2 thead th { font-size: 12px; font-weight: 500; color: var(--ws-ink2); border-bottom: 1px solid #c9d1db; }
+.ws-hot2 tr.off td { color: #8a95a3; }
+.ws-hot2 td:first-child { width: 24px; }
+.ws-hof { font-family: Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }
+.ws-hor { margin: 2px 0 8px; padding-left: 18px; }
+.ws-hon { margin: 2px 0 8px; color: var(--ws-ink2); }
+.ws-hob { display: flex; gap: 8px; margin-top: 12px; }
+.ws-hox, .ws-hoc { height: 32px; padding: 0 16px; border-radius: 3px; font-size: 13.5px; font-weight: 600; }
+.ws-hox { border: 1px solid #0f5a30; background: var(--ws-run); color: #fff; }
+.ws-hox:disabled { background: #a7b1ab; border-color: #a7b1ab; }
+.ws-hoc { border: 1px solid #b9c1cb; background: #fff; color: var(--ws-ink); font-weight: 500; }
+.ws-eng2 { width: 100%; border-collapse: collapse; margin-bottom: 4px; }
+.ws-eng2 th, .ws-eng2 td { padding: 5px 0; border-bottom: 1px solid var(--ws-line); text-align: left; vertical-align: baseline; }
+.ws-eng2 thead th { padding: 2px 0 4px; font-size: 12px; font-weight: 500; color: var(--ws-ink2); border-bottom: 1px solid #c9d1db; }
+.ws-eng2 tbody th { font-size: 13.5px; font-weight: 600; color: var(--ws-ink); }
+.ws-eng2 tbody th small { display: block; font-size: 12.5px; font-weight: 400; color: var(--ws-ink2); overflow-wrap: anywhere; }
+.ws-eng2 th:last-child, .ws-eng2 td:last-child { width: 1%; white-space: nowrap; text-align: right; padding-left: 10px; }
+.ws-eng2 td.ws-st { font-size: 11.5px; font-weight: 700; letter-spacing: .02em; }
+.af-ws .ws-eng2 th, .af-ws .ws-eng2 td, .af-ws .ws-eng2 tbody tr:nth-child(n) td { background: none; border: 0; border-bottom: 1px solid var(--ws-line); box-shadow: none; }
+.af-ws .ws-eng2 thead th { border-bottom-color: #c9d1db; }
