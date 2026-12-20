@@ -1,6 +1,8 @@
 ---
-// All tools, grouped by discipline (the URL's first folder: /data-centers/, /hvac/). Read from the published pages at
+// All tools, grouped by discipline (the URL's first folder: /hvac/, /data-centers/). Read from the published pages at
 // build time (src/lib/home/content.mjs): a new tool appears here, in the Tools menu and on the home page at the next build.
+// Illustration: public/shared/img/tools/<tool folder>.svg (or .webp); a new tool without one gets the generic tool.svg.
+// Filters: discipline tabs and a type list, kept in the address (?area=hvac&type=Calculator) so reload and shared links keep them.
 import DirectoryPage from '../../layouts/DirectoryPage.astro';
 import { loadTools, loadArticles } from '../../lib/home/content.mjs';
 import fs from 'node:fs';
@@ -13,54 +15,91 @@ const label = (area: string) => {
   const h1 = fs.existsSync(f) ? (fs.readFileSync(f, 'utf8').match(/<h1[^>]*>([\s\S]*?)<\/h1>/) || [])[1] : '';
   return h1 ? strip(h1) : area.replace(/-/g, ' ').replace(/\b./g, s => s.toUpperCase());
 };
-const areas = [...new Set(tools.map(t => t.area))].map(a => ({ id: a, label: label(a), href: `/${a}/`, tools: tools.filter(t => t.area === a) }));
+// HVAC first (one tool, so Data Centers is still on the first screen); a new discipline follows alphabetically
+const AREA_ORDER = ['hvac', 'data-centers'];
+const rankArea = (a: string) => { const i = AREA_ORDER.indexOf(a); return i < 0 ? 99 : i; };
+const areas = [...new Set(tools.map(t => t.area))].sort((a, b) => rankArea(a) - rankArea(b) || a.localeCompare(b))
+  .map(a => ({ id: a, label: label(a), href: `/${a}/`, tools: tools.filter(t => t.area === a) }));
 const TYPE_ORDER = ['Calculator', 'Simulation', 'Benchmark'];
 const types = [...new Set(tools.map(t => t.type))].sort((a, b) => (TYPE_ORDER.indexOf(a) + 1 || 99) - (TYPE_ORDER.indexOf(b) + 1 || 99));
-const guide = (t: { name: string }) => articles.find(a => a.tool === t.name);
+// the tool's guide: a "how to use" / "how it works" article first, else the first article that links to the tool
+const guide = (t: { name: string }) => { const own = articles.filter(a => a.tool === t.name); return own.find(a => /^how-(to-use|the)-/.test(a.slug)) || own[0]; };
+const thumb = (href: string) => {
+  const slug = href.split('/').filter(Boolean).pop();
+  for (const ext of ['svg', 'webp']) if (fs.existsSync(`public/shared/img/tools/${slug}.${ext}`)) return `/shared/img/tools/${slug}.${ext}`;
+  return '/shared/img/tools/tool.svg';
+};
 const title = 'Engineering tools and simulations · Othman Energy Lab';
 const desc = `All ${tools.length} free engineering tools of the lab, by discipline: data center cooling simulation, airflow, tank sizing, duct sizing and climate benchmarks.`;
-// type filter; the chosen type is kept in the address (?type=Simulation), so reload and shared links keep it
 const FILTER_JS = `(() => {
-  const btns = [...document.querySelectorAll('.filters button')], discs = [...document.querySelectorAll('.disc')];
-  function apply(ty) {
-    btns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.type === ty)));
-    let any = false;
-    discs.forEach(d => { let n = 0; d.querySelectorAll('.tool').forEach(t => { const on = ty === 'All' || t.dataset.type === ty; t.hidden = !on; n += on; }); d.hidden = !n; any = any || n > 0; });
-    document.querySelector('.none').hidden = any;
+  const tabs = [...document.querySelectorAll('.dtabs button')], kind = document.getElementById('kind'), discs = [...document.querySelectorAll('.disc')],
+        total = document.getElementById('total'), none = document.querySelector('.none');
+  let area = '';
+  function apply() {
+    tabs.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.area === area)));
+    let count = 0;
+    discs.forEach(d => {
+      let n = 0;
+      if (!area || d.dataset.area === area) d.querySelectorAll('.res').forEach(r => { const on = !kind.value || r.dataset.type === kind.value; r.hidden = !on; n += on; });
+      d.hidden = !n; count += n;
+    });
+    total.textContent = count + ' tool' + (count === 1 ? '' : 's');
+    none.hidden = count > 0;
+    if (!count) {
+      const t = kind.options[kind.selectedIndex].text.toLowerCase(), a = tabs.find(b => b.dataset.area === area);
+      none.querySelector('span').textContent = 'No ' + t + ' in ' + (a ? a.textContent : 'the lab') + ' yet.';
+    }
   }
-  btns.forEach(b => b.addEventListener('click', () => {
-    apply(b.dataset.type);
+  function update() {
     const u = new URL(location.href);
-    if (b.dataset.type === 'All') u.searchParams.delete('type'); else u.searchParams.set('type', b.dataset.type);
+    u.searchParams.delete('area'); u.searchParams.delete('type');
+    if (area) u.searchParams.set('area', area);
+    if (kind.value) u.searchParams.set('type', kind.value);
     history.replaceState(history.state, '', u.pathname + u.search + u.hash);
-  }));
-  const want = new URLSearchParams(location.search).get('type');
-  if (want && btns.some(b => b.dataset.type === want)) apply(want);
+    apply();
+  }
+  tabs.forEach(b => b.addEventListener('click', () => { area = b.dataset.area; update(); }));
+  kind.addEventListener('change', update);
+  none.querySelector('button').addEventListener('click', () => { kind.value = ''; update(); kind.focus(); });
+  const q = new URLSearchParams(location.search);
+  if (tabs.some(b => b.dataset.area === q.get('area'))) area = q.get('area');
+  kind.value = q.get('type') || ''; if (kind.selectedIndex < 0) kind.value = '';
+  apply();
 })();`;
 ---
 <DirectoryPage title={title} desc={desc} path="/tools/" name="Tools">
   <Fragment slot="intro">
     <h1>Engineering tools</h1>
     <p class="lead">Every calculator, simulation and benchmark in the lab, grouped by discipline. They run in the browser with no account.</p>
-    <div class="filters" role="group" aria-label="Filter tools by type">
-      {['All', ...types].map((ty, i) => <button type="button" data-type={ty} aria-pressed={String(i === 0)}>{ty === 'All' ? 'All' : ty + 's'}</button>)}
+    <div class="dbar">
+      <div class="dtabs" role="group" aria-label="Discipline">
+        <button type="button" data-area="" aria-pressed="true">All disciplines</button>
+        {areas.map(a => <button type="button" data-area={a.id} aria-pressed="false">{a.label}</button>)}
+      </div>
+      <div class="dtype"><span id="total" role="status">{tools.length} tools</span>
+        <select id="kind" aria-label="Tool type">
+          <option value="">All types</option>
+          {types.map(ty => <option value={ty}>{ty}s</option>)}
+        </select>
+      </div>
     </div>
   </Fragment>
   {areas.map(a => (
-    <section class="disc" aria-labelledby={`h-${a.id}`}>
+    <section class="disc" data-area={a.id} aria-labelledby={`h-${a.id}`}>
       <div class="dischead"><h2 id={`h-${a.id}`}>{a.label}</h2><a href={a.href}>{a.label} overview →</a></div>
-      <div class="cards">
+      <div class="rows">
         {a.tools.map(t => (
-          <article class="tool" data-type={t.type}>
-            <small>{t.type}</small>
-            <h3><a href={t.href}>{t.longName}</a></h3>
-            <p>{t.blurb}</p>
-            {guide(t) && <a class="guide" href={guide(t)!.href}>Guide: {guide(t)!.title}</a>}
+          <article class="res" data-type={t.type}>
+            <a class="resl" href={t.href}>
+              <img class="thumb" src={thumb(t.href)} alt="" width="76" height="48" loading="lazy" decoding="async">
+              <strong>{t.name}</strong><span>{t.blurb}</span><small>{t.type}</small><b aria-hidden="true">→</b>
+            </a>
+            {guide(t) && <a class="guide" href={guide(t)!.href} aria-label={`Guide: ${guide(t)!.title}`}>Guide</a>}
           </article>
         ))}
       </div>
     </section>
   ))}
-  <p class="none" hidden>No tool of this type yet.</p>
+  <p class="none" hidden><span>No tool of this type yet.</span> <button type="button">Show all types</button></p>
   <script is:inline set:html={FILTER_JS}></script>
 </DirectoryPage>
