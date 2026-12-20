@@ -112,23 +112,27 @@ figs['2A']=()=>{let b='';
   b+=NOTE(876,340,'end');
   return svg(900,352,'Two facility water loops: liquid loop to the CDUs, air loop to the fan wall coils',b);};
 
-// ---------- 4.2B fan wall coil: counterflow temperature check ----------
-figs['2B']=()=>{let b='';
-  const x0=330,x1=570,y0=48,y1=150;
+// ---------- 4.2B draw-through fan wall: coil, then fans; counterflow temperature check ----------
+figs['2B']=()=>{let b='<g transform="translate(100 0)">';
+  const x0=250,x1=470,y0=48,y1=150;
   b+=BOX(x0,y0,x1-x0,y1-y0,{w:2});
   for(let x=x0+16;x<x1;x+=16) b+=`<path d="M${x} ${y0+6}V${y1-6}" stroke="${C.ln}" stroke-width="1"/>`;
   b+=T((x0+x1)/2,y0-12,'Chilled-water coil',{size:13,b:1,a:'middle'});
-  // air left to right
-  [80,100,120].forEach(y=>{b+=AIR(150,y-10,x0-6,y-10,'ra');b+=AIR(x1+6,y-10,750,y-10,'sa');});
-  b+=T(140,84,['Mixed return air','34.8 °C'],{size:14,a:'end',c:'r',b:1});
-  b+=T(760,84,['Supply air','24.0 °C'],{size:14,c:'s',b:1});
+  // fans after the coil
+  const fx=600;b+=BOX(fx-34,y0,68,y1-y0,{w:2});
+  [76,122].forEach(y=>{b+=`<circle cx="${fx}" cy="${y}" r="19" fill="${C.w}" stroke="${C.eq}" stroke-width="1.6"/><path d="M${fx-13} ${y}H${fx+13}M${fx} ${y-13}V${y+13}" stroke="${C.eq}" stroke-width="1.3"/>`;});
+  b+=T(fx,y0-12,'Fans + 0.4 K',{size:13,b:1,a:'middle'});
+  [80,100,120].forEach(y=>{b+=AIR(80,y-10,x0-6,y-10,'ra');b+=AIR(x1+6,y-10,fx-40,y-10,'sa');b+=AIR(fx+40,y-10,770,y-10,'sa');});
+  b+=T(70,72,['Mixed return air','34.8 °C','at the coil inlet'],{size:13,a:'end',c:'r',b:1});
+  b+=TAG((x1+fx-34)/2,y1+2,'23.6 °C','s','middle',13);
+  b+=T(780,72,['Supply air','24.0 °C','at the discharge'],{size:13,c:'s',b:1});
   // water right to left (counterflow)
-  b+=FWS([[820,176],[x1,176],[x1,y1]],'s')+FWS([[x0,y1],[x0,176],[80,176]],'r');
-  b+=FA(700,176,180,'s')+FA(200,176,180,'r');
-  b+=TAG(760,200,'water in 20 °C','s')+TAG(140,200,'water out 30 °C','r');
-  b+=T(x1+60,y0+8,'cold end 24.0 − 20 = 4.0 K',{size:13,c:'eq',b:1});
-  b+=T(x0-60,y0+8,'hot end 34.8 − 30 = 4.8 K',{size:13,c:'eq',b:1,a:'end'});
-  return svg(900,220,'Fan wall coil, counterflow: 34.8 to 24.0 °C air on 20 / 30 °C water',b);};
+  b+=FWS([[560,186],[x1,186],[x1,y1]],'s')+FWS([[x0,y1],[x0,186],[60,186]],'r');
+  b+=FA(520,186,180,'s')+FA(150,186,180,'r');
+  b+=TAG(520,212,'water in 20 °C','s')+TAG(150,212,'water out 30 °C','r');
+  b+=T(460,250,'cold end 23.6 − 20 = 3.6 K',{size:13,c:'eq',b:1});
+  b+=T(60,250,'hot end 34.8 − 30 = 4.8 K',{size:13,c:'eq',b:1})+'</g>';
+  return svg(1000,266,'Draw-through fan wall: coil cools 34.8 to 23.6 °C, fans add 0.4 K to 24.0 °C supply, on 20 / 30 °C water',b);};
 
 // ---------- 4.3A seven plants: annual energy and water (Dallas, Selector) ----------
 const PLANTS=[['Air-cooled chillers',16472,0],['Air-cooled + dry coolers',10506,0],['Air-cooled + adiabatic pads',9842,16.9],['Water-cooled + dry coolers',10588,0],
