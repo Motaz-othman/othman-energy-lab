@@ -4,8 +4,8 @@
 /* Barlow: linked in the head of the tool pages at build time (scripts/site-chrome.mjs); general pages use Manrope */
 
 html.eng{
-  --font:"Barlow","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-  --mono:"Barlow Semi Condensed","Barlow",sans-serif; --cond:"Barlow Semi Condensed","Barlow",sans-serif;
+  --font:"Barlow","Barlow Fallback","Barlow Fallback R","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --mono:"Barlow Semi Condensed","Barlow Semi Condensed Fallback","Barlow Semi Condensed Fallback R","Barlow",sans-serif; --cond:"Barlow Semi Condensed","Barlow Semi Condensed Fallback","Barlow Semi Condensed Fallback R","Barlow",sans-serif;
   --bg:#f3f5f8; --surface:#ffffff; --border:#d6dce4; --text:#0f1b2d; --text2:#3b4a5e; --muted:#687588;
   --brand:#0b5cad; --brand-ink:#0a4f95; --navy:#0f1b2d; --navy2:#16263d; --accent:#0f8b8d;
   --good:#18794e; --warn:#a15c00; --bad:#b42318;

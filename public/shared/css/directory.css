@@ -88,7 +88,9 @@ html[data-kind] .dir .reading li a:hover{color:#006861;text-decoration:underline
   .resl b{position:absolute;right:12px;top:10px}
   .res .thumb{top:14px;transform:none;width:64px;height:46px;left:10px}
   .res .guide{right:6px;top:auto;bottom:0;transform:none}
-  .ctab col.c1{width:32%}.ctab col.c3{width:56px}
+  .ctab col.c1{width:32%}.ctab col.c3{width:60px}
   .ctab td:nth-child(2),.ctab td:nth-child(4){font-size:13px}
+  .ctab thead th{white-space:normal;line-height:1.25;vertical-align:bottom;padding-top:8px;padding-bottom:8px}
+  .ctab thead th:nth-child(3){padding-left:2px;padding-right:14px}
   .reading li{padding:0 12px}
 }

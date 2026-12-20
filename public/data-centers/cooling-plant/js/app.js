@@ -49,12 +49,35 @@ const mlcLimTxt=()=>{ const m=mlcLim(); return m!=null?`${m.toFixed(2)} (climate
 const AUTO_IN={dbD:()=>`${P.cases.A.db.toFixed(1)} (auto)`,wbD:()=>`${P.cases.B.wb.toFixed(1)} (auto)`,envEF:()=>`${(+P.ef).toFixed(3)} (auto: ${cityId()&&GRID_EF[cityId()]!=null?"city grid":"world average"})`,envW:()=>`${(+P.wkwh).toFixed(2)} (auto)`,tseD:()=>"no limit",tseY:()=>"no limit"};
 const mlcTxt=r=>{ const m=mlcLim(); return m==null?(WX&&!WX.station?`MLC ${r.mlc.toFixed(3)}: no climate zone for this weather file, 90.4 limit not checked`:''):(r.mlc<=m?`Meets ASHRAE 90.4 MLC (${r.mlc.toFixed(3)} ≤ ${m.toFixed(2)})`:`Exceeds ASHRAE 90.4 MLC (${r.mlc.toFixed(3)} > ${m.toFixed(2)})`); };
 
+// the first (startup) simulation runs in a Web Worker (js/sim-worker.js: same model files and inputs, identical results), so
+// the page stays responsive while it loads; later runs (input changes) run here as before. Without worker support, or if
+// the worker fails, the startup run also runs here. SIMPEND: the startup run still in the worker ("Run simulation" waits for it).
+let RUNSEQ=0, SIMPEND=null;
 function run(){
   if(!WX) return;
   // two coincident design cases: A = extreme dry-bulb + wet-bulb of the hottest hour; B = extreme wet-bulb + dry-bulb of the most humid hour
   const A=ashrae();
   P=params(); P.cases=designCases(WX,A,P.dbIn,P.wbIn); P.dbA=P.cases.A.db; P.dbD=P.cases.A.db; P.wbD=P.cases.B.wb;
-  DES=designCheck(P); RES=simulate(WX,P,DES); RANK=score(RES,P,DES);
+  DES=designCheck(P);
+  const seq=++RUNSEQ;
+  if(seq===1&&window.Worker){
+    const p=P, des=DES, wx=WX;
+    SIMPEND=new Promise(done=>{
+      const here=()=>{ if(seq===RUNSEQ) finish(simulate(wx,p,des)); done(); };
+      let w; try{ w=new Worker('js/sim-worker.js'); }catch(e){ here(); return; }
+      w.onmessage=e=>{ w.terminate(); const d=e.data;
+        if(d.err||!d.r){ here(); return; }
+        if(seq===RUNSEQ){ for(const k in d.r) if(d.r[k]&&typeof d.r[k].o==='string') d.r[k].o=OPTIONS.find(o=>o.id===d.r[k].o); finish(d.r); }
+        done(); };
+      w.onerror=e=>{ e.preventDefault(); w.terminate(); here(); };
+      w.postMessage({seq,wx,p,des});
+    }).then(()=>{ SIMPEND=null; });
+    return;
+  }
+  finish(simulate(WX,P,DES));
+}
+function finish(res){
+  RES=res; RANK=score(RES,P,DES);
   // the pick for each water case: TSE available, TSE limited, no water
   SCEN={}; ['plenty','limited','none'].forEach(w=>{ const c=Object.fromEntries(Object.entries(RES).map(([k,v])=>[k,{...v}])); SCEN[w]=score(c,{...P,water:w},DES)[0]||null; });
   // the results (cards and details) are drawn by the React island, which reads P, RES, DES, RANK, SCEN and WX
@@ -303,7 +326,7 @@ const INPUT_NAMES={lcp:'Liquid loop share (%)',acp:'Air loop share (%)',lcs:'Liq
     ['xpdf','xport','rptBtn'].forEach(id=>$(id)&&($(id).disabled=true));
     if(rbx) rbx.querySelector('p').innerHTML='<b>Inputs changed.</b><br>Run the simulation again to see the results for the new inputs.'; };
   addEventListener('oel:run',stale);
-  const go=()=>{ if(rbx) rbx.querySelector('p').innerHTML=msg0; sec.classList.remove('pending'); $('runSim').hidden=true; ['xpdf','xport','rptBtn'].forEach(id=>$(id)&&($(id).disabled=false)); sec.scrollIntoView({behavior:'smooth',block:'start'}); };
+  const go=()=>{ if(SIMPEND){ SIMPEND.then(go); return; } if(rbx) rbx.querySelector('p').innerHTML=msg0; sec.classList.remove('pending'); $('runSim').hidden=true; ['xpdf','xport','rptBtn'].forEach(id=>$(id)&&($(id).disabled=false)); sec.scrollIntoView({behavior:'smooth',block:'start'}); };
   if(sec&&$('runSim')){ ['xpdf','xport','rptBtn'].forEach(id=>$(id)&&($(id).disabled=true)); $('runSim').onclick=go; $('runSim2').onclick=go; }
 })();
 // ---------- export: every results table as an Excel workbook, one sheet each ----------

@@ -5,6 +5,13 @@
 import homeCss from '../styles/home.css?raw';
 // shared header, footer and search styles (public/shared/css/chrome.css), inlined here like home.css
 import chromeCss from '../../public/shared/css/chrome.css?raw';
+// self-hosted Manrope faces and their metric-matched fallbacks (tools/fonts.mjs), inlined: no font stylesheet request
+import fontsCss from '../../public/shared/css/fonts.css?raw';
+import fs from 'node:fs';
+// the home page has always used two weights (400, 700): declared as two faces over the one variable file, as Google
+// Fonts served it, so 500/600 keep resolving to 400/700 exactly as before
+const manropeFaces = fontsCss.split('\n').filter(l => l.includes('"Manrope')).flatMap(l => l.includes('font-weight:400 800') ? [l.replace('400 800', '400'), l.replace('400 800', '700')] : [l]).join('');
+const manropeLatin = fs.readdirSync('public/shared/fonts').find(n => /^manrope-.*-latin-v/.test(n));
 import { loadTools, loadArticles, loadLearning, loadBenchmarks, curation } from '../lib/home/content.mjs';
 
 const tools = loadTools();
@@ -67,14 +74,11 @@ const year = new Date().getFullYear();
 <link rel="canonical" href="https://www.oenergylab.com/">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="author" content="Mutaz Othman">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<!-- font stylesheet loads without blocking the first paint; text shows in the fallback font until Manrope arrives -->
-<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
-<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700&display=swap"></noscript>
+<!-- Manrope: self-hosted, preloaded; text shows in a metric-matched fallback until it arrives (no reflow at the swap) -->
+<link rel="preload" href={`/shared/fonts/${manropeLatin}`} as="font" type="font/woff2" crossorigin>
 <link rel="preload" as="image" href="/shared/img/home/airflow-3d.webp" imagesrcset="/shared/img/home/airflow-3d-800.webp 800w, /shared/img/home/airflow-3d.webp 1400w" imagesizes="(max-width: 760px) 109vw, 73vw" fetchpriority="high">
 <script type="application/ld+json" set:html={json(ld)}></script>
-<style is:inline set:html={(chromeCss + homeCss).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s*\n\s*/g, '')}></style>
+<style is:inline set:html={(manropeFaces + chromeCss + homeCss).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s*\n\s*/g, '')}></style>
 </head>
 <body id="top">
 <a class="skip" href="#main">Skip to content</a>
