@@ -130,8 +130,16 @@ export type Containment = 'none' | 'cold' | 'hot';
  *  text joins the three for the report and the narrow layout. */
 export interface Hint { id: string; text: string; cat?: 'thermal' | 'pressure' | 'airflow' | 'model'; obs?: string; risk?: string; act?: string }
 const mk = (id: string, cat: Hint['cat'], obs: string, risk: string, act: string): Hint => ({ id, cat, obs, risk, act, text: `${obs}${risk ? ` Risk: ${risk}` : ''}${act ? ` Action: ${act}` : ''}` });
+/** Aisle pressure caveat, used inside the pressure-based observations. */
+export const DP_INDICATIVE = 'indicative: not verified against detailed CFD';
+/** Recirculation screening level (10 %) and the band below it that is flagged as borderline (3 points), from the
+ *  verification against detailed CFD; used for an observation only. */
+export const RECIRC_LEVEL = 0.1, RECIRC_NEAR = 0.03;
+/** Supply off-centre: the airflow-weighted position of the running units along the fan wall differs from the
+ *  load-weighted position of the racks by more than this share of the rack layout width. */
+export const UNEVEN_SHARE = 0.15;
 /** Rule-based observations from the results (one per cause). */
-export function hints(o: { res: HallResults; flow: FlowCheck; containment: Containment; endDoors: boolean; farEndHot: boolean; cls: AshraeClass | Limits; tSup?: number; lowDP?: string[]; minDP?: number; nRacks?: number; reach?: number; sides?: 1 | 2 }): Hint[] {
+export function hints(o: { res: HallResults; flow: FlowCheck; containment: Containment; endDoors: boolean; farEndHot: boolean; cls: AshraeClass | Limits; tSup?: number; lowDP?: string[]; minDP?: number; nRacks?: number; reach?: number; sides?: 1 | 2; unitsOff?: string[]; unevenSupply?: boolean }): Hint[] {
   const h: Hint[] = [], c = L(o.cls);
   if (o.farEndHot && o.res.maxInlet > c.recMax) h.push(mk('far', 'thermal', 'Rack inlet temperatures rise toward the far end of the rows.', 'Far-end racks leave the recommended range first as the load increases.',
     o.containment === 'none' ? 'Install aisle containment or end-of-row doors.' : o.endDoors ? 'Inspect containment integrity and verify the supply airflow delivered to the far end of the rows.' : 'Install end-of-row doors to prevent hot-air recirculation around the row ends.'));
@@ -147,16 +155,26 @@ export function hints(o: { res: HallResults; flow: FlowCheck; containment: Conta
   const pressureOk = o.containment === 'none' || (Number.isFinite(o.minDP) && o.minDP! > 1);
   const overSupply = o.flow.ar > 1.1;
   if (overSupply && pressureOk) h.push(mk('fans', 'airflow', `Supply airflow exceeds the rack demand by ${Math.round((o.flow.ar - 1) * 100)} % (airflow ratio ${o.flow.ar.toFixed(2)}).`, 'Excess fan energy.',
-    `Reduce fan speed to an airflow ratio of about 1.10: approximately ${Math.round(fanSaving(o.flow.ar) * 100)} % fan power reduction by the fan affinity laws${o.containment === 'none' ? '' : ', maintaining a positive cold-to-hot pressure differential'}.`));
+    `Reduce fan speed to an airflow ratio of about 1.10: approximately ${Math.round(fanSaving(o.flow.ar) * 100)} % fan power reduction by the fan affinity laws${o.containment === 'none' ? '' : `, maintaining a positive cold-to-hot pressure differential (${DP_INDICATIVE})`}.`));
   const sealAct = o.containment === 'none' ? 'Install blanking panels, seal cable openings and consider aisle containment.' : 'Seal cable openings, install blanking panels and close containment gaps.';
   if (o.flow.ar >= 1 && rise > 2) h.push(mk('seal', 'thermal', `Maximum rack inlet ${rise.toFixed(1)} K above the supply air temperature with sufficient supply airflow.`, 'Hot-air recirculation into the cold aisle.', sealAct));
   else if (!nLow && !overSupply && o.flow.ar >= 1 && o.res.rti < 85) h.push(mk('seal', 'airflow', `RTI ${o.res.rti.toFixed(0)} %: cold-air bypass.`, 'Reduced cooling effectiveness and higher fan energy.', 'Seal cable openings and close containment gaps.'));
   if (nLow && o.flow.ar >= 1) h.push(mk('reach', 'pressure', `Negative cold-to-hot pressure differential at ${where}${Number.isFinite(o.minDP) ? ` (minimum ${o.minDP!.toFixed(1)} Pa)` : ''}.`,
-    'Hot-air leakage into the cold aisle through rack and containment openings; the margin reduces as the load or the leakage increases.',
+    `Hot-air leakage into the cold aisle through rack and containment openings; the margin reduces as the load or the leakage increases. Aisle pressure differences are ${DP_INDICATIVE}.`,
     'Supply slightly more air than the rack demand, or control the fan wall on a positive cold-to-hot differential pressure setpoint (a few pascals); seal cable openings and containment gaps.'));
   if (o.res.rti > 105) h.push(mk('recirc', 'airflow', `RTI ${o.res.rti.toFixed(0)} %: hot-air recirculation or insufficient supply airflow.`, 'Elevated rack inlet temperatures.', 'Verify the fan wall airflow and the containment integrity.'));
   if (o.flow.ar < 1) h.push(mk('short', 'airflow', `Airflow ratio ${o.flow.ar.toFixed(2)}: the running fan wall units supply less air than the racks require.`, 'Rack exhaust air recirculates to the rack inlets.', 'Increase the number of running units or the airflow per unit.'));
   if ((o.reach ?? 0) > 20) h.push(mk('long', 'model', `Racks up to ${o.reach!.toFixed(0)} m from ${o.sides === 2 ? 'the nearest fan wall' : 'the fan wall'}.`, 'Beyond about 20 m the screening model has reduced confidence.', 'Confirm with detailed CFD.'));
+  /* screening limitations found in the verification against detailed CFD (2026-12-20); observations only, no
+     change to any result or threshold */
+  if ((o.unitsOff ?? []).length || o.unevenSupply) h.push(mk('uneven', 'model',
+    (o.unitsOff ?? []).length ? `Fan wall unit${o.unitsOff!.length > 1 ? 's' : ''} ${o.unitsOff!.join(', ')} off: the supply along the fan wall is uneven.` : 'The running fan wall units are off-centre relative to the rack load: the supply along the fan wall is uneven.',
+    'Local hotspot predictions have limited reliability with uneven supply: in verification against detailed CFD the hall-level result held, but the hottest racks could be in a different zone, with local inlet differences of up to about 6 K.',
+    'Use the hall-level result for screening; confirm rack-level actions (equipment placement, local remediation) with detailed CFD.'));
+  if (o.res.recircWorst >= RECIRC_LEVEL - RECIRC_NEAR && o.res.recircWorst < RECIRC_LEVEL) h.push(mk('recnear', 'model',
+    `Worst-rack recirculation ${(o.res.recircWorst * 100).toFixed(1)} %, close to the 10 % screening level.`,
+    'Near this level the screening model has read recirculation up to about 3.5 percentage points lower than detailed CFD.',
+    'Treat the result as borderline; confirm with detailed CFD before relying on it.'));
   if (o.containment === 'hot') h.push(mk('hotplenum', 'model', 'Hot-aisle containment with fan wall supply: the room acts as the cold-air plenum.', '', 'Keep the room sealed from the hot aisles and the return path.'));
   return h;
 }

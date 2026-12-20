@@ -15,7 +15,7 @@ describe('OpenFOAM case', () => {
     for (const [n, t] of Object.entries(c)) expect(t, n).not.toMatch(/undefined|NaN|Infinity/);
     expect(c['system/controlDict']).toContain('application     buoyantSimpleFoam;');
     expect(c['constant/turbulenceProperties']).toContain('kEpsilon');
-    expect(c['README.md']).toContain('Beta – not yet tested in OpenFOAM');
+    expect(c['README.md']).toContain('starting point for a detailed CFD investigation');
   });
   it('blockMesh reproduces the browser grid: one grading section per cell, fractions summing to 1', () => {
     const g = c['system/blockMeshDict'];
@@ -64,7 +64,7 @@ describe('OpenFOAM case: mesh preparation, leakage and version (2026-12-18)', ()
     for (const f of ['U', 'T', 'p_rgh', 'k', 'epsilon']) {
       const t = c[`0.orig/${f}`];
       expect(t, f).toContain('walls');
-      for (const g of ['fwu_', 'return_', 'rack_front_']) expect(t.includes(`"${g}.*"`) || t.includes(g), `${f} ${g}`).toBe(true);
+      for (const g of ['fwu_', 'return_', 'rack_front_']) expect(t.includes(`"${g}.*"`) || t.includes(g) || t.includes(g.replace('rack_', '(rack|equip)_')), `${f} ${g}`).toBe(true);
     }
   });
   it('rack back temperature: outlets form in 0.orig/T, single-outlet fallback chosen by Allrun', () => {

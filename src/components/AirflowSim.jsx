@@ -400,7 +400,11 @@ export default function AirflowSim() {
     { const why = foamExportRestriction(m); if (why) { window.alert(why); return; } }
     if (m.gap && !window.confirm('This project uses pressure-driven rack gaps. The OpenFOAM case does not reproduce them: every rack keeps its fixed airflow with no gap flow, so its results correspond to a run without rack-gap flow (see README.md in the case). Export anyway?')) return;
     const JSZip = (await import('jszip')).default, zip = new JSZip(), dir = zip.folder('airflow-simulation-openfoam');
-    for (const [n, t] of Object.entries(openFoamCase(m))) dir.file(n, t, n.startsWith('Allr') || n === 'Allclean' ? { unixPermissions: '755' } : undefined);
+    let foam;
+    try { foam = openFoamCase(m); } catch (e) { window.alert(`${e.message}
+
+The case was not exported, because it would not represent this model.`); return; }
+    for (const [n, t] of Object.entries(foam)) dir.file(n, t, n.startsWith('Allr') || n === 'Allclean' ? { unixPermissions: '755' } : undefined);
     dir.file('constant/triSurface/hall.stl', stl(m));
     const blob = await zip.generateAsync({ type: 'blob', platform: 'UNIX' });
     window.downloadBlob && window.downloadBlob(blob, `airflow-simulation-openfoam-${stamp()}.zip`);
@@ -668,7 +672,7 @@ export default function AirflowSim() {
             <button type="button" role="menuitem" data-export="csv" onClick={act2(exportCsv)} disabled={!cadModel()}>Inputs and boundary conditions <em>CSV</em></button>
             <button type="button" role="menuitem" data-export="stl" onClick={act2(exportStl)} disabled={!cadModel()}>Geometry <em>STL</em></button>
             <button type="button" role="menuitem" data-export="json" onClick={act2(() => saveP2())}>Project <em>JSON</em></button>
-            <button type="button" role="menuitem" data-export="openfoam" onClick={act2(exportFoam)} disabled={!cadModel()}>OpenFOAM case <em><b className="ws-beta">BETA</b> not yet tested in OpenFOAM</em></button>
+            <button type="button" role="menuitem" data-export="openfoam" onClick={act2(exportFoam)} disabled={!cadModel()}>OpenFOAM case <em><b className="ws-beta">BETA</b> starting point for detailed CFD</em></button>
           </WsMenu>
           {!busy ? <button type="button" className="ws-run" onClick={() => { if (boot) return; setSel(null); onRun(); }} disabled={problems.length > 0 || boot} aria-busy={boot} title={boot ? 'Initializing the solver' : problems.length ? 'Fix the input errors first' : 'Run the simulation'}>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2v12l10-6z" /></svg>{boot ? 'Initializing' : 'Run'}</button>
@@ -928,7 +932,7 @@ export default function AirflowSim() {
                 <button type="button" onClick={mItem(exportCsv)} disabled={!cadModel()}>Inputs and boundary conditions <em>CSV</em></button>
                 <button type="button" onClick={mItem(exportStl)} disabled={!cadModel()}>Geometry <em>STL</em></button>
                 <button type="button" onClick={mItem(() => saveP2())}>Project <em>JSON</em></button>
-                <button type="button" onClick={mItem(exportFoam)} disabled={!cadModel()}>OpenFOAM case <em>BETA · not yet tested in OpenFOAM</em></button>
+                <button type="button" onClick={mItem(exportFoam)} disabled={!cadModel()}>OpenFOAM case <em>BETA · starting point for detailed CFD</em></button>
                 <button type="button" onClick={() => setDlg('meta')}>Report details <em>project, document no., revision</em></button>
               </div>}
             </div>
@@ -1948,10 +1952,11 @@ function sheets(list, active, sys, meta, kind = 'full') {
     return { name: sheetName(n + 1, x.s.name), head: [0], widths: [36, 18, 18, 18, 16, 16], rows: [[`S${n + 1}. ${x.s.name} – ${TYPE_LABEL[x.s.type]}`], [REPORT_FOOT], ...(r.example ? [[`Results source: precomputed worked example (generated ${r.example.generated}, solver build ${r.example.build}, identical inputs)`]] : []),
       [{ v: 'Result', b: true }, { v: 'Value', b: true }, { v: 'Unit', b: true }], ...resultTable(r, sys),
       ...(diff.length ? [[], [{ v: `Inputs changed vs ${ref.s.name}`, b: true }, { v: ref.s.name, b: true }, { v: x.s.name, b: true }, { v: 'Unit', b: true }], ...diff] : []),
+      ...(r.sum.hints.length ? [[], [{ v: 'Engineering observations', b: true }], ...r.sum.hints.map((h, i) => [`${i + 1}. ${h.text}`])] : []),
       [], [{ v: 'Hottest servers', b: true }], [{ v: 'No.', b: true }, { v: 'Rack', b: true }, { v: 'Server', b: true }, { v: 'Height', b: true }, { v: `Inlet (${uT.label})`, b: true }, { v: 'Load (kW)', b: true }], ...hottestServers(r, sys, full ? 10 : 5),
-      ...(full ? [[], [{ v: 'Rack', b: true }, { v: 'Row', b: true }, { v: 'Position', b: true }, { v: `Inlet (${uT.label})`, b: true }, { v: `Cold-to-hot (${paU})`, b: true }],
+      ...(full ? [[], [{ v: 'Rack', b: true }, { v: 'Row', b: true }, { v: 'Position', b: true }, { v: `Inlet (${uT.label})`, b: true }, { v: `Cold-to-hot Δp, indicative (${paU})`, b: true }],
       ...r.sum.racks.map((k, i) => [k.id, k.row + 1, k.pos + 1, +uT.fromSI(k.tIn).toFixed(2), sys === 'SI' ? +r.sum.dP[i].toFixed(2) : +(r.sum.dP[i] / 249.089).toFixed(4)]),
-      ...(pressureBandRows(r, sys).length ? [[], [{ v: `Rack static pressures by height (${PRESSURE_REF.toLowerCase()})`, b: true }], [{ v: 'Rack', b: true }, { v: 'Height', b: true }, { v: `Cold side (${paU})`, b: true }, { v: `Hot side (${paU})`, b: true }, { v: `Δp (${paU})`, b: true }], ...pressureBandRows(r, sys)] : []), ...extra] : [])] };
+      ...(pressureBandRows(r, sys).length ? [[], [{ v: `Rack static pressures by height (${PRESSURE_REF.toLowerCase()}; indicative, not verified against detailed CFD)`, b: true }], [{ v: 'Rack', b: true }, { v: 'Height', b: true }, { v: `Cold side (${paU})`, b: true }, { v: `Hot side (${paU})`, b: true }, { v: `Δp (${paU})`, b: true }], ...pressureBandRows(r, sys)] : []), ...extra] : [])] };
   });
   return [
     { name: 'Cover', head: [0, 8], widths: [24, 16, 50, 20], rows: [['Data Hall Airflow Simulation – report'], [REPORT_FOOT], [], ...coverRows(meta), [], [], ['Revision', 'Date', 'Description', 'Prepared by'], ...(meta.history.length ? meta.history.map((h) => [h.rev, h.date, h.desc, h.by]) : [[meta.rev || '–', meta.date, 'Issue', meta.by || '']]), [], ['oenergylab.com']] },

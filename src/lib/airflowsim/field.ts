@@ -4,7 +4,7 @@ import type { FfdModel } from './ffdmodel';
 import { serverCount, serverProbes, serverRise } from './servers';
 export { serverProbes, serverRise, type ServerProbe } from './servers';
 import type { RunResult, GapResult } from './ffdrunner';
-import { CLASSES, limitsOf, hallResults, hints, verdict, type HallResults, type Hint, type RackResult, type Verdict } from './metrics';
+import { CLASSES, limitsOf, hallResults, hints, verdict, UNEVEN_SHARE, type HallResults, type Hint, type RackResult, type Verdict } from './metrics';
 
 /** Colour scale of all maps, °C. */
 export const T_LO = 18, T_HI = 38;
@@ -210,6 +210,15 @@ export function farEndHot(m: Pick<FfdModel, 'Lx' | 'racks'> & { sides?: 1 | 2 },
   return avg(far) > avg(near) + 1;
 }
 
+/** True when the running fan wall units are off-centre relative to the rack load along the wall (UNEVEN_SHARE). */
+export function unevenSupply(m: Pick<FfdModel, 'units' | 'racks'>): boolean {
+  const run = m.units.filter(u => u.running), qs = run.reduce((a, u) => a + u.q, 0), ql = m.racks.reduce((a, r) => a + r.q, 0);
+  if (!(qs > 0) || !(ql > 0)) return false;
+  const ys = run.reduce((a, u) => a + u.q * (u.box.y0 + u.box.y1) / 2, 0) / qs, yl = m.racks.reduce((a, r) => a + r.q * (r.box.y0 + r.box.y1) / 2, 0) / ql;
+  const w = Math.max(...m.racks.map(r => r.box.y1)) - Math.min(...m.racks.map(r => r.box.y0));
+  return w > 0 && Math.abs(ys - yl) > UNEVEN_SHARE * w;
+}
+
 export function summarise(m: FfdModel, r: RunResult): Summary {
   const inp = m.input;
   // server intake = air in front of the rack + internal recirculation through blanking-panel gaps
@@ -224,7 +233,8 @@ export function summarise(m: FfdModel, r: RunResult): Summary {
   const far = farEndHot(m, tIn);
   const dP = rackDP(m, r);
   const lowDP = inp.containment === 'none' ? [] : m.racks.filter((_, n) => dP[n] < DP_MIN).map(k => k.id);
-  const h = hints({ res, flow: m.flow, containment: inp.containment, endDoors: inp.endDoors, farEndHot: far, cls: limitsOf(inp), tSup: inp.tSup, lowDP, minDP: inp.containment === 'none' ? NaN : Math.min(...dP), nRacks: m.racks.length, reach: m.reach, sides: m.sides });
+  const h = hints({ res, flow: m.flow, containment: inp.containment, endDoors: inp.endDoors, farEndHot: far, cls: limitsOf(inp), tSup: inp.tSup, lowDP, minDP: inp.containment === 'none' ? NaN : Math.min(...dP), nRacks: m.racks.length, reach: m.reach, sides: m.sides,
+    unitsOff: m.units.filter(u => u.failed).map(u => u.name), unevenSupply: unevenSupply(m) });
   const worstRow = res.worst ? racks.filter(k => k.row === res.worst!.row).sort((a, b) => a.pos - b.pos) : [];
   const last = r.history[r.history.length - 1];
   const servers = r.T ? serverInlets(m, r.T, r.gaps) : [];
