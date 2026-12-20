@@ -1,31 +1,48 @@
 ---
-// Benchmarks directory: the benchmark tools (type Benchmark in src/lib/home/content.mjs), the cities of the climate
-// benchmark set (public/shared/data/home-cities.json) and related reading. A new benchmark tool or city appears at the next build.
+// Benchmarks directory: the benchmark collections (tools of type Benchmark in src/lib/home/content.mjs), the cities of the
+// climate benchmark set by region (public/shared/data/home-cities.json) and related reading. Same rows as /tools/.
+// A new benchmark tool, city or region appears at the next build.
 import DirectoryPage from '../../layouts/DirectoryPage.astro';
 import { loadTools, loadArticles, loadBenchmarks } from '../../lib/home/content.mjs';
+import fs from 'node:fs';
 
 const tools = loadTools();
 const bench = tools.filter(t => t.type === 'Benchmark');
-const cities = loadBenchmarks().cities.slice().sort((a, b) => a.name.localeCompare(b.name));
+const B = loadBenchmarks();
 const plant = tools.find(t => t.href === '/data-centers/cooling-plant/');
 const reading = loadArticles(tools).filter(a => a.group === 'Energy' || bench.some(b => b.name === a.tool));
+const thumb = (href: string) => {
+  const slug = href.split('/').filter(Boolean).pop();
+  for (const ext of ['svg', 'webp']) if (fs.existsSync(`public/shared/img/tools/${slug}.${ext}`)) return `/shared/img/tools/${slug}.${ext}`;
+  return '/shared/img/tools/tool.svg';
+};
+// per city: the plant with the lowest annual cooling electricity (same precomputed results as the home page chart)
+// region of each city: read here, not in loadBenchmarks(), whose data the home page embeds
+const REGION = Object.fromEntries(JSON.parse(fs.readFileSync('public/shared/data/home-cities.json', 'utf8')).cities.map((c: { id: string; g?: string }) => [c.id, c.g || '']));
+const cities = B.cities.map(c => {
+  let i = -1; c.E.forEach((e, k) => { if (e != null && (i < 0 || e < c.E[i])) i = k; });
+  return { ...c, region: REGION[c.id], low: i < 0 ? null : { name: B.plants[i].name, gwh: (c.E[i] / 1000).toFixed(2) } };
+});
+const regions = [...new Set(cities.map(c => c.region || 'Other'))].map(r => ({ name: r, cities: cities.filter(c => (c.region || 'Other') === r).sort((a, b) => a.name.localeCompare(b.name)) }))
+  .sort((a, b) => b.cities.length - a.cities.length);   // largest region first, so the two columns balance
 const title = 'Benchmarks: cooling plant performance by climate · Othman Energy Lab';
-const desc = `Benchmarks for data center cooling: electricity, pPUE, water and CO₂ of seven cooling plants in ${cities.length} cities, from the same hourly model as the tools.`;
+const desc = `Benchmarks for data center cooling: electricity, pPUE, water and CO₂ of seven cooling plants in ${B.cities.length} cities, from the same hourly model as the tools.`;
 ---
 <DirectoryPage title={title} desc={desc} path="/benchmarks/" name="Benchmarks">
   <Fragment slot="intro">
     <h1>Benchmarks</h1>
-    <p class="lead">Reference results to compare a design against: seven cooling plants across {cities.length} climates, calculated with the same hourly model as the tools.</p>
+    <p class="lead">Reference results to compare a design against: {B.plants.length} cooling plants across {B.cities.length} climates, calculated with the same hourly model as the tools.</p>
   </Fragment>
 
   <section aria-labelledby="h-sets">
-    <div class="dischead"><h2 id="h-sets">Benchmark sets</h2></div>
-    <div class="cards">
+    <div class="dischead"><h2 id="h-sets">Benchmark collections</h2><span class="dcount">{bench.length} {bench.length === 1 ? 'collection' : 'collections'}</span></div>
+    <div class="rows">
       {bench.map(t => (
-        <article class="tool">
-          <small>{t.type}</small>
-          <h3><a href={t.href}>{t.longName}</a></h3>
-          <p>{t.desc || t.blurb}</p>
+        <article class="res">
+          <a class="resl" href={t.href}>
+            <img class="thumb" src={thumb(t.href)} alt="" width="76" height="48" loading="lazy" decoding="async">
+            <strong>{t.name}</strong><span>{t.desc || t.blurb}</span><small>{B.cities.length} cities · {B.plants.length} plants</small><b aria-hidden="true">→</b>
+          </a>
         </article>
       ))}
     </div>
@@ -33,11 +50,23 @@ const desc = `Benchmarks for data center cooling: electricity, pPUE, water and C
 
   {plant && (
     <section aria-labelledby="h-cities">
-      <div class="dischead"><h2 id="h-cities">Cities in the climate set</h2></div>
-      <p class="note">Open a city in the {plant.name.toLowerCase()} to run the hourly comparison with your own load and design inputs.</p>
-      <ul class="cities">
-        {cities.map(c => <li><a href={`${plant.href}?city=${encodeURIComponent(c.id)}`}>{c.name}</a></li>)}
-      </ul>
+      <div class="dischead"><h2 id="h-cities">Cities in the climate set</h2><a href={plant.href}>Open the {plant.name.toLowerCase()} →</a></div>
+      <p class="dnote">Lowest annual cooling electricity of the {B.plants.length} plants at {B.basis.MW} MW IT and {Math.round(B.basis.lf * 100)} % load. Open a city to run the hourly comparison with your own inputs.</p>
+      <div class="regions">
+        {regions.map(r => (
+          <div class="region">
+            <h3>{r.name} <span>{r.cities.length}</span></h3>
+            <table class="ctab"><colgroup><col class="c1"><col><col class="c3"></colgroup>
+              <thead><tr><th scope="col">City</th><th scope="col">Lowest-energy plant</th><th scope="col" class="num">GWh/yr</th></tr></thead>
+              <tbody>
+                {r.cities.map(c => (
+                  <tr><th scope="row"><a href={`${plant.href}?city=${encodeURIComponent(c.id)}`}>{c.name}</a></th><td>{c.low?.name ?? '–'}</td><td class="num">{c.low?.gwh ?? '–'}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ))}
+      </div>
     </section>
   )}
 
@@ -49,5 +78,4 @@ const desc = `Benchmarks for data center cooling: electricity, pPUE, water and C
       </ul>
     </section>
   )}
-
 </DirectoryPage>

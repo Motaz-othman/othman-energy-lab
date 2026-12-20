@@ -20,7 +20,9 @@ const exists = f => fs.existsSync(f);
 const dirs = d => exists(d) ? fs.readdirSync(d).filter(n => !n.startsWith('.') && fs.statSync(path.join(d, n)).isDirectory()) : [];
 const decode = s => s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&rsquo;/g, '’').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ');
 const strip = s => decode(s.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
-const minutes = html => Math.max(1, Math.round(strip(html).split(' ').length / WPM));
+// page navigation inside the article (lesson contents, previous / next, Enlarge links, the article's tool box) is not reading text
+const NAV_IN_ARTICLE = /<details class="lmtoc"[\s\S]*?<\/details>|<nav class="lnav lpn"[\s\S]*?<\/nav>|<aside class="atool"[\s\S]*?<\/aside>|<div class="lprog"[\s\S]*?<\/div>|<div class="lnav">[\s\S]*?<\/main>|<a class="zbtn"[^>]*>[^<]*<\/a>/g;
+const minutes = html => Math.max(1, Math.round(strip(html.replace(NAV_IN_ARTICLE, ' ')).split(' ').length / WPM));
 const meta = (h, name) => decode((h.match(new RegExp(`<meta name="${name}" content="([^"]*)"`)) || [])[1] || '');
 const titleOf = h => decode((h.match(/<title>([^<{]*)<\/title>/) || [])[1] || '').replace(SUFFIX, '');
 const constOf = (h, name) => decode((h.match(new RegExp(`const ${name}\\s*=\\s*(['"\`])([\\s\\S]*?)\\1`)) || [])[2] || '');
@@ -127,10 +129,10 @@ export function loadLearning() {
     const lessons = dirs(path.join(dir, id)).filter(d => exists(path.join(dir, id, d, 'index.html'))).map(d => {
       const lh = read(path.join(dir, id, d, 'index.html')), lc = (c.lessons || {})[d] || {};
       const n = +((d.match(/^step-(\d+)/) || [])[1] || 0);
-      const sections = [...lh.matchAll(/<h2 id="([^"]+)">([^<]+)/g)].map(m => ({ id: m[1], title: decode(m[2]).replace(/^\d+\.\s*/, '') }));
+      const sections = [...lh.matchAll(/<h2 id="([^"]+)">(?:<span class="sn">[\d.]+<\/span>\s*)?([^<]+)/g)].map(m => ({ id: m[1], title: decode(m[2]).replace(/^\d+\.\s*/, '') }));
       const topics = lc.topics ? Object.entries(lc.topics).filter(([k]) => sections.some(s => s.id === k)).map(([id, label]) => ({ id, label }))
         : sections.slice(0, 5).map(s => ({ id: s.id, label: s.title }));
-      const body = (lh.match(/<article[\s\S]*?<\/article>/) || [lh])[0];
+      const body = (lh.match(/<article[\s\S]*?<\/article>/) || lh.match(/<main[\s\S]*?<\/main>/) || [lh])[0];
       return { slug: d, n, href: `/learn/${id}/${d}/`, title: lc.title || titleOf(lh).replace(/^Step \d+:\s*/, ''), longTitle: titleOf(lh), desc: meta(lh, 'description'), minutes: minutes(body), sections, topics };
     }).sort((a, b) => a.n - b.n);
     // every roadmap step, marked with its lesson when the lesson is published

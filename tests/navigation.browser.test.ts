@@ -1,4 +1,4 @@
-// Browser regression tests for the shared navigation: Tools directory filters, phone filter layout, the Tools menu
+// Browser regression tests for the shared navigation: Tools directory tabs and type list, phone filter layout, the Tools menu
 // (hover, click, keyboard, Escape) and search typed straight after opening. They drive real Chromium against the built
 // site and test what is visible on screen, not only attributes.
 //   npm run build && npx vitest run tests/navigation.browser.test.ts
@@ -66,64 +66,124 @@ const close = (p: Page) => p.context().close();
 // ---------- 1. Tools directory filters ----------
 describe.skipIf(!READY)('Tools directory filters', () => {
   // expected counts come from the published tools in the search index (today: All 8, Calculator 5, Simulation 2, Benchmark 1)
-  const index = READY ? JSON.parse(fs.readFileSync(path.join(OUT, 'search-index.json'), 'utf8')) as { t: string; n: string }[] : [];
+  const index = READY ? JSON.parse(fs.readFileSync(path.join(OUT, 'search-index.json'), 'utf8')) as { t: string; n: string; h: string }[] : [];
   const tools = index.filter(r => ['Calculator', 'Simulation', 'Benchmark'].includes(r.t));
   const expected: Record<string, number> = { All: tools.length };
   for (const t of ['Calculator', 'Simulation', 'Benchmark']) expected[t] = tools.filter(r => r.t === t).length;
+  const inArea = (a: string, ty = '') => tools.filter(r => r.h.startsWith('/' + a + '/') && (!ty || r.t === ty)).length;
 
-  const visibleCards = (p: Page) => p.$$eval('.tool', els => els.filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; })
-    .map(e => (e as HTMLElement).dataset.type));
-  const visibleSections = (p: Page) => p.$$eval('.disc', els => els.filter(e => e.getBoundingClientRect().height > 0).map(e => e.querySelector('h2')!.textContent!.trim()));
+  // rows actually on screen, with their type and discipline
+  const visibleRows = (p: Page) => p.$$eval('.res', els => els.filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; })
+    .map(e => ({ type: (e as HTMLElement).dataset.type!, area: (e.closest('.disc') as HTMLElement).dataset.area! })));
+  const visibleSections = (p: Page) => p.$$eval('.disc', els => els.filter(e => e.getBoundingClientRect().height > 0).map(e => (e as HTMLElement).dataset.area));
+  const total = (p: Page) => p.locator('#total').textContent();
 
   it('expected counts match the published tools', () => {
     expect(expected).toEqual({ All: 8, Calculator: 5, Simulation: 2, Benchmark: 1 });
+    expect(inArea('hvac') + inArea('data-centers')).toBe(8);
   });
 
-  for (const [w, h] of [[1366, 900], [390, 844]]) {
-    it(`clicking each filter shows only matching cards on screen (${w} px)`, async () => {
+  it('HVAC and Data Centers are both on the first screen at 1366 and 390 px', async () => {
+    for (const [w, h] of [[1366, 900], [390, 844]]) {
       const p = await open('/tools/', w, h, { touch: w < 700 });
-      for (const ty of ['Calculator', 'Simulation', 'Benchmark', 'All']) {
-        const btn = p.locator(`.filters button[data-type="${ty}"]`);
-        if (w < 700) await btn.tap(); else await btn.click();
-        const shown = await visibleCards(p);
-        expect(shown.length, `${ty} visible cards`).toBe(expected[ty]);
-        if (ty !== 'All') expect(shown.every(t => t === ty), `${ty}: only ${ty} cards`).toBe(true);
-        expect(await btn.getAttribute('aria-pressed')).toBe('true');
-        expect(await p.locator('.filters button[aria-pressed="true"]').count()).toBe(1);
-        expect(new URL(p.url()).searchParams.get('type')).toBe(ty === 'All' ? null : ty);
+      const tops = await p.$$eval('.disc h2', hs => hs.map(x => ({ t: x.textContent!.trim(), y: x.getBoundingClientRect().top })));
+      expect(tops.map(x => x.t)).toEqual(['HVAC', 'Data Centers']);
+      for (const x of tops) expect(x.y, `${x.t} heading at ${w}`).toBeLessThan(h);
+      await close(p);
+    }
+  }, 30_000);
+
+  for (const [w, h] of [[1366, 900], [390, 844]]) {
+    it(`each type shows only matching rows on screen (${w} px)`, async () => {
+      const p = await open('/tools/', w, h, { touch: w < 700 });
+      for (const ty of ['Calculator', 'Simulation', 'Benchmark', '']) {
+        await p.selectOption('#kind', ty);
+        const shown = await visibleRows(p), key = ty || 'All';
+        expect(shown.length, `${key} visible rows`).toBe(expected[key]);
+        if (ty) expect(shown.every(r => r.type === ty), `${ty}: only ${ty} rows`).toBe(true);
+        expect(await total(p)).toBe(`${expected[key]} tool${expected[key] === 1 ? '' : 's'}`);
+        expect(new URL(p.url()).searchParams.get('type')).toBe(ty || null);
         // a discipline with no matching tool disappears with its heading
         const sections = await visibleSections(p);
-        for (const s of await p.$$eval('.disc', els => els.map(e => ({ h: e.querySelector('h2')!.textContent!.trim(), types: [...e.querySelectorAll('.tool')].map(t => (t as HTMLElement).dataset.type) }))))
-          expect(sections.includes(s.h), `${ty}: section ${s.h}`).toBe(ty === 'All' || s.types.includes(ty));
+        for (const a of ['hvac', 'data-centers']) expect(sections.includes(a), `${key}: section ${a}`).toBe(inArea(a, ty) > 0);
+      }
+      await close(p);
+    }, 60_000);
+
+    it(`discipline tabs show only that discipline, combined with the type (${w} px)`, async () => {
+      const p = await open('/tools/', w, h, { touch: w < 700 });
+      const tab = (a: string) => p.locator(`.dtabs button[data-area="${a}"]`);
+      for (const a of ['hvac', 'data-centers', '']) {
+        if (w < 700) await tab(a).tap(); else await tab(a).click();
+        const shown = await visibleRows(p);
+        expect(shown.length, `${a || 'all'} rows`).toBe(a ? inArea(a) : expected.All);
+        if (a) expect(shown.every(r => r.area === a)).toBe(true);
+        expect(await tab(a).getAttribute('aria-pressed')).toBe('true');
+        expect(await p.locator('.dtabs button[aria-pressed="true"]').count()).toBe(1);
+        expect(new URL(p.url()).searchParams.get('area')).toBe(a || null);
+      }
+      // Data Centers + Calculators; then HVAC + Simulations has none: a message with a way back
+      await tab('data-centers').click(); await p.selectOption('#kind', 'Calculator');
+      expect((await visibleRows(p)).length).toBe(inArea('data-centers', 'Calculator'));
+      await tab('hvac').click(); await p.selectOption('#kind', 'Simulation');
+      expect((await visibleRows(p)).length).toBe(inArea('hvac', 'Simulation'));
+      if (!inArea('hvac', 'Simulation')) {
+        await expect.poll(() => p.locator('.none').isVisible()).toBe(true);
+        expect(await p.locator('.none span').textContent()).toBe('No simulations in HVAC yet.');
+        await p.locator('.none button').click();
+        expect((await visibleRows(p)).length).toBe(inArea('hvac'));
+        expect(await p.inputValue('#kind')).toBe('');
+        expect(await p.evaluate(() => document.activeElement!.id)).toBe('kind');
       }
       await close(p);
     }, 60_000);
   }
 
   it('direct filtered links and page refresh show the filtered set', async () => {
+    const cases: [string, number, string, string][] = [
+      ['?type=Calculator', expected.Calculator, '', 'Calculator'], ['?type=Simulation', expected.Simulation, '', 'Simulation'], ['?type=Benchmark', expected.Benchmark, '', 'Benchmark'],
+      ['?area=hvac', inArea('hvac'), 'hvac', ''], ['?area=data-centers&type=Calculator', inArea('data-centers', 'Calculator'), 'data-centers', 'Calculator'],
+      ['?type=Nonsense&area=nowhere', expected.All, '', ''],
+    ];
     for (const [w, h] of [[1366, 900], [390, 844]]) {
-      for (const ty of ['Calculator', 'Simulation', 'Benchmark']) {
-        const p = await open(`/tools/?type=${ty}`, w, h);
-        expect((await visibleCards(p)).length, `${ty} direct at ${w}`).toBe(expected[ty]);
+      for (const [q, n, a, ty] of cases) {
+        const p = await open(`/tools/${q}`, w, h);
+        expect((await visibleRows(p)).length, `${q} direct at ${w}`).toBe(n);
         await p.reload({ waitUntil: 'load' });
-        expect((await visibleCards(p)).length, `${ty} after reload at ${w}`).toBe(expected[ty]);
-        expect(await p.locator(`.filters button[data-type="${ty}"]`).getAttribute('aria-pressed')).toBe('true');
+        expect((await visibleRows(p)).length, `${q} after reload at ${w}`).toBe(n);
+        expect(await p.locator(`.dtabs button[data-area="${a}"]`).getAttribute('aria-pressed')).toBe('true');
+        expect(await p.inputValue('#kind')).toBe(ty);
         await close(p);
       }
     }
-  }, 90_000);
+  }, 120_000);
 
-  it('filters work from the keyboard', async () => {
+  it('tabs and the type list work from the keyboard', async () => {
     const p = await open('/tools/');
-    await p.locator('.filters button[data-type="All"]').focus();
-    await p.keyboard.press('Tab'); await p.keyboard.press('Tab');          // All → Calculators → Simulations
-    expect(await p.evaluate(() => (document.activeElement as HTMLElement).dataset.type)).toBe('Simulation');
+    await p.locator('.dtabs button[data-area=""]').focus();
+    await p.keyboard.press('Tab');                                     // All disciplines → HVAC
+    expect(await p.evaluate(() => (document.activeElement as HTMLElement).dataset.area)).toBe('hvac');
     await p.keyboard.press('Enter');
-    expect((await visibleCards(p)).length).toBe(expected.Simulation);
-    await p.keyboard.press('Tab'); await p.keyboard.press('Space');        // Benchmarks
-    expect((await visibleCards(p)).length).toBe(expected.Benchmark);
-    await p.keyboard.press('Shift+Tab'); await p.keyboard.press('Shift+Tab'); await p.keyboard.press('Shift+Tab'); await p.keyboard.press('Enter');
-    expect((await visibleCards(p)).length).toBe(expected.All);
+    expect((await visibleRows(p)).length).toBe(inArea('hvac'));
+    await p.keyboard.press('Tab'); await p.keyboard.press('Space');    // Data Centers
+    expect((await visibleRows(p)).length).toBe(inArea('data-centers'));
+    await p.keyboard.press('Tab');                                     // the type list
+    expect(await p.evaluate(() => document.activeElement!.id)).toBe('kind');
+    await p.keyboard.press('ArrowDown');                               // Calculators
+    await expect.poll(() => p.inputValue('#kind')).toBe('Calculator');
+    expect((await visibleRows(p)).length).toBe(inArea('data-centers', 'Calculator'));
+    await p.keyboard.press('Shift+Tab'); await p.keyboard.press('Shift+Tab'); await p.keyboard.press('Shift+Tab'); await p.keyboard.press('Enter');   // All disciplines
+    expect((await visibleRows(p)).length).toBe(expected.Calculator);
+    await close(p);
+  }, 30_000);
+
+  it('every row links to its tool; the Guide link is separate and opens an article', async () => {
+    const p = await open('/tools/');
+    const rows = await p.$$eval('.res', els => els.map(e => ({ tool: e.querySelector('.resl')!.getAttribute('href'), guide: e.querySelector('.guide')?.getAttribute('href') || null, img: (e.querySelector('.thumb') as HTMLImageElement).complete && (e.querySelector('.thumb') as HTMLImageElement).naturalWidth > 0 })));
+    expect(rows.map(r => r.tool).sort()).toEqual(tools.map(t => t.h).sort());
+    for (const r of rows) { expect(r.img, `${r.tool} illustration loaded`).toBe(true); if (r.guide) expect(r.guide).toMatch(/^\/articles\/[^/]+\/$/); }
+    await p.locator('.res .guide').first().click();
+    await p.waitForURL(/\/articles\//);
     await close(p);
   }, 30_000);
 });
@@ -131,23 +191,21 @@ describe.skipIf(!READY)('Tools directory filters', () => {
 // ---------- 2. Phone filter layout ----------
 describe.skipIf(!READY)('Tools filters on phones', () => {
   for (const w of [360, 390, 430]) {
-    it(`all four filters fully visible without sideways scrolling at ${w} px`, async () => {
+    it(`discipline tabs and type list fully visible without sideways scrolling at ${w} px`, async () => {
       const p = await open('/tools/', w, 800, { touch: true });
       const m = await p.evaluate(() => {
-        const box = document.querySelector('.filters') as HTMLElement, bs = [...box.querySelectorAll('button')];
-        return { vw: document.documentElement.clientWidth, docScroll: document.documentElement.scrollWidth, boxScroll: box.scrollWidth, boxWidth: box.clientWidth,
-          buttons: bs.map(b => { const r = b.getBoundingClientRect(); return { l: r.left, r: r.right, t: Math.round(r.top), h: r.height, fits: b.scrollWidth <= b.clientWidth, text: b.textContent }; }) };
+        const bs = [...document.querySelectorAll('.dtabs button, #kind')] as HTMLElement[];
+        return { vw: document.documentElement.clientWidth, docScroll: document.documentElement.scrollWidth,
+          controls: bs.map(b => { const r = b.getBoundingClientRect(); return { l: r.left, r: r.right, h: r.height, fits: b.tagName === 'SELECT' || b.scrollWidth <= b.clientWidth, text: b.textContent!.trim().slice(0, 20) }; }) };
       });
-      expect(m.buttons).toHaveLength(4);
-      for (const b of m.buttons) {
+      expect(m.controls).toHaveLength(4);
+      for (const b of m.controls) {
         expect(b.l, `${b.text} left`).toBeGreaterThanOrEqual(0);
         expect(b.r, `${b.text} right`).toBeLessThanOrEqual(m.vw);
         expect(b.h, `${b.text} tap height`).toBeGreaterThanOrEqual(44);
         expect(b.fits, `${b.text} label not cut`).toBe(true);
       }
-      expect(m.boxScroll, 'filter row scrolls sideways').toBeLessThanOrEqual(m.boxWidth);
       expect(m.docScroll, 'page scrolls sideways').toBeLessThanOrEqual(m.vw);
-      expect(new Set(m.buttons.map(b => b.t)).size, 'rows').toBeLessThanOrEqual(2);
       await close(p);
     }, 30_000);
   }

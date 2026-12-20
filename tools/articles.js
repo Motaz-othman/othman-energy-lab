@@ -320,6 +320,20 @@ ${GA}
 const PHOTO={"how-to-use-cooling-plant-selector":{"src":"https://commons.wikimedia.org/wiki/File:Chiller_in_a_large_commercial_building,_Brisbane.jpg","lic":"CC BY-SA 4.0","artist":"Kgbo"},"how-to-use-low-carbon-cooling-selector":{"src":"https://commons.wikimedia.org/wiki/File:Power_County_Wind_Farm_002.jpg","lic":"Public domain","artist":"ENERGY.GOV"},"how-to-use-peak-shaving-tank":{"src":"https://commons.wikimedia.org/wiki/File:Thermal_Storage_Tanks_(9806162026).jpg","lic":"CC BY 2.0","artist":"NAVFAC"},"ride-through-tank-sizing":{"src":"https://commons.wikimedia.org/wiki/File:Power_generator_of_a_hospital_data_center.jpg","lic":"CC0","artist":"Mikael Häggström"},"ashrae-90-4-mlc":{"src":"https://commons.wikimedia.org/wiki/File:Datacenter_Server_Racks_(22370909788).jpg","lic":"CC BY 2.0","artist":"Carl Lender"},"cooling-towers-vs-adiabatic-vs-dry-coolers":{"src":"https://commons.wikimedia.org/wiki/File:Induced_Draft_Cooling_Tower_for_HVAC.jpg","lic":"CC BY-SA 4.0","artist":"Aloofmanish"},"gb300-nvl72-liquid-cooling":{"src":"https://commons.wikimedia.org/wiki/File:U.S._Department_of_Energy_-_Science_-_477_021_010_(9444538061).jpg","lic":"Public domain","artist":"U.S. Department of Energy"}};
 const pic=(a,root)=>`<img src="${root}shared/img/articles/${a.slug}.jpg" alt="" loading="lazy" decoding="async">`;
 const credit=a=>{ const p=PHOTO[a.slug]; if(a.caption) return a.caption; return p?`Photo: <a href="${p.src}" rel="noopener">${p.artist}</a>, ${p.lic}, via Wikimedia Commons`:''; };
+// reading time, group and tool illustration: the same rules as the home page (src/lib/home/content.mjs)
+const CUR=JSON.parse(fs.readFileSync(path.join(__dirname,'..','src','data','home-curation.json'),'utf8'));
+const words=h=>h.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g,' ').replace(/<[^>]+>/g,' ').replace(/&[a-z#0-9]+;/gi,' ').replace(/\s+/g,' ').trim().split(' ').length;
+const minutesOf=html=>Math.max(1,Math.round(words((html.match(/<article[\s\S]*?<\/article>/)||[html])[0].replace(/<aside class="atool"[\s\S]*?<\/aside>/g,' '))/200));
+const groupOf=a=>{ const c=(CUR.articles||{})[a.slug]||{}, t=CUR.tools['/'+a.tool[1]]||{}; return c.group||t.group||CUR.areaGroups[a.tool[1].split('/')[0]]||'Data centers'; };
+const toolImg=a=>{ const slug=a.tool[1].split('/').filter(Boolean).pop(); for(const e of ['svg','webp']) if(fs.existsSync(path.join(ROOT,'shared','img','tools',slug+'.'+e))) return '/shared/img/tools/'+slug+'.'+e; return '/shared/img/tools/tool.svg'; };
+// thumbnail proportions (WebP header): very wide screenshots are shown whole, photos are cropped
+const webpSize=f=>{ try{ const b=fs.readFileSync(f), k=b.toString('ascii',12,16);
+  if(k==='VP8 ') return [b.readUInt16LE(26)&0x3fff,b.readUInt16LE(28)&0x3fff];
+  if(k==='VP8L'){ const v=b.readUInt32LE(21); return [(v&0x3fff)+1,((v>>14)&0x3fff)+1]; }
+  if(k==='VP8X') return [1+b.readUIntLE(24,3),1+b.readUIntLE(27,3)]; }catch(e){} return null; };
+const wideThumb=a=>{ const z=webpSize(path.join(ROOT,'shared','img','articles','thumb',a.slug+'.webp')); return !!z&&z[0]/z[1]>2.4; };
+// the engineering tool used in the article, under the title (the closing button stays at the end)
+const toolBox=(a,root)=>`<aside class="atool" aria-label="Tool used in this article"><img src="${toolImg(a)}" alt="" width="76" height="48"><div><span>Tool used in this article</span><a href="${root}${a.tool[1]}">${a.tool[0]}</a></div><a class="btn" href="${root}${a.tool[1]}">Open tool →</a></aside>`;
 const crumbs=list=>({'@type':'BreadcrumbList',itemListElement:list.map(([name,url],i)=>({'@type':'ListItem',position:i+1,name,item:B+url}))});
 
 for(const a of ARTICLES){
@@ -331,7 +345,7 @@ for(const a of ARTICLES){
   if(a.faq) ld.push({'@type':'FAQPage',mainEntity:a.faq.map(([q,ans])=>({'@type':'Question',name:q,acceptedAnswer:{'@type':'Answer',text:ans.replace(/<[^>]+>/g,'')}}))});
   const faqHtml=a.faq?`<h2>Frequently asked questions</h2>\n${a.faq.map(([q,ans])=>`<h3>${q}</h3>\n<p>${ans}</p>`).join('\n')}\n`:'';
   // related engineering resources: visible links to the tool family, articles and the matching roadmap step
-  const relHtml=a.related?`<h2>Related</h2>\n<ul>\n${a.related.map(([l,h])=>`  <li><a href="${root}${h}">${l}</a></li>`).join('\n')}\n</ul>\n`:'';
+  const relHtml=a.related?`<h2>Related</h2>\n<ul class="related">\n${a.related.map(([l,h])=>`  <li><a href="${root}${h}">${l}</a></li>`).join('\n')}\n</ul>\n`:'';
   const fmtDate=d=>new Date(d).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
   const html=`${head(a.seoTitle||a.title,a.desc,url,ld,root)}
 <body>
@@ -341,6 +355,7 @@ for(const a of ARTICLES){
   <nav class="crumbs" aria-label="Breadcrumb"><a href="${root}">Home</a> / <a href="../">Articles</a></nav>
   <h1>${a.title}</h1>
   <p class="meta">By <a href="${root}about/#founder">Eng. Mutaz Othman</a> · ${fmtDate(a.date)}${a.updated?` · updated ${fmtDate(a.updated)}`:''}</p>
+  ${toolBox(a,root)}
   <figure class="artpic">${pic(a,root)}<figcaption>${credit(a)}</figcaption></figure>
 ${a.body}
 ${faqHtml}${relHtml}  <p class="cta"><a class="btn primary" href="${root}${a.tool[1]}">Open the ${a.tool[0]} →</a></p>
@@ -358,18 +373,29 @@ ${faqHtml}${relHtml}  <p class="cta"><a class="btn primary" href="${root}${a.too
 {
   const url=B+'articles/', root='../', title='Articles', desc='Worked-example guides: data center cooling plants, ride-through and peak shaving tanks, ASHRAE 90.4 MLC, liquid-cooled GPU racks, airflow simulation and duct sizing.';
   const ld=[{'@type':'CollectionPage',name:'Articles',url,description:desc,publisher:ORG,author:PERSON,hasPart:ARTICLES.map(a=>({'@type':'TechArticle',headline:a.title,url:`${B}articles/${a.slug}/`}))},crumbs([['Home',''],['Articles','articles/']])];
-  const html=`${head('Data center cooling and HVAC articles',desc,url,ld,root)}
+  // reading time and topic of each article, from its published page (the hand-kept ones included)
+  const meta={}; for(const a of ARTICLES){ const h=fs.readFileSync(path.join(ROOT,'articles',a.slug,'index.html'),'utf8'); meta[a.slug]={minutes:minutesOf(h),group:groupOf(a)}; }
+  const groups=(CUR.groups||[]).filter(g=>ARTICLES.some(a=>meta[a.slug].group===g)).concat([...new Set(ARTICLES.map(a=>meta[a.slug].group))].filter(g=>!(CUR.groups||[]).includes(g)));
+  const html=`${head('Data center cooling and HVAC articles',desc,url,ld,root).replace('</head>','<link rel="stylesheet" href="../shared/css/directory.css">\n</head>')}
 <body>
 <header class="sitebar" data-root="${root}" data-page="articles"></header>
 <main class="wrap">
-<div class="art" style="padding-bottom:8px">
+<div class="art ahead">
   <nav class="crumbs" aria-label="Breadcrumb"><a href="${root}">Home</a> / Articles</nav>
   <h1>Articles</h1>
-  <p>Practical, code-based guides on data center cooling, each linked to a free tool. By <a href="${root}about/#founder">Eng. Mutaz Othman</a>.</p>
+  <p class="lead">Practical, code-based guides on data center cooling, each linked to a free tool. By <a href="${root}about/#founder">Eng. Mutaz Othman</a>.</p>
 </div>
-<div class="alist">
-${ARTICLES.map(a=>`  <a class="card acard2" href="${a.slug}/"><div class="photo" aria-hidden="true">${pic(a,'../')}</div><div class="ab"><h2>${a.title}</h2><p>${esc(a.desc)}</p></div></a>`).join('\n')}
+<div class="dbar">
+  <div class="dtabs" role="group" aria-label="Topic"><button type="button" data-group="" aria-pressed="true">All topics</button>${groups.map(g=>`<button type="button" data-group="${g}" aria-pressed="false">${g}</button>`).join('')}</div>
+  <div class="dtype"><span id="total" role="status">${ARTICLES.length} articles</span></div>
 </div>
+<div class="alist2">
+${ARTICLES.map(a=>{ const m=meta[a.slug]; return `  <article class="arow" data-group="${m.group}"><a class="arl" href="${a.slug}/"><img class="athumb${wideThumb(a)?' wide':''}" src="../shared/img/articles/thumb/${a.slug}.webp" alt="" width="132" height="88" loading="lazy" decoding="async"><span class="ag">${m.group} · ${m.minutes} min read</span><strong>${a.title}</strong><span class="ad">${esc(a.desc)}</span></a><a class="atl" href="${root}${a.tool[1]}">Tool: ${a.tool[0]} →</a></article>`; }).join('\n')}
+</div>
+<script>(()=>{const t=[...document.querySelectorAll('.dtabs button')],r=[...document.querySelectorAll('.arow')],n=document.getElementById('total');
+function go(g,push){t.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.group===g)));let c=0;r.forEach(x=>{const on=!g||x.dataset.group===g;x.hidden=!on;c+=on});n.textContent=c+' article'+(c===1?'':'s');
+if(push){const u=new URL(location.href);if(g)u.searchParams.set('topic',g);else u.searchParams.delete('topic');history.replaceState(history.state,'',u.pathname+u.search+u.hash)}}
+t.forEach(b=>b.addEventListener('click',()=>go(b.dataset.group,true)));const q=new URLSearchParams(location.search).get('topic');if(t.some(b=>b.dataset.group===q))go(q,false)})();</script>
 </main>
 <footer class="sitefoot" data-root="${root}"></footer>
 <script src="${root}shared/js/site.js"></script>
