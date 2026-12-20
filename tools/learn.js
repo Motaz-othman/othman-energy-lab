@@ -264,7 +264,11 @@ const LESSONS=[{n:1,slug:'step-1-basis-of-design',file:'step-1.html',title:'Step
   desc:'Data center cooling controls: BMS architecture, sensors, set points, DP reset, pump staging, chiller sequencing, free-cooling modes, CDU controls, alarms and tests.',
   links:{'m5':'','m5-l1':'#setpoints','m5-l2':'#instruments','m5-l3':'#cdu','m5-r1':'#sequence','m5-r2':'#staging','m5-r3':'#architecture'},
   thumb:'2A.svg',card:'How the Dallas plant runs: instruments on the real circuits, zone DP reset, pump and chiller staging, free-cooling modes, CDU load steps, alarms and functional tests.',
-  next:'Step 7, design deliverables (coming soon)',
+  ui:2},
+ {n:7,slug:'step-7-design-deliverables',file:'step-7.html',title:'Step 7: Design Deliverables',
+  desc:'Data center cooling design deliverables: basis of design report, P&IDs, single-line diagrams, equipment schedules, specifications, CFD report, cause-and-effect matrix and submittal review.',
+  links:{'m6':'','m6-l1':'#bod','m6-l2':'#pid','m6-l3':'#layouts','m6-r1':'#schedules','m6-r4':'#specifications','m6-r2':'#coordination','m6-r3':'#soo'},
+  thumb:'4A.svg',card:'The Dallas construction package: basis of design record, P&IDs and tags, piping and electrical single-line diagrams, schedules, specifications, cause-and-effect matrix and submittal checks.',
   ui:2}];
 const lessonLink=id=>{ for(const s of LESSONS) if(id in s.links) return `<p class="rlesson"><a href="${s.slug}/${s.links[id]}">Read the lesson: ${s.title} →</a></p>`; return ''; };
 const list=a=>`<ul>${a.map(x=>`<li>${x}</li>`).join('')}</ul>`;

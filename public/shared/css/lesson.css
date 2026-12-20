@@ -101,6 +101,8 @@ body.lv2{background:var(--surface);--lmuted:color-mix(in srgb,var(--muted) 72%,v
 .lv td{padding:9px 12px;text-align:left;vertical-align:top;color:var(--text2);border-bottom:1px solid var(--border)}
 .lv table.n td:not(:first-child),.lv table.n th:not(:first-child){text-align:right}
 .lv table:not(.n) td{white-space:normal}
+.lv table.wide{min-width:720px}
+.lv table.tags td:first-child{white-space:nowrap}
 .lv tr.grp td{padding-top:14px;font-size:12.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--brand-ink);border-bottom:1px solid var(--border)}
 .lv .lsrc{margin:-10px 0 18px;font-size:13px;line-height:1.45;color:var(--lmuted)}
 .lv .k>ul.pts:last-child{margin-bottom:0}
@@ -246,6 +248,7 @@ html.lv-lock{overflow:hidden}
   .lv h2:first-of-type{margin-top:18px}
   .lv h2,.lv h3,.lv .tcap{break-after:avoid}
   .lv .lfig,.lv .tw,.lv tr,.lv .eq,.lv .k,.lv .vars,.lv .cg{break-inside:avoid}
+  .lv table.wide{min-width:0}
   .lv .printonly{display:block;font-size:10pt}
   .lv .cl{break-after:avoid}
   .lv .lfig>a{border:0}
