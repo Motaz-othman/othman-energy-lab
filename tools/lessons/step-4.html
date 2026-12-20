@@ -1,0 +1,376 @@
+<p class="lead">Steps 2 and 3 produced two water loads: 14.58 MW from the CDUs and 5.37 MW from the fan wall coils. This step designs the facility water system that carries them to the outdoor air. We set the two water loops, compare heat rejection plants for Dallas, count the free-cooling hours, size the chillers and cooling towers, estimate the water use and check annual energy against ASHRAE 90.4.</p>
+<p class="hint noprint">Select any drawing to enlarge it. The worksheet in <a href="#calc">section 4.5</a> tests free cooling at any outdoor condition.</p>
+<p class="printonly">Online calculator for the free-cooling check in section 4.5: <a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-4-facility-water-plant/#calc">oenergylab.com/learn/data-center-cooling-roadmap/step-4-facility-water-plant/#calc</a></p>
+
+<h2 id="loads">4.1 Collect the plant loads</h2>
+<div class="sp">
+<div class="sp-t"><p>The plant must reject more than the IT heat. Every pump and fan that serves a loop adds its own heat to the water it moves, so each loop’s chiller load is its IT heat plus that equipment (Fig. 4.1A).</p></div>
+<figure class="lfig"><a href="1A.svg"><img src="1A.svg" alt="Liquid loop: 14,580 kW IT plus 81 kW CDU pumps plus 299 kW facility water pumps gives 14,960 kW. Air loop: 5,370 kW IT plus 197 kW fan walls plus 110 kW pumps gives 5,677 kW" width="853" height="236"></a><figcaption><span class="ct"><b>Fig. 4.1A</b> — Plant load on each loop</span></figcaption></figure>
+<div class="sp-b calc">
+<p class="cl">Design inputs</p>
+<div class="tw"><table class="in">
+<tr><td>TCS flow, 120 racks (Step 3)</td><td>178.0</td><td>L/s</td></tr>
+<tr><td>Liquid loop water flow, 10 K rise (Step 3)</td><td>348.8</td><td>L/s</td></tr>
+<tr><td>Air loop water flow: 5,370 ÷ (4.18 × 10)</td><td>128.5</td><td>L/s</td></tr>
+<tr><td>Fan wall airflow at 10 % bypass (Step 2)</td><td>426.1</td><td>m³/s</td></tr>
+<tr><td>CDU pump head, allowance</td><td>320</td><td>kPa</td></tr>
+<tr><td>Facility pumps, primary + secondary, allowance</td><td>200 + 400</td><td>kPa</td></tr>
+<tr><td>Fan wall static pressure, allowance</td><td>0.30</td><td>kPa</td></tr>
+<tr><td>Pump / fan efficiency, incl. motor and drive</td><td>0.70 / 0.65</td><td>–</td></tr>
+</table></div>
+<div class="cg">
+<p class="cl">Governing equation</p>
+<div class="eq" role="math" aria-label="P equals delta p times V dot divided by eta">
+<div class="eb"><div class="el"><span class="t"><i>P</i> = <span class="fr"><span><i>Δp</i> · <i><span class="vd">V</span></i></span><span><i>η</i></span></span></span></div></div>
+<span class="no">(4.1)</span></div>
+<dl class="vars">
+<dt><i>P</i></dt><dd>electric power, all of which ends up as heat in the loop, kW</dd>
+<dt><i>Δp</i></dt><dd>pressure rise, kPa</dd>
+<dt><i><span class="vd">V</span></i></dt><dd>volume flow, m³/s</dd>
+<dt><i>η</i></dt><dd>pump or fan, motor and drive efficiency</dd>
+</dl>
+<p class="cl">Substitution</p>
+<div class="eq" role="math" aria-label="CDU pumps 0.178 times 320 divided by 0.70 equals 81.4 kW. Liquid loop pumps 0.3488 times 600 divided by 0.70 equals 299.0 kW. Air loop pumps 0.1285 times 600 divided by 0.70 equals 110.1 kW. Fan walls 426.1 times 0.30 divided by 0.65 equals 196.7 kW">
+<div class="eb"><div class="el"><span class="t">CDU pumps: <span class="fr"><span>0.178 × 320</span><span>0.70</span></span> = <span class="r">81.4 kW</span></span></div>
+<div class="el"><span class="t">Liquid loop pumps: <span class="fr"><span>0.3488 × 600</span><span>0.70</span></span> = <span class="r">299.0 kW</span></span></div>
+<div class="el"><span class="t">Air loop pumps: <span class="fr"><span>0.1285 × 600</span><span>0.70</span></span> = <span class="r">110.1 kW</span></span></div>
+<div class="el"><span class="t">Fan walls: <span class="fr"><span>426.1 × 0.30</span><span>0.65</span></span> = <span class="r">196.7 kW</span></span></div></div></div>
+</div>
+<p class="cl">Result</p>
+<p class="res">Liquid loop <b>14,960 kW</b> · air loop <b>5,677 kW</b></p>
+</div>
+</div>
+<p>The pump heads and efficiencies are the allowances of the calculation basis used by the Cooling Plant Selector [<a class="cr" href="#ref-4">4</a>]. Pump power is taken at the flow of the IT heat, as in that basis.</p>
+<p class="tcap">Design basis for this step</p>
+<div class="tw"><table class="db">
+<tr><th>Parameter</th><th>Value</th><th>Source</th></tr>
+<tr class="grp"><td colspan="3">Loads</td></tr>
+<tr><td>Heat to liquid</td><td>14.58 MW</td><td>Step 3 [<a class="cr" href="#ref-3">3</a>]</td></tr>
+<tr><td>Heat to air</td><td>5.37 MW</td><td>Step 2 [<a class="cr" href="#ref-2">2</a>]</td></tr>
+<tr><td>Usual operating load, annual results</td><td>80 % of design</td><td>Assumption, Selector default</td></tr>
+<tr class="grp"><td colspan="3">Temperatures</td></tr>
+<tr><td>Liquid loop (W32)</td><td>30 °C supply / 40 °C return</td><td>Steps 1 and 3 [<a class="cr" href="#ref-1">1</a>]</td></tr>
+<tr><td>Air loop</td><td>20 °C supply / 30 °C return</td><td>Design decision, section 4.2</td></tr>
+<tr><td>Room dew point</td><td>≤ 15 °C</td><td>Step 1 [<a class="cr" href="#ref-1">1</a>]</td></tr>
+<tr class="grp"><td colspan="3">Climate, Dallas–Fort Worth Intl AP</td></tr>
+<tr><td>ASHRAE extreme annual</td><td>40.5 °C dry-bulb / 26.6 °C wet-bulb</td><td>Step 1 [<a class="cr" href="#ref-1">1</a>]</td></tr>
+<tr><td>Hourly weather</td><td>TMYx 2011–2025, 8,760 h</td><td>Climate.OneBuilding [<a class="cr" href="#ref-9">9</a>]</td></tr>
+<tr class="grp"><td colspan="3">Owner decisions</td></tr>
+<tr><td>Water for heat rejection</td><td>Limited</td><td>Recorded in the BoD</td></tr>
+<tr><td>Redundancy</td><td>N+1 on each loop</td><td>Step 1 [<a class="cr" href="#ref-1">1</a>]</td></tr>
+</table></div>
+<p class="k k-note" data-k="Note">Step 5 completes the heat load with electrical, lighting and other room heat and the unassigned 50 kW, and confirms the pump and fan heat with the selected equipment.</p>
+
+<h2 id="loops">4.2 Set the two water loops</h2>
+<p>The CDUs accept 30 °C water (class W32), but the fan wall coils must deliver 24 °C air, which 30 °C water cannot do (Step 2). The plant therefore serves two loops at two temperatures (Fig. 4.2A). Running the whole plant at the colder temperature would cut the free-cooling hours of the 15 MW liquid load, so the warm loop stays separate.</p>
+<figure class="lfig fw"><a href="2A.svg"><img src="2A.svg" alt="Facility water plant with liquid loop chillers 3 plus 1 of 5,500 kW, air loop chillers 2 plus 1 of 3,000 kW and free-cooling plate exchangers. Liquid loop at 30 °C supply and 40 °C return, 357.9 L/s, to the CDU bank. Air loop at 20 °C supply and 30 °C return, 135.8 L/s, to the fan wall coils" width="880" height="320" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 4.2A</b> — Liquid loop and air loop</span></figcaption></figure>
+<div class="calc">
+<p class="cl">Governing equation</p>
+<p>Each loop’s design flow follows from its chiller load and its 10 K temperature difference, using the energy balance of equation (3.1):</p>
+<div class="cg">
+<div class="eq" role="math" aria-label="V dot equals Q divided by rho times c p times delta T">
+<div class="eb"><div class="el"><span class="t"><i><span class="vd">V</span></i> = <span class="fr"><span><i>Q</i></span><span><i>ρ</i> · <i>c</i><sub>p</sub> · <i>ΔT</i></span></span></span></div></div>
+<span class="no">(4.2)</span></div>
+<p class="cl">Substitution and result</p>
+<div class="eq" role="math" aria-label="Liquid loop 14,960 divided by 1.00 times 4.18 times 10 equals 357.9 litres per second. Air loop 5,677 divided by 1.00 times 4.18 times 10 equals 135.8 litres per second">
+<div class="eb"><div class="el"><span class="t">Liquid loop: <span class="fr"><span>14,960</span><span>1.00 × 4.18 × 10</span></span> = <span class="r">357.9 L/s</span></span></div>
+<div class="el"><span class="t">Air loop: <span class="fr"><span>5,677</span><span>1.00 × 4.18 × 10</span></span> = <span class="r">135.8 L/s</span></span></div></div></div>
+</div>
+</div>
+<div class="tw"><table class="n">
+<tr><th>Loop</th><th>Supply / return</th><th>Chiller load</th><th>Design flow</th><th>Serves</th></tr>
+<tr><td>Liquid</td><td>30 / 40 °C</td><td>14,960 kW</td><td>357.9 L/s</td><td>15 CDUs</td></tr>
+<tr><td>Air</td><td>20 / 30 °C</td><td>5,677 kW</td><td>135.8 L/s</td><td>13 fan wall units</td></tr>
+</table></div>
+<div class="sp">
+<div class="sp-t"><p>The air loop supply sets the coil approach. In the counterflow coil, the 24.0 °C leaving air meets the 20 °C entering water, a 4.0 K cold-end approach. At the air inlet the difference is 4.8 K (Fig. 4.2B).</p></div>
+<figure class="lfig"><a href="2B.svg"><img src="2B.svg" alt="Counterflow chilled-water coil: mixed return air 34.8 °C cooled to 24.0 °C supply air; water enters at 20 °C and leaves at 30 °C; cold end 4.0 K, hot end 4.8 K" width="823" height="210" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 4.2B</b> — Fan wall coil approach</span></figcaption></figure>
+<div class="sp-b">
+<p>Approaches this small need a deep coil with many rows. Obtain the fan wall vendor’s certified selection at 20 / 30 °C water, as Step 2 requires for the bid.</p>
+<p class="k k-rule" data-k="Rule">The 20 °C supply is 5 K above the 15 °C room dew point ceiling, so the coils stay dry and remove sensible heat only.</p>
+</div>
+</div>
+
+<h2 id="plant-options">4.3 Compare the heat rejection plants</h2>
+<div class="sp">
+<div class="sp-t"><p>Seven plant types can serve these loops. The Cooling Plant Selector runs each one through the 8,760 hours of the Dallas TMYx year with the same loads, loop temperatures and calculation basis, and checks both design cases of section 4.6 [<a class="cr" href="#ref-4">4</a>].</p></div>
+<figure class="lfig"><a href="3A.svg"><img src="3A.svg" alt="Annual cooling energy and water for seven plants in Dallas. Air-cooled chillers 16,472 MWh, no water; air-cooled with dry coolers 10,506 MWh; air-cooled with adiabatic pads 9,842 MWh and 16.9 thousand cubic metres; water-cooled with dry coolers 10,588 MWh; water-cooled with adiabatic coolers 9,661 MWh and 43.4 thousand; water-cooled with towers 6,665 MWh and 331.5 thousand; water-cooled hybrid 7,412 MWh and 104.1 thousand" width="813" height="319" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 4.3A</b> — Seven plants, Dallas <a class="cr" href="#ref-4">[4]</a></span></figcaption></figure>
+<div class="sp-b">
+<p>Towers alone use the least energy, 6,665 MWh a year, but evaporate 331,549 m³. Dry coolers placed ahead of the towers carry the cooler hours without water. This cuts water use by 69 % for 11 % more energy, with the same peak (Fig. 4.3A). Plants without water use 42–122 % more energy than the hybrid plant and need about twice its peak power.</p>
+<p>With water recorded as limited in the BoD, the hybrid plant ranks first, so the Dallas design uses it.</p>
+</div>
+</div>
+<div class="tw"><table class="n">
+<tr><th>Plant</th><th>Energy (MWh/yr)</th><th>Water (m³/yr)</th><th>WUE (L/kWh)</th><th>Peak (kW)</th><th>Score</th></tr>
+<tr><td>Air-cooled chillers</td><td>16,472</td><td>0</td><td>0</td><td>5,043</td><td>44</td></tr>
+<tr><td>Air-cooled + dry coolers</td><td>10,506</td><td>0</td><td>0</td><td>5,043</td><td>59</td></tr>
+<tr><td>Air-cooled + adiabatic pads</td><td>9,842</td><td>16,888</td><td>0.12</td><td>3,710</td><td>65</td></tr>
+<tr><td>Water-cooled + dry coolers</td><td>10,588</td><td>0</td><td>0</td><td>4,473</td><td>58</td></tr>
+<tr><td>Water-cooled + adiabatic coolers</td><td>9,661</td><td>43,370</td><td>0.31</td><td>3,586</td><td>69</td></tr>
+<tr><td>Water-cooled + towers</td><td>6,665</td><td>331,549</td><td>2.37</td><td>2,266</td><td>64</td></tr>
+<tr class="tot"><td>Water-cooled + hybrid, selected</td><td>7,412</td><td>104,054</td><td>0.74</td><td>2,266</td><td>76</td></tr>
+</table></div>
+<p>Energy and water are annual totals at the usual 80 % IT load. Peak is the cooling plant power at 100 % IT load in the worst hour. The score weights energy, water, peak, initial cost and carbon, with the water weight doubled because water is limited.</p>
+<p class="k k-assume" data-k="Assumption">Selector inputs: 19.95 MW IT, 73 % to the liquid loop and 27 % to the air loop, loops at 30 / 40 and 20 / 30 °C, usual load 80 %, water limited, chiller units of 5,500 and 3,000 kW, pump and fan heat from section 4.1. With the Selector’s default pump and fan allowances, annual energy is about 4 % higher and the ranking is unchanged.</p>
+<p class="k k-limit" data-k="Limitation">Cost rates in the score are indicative. Confirm the choice with a life-cycle cost and the utility’s water allocation [<a class="cr" href="#ref-13">13</a>].</p>
+
+<h2 id="hybrid">4.4 Arrange the hybrid plant</h2>
+<p>Condenser water leaving the chillers and the free-cooling exchanger passes first through the dry coolers, then through the cooling towers (Fig. 4.4A). On the liquid loop, the 40 °C return passes the plate exchanger first, and the chillers remove whatever the exchanger cannot. Free cooling and chillers therefore work in series, and any hour can be partly free cooled.</p>
+<figure class="lfig fw"><a href="4A.svg"><img src="4A.svg" alt="Hybrid plant: condenser water return passes the dry coolers, then the cooling towers, and returns through the condenser water pumps to the free-cooling plate exchanger and the chiller condensers. Liquid loop return at 40 °C from the CDUs passes the plate exchanger, then the chiller evaporators, and leaves at 30 °C to the CDUs. The air loop uses the same arrangement with chillers 2 plus 1 of 3,000 kW at 20 / 30 °C" width="873" height="533" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 4.4A</b> — Hybrid plant, liquid loop shown</span></figcaption></figure>
+<div class="calc">
+<p class="cl">Leaving water temperatures</p>
+<div class="cg">
+<div class="eq" role="math" aria-label="Dry section: T equals dry-bulb plus 5.56 K. Towers: T equals wet-bulb plus 5.56 K. Water to the loop: T out equals T plus 1.5 K">
+<div class="eb"><div class="el"><span class="t">Dry section: <i>T</i> = <i>t</i><sub>db</sub> + 5.56 K</span></div>
+<div class="el"><span class="t">Towers: <i>T</i> = <i>t</i><sub>wb</sub> + 5.56 K</span></div>
+<div class="el"><span class="t">Water to the loop: <i>T</i><sub>out</sub> = <i>T</i> + 1.5 K</span></div></div>
+<span class="no">(4.3)</span></div>
+<dl class="vars">
+<dt><i>t</i><sub>db</sub>, <i>t</i><sub>wb</sub></dt><dd>outdoor dry-bulb and wet-bulb temperature, °C</dd>
+<dt>5.56 K</dt><dd>approach at the ASHRAE 90.1-2025 rating point (10 °F) [<a class="cr" href="#ref-5">5</a>]</dd>
+<dt>1.5 K</dt><dd>plate exchanger approach, calculation basis [<a class="cr" href="#ref-4">4</a>]</dd>
+</dl>
+</div>
+</div>
+<p>The dry section runs whenever the water entering it is warmer than the dry-bulb plus 5.56 K. The towers start only when the dry section alone cannot reach the target. In free-cooling hours the target is the loop supply minus 1.5 K; when only the chillers run, it is 30 °C condenser water, the AHRI rating value [<a class="cr" href="#ref-6">6</a>].</p>
+<div class="sp">
+<div class="sp-t"><p>In Dallas the dry coolers carry the whole plant with the towers off for 2,237 hours a year, mostly from November to February (Fig. 4.4B). From June to September the towers run every hour.</p></div>
+<figure class="lfig"><a href="4B.svg"><img src="4B.svg" alt="Hours per month with the towers off: January 625, February 486, March 170, April 101, May 32, June to September 0, October 10, November 288, December 525; 2,237 hours a year" width="818" height="224" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 4.4B</b> — Hours with the towers off</span></figcaption></figure>
+<div class="sp-b">
+<p class="k k-limit" data-k="Limitation">This screening assumes dry coolers sized for the full heat rejected. A smaller dry section costs less but moves hours to the towers. Compare the annual water for each size before fixing it.</p>
+</div>
+</div>
+
+<h2 id="free-cooling">4.5 Count the free-cooling hours</h2>
+<div class="sp">
+<div class="sp-t"><p>Free cooling is any hour in which the outdoor equipment cools the loop return without compressors. The share of the loop heat removed this way follows from the water temperature the exchanger delivers.</p></div>
+<figure class="lfig"><a href="5B.svg"><img src="5B.svg" alt="Case B: 26.6 °C wet-bulb plus 5.56 K tower approach plus 1.5 K exchanger gives 33.66 °C water to the loop, so the liquid loop is 63.4 % free cooled" width="890" height="90" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 4.5B</b> — Free cooling at Case B</span></figcaption></figure>
+<div class="sp-b calc">
+<div class="cg">
+<p class="cl">Governing equation</p>
+<div class="eq" role="math" aria-label="Free-cooling fraction F F equals T r minus T out, divided by T r minus T s, limited to 0 to 1">
+<div class="eb"><div class="el"><span class="t"><i>FF</i> = <span class="fr"><span><i>T</i><sub>r</sub> − <i>T</i><sub>out</sub></span><span><i>T</i><sub>r</sub> − <i>T</i><sub>s</sub></span></span></span><span class="t">, limited to 0–1</span></div></div>
+<span class="no">(4.4)</span></div>
+<dl class="vars">
+<dt><i>T</i><sub>r</sub>, <i>T</i><sub>s</sub></dt><dd>loop return and supply temperature, °C</dd>
+<dt><i>T</i><sub>out</sub></dt><dd>water from the exchanger, equation (4.3), °C</dd>
+</dl>
+<p class="cl">Substitution, liquid loop at Case B</p>
+<div class="eq" role="math" aria-label="T out equals 26.6 plus 5.56 plus 1.5 equals 33.66 degrees. F F equals 40 minus 33.66 divided by 40 minus 30 equals 0.634">
+<div class="eb"><div class="el"><span class="t"><i>T</i><sub>out</sub> = 26.6 + 5.56 + 1.5 = 33.66 °C</span></div>
+<div class="el"><span class="t"><i>FF</i> = <span class="fr"><span>40 − 33.66</span><span>40 − 30</span></span> = <span class="r">0.634</span></span></div></div></div>
+</div>
+<p>The same water is warmer than the 30 °C return of the air loop, so at Case B the air loop gets no free cooling and its chillers carry the whole load.</p>
+</div>
+</div>
+<figure class="lfig fw"><a href="5A.svg"><img src="5A.svg" alt="Monthly operating hours. Liquid loop: full free cooling every hour from October to April, partial free cooling from May to September, never chillers only. Air loop: full free cooling mostly in winter, partial in spring and autumn, chillers only from May to September" width="880" height="265" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 4.5A</b> — Operating hours by month</span></figcaption></figure>
+<p>Over the year the liquid loop is fully free cooled for 6,923 hours and partly free cooled for the other 1,837; its chillers never carry the whole load. The air loop is fully free cooled for 3,301 hours, partly for 3,622, and on chillers only for 1,837 hours between May and September (Fig. 4.5A).</p>
+<div class="tw"><table class="n">
+<tr><th>Hours a year</th><th>Full free cooling</th><th>Partial</th><th>Chillers only</th></tr>
+<tr><td>Liquid loop, 30 / 40 °C</td><td>6,923</td><td>1,837</td><td>0</td></tr>
+<tr><td>Air loop, 20 / 30 °C</td><td>3,301</td><td>3,622</td><td>1,837</td></tr>
+</table></div>
+<p class="k k-note" data-k="Note">Step 1 counted 5,839 free-cooling hours for a 30 °C loop on dry coolers alone with a 5 K approach. Adding towers, which follow the wet-bulb, raises the full free-cooling hours of the liquid loop to 6,923.</p>
+<p class="noprint">Use the worksheet to test any hour. It applies equations (4.3) and (4.4) and the hybrid control rule of section 4.4, with each loop at 100 % IT load.</p>
+<p class="printonly">To test free cooling at another outdoor condition or loop temperature, use the online calculator: <a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-4-facility-water-plant/#calc">oenergylab.com/learn/data-center-cooling-roadmap/step-4-facility-water-plant/#calc</a></p>
+<form class="ws" id="calc">
+<div class="wh"><h3>Check free cooling at one hour</h3><button class="btn" type="reset">Restore Case B</button></div>
+<div class="wg">
+<fieldset><legend class="wl">Inputs</legend>
+<label class="wr"><span>Outdoor dry-bulb</span><input type="number" value="33.3" min="-30" max="55" step="any" inputmode="decimal"><span class="u">°C</span></label>
+<label class="wr"><span>Outdoor wet-bulb</span><input type="number" value="26.6" min="-30" max="40" step="any" inputmode="decimal"><span class="u">°C</span></label>
+<label class="wr"><span>Liquid loop supply</span><input type="number" value="30" min="5" max="50" step="any" inputmode="decimal"><span class="u">°C</span></label>
+<label class="wr"><span>Liquid loop return</span><input type="number" value="40" min="6" max="65" step="any" inputmode="decimal"><span class="u">°C</span></label>
+<label class="wr"><span>Air loop supply</span><input type="number" value="20" min="5" max="40" step="any" inputmode="decimal"><span class="u">°C</span></label>
+<label class="wr"><span>Air loop return</span><input type="number" value="30" min="6" max="50" step="any" inputmode="decimal"><span class="u">°C</span></label>
+</fieldset>
+<div class="wo"><p class="wl">Results</p><output aria-live="polite"></output></div>
+</div>
+<p class="wt">Try 20 °C dry-bulb with 14 °C wet-bulb. The liquid loop runs on the dry coolers alone, while the air loop needs the towers and is 89 % free cooled.</p>
+</form>
+<script>
+(()=>{const form=document.getElementById('calc'),fields=[...form.querySelectorAll('input')],result=form.querySelector('output');
+fields.forEach(el=>{el.required=true});
+const fmt=x=>x.toLocaleString('en-US',{maximumFractionDigits:0}),f1=x=>x.toFixed(1),f2=x=>x.toFixed(2);
+const row=(l,v,u,st,cl)=>'<tr'+(cl?' class="'+cl+'"':'')+'><td>'+l+'</td><td class="v">'+v+'</td><td class="u">'+u+'</td><td class="s'+(st?' '+st[0]:'')+'">'+(st?st[1]:'')+'</td></tr>';
+const grp=t=>'<tr class="g"><td colspan="4">'+t+'</td></tr>';
+const msg=(c,b,t)=>'<p class="msg m-'+c+'">'+(b?'<b>'+b+'</b> ':'')+t+'</p>';
+// hybrid plant, one loop: dry coolers ahead of the towers; approaches 5.56 K, exchanger 1.5 K; condenser water setpoint 30 °C with chillers only
+const loop=(db,wb,Ts,Tr,Q)=>{const dry=db+5.56,twr=wb+5.56,fc=twr+1.5<Tr,target=fc?Ts-1.5:30,off=dry<=target,cw=off?dry:(fc?twr:Math.max(twr,30)),out=cw+1.5;
+ const ff=out<=Ts?1:Math.max(0,Math.min(1,(Tr-out)/(Tr-Ts)));return {off,cw,out,ff,ch:Q*(1-ff)};};
+function update(){
+ if(fields.some(el=>!el.validity.valid)){result.innerHTML=msg('bad','','Check the highlighted inputs: values within range.');return}
+ const [db,wb,s1,r1,s2,r2]=fields.map(el=>el.valueAsNumber);
+ if(wb>db){result.innerHTML=msg('bad','','The wet-bulb cannot be higher than the dry-bulb.');return}
+ if(r1<s1+1||r2<s2+1){result.innerHTML=msg('bad','','Enter each return at least 1 K above its supply.');return}
+ const L=loop(db,wb,s1,r1,14960),A=loop(db,wb,s2,r2,5677),mode=x=>x.ff>=1?['ok','Full free cooling']:x.ff>0?['warn','Partial']:['bad','Chillers only'];
+ const tw=x=>x.off?'Off: dry coolers alone':'On';
+ const one=(t,x,Q)=>grp(t)+row('Towers',tw(x),'')+row('Water to the loop',f1(x.out),'°C')+row('Free-cooling fraction',f2(x.ff),'',mode(x))+row('Chiller load',fmt(x.ch),'kW')+row('Condenser water to chillers',f1(x.cw),'°C',x.ch>0&&x.cw>43?['bad','Over 43 °C']:null);
+ const both=L.off&&A.off;
+ result.innerHTML=(both?msg('ok','No water.','The dry coolers alone cool both loops this hour.'):'')
+  +'<table><tbody>'+grp('Outdoor equipment')+row('Dry section leaving water',f1(db+5.56),'°C')+row('Tower leaving water',f1(wb+5.56),'°C')
+  +one('Liquid loop · '+s1+' / '+r1+' °C · 14,960 kW',L)+one('Air loop · '+s2+' / '+r2+' °C · 5,677 kW',A)
+  +'</tbody></table>'
+  +'<p class="sel"><span>Chiller load, both loops</span><b>'+fmt(L.ch+A.ch)+' kW</b></p>'
+  +((L.ch>0&&L.cw>43)||(A.ch>0&&A.cw>43)?msg('warn','','Entering condenser water above 43 °C is outside the standard chiller range: a high-lift chiller is needed.'):msg('info','','Each loop is evaluated with its own target, as in the Cooling Plant Selector.'));
+}
+form.oninput=update;form.onchange=update;form.onreset=()=>setTimeout(update);form.onsubmit=e=>e.preventDefault();update();})();
+</script>
+
+<h2 id="chillers">4.6 Select the chillers</h2>
+<p>Chillers are sized for each loop’s full chiller load without credit for free cooling, so the loop stays cooled when an exchanger or the outdoor equipment is out of service. Tier III needs one standby unit on each loop (Step 1).</p>
+<div class="tw"><table class="n">
+<tr><th>Loop</th><th>Chiller load</th><th>Duty capacity</th><th>Installed</th></tr>
+<tr><td>Liquid, 30 / 40 °C</td><td>14,960 kW</td><td>3 × 5,500 = 16,500 kW</td><td>4 units (3 + 1)</td></tr>
+<tr><td>Air, 20 / 30 °C</td><td>5,677 kW</td><td>2 × 3,000 = 6,000 kW</td><td>3 units (2 + 1)</td></tr>
+</table></div>
+<p>The ASHRAE extreme dry-bulb and wet-bulb never occur in the same hour, so the plant is checked at two coincident design cases taken from the weather file [<a class="cr" href="#ref-9">9</a>]. Case A is the extreme 40.5 °C dry-bulb with the 23.9 °C wet-bulb of the hottest hour. Case B is the extreme 26.6 °C wet-bulb with the 33.3 °C dry-bulb of the most humid hour.</p>
+<div class="sp">
+<div class="sp-t"><p>At Case B the liquid loop is still 63.4 % free cooled, so two of its chillers carry 5,475 kW at 49.8 % load. The air loop gets no free cooling, and both duty chillers run at 94.6 % (Fig. 4.6A).</p></div>
+<figure class="lfig"><a href="6A.svg"><img src="6A.svg" alt="Case B. Liquid loop: four 5,500 kW chillers, two running at 49.8 %, one idle, one standby; chiller load 5,475 kW. Air loop: three 3,000 kW chillers, two running at 94.6 %, one standby; chiller load 5,677 kW" width="779" height="249" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 4.6A</b> — Chillers at Case B</span></figcaption></figure>
+<div class="sp-b">
+<p>At part load the next chiller starts when the running units would exceed 90 % load; near design all duty units may run [<a class="cr" href="#ref-4">4</a>].</p>
+</div>
+</div>
+<div class="tw"><table class="n">
+<tr><th>Design case</th><th>Case A</th><th>Case B</th></tr>
+<tr><td>Dry-bulb / wet-bulb</td><td>40.5 / 23.9 °C</td><td>33.3 / 26.6 °C</td></tr>
+<tr><td>Liquid loop free cooling</td><td>90.4 %</td><td>63.4 %</td></tr>
+<tr><td>Liquid loop chillers running, load</td><td>1 at 26.1 %</td><td>2 at 49.8 %</td></tr>
+<tr><td>Air loop chillers running, load</td><td>2 at 94.6 %</td><td>2 at 94.6 %</td></tr>
+<tr><td>Condenser water to the chillers, liquid / air loop</td><td>29.5 / 30.0 °C</td><td>32.2 / 32.2 °C</td></tr>
+<tr class="tot"><td>Cooling plant power</td><td>1,835 kW</td><td>2,143 kW</td></tr>
+</table></div>
+<div class="calc">
+<p class="cl">Chiller efficiency at the actual temperatures</p>
+<p>The rated COP is moved to the actual lift, the difference between condensing and evaporating temperature, at a constant fraction of the ideal (Carnot) cycle:</p>
+<div class="cg">
+<div class="eq" role="math" aria-label="COP equals COP rated times T e plus 273.15 over T c minus T e, divided by T e ref plus 273.15 over T c ref minus T e ref">
+<div class="eb"><div class="el"><span class="t">COP = COP<sub>rated</sub> × <span class="fr"><span>(<i>T</i><sub>e</sub> + 273.15) / (<i>T</i><sub>c</sub> − <i>T</i><sub>e</sub>)</span><span>(<i>T</i><sub>e,ref</sub> + 273.15) / (<i>T</i><sub>c,ref</sub> − <i>T</i><sub>e,ref</sub>)</span></span></span></div></div>
+<span class="no">(4.5)</span></div>
+<dl class="vars">
+<dt>COP<sub>rated</sub></dt><dd>6.018, water-cooled centrifugal ≥ 2,110 kW, ASHRAE 90.1-2025 Path B full load [<a class="cr" href="#ref-5">5</a>]</dd>
+<dt><i>T</i><sub>e</sub></dt><dd>evaporating temperature: loop supply − 2 K, °C</dd>
+<dt><i>T</i><sub>c</sub></dt><dd>condensing temperature: entering condenser water + 5 K range + 2 K approach, °C</dd>
+<dt><i>T</i><sub>e,ref</sub>, <i>T</i><sub>c,ref</sub></dt><dd>5 °C and 37 °C at the AHRI 551/591 rating point [<a class="cr" href="#ref-6">6</a>]</dd>
+</dl>
+<p class="cl">Substitution, air loop at Case B</p>
+<div class="eq" role="math" aria-label="T e equals 20 minus 2 equals 18. T c equals 32.16 plus 7 equals 39.16. COP equals 6.018 times 291.15 over 21.16, divided by 278.15 over 32, equals 9.53">
+<div class="eb"><div class="el"><span class="t"><i>T</i><sub>e</sub> = 20 − 2 = 18 °C, <i>T</i><sub>c</sub> = 32.16 + 7 = 39.16 °C</span></div>
+<div class="el"><span class="t">COP = 6.018 × <span class="fr"><span>291.15 / 21.16</span><span>278.15 / 32</span></span> = <span class="r">9.53</span></span></div></div></div>
+</div>
+</div>
+<p class="k k-limit" data-k="Limitation">On the liquid loop the lift at Case B is only 11.2 K, and the model limits the COP to 14 (calculation basis). Published data for chillers on warm water can fall well below that at low lift. Use the manufacturers’ certified part-load data at both design cases before fixing the chiller power.</p>
+<p class="k k-rule" data-k="Rule">The highest condenser water entering the chillers in the weather year is 33.2 °C, inside the 43 °C limit of standard water-cooled chillers, so no high-lift units are needed.</p>
+
+<h2 id="heat-rejection">4.7 Size the heat rejection and condenser water</h2>
+<div class="sp">
+<div class="sp-t"><p>The outdoor equipment rejects the loop heat plus the compressor power. At Case B that is 14,960 + 5,677 + 918 = 21,555 kW (Fig. 4.7A).</p></div>
+<figure class="lfig"><a href="7A.svg"><img src="7A.svg" alt="Heat rejected at Case B: liquid loop 14,960 kW plus air loop 5,677 kW plus compressors 918 kW equals 21,555 kW" width="852" height="94" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 4.7A</b> — Heat rejected at Case B</span></figcaption></figure>
+<div class="sp-b">
+<p>In both design cases the dry section cannot reach its target, so the towers must reject the full heat at the design hour. Size the towers for 21.6 MW at the design wet-bulb, plus one spare cell.</p>
+</div>
+</div>
+<div class="calc">
+<p class="cl">Design inputs</p>
+<div class="tw"><table class="in">
+<tr><td>Heat rejected, Case B</td><td>21,555</td><td>kW</td></tr>
+<tr><td>Condenser water range, 35.0 to 29.4 °C rating</td><td>5.56</td><td>K</td></tr>
+<tr><td>Condenser pump head, ASHRAE 90.1 Appendix G (19 W per gpm)</td><td>211</td><td>kPa</td></tr>
+<tr><td>Tower fan power, ASHRAE 90.1-2025 minimum (3.56 L/s per kW)</td><td>0.012</td><td>kW per kW</td></tr>
+</table></div>
+<p class="cl">Substitution and result</p>
+<div class="eq" role="math" aria-label="Condenser water flow 21,555 divided by 1.00 times 4.18 times 5.56 equals 927.5 litres per second. Condenser pumps 0.9275 times 211 divided by 0.70 equals 279.6 kW. Tower fans 0.012 times 21,555 equals 258.7 kW">
+<div class="eb"><div class="el"><span class="t">Flow, eq. (4.2): <span class="fr"><span>21,555</span><span>1.00 × 4.18 × 5.56</span></span> = <span class="r">927.5 L/s</span></span></div>
+<div class="el"><span class="t">Condenser pumps, eq. (4.1): <span class="fr"><span>0.9275 × 211</span><span>0.70</span></span> = <span class="r">279.6 kW</span></span></div>
+<div class="el"><span class="t">Tower fans: 0.012 × 21,555 = <span class="r">258.7 kW</span></span></div></div></div>
+</div>
+<p>Request in the tower and dry cooler bids:</p>
+<ul class="pts">
+<li>certified thermal performance (CTI STD-201) at 26.6 °C wet-bulb and 927.5 L/s [<a class="cr" href="#ref-11">11</a>];</li>
+<li>N+1 cells, each with its own isolation and basin equalisation;</li>
+<li>dry cooler capacity and fan power at the hour the towers start.</li>
+</ul>
+
+<h2 id="water">4.8 Plan the water use and treatment</h2>
+<div class="sp">
+<div class="sp-t"><p>Cooling towers lose water by evaporation and by blowdown, the bleed that stops dissolved solids from building up. Make-up water replaces both (Fig. 4.8A).</p></div>
+<figure class="lfig"><a href="8A.svg"><img src="8A.svg" alt="Cooling tower water balance at the design hour: make-up 49.5 cubic metres per hour equals evaporation 37.1 plus blowdown 12.4; drift not counted" width="800" height="234" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 4.8A</b> — Tower water balance</span></figcaption></figure>
+<div class="sp-b calc">
+<div class="cg">
+<p class="cl">Governing equations</p>
+<div class="eq" role="math" aria-label="Evaporation equals 0.0020 times V dot times range. Blowdown equals evaporation divided by C o C minus 1">
+<div class="eb"><div class="el"><span class="t">Evaporation = 0.0020 × <i><span class="vd">V</span></i> × range</span></div>
+<div class="el"><span class="t">Blowdown = <span class="fr"><span>evaporation</span><span>CoC − 1</span></span></span></div></div>
+<span class="no">(4.6)</span></div>
+<dl class="vars">
+<dt>0.0020</dt><dd>evaporation per kelvin of range, the EnergyPlus default 0.2 % per K [<a class="cr" href="#ref-12">12</a>]</dd>
+<dt>CoC</dt><dd>cycles of concentration, 4 (assumption)</dd>
+</dl>
+<p class="cl">Substitution, design hour</p>
+<div class="eq" role="math" aria-label="Evaporation 0.0020 times 927.5 times 5.56 equals 10.31 litres per second, 37.1 cubic metres per hour. Blowdown 37.1 divided by 3 equals 12.4 cubic metres per hour">
+<div class="eb"><div class="el"><span class="t">0.0020 × 927.5 × 5.56 = 10.31 L/s = <span class="r">37.1 m³/h</span></span></div>
+<div class="el"><span class="t"><span class="fr"><span>37.1</span><span>4 − 1</span></span> = <span class="r">12.4 m³/h</span></span></div></div></div>
+</div>
+<p class="cl">Result</p>
+<p class="res">Make-up = 37.1 + 12.4 = <b>49.5 m³/h</b>, or 2.30 L/h per kW rejected</p>
+</div>
+</div>
+<div class="tw"><table class="n">
+<tr><th>Hybrid plant water</th><th>Value</th></tr>
+<tr><td>Annual, 80 % usual load</td><td>104,054 m³</td></tr>
+<tr><td>Range for 0.15–0.27 % per K evaporation</td><td>78,040–140,473 m³</td></tr>
+<tr><td>Peak day, 100 % IT load</td><td>1,031 m³</td></tr>
+<tr><td>Water use effectiveness (WUE), site cooling water</td><td>0.74 L/kWh</td></tr>
+</table></div>
+<ul class="pts">
+<li>Confirm the supply, the annual allocation and the water quality with the utility.</li>
+<li>Set up a water management program for Legionella under ASHRAE 188 before the towers are filled [<a class="cr" href="#ref-10">10</a>].</li>
+<li>Set the cycles of concentration and chemical treatment from the water analysis.</li>
+<li>Meter make-up and blowdown separately.</li>
+</ul>
+
+<h2 id="annual">4.9 Check annual energy, peak and the code</h2>
+<div class="sp">
+<div class="sp-t"><p>Over the year the cooling plant uses 7,412 MWh at the usual 80 % IT load, against 139,810 MWh of IT energy (Fig. 4.9A). Pumps are the largest share because they run every hour; the chillers use only 1,490 MWh.</p></div>
+<figure class="lfig"><a href="9A.svg"><img src="9A.svg" alt="Annual cooling energy: pumps for facility and condenser water 2,933 MWh, heat rejection fans 1,742, chillers 1,490, CDU pumps and fan walls 1,247; total 7,412 MWh at 80 % usual IT load" width="775" height="222" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 4.9A</b> — Annual cooling energy by component</span></figcaption></figure>
+<div class="sp-b calc">
+<div class="cg">
+<p class="cl">Governing equation</p>
+<div class="eq" role="math" aria-label="M L C equals annual cooling energy divided by annual IT energy, equals 7,412 divided by 139,810, equals 0.053">
+<div class="eb"><div class="el"><span class="t">MLC = <span class="fr"><span>annual cooling energy</span><span>annual IT energy</span></span></span><span class="t">= <span class="fr"><span>7,412</span><span>139,810</span></span> = <span class="r">0.053</span></span></div></div>
+<span class="no">(4.7)</span></div>
+</div>
+<p>ASHRAE 90.4-2025 limits the annualised mechanical load component (MLC) to 0.27 for IT loads above 300 kW in climate zone 2A, which covers Dallas County [<a class="cr" href="#ref-7">7</a>, <a class="cr" href="#ref-8">8</a>]. The design is well inside the limit. The cooling partial PUE is 1.053.</p>
+</div>
+</div>
+<p>The highest plant power at 100 % IT load is 2,266 kW, in a weather-file hour at 33.3 °C dry-bulb and 27.6 °C wet-bulb; Case B gives 2,143 kW. The weather file contains hours more humid than the ASHRAE extreme, and the peak is the worst of both design cases and the weather year (calculation basis). Carry 2,266 kW to the electrical design as the cooling share of the peak.</p>
+<div class="tw"><table class="n">
+<tr><th>Peak hour, 100 % IT load</th><th>kW</th></tr>
+<tr><td>Compressors</td><td>1,040.7</td></tr>
+<tr><td>Heat rejection fans</td><td>258.7</td></tr>
+<tr><td>Facility and condenser pumps</td><td>688.7</td></tr>
+<tr><td>CDU pumps and fan walls</td><td>278.0</td></tr>
+<tr class="tot"><td>Cooling plant</td><td>2,266.1</td></tr>
+</table></div>
+<p>Fig. 4.9B brings the step together: the two loops from the data hall, the chillers and exchangers, and the hybrid heat rejection. Release the results in order, from the load schedule to the plant comparison and the chiller and tower bids, then to Step 5, which sizes the pipes, sets the pump heads and reviews failures.</p>
+<figure class="lfig fw"><a href="9B.svg"><img src="9B.svg" alt="Overview: data hall with 120 hybrid racks and 250 air-cooled racks, 19.95 MW IT; liquid loop 30 / 40 °C and air loop 20 / 30 °C to chillers and exchangers, 4 of 5,500 kW and 3 of 3,000 kW with N+1 on each loop; 927.5 L/s condenser water to dry coolers and towers rejecting 21.6 MW at Case B with 104,054 cubic metres of water a year. Release sequence: load schedule, plant comparison, chiller and tower bids, Step 5 calculations" width="886" height="262" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 4.9B</b> — Facility water system overview</span></figcaption></figure>
+<p class="noprint">Try it: <a href="../../../data-centers/cooling-plant/">Cooling Plant Selector →</a></p>
+<p class="printonly">Related online tool: <a href="https://www.oenergylab.com/data-centers/cooling-plant/">oenergylab.com/data-centers/cooling-plant/</a></p>
+
+<h3 id="references">References</h3>
+<ol>
+<li id="ref-1"><a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-1-basis-of-design/#bod">Othman Energy Lab · Step 1, Basis of Design sheet</a></li>
+<li id="ref-2"><a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-2-air-distribution-containment/#fan-wall">Othman Energy Lab · Step 2, Air Distribution and Containment · §2.7 fan wall</a></li>
+<li id="ref-3"><a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-3-liquid-cooling-at-the-rack/#water-schedule">Othman Energy Lab · Step 3, Liquid Cooling at the Rack · §3.9 water schedule</a></li>
+<li id="ref-4"><a href="https://www.oenergylab.com/data-centers/cooling-plant/">Othman Energy Lab · Cooling Plant Selector · inputs, and Method and assumptions</a></li>
+<li id="ref-5">ANSI/ASHRAE/IES Standard 90.1-2025 · Table 6.8.1-3 (water-chilling packages, Path B) and Table 6.8.1-7 (heat rejection equipment)</li>
+<li id="ref-6">AHRI Standard 551/591 (SI) · Performance Rating of Water-Chilling and Heat Pump Water-Heating Packages Using the Vapor Compression Cycle</li>
+<li id="ref-7">ANSI/ASHRAE Standard 90.4-2025 · Energy Standard for Data Centers · Table 6.5, maximum annualized MLC</li>
+<li id="ref-8"><a href="https://www.oenergylab.com/articles/ashrae-90-4-mlc/">Othman Energy Lab · ASHRAE 90.4 MLC limits by climate zone</a></li>
+<li id="ref-9"><a href="https://climate.onebuilding.org/">Climate.OneBuilding.Org · TMYx 2011–2025 hourly weather, Dallas–Fort Worth Intl AP</a></li>
+<li id="ref-10">ANSI/ASHRAE Standard 188 · Legionellosis: Risk Management for Building Water Systems</li>
+<li id="ref-11">CTI STD-201 · Thermal performance certification of evaporative heat rejection equipment</li>
+<li id="ref-12">U.S. DOE · EnergyPlus Engineering Reference · cooling tower evaporation loss</li>
+<li id="ref-13"><a href="https://www.oenergylab.com/articles/cooling-towers-vs-adiabatic-vs-dry-coolers/">Othman Energy Lab · Cooling towers vs adiabatic vs dry coolers</a></li>
+</ol>

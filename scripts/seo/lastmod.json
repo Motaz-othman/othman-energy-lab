@@ -96,12 +96,12 @@
     "lastmod": "2026-12-19"
   },
   "/learn/": {
-    "hash": "923c036e72974eb3",
+    "hash": "c8001a63f21f8db3",
     "lastmod": "2026-12-20"
   },
   "/learn/data-center-cooling-roadmap/": {
-    "hash": "2a430b9fd24f66f6",
-    "lastmod": "2026-12-19"
+    "hash": "8b56d25381f8f87f",
+    "lastmod": "2026-12-20"
   },
   "/learn/data-center-cooling-roadmap/step-1-basis-of-design/": {
     "hash": "9cb998704047e0be",
@@ -112,7 +112,11 @@
     "lastmod": "2026-12-20"
   },
   "/learn/data-center-cooling-roadmap/step-3-liquid-cooling-at-the-rack/": {
-    "hash": "7b0cb35c77d7e393",
+    "hash": "1c09729b60719389",
+    "lastmod": "2026-12-20"
+  },
+  "/learn/data-center-cooling-roadmap/step-4-facility-water-plant/": {
+    "hash": "bbc8c7197f4053ea",
     "lastmod": "2026-12-20"
   },
   "/tools/": {
