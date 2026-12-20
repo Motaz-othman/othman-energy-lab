@@ -259,7 +259,12 @@ const LESSONS=[{n:1,slug:'step-1-basis-of-design',file:'step-1.html',title:'Step
   desc:'Data center cooling calculations: complete heat load, water flows, pipe sizing, Darcy–Weisbach losses, critical circuit, pump selection, part load and failure cases.',
   links:{'m4':'','m4-l1':'#heat-load','m4-l2':'#flows','m4-l3':'#pipe-sizing','m4-r4':'#failure'},
   thumb:'6A.svg',card:'The complete heat load, pipe sizes, pressure drops, pump selection, part-load operation and failure cases for the Dallas hall, with the verified equipment schedule.',
-  next:'Step 6, controls and monitoring (coming soon)',
+  ui:2},
+ {n:6,slug:'step-6-controls-monitoring',file:'step-6.html',title:'Step 6: Controls and Monitoring',
+  desc:'Data center cooling controls: BMS architecture, sensors, set points, DP reset, pump staging, chiller sequencing, free-cooling modes, CDU controls, alarms and tests.',
+  links:{'m5':'','m5-l1':'#setpoints','m5-l2':'#instruments','m5-l3':'#cdu','m5-r1':'#sequence','m5-r2':'#staging','m5-r3':'#architecture'},
+  thumb:'2A.svg',card:'How the Dallas plant runs: instruments on the real circuits, zone DP reset, pump and chiller staging, free-cooling modes, CDU load steps, alarms and functional tests.',
+  next:'Step 7, design deliverables (coming soon)',
   ui:2}];
 const lessonLink=id=>{ for(const s of LESSONS) if(id in s.links) return `<p class="rlesson"><a href="${s.slug}/${s.links[id]}">Read the lesson: ${s.title} →</a></p>`; return ''; };
 const list=a=>`<ul>${a.map(x=>`<li>${x}</li>`).join('')}</ul>`;

@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en" class="eng">
+<head>
+<!-- Analytics (GA4 + Vercel): production host only, see /shared/js/analytics.js -->
+<script async src="/shared/js/analytics.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step 6: Controls and Monitoring · Othman Energy Lab</title>
+<meta name="description" content="Data center cooling controls: BMS architecture, sensors, set points, DP reset, pump staging, chiller sequencing, free-cooling modes, CDU controls, alarms and tests.">
+<link rel="icon" href="../../../shared/img/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../../shared/img/apple-touch-icon.png">
+<meta name="theme-color" content="#0f1b2d">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Othman Energy Lab">
+<meta property="og:title" content="Step 6: Controls and Monitoring">
+<meta property="og:description" content="Data center cooling controls: BMS architecture, sensors, set points, DP reset, pump staging, chiller sequencing, free-cooling modes, CDU controls, alarms and tests.">
+<meta property="og:url" content="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-6-controls-monitoring/">
+<meta property="og:image" content="https://www.oenergylab.com/shared/img/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<link rel="canonical" href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-6-controls-monitoring/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="author" content="Mutaz Othman">
+<link rel="stylesheet" href="../../../shared/css/base.css">
+<link rel="stylesheet" href="../../../shared/css/theme-eng.css?v=8">
+<link rel="stylesheet" href="../../../shared/css/lesson.css?v=6">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"TechArticle","headline":"Step 6: Controls and Monitoring","description":"Data center cooling controls: BMS architecture, sensors, set points, DP reset, pump staging, chiller sequencing, free-cooling modes, CDU controls, alarms and tests.","url":"https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-6-controls-monitoring/","mainEntityOfPage":"https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-6-controls-monitoring/","inLanguage":"en","learningResourceType":"Lesson","isPartOf":{"@type":"LearningResource","name":"Data Center Cooling Design Roadmap","url":"https://www.oenergylab.com/learn/data-center-cooling-roadmap/"},"author":{"@type":"Person","@id":"https://www.oenergylab.com/about/#mutaz-othman","name":"Mutaz Othman","url":"https://www.oenergylab.com/about/"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Learn","item":"https://www.oenergylab.com/learn/"},{"@type":"ListItem","position":3,"name":"Data Center Cooling Design Roadmap","item":"https://www.oenergylab.com/learn/data-center-cooling-roadmap/"},{"@type":"ListItem","position":4,"name":"Step 6: Controls and Monitoring","item":"https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-6-controls-monitoring/"}]}]}</script>
+</head>
+<body class="lv2">
+<header class="sitebar" data-root="../../../" data-page="learn"></header>
+<div class="lwrap">
+<main class="art lv" id="main">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../../../">Home</a> / <a href="../../">Learn</a> / <a href="../">Data Center Cooling Design Roadmap</a> / Step 6</nav>
+  <h1>Step 6: Controls and Monitoring</h1>
+  <p class="meta">Data Center Cooling Design Roadmap · Step 6 of 7 · By <a href="../../../about/#founder">Eng. Mutaz Othman</a></p>
+  <details class="lmtoc"><summary><span class="lb">Contents</span><span class="cur"></span></summary><nav class="pn" aria-label="Lesson contents"><p class="tt">Step 6 of 7 · Controls and Monitoring</p><ol><li><a href="#architecture"><span class="n">6.1</span><span>Set the control system architecture</span></a></li><li><a href="#instruments"><span class="n">6.2</span><span>Place the instruments</span></a></li><li><a href="#setpoints"><span class="n">6.3</span><span>Manage temperatures and set points</span></a></li><li><a href="#dp-reset"><span class="n">6.4</span><span>Reset differential pressure and control pump speed</span></a></li><li><a href="#staging"><span class="n">6.5</span><span>Stage, rotate and back up the pumps</span></a></li><li><a href="#chillers"><span class="n">6.6</span><span>Sequence the chillers and protect minimum flow</span></a></li><li><a href="#heat-rejection"><span class="n">6.7</span><span>Switch between free cooling and chillers</span></a></li><li><a href="#cdu"><span class="n">6.8</span><span>Control the CDUs through rapid IT load changes</span></a></li><li><a href="#alarms"><span class="n">6.9</span><span>Set alarms, interlocks and failure responses</span></a></li><li><a href="#sequence"><span class="n">6.10</span><span>Write the sequence, the points schedule and the tests</span></a></li></ol><div class="lk"><a href="#references">References</a><a href="Step-6.pdf">PDF edition (A4)</a><a href="../">Roadmap overview</a></div></nav></details>
+<p class="lead">Step 5 fixed the flows, pressures and equipment for the Dallas hall. This step defines how that equipment runs: who controls what, where each sensor sits, which set points apply, how pumps and chillers stage, how the plant moves between free cooling and chillers, how the CDUs follow fast IT load changes, and what happens when something fails. It ends with a sequence of operation, a points schedule and the functional tests that prove them.</p>
+<p class="hint noprint">Select any drawing to enlarge it. The worksheets in <a href="#calc">section 6.7</a> and <a href="#calc2">section 6.8</a> stage the plant at any hour and test a CDU load step.</p>
+<p class="printonly">Online calculators for this step: plant staging at one hour, <a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-6-controls-monitoring/#calc">oenergylab.com/learn/data-center-cooling-roadmap/step-6-controls-monitoring/#calc</a>; CDU load step, <a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-6-controls-monitoring/#calc2">oenergylab.com/learn/data-center-cooling-roadmap/step-6-controls-monitoring/#calc2</a></p>
+<p class="k k-note" data-k="Note">This lesson uses three kinds of value. Design values come from Steps 1–5 and are calculated. Manufacturer values, such as minimum flows, protection limits and allowable rates of change, must come from the submittals. Tuning values, such as time delays, deadbands, PID gains and trim-and-respond amounts, are set and recorded during commissioning. No manufacturer or tuning value is assumed here.</p>
+
+<h2 id="architecture"><span class="sn">6.1</span> Set the control system architecture</h2>
+<p>A data center cooling system is controlled in levels (Fig. 6.1A). Field devices measure and act. Equipment controllers run one machine: a chiller panel, a pump VFD, a CDU or a fan wall. Plant and hall controllers run the sequences that coordinate many machines. The supervisory level, the building management system (BMS), keeps trends, raises alarms and gives operators one view. The DCIM and the electrical power monitoring system (EPMS) share IT and power data with it.</p>
+<figure class="lfig fw"><a href="1A.svg"><img src="1A.svg" alt="Control architecture: BMS, DCIM and EPMS at the supervisory level; redundant plant controllers and hall controllers; chiller, VFD, heat rejection, CDU and fan wall controllers; field sensors and actuators" width="944" height="434"></a><figcaption><span class="cw"><span class="ct"><b>Fig. 6.1A</b> — Control architecture</span></span><a class="zbtn" href="1A.svg">Enlarge</a></figcaption></figure>
+<p>Each control loop closes at the lowest level that has the measurement it needs. A CDU holds its own coolant supply temperature; the plant controllers hold the zone pressures and stage equipment; the BMS does not sit inside any fast loop. If the supervisory network fails, cooling continues. The CDUs specified here restart their pumps at the last known speed and return the facility valve to its last position after a controller reboot [<a class="cr" href="#ref-10">10</a>]. A configuration setting decides whether a CDU restarts or stays in standby after a power outage [<a class="cr" href="#ref-12">12</a>]; for this hall it must be set to restart.</p>
+<ul class="pts">
+<li>plant controllers in a redundant pair, on UPS, with the liquid loop sequences able to run from either;</li>
+<li>BACnet/IP between the BMS and the plant and hall controllers [<a class="cr" href="#ref-15">15</a>]; the CDUs offer Modbus, BACnet, SNMP and Redfish [<a class="cr" href="#ref-10">10</a>];</li>
+<li>protective interlocks hardwired, not carried over the network: proof of flow before a chiller starts, pump trip to the standby pump, and leak detection to its isolation valves;</li>
+<li>a defined fail position for every actuator, recorded in the points schedule (section 6.10).</li>
+</ul>
+<p class="k k-rule" data-k="Rule">The DCIM reads cooling data and the BMS reads IT data, but neither should write set points to the other’s equipment without an agreed, tested interface. IT load data may inform staging; it must not override a local protection.</p>
+
+<h2 id="instruments"><span class="sn">6.2</span> Place the instruments</h2>
+<p>Every sequence in this step needs a measurement at a known point. Fig. 6.2A shows the liquid loop with its control instruments on the Step 5 circuit: temperature at the loop return, after the exchangers, after the chillers and at the plant supply; evaporator flow; loop flow; and differential pressure (DP) across each zone branch, at the same points where Step 5 calculated 70.1 kPa.</p>
+<figure class="lfig fw"><a href="2A.svg"><img src="2A.svg" alt="Liquid loop with instruments: loop return, exchanger leaving, evaporator flow, chiller leaving and plant supply temperatures; evaporator bypass; pumps with VFDs; minimum-flow bypass; loop flow; differential pressure at each of five zone branches" width="954" height="462" loading="lazy"></a><figcaption><span class="cw"><span class="ct"><b>Fig. 6.2A</b> — Liquid loop instruments and control loops</span></span><a class="zbtn" href="2A.svg">Enlarge</a></figcaption></figure>
+<div class="tw"><table>
+<tr><th>Tag</th><th>Measurement and location</th><th>Used for</th></tr>
+<tr><td>TT 1, TT 5</td><td>Loop return entering the plant; plant supply after the evaporator bypass</td><td>Plant load with FT 6; supply temperature control; low ΔT alarm</td></tr>
+<tr><td>TT 2</td><td>Water leaving the free-cooling exchangers</td><td>Free-cooling fraction; mode changes (section 6.7)</td></tr>
+<tr><td>FT 3, TT 4</td><td>Flow through the running evaporators; chiller leaving temperature</td><td>Evaporator bypass control; chiller set point (section 6.6)</td></tr>
+<tr><td>FT 6</td><td>Total loop flow on the supply main</td><td>Pump staging (section 6.5); minimum-flow bypass</td></tr>
+<tr><td>DPT 1–5</td><td>Across each zone branch, supply to return, upstream of the CDU isolation valves; two transmitters per zone</td><td>Pump speed (section 6.4)</td></tr>
+<tr><td>CDU TT, PT, PDI</td><td>Inside each CDU: three TCS supply sensors, redundant TCS pressure sensors, filter differential pressure [<a class="cr" href="#ref-10">10</a>]</td><td>CDU control and alarms (section 6.8)</td></tr>
+<tr><td>Rack inlet TT</td><td>Front of selected racks at bottom, middle and top</td><td>Air path verification; supply air reset limit</td></tr>
+<tr><td>Containment DP</td><td>Across each cold aisle containment</td><td>Fan wall speed (section 6.3)</td></tr>
+<tr><td>Outdoor TT and RH</td><td>Shaded intake of the dry cooler and tower modules, at least two</td><td>Mode selection (section 6.7)</td></tr>
+</table></div>
+<p>The same pattern repeats on the air loop, with DP across the fan wall and electrical room branches, and on each condenser water circuit (Fig. 6.7B). A flow meter paired with supply and return temperatures forms a heat meter; one on each loop and condenser circuit, with electrical meters on the plant, gives the live energy and water figures the BMS reports.</p>
+<p class="k k-rule" data-k="Rule">Install every flow meter with the straight runs its manufacturer requires [<a class="cr" href="#ref-9">9</a>], and calibrate DP transmitters against a test gauge during commissioning. A drifting DP transmitter changes pump energy and zone flow without raising any temperature alarm.</p>
+
+<h2 id="setpoints"><span class="sn">6.3</span> Manage temperatures and set points</h2>
+<div class="sp">
+<div class="sp-t"><p>The set points come from the design steps, not from the controls contractor. Fig. 6.3A shows them for the air path and the liquid path. The smallest margin is on the air loop: its 20 °C supply is only 5 K above the 15 °C room dew point ceiling of Step 1, while the 35 °C TCS supply is 20 K above it.</p></div>
+<figure class="lfig"><a href="3A.svg"><img src="3A.svg" alt="Design set points: air loop 20 / 30 °C with 24.0 °C supply air; liquid loop 30 / 40 °C; TCS 35 °C supply and 54.6 °C return at full load; room dew point ceiling 15 °C" width="527" height="350" loading="lazy"></a><figcaption><span class="cw"><span class="ct"><b>Fig. 6.3A</b> — Design set points <a class="cr" href="#ref-1">[1]</a></span></span><a class="zbtn" href="3A.svg">Enlarge</a></figcaption></figure>
+<div class="sp-b">
+<p>Fan walls control two things separately. The coil valve, a pressure-independent valve [<a class="cr" href="#ref-19">19</a>], holds the 24.0 °C supply air. Fan speed holds a small positive pressure in the cold aisle relative to the hot aisle, so air does not recirculate around the racks (Step 2 [<a class="cr" href="#ref-2">2</a>]). Rack inlet sensors confirm the result against the recommended range of 18–27 °C [<a class="cr" href="#ref-13">13</a>].</p>
+</div>
+</div>
+<div class="tw"><table>
+<tr><th>Controlled variable</th><th>Set point</th><th>Final element</th><th>Source</th></tr>
+<tr><td>TCS supply temperature</td><td>35 °C</td><td>CDU facility valve</td><td>Design, Step 3</td></tr>
+<tr><td>Liquid loop supply temperature</td><td>30 °C</td><td>Heat rejection fans, then chillers</td><td>Design, Step 4</td></tr>
+<tr><td>Air loop supply temperature</td><td>20 °C</td><td>Heat rejection fans, then chillers</td><td>Design, Step 4</td></tr>
+<tr><td>Fan wall supply air</td><td>24.0 °C</td><td>Coil PICV</td><td>Design, Steps 4–5</td></tr>
+<tr><td>Containment pressure, cold to hot aisle</td><td>Small positive value</td><td>Fan wall speed</td><td>Commissioning, Step 2 test</td></tr>
+<tr><td>Zone branch DP, liquid loop</td><td>70.1 kPa; 139.0 kPa with a CDU isolated</td><td>Pump speed</td><td>Design, Step 5</td></tr>
+<tr><td>Evaporator flow per running chiller</td><td>≤ 131.6 L/s (liquid), ≤ 90.9 L/s (air)</td><td>Evaporator bypass valve</td><td>Design, Step 5</td></tr>
+<tr><td>Evaporator flow, lower limit</td><td>Manufacturer minimum</td><td>Minimum-flow bypass</td><td>Manufacturer</td></tr>
+<tr><td>Condenser water to exchangers</td><td>Loop supply − 1.5 K: 28.5 / 18.5 °C</td><td>Dry cooler and tower fans</td><td>Design, Step 4</td></tr>
+<tr><td>Condenser water to chillers, chillers only</td><td>30 °C, within the manufacturer’s range</td><td>Tower fans, bypass</td><td>Design, Step 4; manufacturer</td></tr>
+<tr><td>Room dew point</td><td>≤ 15 °C</td><td>Humidity control, monitoring</td><td>Design, Step 1</td></tr>
+</table></div>
+<p>The liquid loop return, 40 °C at design, is not controlled. It is the result of the CDU valves taking only the flow they need. A return well below design at full load, a low ΔT, means a valve is passing more water than its CDU needs; the BMS should trend it.</p>
+<p class="k k-limit" data-k="Limitation">Do not reset the 30 °C liquid loop supply upward without checking the CDU approach of Step 3 [<a class="cr" href="#ref-3">3</a>]: the CDU would need a warmer TCS supply, which the IT vendor must accept. The CDUs specified here raise the TCS supply automatically if the room dew point threatens condensation [<a class="cr" href="#ref-10">10</a>]; at 20 K of margin that override should not act in normal operation.</p>
+
+<h2 id="dp-reset"><span class="sn">6.4</span> Reset differential pressure and control pump speed</h2>
+<p>Step 5 showed that a separate DP set point at each zone is what keeps pump power low [<a class="cr" href="#ref-5">5</a>]. Fig. 6.4A shows the control loop. Each of the five zone transmitters is compared with its own set point. The zone with the lowest margin drives a single PID speed command, sent to all running pumps, because identical pumps in parallel share flow evenly only at the same speed.</p>
+<figure class="lfig fw"><a href="4A.svg"><img src="4A.svg" alt="Differential pressure control: five zone DP transmitters, each compared with its own set point (70.1 kPa, or 139.0 kPa with a CDU isolated); the lowest margin drives one PID speed command to the running pumps; staging sets the pump count; trim and respond adjusts each set point from CDU valve requests" width="958" height="331" loading="lazy"></a><figcaption><span class="cw"><span class="ct"><b>Fig. 6.4A</b> — Zone DP control of the liquid loop pumps</span></span><a class="zbtn" href="4A.svg">Enlarge</a></figcaption></figure>
+<p>When a CDU in a zone is isolated, its status changes that zone’s set point to 139.0 kPa, the value Step 5 calculated for two CDUs carrying the zone. At part load each set point is reset by trim and respond: at fixed intervals the set point is trimmed down unless the CDU valves in that zone send requests for more pressure, in which case it is raised [<a class="cr" href="#ref-6">6</a>]. Guideline 36 sets the number of ignored requests to zero for critical zones [<a class="cr" href="#ref-8">8</a>]. Every CDU zone is critical, so one request is enough to raise its set point.</p>
+<div class="calc">
+<p class="cl">Worked example: 60 % loop flow</p>
+<div class="eq" role="math" aria-label="Fixed per-zone set point: head 135.9 kPa, 37.0 kW. With reset: head 100.8 kPa, 27.1 kW. Saving 9.9 kW">
+<div class="eb"><div class="el"><span class="t">Fixed 70.1 kPa per zone: <i>H</i> = 70.1 + 182.75 × 0.6² = 135.9 kPa → 37.0 kW</span></div>
+<div class="el"><span class="t">Reset to valve demand: <i>H</i> = 100.8 kPa → 27.1 kW, a saving of <span class="r">9.9 kW</span></span></div></div></div>
+<p>Both points are on the pump curve of Fig. 5.7A with three pumps running. The reset case is the Step 5 model with the set point reset in proportion to flow down to a floor; the real saving depends on how far the CDU valves let the set point fall.</p>
+</div>
+<p>The limits of the reset come from tests, not from assumption. The upper limit for each zone is found by test and balance: open the CDU valves in the zone, run the pumps until the CDU at the least favourable point just reaches its design flow, and record the DP [<a class="cr" href="#ref-7">7</a>]. That reading replaces the calculated 70.1 kPa. The lower limit must still drive the plant minimum flow through the minimum-flow bypass [<a class="cr" href="#ref-7">7</a>] and keep enough pressure across each CDU valve for it to control.</p>
+<p class="k k-rule" data-k="Rule">If both transmitters in a zone fail, hold that zone at the 139.0 kPa set point rather than ignoring it. The pumps then use more energy, but no zone is starved while the sensors are repaired.</p>
+
+<h2 id="staging"><span class="sn">6.5</span> Stage, rotate and back up the pumps</h2>
+<div class="sp">
+<div class="sp-t"><p>The pump count is chosen so that each running pump stays in its preferred operating region of 70–120 % of BEP flow [<a class="cr" href="#ref-14">14</a>] and the total power is lowest. Fig. 6.5A applies this to the liquid loop pumps of Step 5 at the 70.1 kPa per-zone set point.</p></div>
+<figure class="lfig"><a href="5A.svg"><img src="5A.svg" alt="Pump staging map: flow per pump as a percentage of BEP against loop flow for one, two and three pumps; stage between one and two pumps at 22 % flow (operating-region limit) and between two and three at 52.7 % (equal power)" width="560" height="344" loading="lazy"></a><figcaption><span class="cw"><span class="ct"><b>Fig. 6.5A</b> — Liquid loop pump staging map <a class="cr" href="#ref-14">[14]</a></span></span><a class="zbtn" href="5A.svg">Enlarge</a></figcaption></figure>
+<div class="sp-b">
+<p>One pump reaches 120 % of BEP at 22 % loop flow, so a second pump starts there. Two and three pumps draw equal power at 52.7 % flow; above it three pumps use less, and they stay inside the region up to 100 % flow. Stage-down uses the same points with a deadband set at commissioning, so the plant does not switch back and forth around them.</p>
+</div>
+</div>
+<div class="tw"><table class="n">
+<tr><th>Loop flow</th><th>Pumps running</th><th>Speed</th><th>Flow per pump, % of BEP</th><th>Power (kW)</th></tr>
+<tr><td>20 %</td><td>1</td><td>50.9 %</td><td>112</td><td>7.0</td></tr>
+<tr><td>30 %</td><td>2</td><td>50.9 %</td><td>84</td><td>11.9</td></tr>
+<tr><td>50 %</td><td>2</td><td>62.5 %</td><td>114</td><td>26.4</td></tr>
+<tr><td>60 %</td><td>3</td><td>64.3 %</td><td>89</td><td>37.0</td></tr>
+<tr><td>80 %</td><td>3</td><td>76.8 %</td><td>99</td><td>67.0</td></tr>
+<tr><td>100 %</td><td>3</td><td>90.5 %</td><td>105</td><td>113.4</td></tr>
+</table></div>
+<p>The fourth pump is the standby. Lead, lag and standby duties rotate on run hours so that every pump is proven regularly; the CDUs specified here, for example, change over their own pumps automatically every week in N+1 mode [<a class="cr" href="#ref-10">10</a>]. The rotation interval for the plant pumps is an owner decision. Rotation must be a controlled exchange: the incoming pump is started and proven before the outgoing pump stops.</p>
+<p>A pump trip is detected by its VFD fault signal or by loss of proof of flow. The standby pump starts at once, and until it is running the remaining pumps rise to full speed. Step 5 showed two pumps then deliver 99.7 % of design flow at 142 % of BEP, a condition the pump manufacturer must accept for the time the changeover takes.</p>
+<p class="k k-limit" data-k="Limitation">With one pump out for maintenance, the liquid loop has no standby, although it remains concurrently maintainable [<a class="cr" href="#ref-18">18</a>]. The maintenance procedure should schedule that work at reduced IT load where possible, and the BMS should show the reduced redundancy as an alarm, not a note.</p>
+
+<h2 id="chillers"><span class="sn">6.6</span> Sequence the chillers and protect minimum flow</h2>
+<div class="sp">
+<div class="sp-t"><p>The chillers sit downstream of the free-cooling exchangers and trim what the exchangers cannot do (Step 4). The number of chillers running follows the chiller load:</p>
+<div class="cg">
+<div class="eq" role="math" aria-label="n equals the next whole number above Q chiller divided by SPLR times Q unit">
+<div class="eb"><div class="el"><span class="t"><i>n</i> = ⌈ <span class="fr"><span><i>Q</i><sub>ch</sub></span><span>SPLR · <i>Q</i><sub>unit</sub></span></span> ⌉</span></div></div>
+<span class="no">(6.1)</span></div>
+<div class="eq" role="math" aria-label="Chiller leaving temperature equals inlet temperature minus Q chiller over rho c p V evaporator; bypass flow equals loop flow minus n times rated evaporator flow">
+<div class="eb"><div class="el"><span class="t"><i>T</i><sub>lv</sub> = <i>T</i><sub>in</sub> − <span class="fr"><span><i>Q</i><sub>ch</sub></span><span><i>ρ</i> <i>c</i><sub>p</sub> <i><span class="vd">V</span></i><sub>ev</sub></span></span></span><span class="t">, <i><span class="vd">V</span></i><sub>byp</sub> = <i><span class="vd">V</span></i><sub>loop</sub> − <i>n</i> <i><span class="vd">V</span></i><sub>rated</sub></span></div></div>
+<span class="no">(6.2)</span></div>
+<dl class="vars">
+<dt>SPLR</dt><dd>stage-up part-load ratio: the loading at which the next chiller starts. Guideline 36 bounds it between 0.45 and 0.90 [<a class="cr" href="#ref-7">7</a>]; this plant uses 0.90, as in the Step 5 model, and stages only up to the duty chillers</dd>
+<dt><i><span class="vd">V</span></i><sub>ev</sub></dt><dd>flow through the running evaporators: the loop flow, up to <i>n</i> × 131.6 L/s on the liquid loop</dd>
+</dl>
+</div>
+</div>
+<figure class="lfig"><a href="6A.svg"><img src="6A.svg" alt="Chiller train at Case B: exchanger cools 40.0 to 33.7 °C; two chillers at their rated 131.6 L/s leave at 28.8 °C; 88.8 L/s bypasses at 33.7 °C; the mix is 30.0 °C; two chillers off, isolation valves closed" width="573" height="369" loading="lazy"></a><figcaption><span class="cw"><span class="ct"><b>Fig. 6.6A</b> — Liquid loop chiller train at Case B</span></span><a class="zbtn" href="6A.svg">Enlarge</a></figcaption></figure>
+<div class="sp-b calc">
+<p class="cl">Worked example: Case B, liquid loop</p>
+<div class="eq" role="math" aria-label="n equals the next whole number above 5,385 over 0.90 times 5,500, which is 2. Chiller leaving temperature equals 33.66 minus 5,385 over 4.18 times 263.2, equals 28.8 degrees. Bypass 352.0 minus 263.2 equals 88.8 litres per second">
+<div class="eb"><div class="el"><span class="t"><i>n</i> = ⌈ 5,385 ÷ (0.90 × 5,500) ⌉ = ⌈ 1.09 ⌉ = 2, PLR 0.49</span></div>
+<div class="el"><span class="t"><i>T</i><sub>lv</sub> = 33.66 − <span class="fr"><span>5,385</span><span>4.18 × 263.2</span></span> = <span class="r">28.8 °C</span>, <i><span class="vd">V</span></i><sub>byp</sub> = 352.0 − 263.2 = 88.8 L/s</span></div></div></div>
+<p>A ratio of 1.00 would run one chiller at 98 %, but it would then have to leave at 23.9 °C to cool the whole loop to 30 °C, far below its design leaving temperature. Two chillers leave at 28.8 °C so that, mixed with the bypass water at 33.7 °C, the plant supply is 30.0 °C (Fig. 6.6A). The chiller set point is therefore reset by TT 5, not fixed. At Case A one chiller at 26 % carries 1,412 kW and leaves at 28.4 °C, with 220.4 L/s bypassing.</p>
+</div>
+</div>
+<p>Guideline 36 describes this arrangement, an economiser sized for the whole load with chillers trimming and water blended to the plant set point, as typical of data centers and outside the scope of its standard sequences [<a class="cr" href="#ref-7">7</a>]. The sequence must therefore be written for the project, using the Guideline 36 principles where they apply.</p>
+<p>Minimum flow protects the evaporator. When the loop flow falls below the rated flow of the running chillers, the evaporator bypass closes and all the water passes the chillers: at 30 % IT load with one chiller, 105.6 L/s, or 80 % of rated. If the loop flow approaches the manufacturer’s minimum, the minimum-flow bypass in the plant (Fig. 6.2A) opens on FT 3. That bypass and the lowest DP set point are sized together, so the pumps can always drive the largest chiller’s minimum flow through it [<a class="cr" href="#ref-7">7</a>].</p>
+<p>Starting or stopping a chiller changes the flow through the others. The chiller manufacturer sets the allowable rate of flow change; flow meters, slow-acting isolation valves and a demand limit during staging keep within it [<a class="cr" href="#ref-7">7</a>, <a class="cr" href="#ref-9">9</a>]. One published guide quotes 10 % of design flow per minute as a cautious figure and 30 % per minute as workable with modern chiller controls in comfort cooling [<a class="cr" href="#ref-9">9</a>]; for this plant, use the submitted value.</p>
+<p class="k k-assume" data-k="Assumption">The air loop at Case B needs 6,888 kW from two 3,800 kW chillers, a part-load ratio of 0.906, just above the 0.90 stage-up ratio. Equation (6.1) would call for the third chiller, but that chiller is the standby. This lesson stops efficiency staging at the duty chillers, so the two duty chillers carry 0.906 and the third stays in reserve; it starts only on a fault or if the duty chillers cannot hold the supply temperature. Whether the standby may run for efficiency is an owner decision.</p>
+<div class="tw"><table>
+<tr><th>Chiller limit</th><th>Why the sequence needs it</th><th>Source</th></tr>
+<tr><td>Minimum and maximum evaporator flow</td><td>Bypass and minimum-flow valve settings</td><td>Manufacturer submittal</td></tr>
+<tr><td>Allowable rate of flow change</td><td>Valve stroke times and staging rate</td><td>Manufacturer submittal</td></tr>
+<tr><td>Minimum stable load</td><td>When a chiller may stop near a mode change</td><td>Manufacturer submittal</td></tr>
+<tr><td>Minimum and maximum entering condenser water</td><td>Condenser water set points; head pressure control</td><td>Manufacturer submittal</td></tr>
+<tr><td>Restart and reload times after a power interruption</td><td>Restart sequence and ride-through</td><td>Manufacturer submittal</td></tr>
+</table></div>
+
+<h2 id="heat-rejection"><span class="sn">6.7</span> Switch between free cooling and chillers</h2>
+<div class="sp">
+<div class="sp-t"><p>Each loop runs in one of four modes set by outdoor conditions (Fig. 6.7A), using the approaches of Step 4: 5.56 K for the dry coolers and towers, 1.5 K for the exchangers. The liquid loop never needs chillers alone in Dallas; the air loop needs them for 1,837 hours a year.</p></div>
+<figure class="lfig"><a href="7A.svg"><img src="7A.svg" alt="Operating mode by outdoor wet-bulb: liquid loop full free cooling up to 22.9 °C (6,923 h) and partial above (1,837 h); air loop full free cooling up to 12.9 °C (3,301 h), partial to 22.9 °C (3,622 h) and chillers only above (1,837 h)" width="592" height="234" loading="lazy"></a><figcaption><span class="cw"><span class="ct"><b>Fig. 6.7A</b> — Operating mode by wet-bulb, Dallas hours <a class="cr" href="#ref-4">[4]</a></span></span><a class="zbtn" href="7A.svg">Enlarge</a></figcaption></figure>
+<div class="sp-b">
+<p>Mode 1 runs the dry coolers alone when the dry-bulb is low enough. Mode 2 adds the towers. Mode 3 keeps the exchangers working and adds chillers in series to trim. Mode 4, on the air loop only, isolates the exchangers once tower water can no longer cool the loop return.</p>
+</div>
+</div>
+<div class="tw"><table>
+<tr><th>Mode</th><th>Condition</th><th>Liquid loop</th><th>Air loop</th><th>Condenser water control</th></tr>
+<tr><td>1 Dry coolers alone</td><td>dry-bulb + 5.56 ≤ supply − 1.5</td><td>dry-bulb ≤ 22.9 °C</td><td>dry-bulb ≤ 12.9 °C</td><td>Dry cooler fans to the exchanger target; towers bypassed to the basin</td></tr>
+<tr><td>2 Towers and exchangers</td><td>wet-bulb + 5.56 ≤ supply − 1.5</td><td>wet-bulb ≤ 22.9 °C</td><td>wet-bulb ≤ 12.9 °C</td><td>Dry coolers at full duty; tower fans to the target</td></tr>
+<tr><td>3 Exchangers and chillers</td><td>wet-bulb + 7.06 &lt; return</td><td>wet-bulb &lt; 32.9 °C</td><td>wet-bulb &lt; 22.9 °C</td><td>All fans at full duty for the coldest water; chillers trim</td></tr>
+<tr><td>4 Chillers only</td><td>otherwise</td><td>not reached</td><td>wet-bulb ≥ 22.9 °C</td><td>Exchangers isolated; tower fans to 30 °C</td></tr>
+</table></div>
+<figure class="lfig fw"><a href="7B.svg"><img src="7B.svg" alt="Condenser water circuit for the liquid loop: basin, CW pumps with VFDs, chiller condensers in parallel with the free-cooling exchanger, dry cooler modules first, then tower cells with a bypass to the basin; temperatures at the pump discharge, dry cooler leaving and basin" width="984" height="391" loading="lazy"></a><figcaption><span class="cw"><span class="ct"><b>Fig. 6.7B</b> — Condenser water and heat rejection controls, liquid loop circuit</span></span><a class="zbtn" href="7B.svg">Enlarge</a></figcaption></figure>
+<p>Mode changes need care at the boundaries. Take a Dallas evening at 28 °C dry-bulb as the wet-bulb falls from 23.5 to 22.5 °C at full IT load. At 23.5 °C the exchangers leave the liquid loop at 30.6 °C, so one chiller trims 824 kW, only 15 % of its capacity. At 22.5 °C the exchangers alone reach 29.6 °C and the chiller can stop. A chiller asked to trim a small load near the boundary may fall below its minimum stable load, which only the manufacturer can state. The sequence must say whether the chiller holds at minimum with the supply slightly below set point, or stays off and lets the supply float within an agreed band.</p>
+<p>Every mode change waits for a deadband and a minimum time in the present mode, both set and recorded at commissioning. Guideline 36 does the same in its own economiser sequence, which is enabled only after it has been disabled for a minimum time [<a class="cr" href="#ref-7">7</a>]. In Mode 3, the towers can deliver water colder than a chiller condenser accepts; where the manufacturer’s minimum entering temperature requires it, a head pressure control valve keeps the condenser warm enough [<a class="cr" href="#ref-7">7</a>].</p>
+<p class="noprint">Use the worksheet to stage the plant at any hour. It applies the mode rules above and equations (6.1) and (6.2), with both loop loads scaled to the IT load.</p>
+<p class="printonly">To stage the plant at another hour or load, use the online calculator: <a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-6-controls-monitoring/#calc">oenergylab.com/learn/data-center-cooling-roadmap/step-6-controls-monitoring/#calc</a></p>
+<form class="ws" id="calc">
+<div class="wh"><h3>Stage the plant at one hour</h3><button class="btn" type="reset">Restore Case B</button></div>
+<div class="wg">
+<fieldset><legend class="wl">Inputs</legend>
+<label class="wr"><span>Outdoor dry-bulb</span><input type="number" value="33.3" min="-30" max="50" step="any" inputmode="decimal"><span class="u">°C</span></label>
+<label class="wr"><span>Outdoor wet-bulb</span><input type="number" value="26.6" min="-30" max="35" step="any" inputmode="decimal"><span class="u">°C</span></label>
+<label class="wr"><span>IT load</span><input type="number" value="100" min="10" max="100" step="any" inputmode="decimal"><span class="u">%</span></label>
+<label class="wr"><span>Stage-up part-load ratio</span><input type="number" value="0.90" min="0.45" max="1" step="any" inputmode="decimal"><span class="u">–</span></label>
+<label class="wr"><span>Minimum evaporator flow, liquid chillers (manufacturer)</span><input type="number" min="1" max="131.6" step="any" inputmode="decimal" placeholder="from submittal"><span class="u">L/s</span></label>
+</fieldset>
+<div class="wo"><p class="wl">Results</p><output aria-live="polite"></output></div>
+</div>
+<p class="wt">Try 1.00 as the stage-up ratio. The liquid loop then runs one chiller, which must leave at 23.9 °C. Then restore Case B and try 28 °C dry-bulb with 23.5 °C wet-bulb to see a chiller trimming at 15 % near the mode boundary.</p>
+</form>
+<script>
+(()=>{const form=document.getElementById('calc'),fields=[...form.querySelectorAll('input')],req=fields.slice(0,4),minF=fields[4],result=form.querySelector('output');
+req.forEach(el=>{el.required=true});
+const fmt=x=>x.toLocaleString('en-US',{maximumFractionDigits:0}),f1=x=>x.toFixed(1),f2=x=>x.toFixed(2);
+const row=(l,v,u,st,cl)=>'<tr'+(cl?' class="'+cl+'"':'')+'><td>'+l+'</td><td class="v">'+v+'</td><td class="u">'+u+'</td><td class="s'+(st?' '+st[0]:'')+'">'+(st?st[1]:'')+'</td></tr>';
+const grp=t=>'<tr class="g"><td colspan="4">'+t+'</td></tr>';
+const msg=(c,b,t)=>'<p class="msg m-'+c+'">'+(b?'<b>'+b+'</b> ':'')+t+'</p>';
+// Dallas loops (Step 5): design heat, flow, set points, chiller size and count (duty + standby); approaches from Step 4
+const LOOPS=[{name:'Liquid loop',Q:14713.4,V:352.0,Ts:30,Tr:40,unit:5500,duty:3,inst:4},{name:'Air loop',Q:6887.7,V:164.8,Ts:20,Tr:30,unit:3800,duty:2,inst:3}];
+const MODES=['','Mode 1 · dry coolers alone','Mode 2 · towers and exchangers','Mode 3 · exchangers and chillers','Mode 4 · chillers only'];
+const loop=(L,db,wb,f,splr)=>{const dry=db+5.56,twr=wb+5.56,tgt=L.Ts-1.5;let mode,out,cw;
+ if(dry<=tgt){mode=1;out=L.Ts;cw=null;}else if(twr<=tgt){mode=2;out=L.Ts;cw=null;}else if(twr+1.5<L.Tr){mode=3;out=twr+1.5;cw=twr;}else{mode=4;out=L.Tr;cw=Math.max(twr,30);}
+ const Q=L.Q*f,V=L.V*f,ff=mode<=2?1:(L.Tr-out)/(L.Tr-L.Ts),Qch=Q*(1-ff),rated=L.unit/41.8;
+ let n=Qch>0.5?Math.min(L.duty,Math.ceil(Qch/(splr*L.unit)-1e-9)):0;if(Qch>L.duty*L.unit) n=Math.ceil(Qch/L.unit-1e-9);const need=n;n=Math.min(n,L.inst);
+ const Vev=n?Math.min(V,n*rated):0,byp=n?V-Vev:0,Tin=mode===3?out:L.Tr,Tlv=n?Tin-Qch/(4.18*Vev):null;
+ return {mode,out,cw,Q,V,ff,Qch,n,need,rated,Vev,byp,Tlv,plr:n?Qch/(n*L.unit):0,per:n?Vev/n:0};};
+function update(){
+ if(req.some(el=>!el.validity.valid)||!minF.validity.valid){result.innerHTML=msg('bad','','Check the highlighted inputs: values within range.');return}
+ const [db,wb,lp,splr]=req.map(el=>el.valueAsNumber),f=lp/100,mn=minF.value===''?null:minF.valueAsNumber;
+ if(wb>db){result.innerHTML=msg('bad','','The wet-bulb cannot be higher than the dry-bulb.');return}
+ let h='',warn='';
+ LOOPS.forEach((L,i)=>{const r=loop(L,db,wb,f,splr);
+  h+=grp(L.name+' · '+fmt(r.Q)+' kW · '+f1(r.V)+' L/s')+row('Mode',MODES[r.mode],'')
+   +row('Water leaving the exchangers',r.mode===4?'isolated':f1(r.mode<=2?L.Ts:r.out),r.mode===4?'':'°C')
+   +row('Free-cooling fraction',f2(r.ff),'',r.ff>=1?['ok','Full']:r.ff>0?['warn','Partial']:['bad','None'])
+   +row('Chiller load',fmt(r.Qch),'kW');
+  if(r.n){h+=row('Chillers running',r.n+' of '+L.inst,'',r.n>L.duty?['warn','Standby in use']:null)+row('Part-load ratio',f2(r.plr),'')
+   +row('Flow per running evaporator',f1(r.per),'L/s',r.per<=r.rated+1e-6?['ok','≤ rated']:['bad','> rated'])+row('Evaporator bypass',f1(r.byp),'L/s')
+   +row('Chiller leaving water',f1(r.Tlv),'°C')+row('Condenser water to chillers',f1(r.cw),'°C');
+   if(r.n>L.duty) warn+=msg('warn',L.name+': standby chiller running.','The chiller load exceeds the duty chillers’ capacity; no spare remains.');
+   if(r.n===L.duty&&r.plr>splr+1e-9) warn+=msg('info',L.name+': duty chillers above the stage-up ratio.','They run at '+Math.round(r.plr*100)+' %; the standby is held in reserve rather than started for efficiency.');
+   if(r.need>L.inst) warn+=msg('bad',L.name+': not enough chillers.','The chiller load exceeds the installed capacity at this stage-up ratio.');
+   if(r.Tlv!==null&&r.Tlv<L.Ts-5) warn+=msg('warn',L.name+': low chiller leaving temperature.','The running chillers must leave at '+r.Tlv.toFixed(1)+' °C to blend to '+L.Ts+' °C. Check the manufacturer’s leaving temperature range, or run another chiller.');
+   if(i===0&&mn!==null&&r.per<mn) warn+=msg('bad','Liquid loop: evaporator flow below the manufacturer minimum.','Open the plant minimum-flow bypass, or run fewer chillers.');
+   if(r.plr<0.2) warn+=msg('info',L.name+': chiller lightly loaded.','Check the manufacturer’s minimum stable load before running a chiller at '+Math.round(r.plr*100)+' %.');}
+  else h+=row('Chillers running','0 of '+L.inst,'',['ok','Free cooling']);
+ });
+ result.innerHTML=warn+'<table><tbody>'+h+'</tbody></table>'
+  +(mn===null?msg('info','','Enter the manufacturer’s minimum evaporator flow to check minimum-flow protection on the liquid loop.'):'')
+  +msg('info','','Approaches from Step 4: 5.56 K outdoor equipment, 1.5 K exchangers. Loop loads and flows scale with IT load. Chiller limits come from the submittals.');
+}
+form.oninput=update;form.onchange=update;form.onreset=()=>setTimeout(update);form.onsubmit=e=>e.preventDefault();update();})();
+</script>
+
+<h2 id="cdu"><span class="sn">6.8</span> Control the CDUs through rapid IT load changes</h2>
+<p>Each CDU runs two loops of its own (Fig. 6.8A). Three TCS supply temperature sensors set the position of the facility water valve to hold 35 °C. The TCS pumps run on differential pressure from redundant supply and return pressure sensors. The three CDUs of a zone run in group control: one unit coordinates which units run, based on the configured redundancy, the pressure requirement and any alarms [<a class="cr" href="#ref-10">10</a>].</p>
+<figure class="lfig fw"><a href="8A.svg"><img src="8A.svg" alt="CDU controls: 500 µm facility strainer with differential pressure indication; facility control valve driven by three TCS supply temperature sensors; N+1 TCS pumps with VFDs driven by TCS differential pressure; TCS filter monitoring; room temperature and humidity for dew point override; leak detection; group control and BMS interface" width="949" height="432" loading="lazy"></a><figcaption><span class="cw"><span class="ct"><b>Fig. 6.8A</b> — CDU control and monitoring points <a class="cr" href="#ref-10">[10]</a></span></span><a class="zbtn" href="8A.svg">Enlarge</a></figcaption></figure>
+<p>AI training loads can step from idle to full in seconds. The CDU must keep the TCS supply steady while the rack return temperature jumps, and the plant must follow later. The equations below show how fast each part of the system sees the step:</p>
+<div class="calc">
+<div class="cg">
+<div class="eq" role="math" aria-label="TCS return temperature equals supply temperature plus load fraction times 19.6 K">
+<div class="eb"><div class="el"><span class="t"><i>T</i><sub>ret</sub> = 35 + <i>f</i> × 19.6</span></div></div>
+<span class="no">(6.3)</span></div>
+<div class="eq" role="math" aria-label="Transport time equals pipe volume divided by flow">
+<div class="eb"><div class="el"><span class="t"><i>t</i> = <span class="fr"><span><i>V</i><sub>pipe</sub></span><span><i><span class="vd">V</span></i></span></span></span></div></div>
+<span class="no">(6.4)</span></div>
+<div class="eq" role="math" aria-label="Rate of temperature rise equals change in load divided by water mass times c p">
+<div class="eb"><div class="el"><span class="t"><span class="fr"><span>d<i>T</i></span><span>d<i>t</i></span></span> = <span class="fr"><span>Δ<i>Q</i></span><span><i>m</i> <i>c</i><sub>p</sub></span></span></span></div></div>
+<span class="no">(6.5)</span></div>
+</div>
+<p class="cl">Worked example: one zone steps from 30 to 100 % (2,916 kW at full load)</p>
+<div class="eq" role="math" aria-label="TCS return rises from 40.9 to 54.6 degrees. Return transit in the zone piping 12.5 seconds. Facility flow to the zone rises from 21.1 to 70.4 litres per second. Unbuffered rate of rise 2,041 divided by 878 times 4.18 equals 0.56 K per second">
+<div class="eb"><div class="el"><span class="t"><i>T</i><sub>ret</sub>: 35 + 0.3 × 19.6 = 40.9 °C → 35 + 19.6 = 54.6 °C; reaches the CDU after 12.5 s</span></div>
+<div class="el"><span class="t">Facility flow to the zone: 21.1 → 70.4 L/s, at a 10 K facility rise</span></div>
+<div class="el"><span class="t"><span class="fr"><span>d<i>T</i></span><span>d<i>t</i></span></span> = <span class="fr"><span>0.7 × 2,916</span><span>878 × 4.18</span></span> = <span class="r">0.56 K/s</span> if the CDU valve did not open</span></div></div></div>
+<p>The zone’s TCS piping holds 0.89 m³ (878 kg of water), so it buffers the step for seconds, not minutes. The CDU valve and pumps must respond on that time scale; their tuning is set by the CDU vendor at commissioning. The facility return reaches the plant 38 s later at full loop flow, or 126 s at 30 % flow (Fig. 6.8B), along the 13.3 m³ path from zone 3.</p>
+</div>
+<div class="sp">
+<div class="sp-t"><p>When the CDU valves open, the zone DP falls and the pumps speed up (section 6.4). The plant sees the step only when the warmer return arrives. The whole liquid loop holds about 65 m³; if all five zones stepped from 30 to 100 % and the plant did not respond, the loop would warm by 2.3 K per minute. The plant has minutes to respond, while each CDU has seconds.</p></div>
+<figure class="lfig"><a href="8B.svg"><img src="8B.svg" alt="Transport times after a zone load step: 12.5 s from the racks to the CDU; 38 s to 126 s from the zone to the plant depending on loop flow; unbuffered TCS piping would warm at 0.56 K/s if the CDU did not respond" width="554" height="256" loading="lazy"></a><figcaption><span class="cw"><span class="ct"><b>Fig. 6.8B</b> — Transport times after a zone load step</span></span><a class="zbtn" href="8B.svg">Enlarge</a></figcaption></figure>
+<div class="sp-b">
+<p class="k k-assume" data-k="Assumption">Pipe volumes come from the Step 5 concept layout and exclude water inside CDUs, rack manifolds and cold plates, which adds buffering. The facility flow assumes the 10 K design rise at part load. The allowable rate of change of coolant temperature at the racks comes from the IT vendor; ask for it with the rack data [<a class="cr" href="#ref-20">20</a>].</p>
+</div>
+</div>
+<p>The CDUs also carry the liquid-side protections. Filters on both circuits report their differential pressure and alarm when cleaning is needed. An internal drip tray with leak detection raises an alarm, configured to alarm only or to alarm and shut down [<a class="cr" href="#ref-10">10</a>]. Vertiv recommends a monitored leak detection system that closes field-installed supply and return shut-off valves [<a class="cr" href="#ref-11">11</a>]. For a zone of three CDUs in N+1, shutting one CDU on a leak is tolerable; the owner must decide whether a leak alarm shuts the unit or alerts an operator first.</p>
+<p class="noprint">Use the worksheet to test a load step in one or more zones. It applies equations (6.3) to (6.5) and the pump staging of section 6.5.</p>
+<p class="printonly">To test another load step, use the online calculator: <a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-6-controls-monitoring/#calc2">oenergylab.com/learn/data-center-cooling-roadmap/step-6-controls-monitoring/#calc2</a></p>
+<form class="ws" id="calc2">
+<div class="wh"><h3>Test a CDU load step</h3><button class="btn" type="reset">Restore 30 → 100 %</button></div>
+<div class="wg">
+<fieldset><legend class="wl">Inputs</legend>
+<label class="wr"><span>Zone load before the step</span><input type="number" value="30" min="0" max="100" step="any" inputmode="decimal"><span class="u">%</span></label>
+<label class="wr"><span>Zone load after the step</span><input type="number" value="100" min="0" max="100" step="any" inputmode="decimal"><span class="u">%</span></label>
+<label class="wr"><span>Zones that step</span><input type="number" value="1" min="1" max="5" step="1" inputmode="numeric"><span class="u">of 5</span></label>
+<label class="wr"><span>CDUs running in each zone</span><select><option value="3" selected>3</option><option value="2">2 (one isolated)</option></select><span class="u"></span></label>
+</fieldset>
+<div class="wo"><p class="wl">Results</p><output aria-live="polite"></output></div>
+</div>
+<p class="wt">Try all five zones from 30 to 100 % with two CDUs running. Each CDU then carries 1,458 kW, and the liquid loop pumps stage from two to three.</p>
+</form>
+<script>
+(()=>{const form=document.getElementById('calc2'),sel=form.querySelector('select'),fields=[...form.querySelectorAll('input')],result=form.querySelector('output');
+fields.forEach(el=>{el.required=true});
+const fmt=x=>x.toLocaleString('en-US',{maximumFractionDigits:0}),f1=x=>x.toFixed(1),f2=x=>x.toFixed(2);
+const row=(l,v,u,st,cl)=>'<tr'+(cl?' class="'+cl+'"':'')+'><td>'+l+'</td><td class="v">'+v+'</td><td class="u">'+u+'</td><td class="s'+(st?' '+st[0]:'')+'">'+(st?st[1]:'')+'</td></tr>';
+const grp=t=>'<tr class="g"><td colspan="4">'+t+'</td></tr>';
+const msg=(c,b,t)=>'<p class="msg m-'+c+'">'+(b?'<b>'+b+'</b> ':'')+t+'</p>';
+// Dallas zone (Steps 3 and 5): 2,916 kW, TCS 35.6 L/s, 19.6 K rise at full load, 70.4 L/s facility water at 10 K; CDU offer 1,600 kW (Step 3)
+const ZQ=2916,TCS=35.6,DT=19.6,FZ=70.4,CDU=1600,MASS=878,VPATH=13.3;
+const pumps=fr=>fr<=0.22?1:fr<=0.527?2:3; // section 6.5 staging at 70.1 kPa per zone
+function update(){
+ if(fields.some(el=>!el.validity.valid)){result.innerHTML=msg('bad','','Check the highlighted inputs: values within range, whole number of zones.');return}
+ const [b0,a0,k]=fields.map(el=>el.valueAsNumber),fb=b0/100,fa=a0/100,nC=+sel.value;
+ const per=f=>f*ZQ/nC,Vb=FZ*5*fb,Va=FZ*(k*fa+(5-k)*fb),dQ=k*(fa-fb)*ZQ,rate=(fa-fb)*ZQ/(MASS*4.18);
+ const okA=per(fa)<=CDU,lpm=TCS/nC*60;
+ result.innerHTML=(okA?'':msg('bad','CDU duty above the offer.','Each CDU would carry '+fmt(per(fa))+' kW against the 1,600 kW illustrative offer of Step 3.'))
+  +'<table><tbody>'+grp('Each stepping zone')
+  +row('TCS return before → after',f1(35+fb*DT)+' → '+f1(35+fa*DT),'°C')
+  +row('Duty per CDU before → after',fmt(per(fb))+' → '+fmt(per(fa)),'kW',okA?['ok','≤ 1,600']:['bad','> 1,600'])
+  +row('TCS flow per CDU',fmt(lpm),'L/min')
+  +row('Facility flow to the zone',f1(FZ*fb)+' → '+f1(FZ*fa),'L/s')
+  +row('Unbuffered TCS rate of change',(rate>=0?'+':'')+f2(rate),'K/s')
+  +grp('Liquid loop')
+  +row('Loop flow before → after',f1(Vb)+' → '+f1(Va),'L/s')
+  +row('Pumps running before → after',pumps(Vb/352)+' → '+pumps(Va/352),'')
+  +row('Heat change reaching the plant',(dQ>=0?'+':'')+fmt(dQ),'kW')
+  +row('Transport time, zone 3 to plant',Va>0?fmt(VPATH/(Va/1000)):'–','s','','gov')
+  +'</tbody></table>'
+  +msg('info','','Pipe volumes from the Step 5 layout; water in CDUs, manifolds and cold plates adds buffering. Facility flow assumes the 10 K design rise. Rate-of-change limits come from the IT vendor.');
+}
+form.oninput=update;form.onchange=update;form.onreset=()=>setTimeout(update);form.onsubmit=e=>e.preventDefault();update();})();
+</script>
+
+<h2 id="alarms"><span class="sn">6.9</span> Set alarms, interlocks and failure responses</h2>
+<p>An alarm is useful only if it names a condition, a source for its limit and an action. The matrix below gives the main liquid cooling alarms for the Dallas hall. The limit for each comes from the source named, not from this lesson; priorities follow the owner’s alarm philosophy.</p>
+<div class="tw"><table>
+<tr><th>Condition</th><th>Detected by</th><th>Limit from</th><th>Automatic response</th><th>Priority</th></tr>
+<tr><td>TCS supply above set point</td><td>CDU supply sensors</td><td>IT vendor</td><td>CDU opens facility valve; group control starts the standby CDU on unit fault</td><td>Critical</td></tr>
+<tr><td>TCS supply approaching dew point</td><td>CDU room T and RH</td><td>Step 1 ceiling; CDU setting</td><td>Dew point override raises the TCS set point [<a class="cr" href="#ref-10">10</a>]</td><td>Urgent</td></tr>
+<tr><td>TCS low differential pressure or flow</td><td>CDU pressure sensors, flow indicator</td><td>IT vendor, CDU vendor</td><td>Standby TCS pump starts</td><td>Critical</td></tr>
+<tr><td>Leak at a CDU or along the TCS</td><td>Drip tray sensor, leak cable</td><td>Owner decision</td><td>Alarm, or alarm and shut down; field valves close [<a class="cr" href="#ref-10">10</a>, <a class="cr" href="#ref-11">11</a>]</td><td>Critical</td></tr>
+<tr><td>Filter dirty</td><td>Filter differential pressure</td><td>CDU vendor</td><td>None; schedule cleaning on the redundant filter</td><td>Advisory</td></tr>
+<tr><td>Zone DP below set point at full pump speed</td><td>DPT 1–5, VFD speed</td><td>Design, Step 5</td><td>Stage the next pump</td><td>Urgent</td></tr>
+<tr><td>Zone DP transmitter failed or disagreeing</td><td>Comparison of the two transmitters</td><td>Commissioning</td><td>Use the healthy one; if both fail, hold 139.0 kPa</td><td>Urgent</td></tr>
+<tr><td>Facility pump fault</td><td>VFD fault, proof of flow</td><td>Pump and VFD vendor</td><td>Standby pump starts; others run to full speed</td><td>Urgent</td></tr>
+<tr><td>Evaporator flow low</td><td>FT 3, chiller flow switch</td><td>Chiller manufacturer</td><td>Minimum-flow bypass opens; chiller protects itself</td><td>Critical</td></tr>
+<tr><td>Chiller trip</td><td>Chiller panel</td><td>Chiller manufacturer</td><td>Next chiller starts; demand limit on the others</td><td>Urgent</td></tr>
+<tr><td>Plant supply above set point</td><td>TT 5</td><td>Design, 30 °C; band at commissioning</td><td>Stage up heat rejection, then chillers</td><td>Urgent</td></tr>
+<tr><td>Loss of redundancy</td><td>Equipment status</td><td>Step 1, N+1</td><td>None; operator informed</td><td>Advisory</td></tr>
+</table></div>
+<p>Interlocks are the rules that must hold whatever the sequence asks. Each is hardwired or enforced in the equipment controller, so it works without the network:</p>
+<ul class="pts">
+<li>a chiller runs only with proven evaporator and condenser flow, by its own flow switch or flow measurement;</li>
+<li>a pump starts only with its isolation valves proven open, and the standby pump starts on any duty pump fault;</li>
+<li>tower and dry cooler fans run only with condenser water flow;</li>
+<li>a CDU facility valve fails to its last position; the CDU restarts at its last speed after a reboot [<a class="cr" href="#ref-10">10</a>];</li>
+<li>a leak signal closes only the valves of the affected branch, never the loop mains.</li>
+</ul>
+<p>Failure responses then follow from the Step 5 analysis. With a liquid loop pump tripped, two pumps carry 99.7 % of flow until the standby runs. With a CDU isolated, the other two in its zone carry 1,458 kW each at 1,068 L/min, and the zone set point steps to 139.0 kPa. With Main A closed, zone 1 becomes critical at 283.1 kPa, within the 321.7 kPa pump selection. On loss of utility power, the CDUs and liquid loop pumps continue on UPS while the chillers restart on generator; the time this takes, and the ride-through it needs, come from the chiller manufacturer and the electrical design.</p>
+
+<h2 id="sequence"><span class="sn">6.10</span> Write the sequence, the points schedule and the tests</h2>
+<p>The sequence of operation turns the rules above into instructions a controls contractor can program and a commissioning agent can test. Fig. 6.10A summarises the plant modes for each loop and the overrides that apply from any mode.</p>
+<figure class="lfig fw"><a href="10A.svg"><img src="10A.svg" alt="Plant operating modes for each loop: dry coolers alone, towers and exchangers, exchangers and chillers in series, chillers only, with Dallas switching conditions; overrides for equipment faults and loss of utility power" width="958" height="331" loading="lazy"></a><figcaption><span class="cw"><span class="ct"><b>Fig. 6.10A</b> — Plant operating modes and overrides</span></span><a class="zbtn" href="10A.svg">Enlarge</a></figcaption></figure>
+<p class="tcap">Sequence of operation, liquid loop (example)</p>
+<ol>
+<li><b>Enable.</b> The plant runs whenever any CDU is enabled. Both plant controllers run; one is active and the other follows.</li>
+<li><b>Start.</b> Open the isolation valves of the lead pump and prove them open; start the lead pump at minimum speed; release the zone DP loop (section 6.4).</li>
+<li><b>Pump control.</b> Hold each zone at its DP set point, 70.1 kPa, or 139.0 kPa for a zone with a CDU isolated; reset by trim and respond with zero ignored requests.</li>
+<li><b>Pump staging.</b> Run one pump to 22 % loop flow, two to 52.7 % and three above, with commissioning deadbands; rotate duty on run hours with a proven handover.</li>
+<li><b>Mode.</b> Select Mode 1, 2 or 3 from the outdoor conditions and TT 2 (section 6.7); hold each mode for its minimum time.</li>
+<li><b>Heat rejection.</b> In Modes 1 and 2, modulate the dry cooler and then tower fans to hold the exchanger target of 28.5 °C. In Mode 3, run all heat rejection at full duty.</li>
+<li><b>Chillers.</b> In Mode 3, stage chillers by equation (6.1); reset their leaving set point so TT 5 reads 30 °C; modulate the evaporator bypass to keep each evaporator at or below 131.6 L/s; open the minimum-flow bypass before the evaporator flow reaches the manufacturer’s minimum.</li>
+<li><b>Faults.</b> On any duty unit fault, start the next available unit in rotation and raise the alarm of section 6.9.</li>
+<li><b>Power loss.</b> Pumps and CDUs ride through on UPS; after transfer, restart chillers one at a time in the manufacturer’s restart sequence.</li>
+</ol>
+<p>The points schedule lists every signal the sequence uses. The table is an extract for the liquid loop; the full schedule repeats it for the air loop, the condenser circuits and each CDU.</p>
+<div class="tw"><table>
+<tr><th>Point</th><th>Type</th><th>Device or interface</th><th>Use</th><th>Trend</th></tr>
+<tr><td>Loop return temperature, TT 1</td><td>AI</td><td>Immersion sensor</td><td>Load, low ΔT alarm</td><td>Yes</td></tr>
+<tr><td>Exchanger leaving temperature, TT 2</td><td>AI</td><td>Immersion sensor</td><td>Mode selection</td><td>Yes</td></tr>
+<tr><td>Evaporator flow, FT 3</td><td>AI</td><td>Flow meter</td><td>Bypass control, minimum flow</td><td>Yes</td></tr>
+<tr><td>Chiller leaving temperature, TT 4</td><td>AI</td><td>Immersion sensor</td><td>Chiller reset</td><td>Yes</td></tr>
+<tr><td>Plant supply temperature, TT 5</td><td>AI</td><td>Immersion sensor, redundant</td><td>Supply control, alarm</td><td>Yes</td></tr>
+<tr><td>Loop flow, FT 6</td><td>AI</td><td>Flow meter</td><td>Pump staging, heat meter</td><td>Yes</td></tr>
+<tr><td>Zone DP, DPT 1–5</td><td>AI × 2 per zone</td><td>DP transmitter</td><td>Pump speed</td><td>Yes</td></tr>
+<tr><td>Pump start / stop and status</td><td>DO / DI</td><td>VFD, hardwired</td><td>Staging, proof of run</td><td>Yes</td></tr>
+<tr><td>Pump speed command and feedback</td><td>AO / AI</td><td>VFD</td><td>DP control</td><td>Yes</td></tr>
+<tr><td>Pump fault</td><td>DI</td><td>VFD, hardwired</td><td>Standby start</td><td>Event</td></tr>
+<tr><td>Evaporator bypass valve</td><td>AO / AI</td><td>Actuator with feedback</td><td>Evaporator flow ≤ rated</td><td>Yes</td></tr>
+<tr><td>Minimum-flow bypass valve</td><td>AO / AI</td><td>Actuator with feedback</td><td>Minimum flow</td><td>Yes</td></tr>
+<tr><td>Chiller enable, status, alarm</td><td>DO / DI</td><td>Chiller panel, hardwired</td><td>Staging, protection</td><td>Yes</td></tr>
+<tr><td>Chiller leaving set point, load, fault code</td><td>Network</td><td>Chiller panel, BACnet</td><td>Reset, monitoring</td><td>Yes</td></tr>
+<tr><td>Chiller demand limit</td><td>Network or AO</td><td>Chiller panel</td><td>Stable staging [<a class="cr" href="#ref-7">7</a>]</td><td>Yes</td></tr>
+<tr><td>CDU supply and return temperatures, valve position, DP, flow, alarms</td><td>Network</td><td>CDU controller, BACnet or Modbus [<a class="cr" href="#ref-10">10</a>]</td><td>Monitoring, zone set point</td><td>Yes</td></tr>
+<tr><td>CDU unit status (running, standby, isolated)</td><td>Network</td><td>CDU controller</td><td>Zone set point 70.1 / 139.0 kPa</td><td>Event</td></tr>
+<tr><td>Leak detection, per CDU and per zone</td><td>DI</td><td>Leak sensor or cable, hardwired</td><td>Isolation, alarm</td><td>Event</td></tr>
+</table></div>
+<p>Functional testing proves each sequence against the design values. Commissioning follows the ASHRAE commissioning process [<a class="cr" href="#ref-16">16</a>, <a class="cr" href="#ref-17">17</a>]: equipment is started and checked, each sequence is tested by the controls contractor and witnessed, and an integrated systems test then runs the failure cases with the IT load or load banks in place.</p>
+<div class="tw"><table>
+<tr><th>Test</th><th>Method</th><th>Acceptance</th></tr>
+<tr><td>Zone DP limits</td><td>Test and balance procedure for each zone [<a class="cr" href="#ref-7">7</a>]</td><td>Recorded DP replaces 70.1 kPa; each CDU reaches design flow</td></tr>
+<tr><td>One CDU isolated</td><td>Isolate each CDU in turn at full zone load</td><td>Zone set point 139.0 kPa; two CDUs at 1,068 L/min; TCS supply 35 °C</td></tr>
+<tr><td>Pump trip</td><td>Trip the lead pump at full flow</td><td>Standby starts; flow and zone DP recover; no TCS alarm</td></tr>
+<tr><td>Pump staging</td><td>Ramp load banks from 20 to 100 %</td><td>Stages near 22 % and 52.7 % flow; no hunting</td></tr>
+<tr><td>Mode changes</td><td>Simulate outdoor conditions across each boundary</td><td>Mode changes once per crossing; supply within its band</td></tr>
+<tr><td>Chiller staging and minimum flow</td><td>Reduce loop flow with one chiller running</td><td>Bypass closes, then minimum-flow bypass opens before the chiller’s low-flow protection</td></tr>
+<tr><td>Load step</td><td>Step a zone from 30 to 100 % with load banks</td><td>TCS supply within the IT vendor’s limits throughout</td></tr>
+<tr><td>Main isolated</td><td>Close Main A, then Main B, at full flow</td><td>All zones at set point; pump head within 321.7 kPa</td></tr>
+<tr><td>Loss of utility power</td><td>Open the utility supply under load</td><td>CDUs and liquid loop pumps continue; chillers restart in sequence; TCS within limits</td></tr>
+<tr><td>Supervisory loss</td><td>Disconnect the BMS network</td><td>Cooling continues on local control; alarms reported on reconnection</td></tr>
+</table></div>
+<p class="k k-rule" data-k="Rule">Every tuning value set during these tests, such as delays, deadbands, gains and trim-and-respond amounts, is recorded in the sequence of operation and the points schedule. The as-built sequence, not this lesson, is the reference for operation.</p>
+<p class="noprint">Related tools: <a href="../../../data-centers/cooling-plant/">Cooling Plant Selector →</a> · <a href="../../../data-centers/ride-through-tank/">Ride-Through Tank →</a></p>
+<p class="printonly">Related online tools: <a href="https://www.oenergylab.com/data-centers/cooling-plant/">oenergylab.com/data-centers/cooling-plant/</a> · <a href="https://www.oenergylab.com/data-centers/ride-through-tank/">oenergylab.com/data-centers/ride-through-tank/</a></p>
+
+<h3 id="references">References</h3>
+<ol>
+<li id="ref-1"><a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-1-basis-of-design/#bod">Othman Energy Lab · Step 1, Basis of Design sheet</a></li>
+<li id="ref-2"><a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-2-air-distribution-containment/#fan-wall">Othman Energy Lab · Step 2, Air Distribution and Containment</a></li>
+<li id="ref-3"><a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-3-liquid-cooling-at-the-rack/#cdu">Othman Energy Lab · Step 3, Liquid Cooling at the Rack</a></li>
+<li id="ref-4"><a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-4-facility-water-plant/#free-cooling">Othman Energy Lab · Step 4, Facility Water System and Heat Rejection · §4.5 free-cooling hours</a></li>
+<li id="ref-5"><a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-5-calculations-verification/#variable-speed">Othman Energy Lab · Step 5, Calculations and Verification</a></li>
+<li id="ref-6">ASHRAE Guideline 36-2021 · High-Performance Sequences of Operation for HVAC Systems · trim and respond logic, chilled water plant sequences</li>
+<li id="ref-7"><a href="https://www.ashrae.org/file%20library/technical%20resources/standards%20and%20guidelines/standards%20addenda/g36_2018_x_20210709.pdf">ASHRAE · Addendum x to Guideline 36-2018 · chilled water plant sequences: DP set point limits, minimum-flow bypass, staging part-load ratios, waterside economiser, data center note</a></li>
+<li id="ref-8"><a href="https://www.ashrae.org/file%20library/technical%20resources/standards%20and%20guidelines/standards%20addenda/g36_2021_s_20240229.pdf">ASHRAE · Addendum s to Guideline 36-2021 · ignored requests in trim and respond</a></li>
+<li id="ref-9"><a href="https://www.trane.com/content/dam/Trane/Commercial/global/learning-center/ashrae-articles/Variable-Primary-Flow%20Systems.pdf">M. Schwedler and B. Bradley (Trane) · Variable-Primary-Flow Systems, HPAC Engineering, April 2000 · evaporator flow limits, bypass, rate of flow change</a></li>
+<li id="ref-10"><a href="https://www.vertiv.com/4aeef2/globalassets/shared/vertiv-coolchip-cdu-600-guide-specifications-sl-80239.pdf">Vertiv · CoolChip CDU 600/1350/2300 Guide Specifications, SL-80239 · controls, sensors, group control, alarms, communications</a></li>
+<li id="ref-11"><a href="https://www.vertiv.com/4a1721/globalassets/shared/vertiv-coolchip-cdu100-operation-and-maintenance-manual-sl-71338.pdf">Vertiv · CoolChip CDU100 Operation and Maintenance Manual, SL-71338 · leak detection and automatic isolation</a></li>
+<li id="ref-12"><a href="https://www.vertiv.com/49bfb5/globalassets/shared/vertiv-coolchip-cdu2300_installation-commissioning-and-maintenance_gl-english_sl-80095_rev0625.pdf">Vertiv · CoolChip CDU2300 Installation, Commissioning and Maintenance Guide, SL-80095 · group control, power failure option</a></li>
+<li id="ref-13">ASHRAE TC 9.9 · Thermal Guidelines for Data Processing Environments, 5th edition (2021) · recommended inlet range</li>
+<li id="ref-14">ANSI/HI 9.6.3 · Rotodynamic Pumps — Guideline for Operating Regions</li>
+<li id="ref-15">ANSI/ASHRAE Standard 135 · BACnet, a data communication protocol for building automation and control networks</li>
+<li id="ref-16">ASHRAE Guideline 0 · The Commissioning Process</li>
+<li id="ref-17">ASHRAE Standard 202 · Commissioning Process for Buildings and Systems</li>
+<li id="ref-18">Uptime Institute · Tier Standard: Topology · concurrent maintainability</li>
+<li id="ref-19"><a href="https://assets.danfoss.com/documents/580884/AI309581732428en-030601.pdf">Danfoss · AB-QM pressure independent control valve, data sheet</a></li>
+<li id="ref-20"><a href="https://lenovopress.lenovo.com/lp2357-lenovo-nvidia-gb300-nvl72-rack-scale-ai#table-temperature-lpm-and-psi-values">Lenovo Press LP2357, Lenovo NVIDIA GB300 NVL72 Rack-Scale AI · Table 27 (temperature, LPM and psi values)</a></li>
+</ol>
+
+  <div class="lnav"><div><a class="btn" href="../">← Back to the roadmap</a><a class="btn" href="../step-5-calculations-verification/">← Step 5: Calculations and Verification</a></div><span>Next: Step 7, design deliverables (coming soon)</span></div>
+</main>
+</div>
+<footer class="sitefoot" data-root="../../../"></footer>
+<script src="../../../shared/js/site.js"></script>
+<script src="../../../shared/js/lesson.js?v=6"></script>
+</body>
+</html>

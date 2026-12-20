@@ -1,123 +1,84 @@
-// Cooling Plant Selector results (React island). The calculation runs in app.js (inputs panel, model, PDF / Excel);
-// on every run it fires "oel:run" and this island draws the results from its state: P, RES, DES, RANK, SCEN, WX.
-import { useEffect, useMemo, useRef, useState } from 'react';
+// Cooling Plant Selector workspace (React island): viewport, results panel and console.
+// The calculation runs in app.js (inputs, model, PDF / Excel). On every run it fires "oel:run"; this island reads the
+// tool's state (P, RES, DES, RANK, SCEN, WX) and draws it. Nothing here calculates the plants: charts and tables show
+// the model's own results (annual figures, hourly series summed by month), formatted for the screen.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import './rx.css';
 import './lv.css';
-import BmsPlant from './BmsPlant.jsx';
+import { G, fmt, MON, loopsOf, Live, Operation, Equipment, Energy, Timeline } from './cpViews.jsx';
 
-const G = (n) => { try { return Function(`return typeof ${n}!=="undefined"?${n}:undefined`)(); } catch (e) { return undefined; } };
-const fmt = (v, d = 0) => (v == null || !isFinite(v) ? '–' : Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }));
-const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], MD = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-const HR = { acc: 'Air-cooled condensers', accfc: 'Dry coolers (free cooling)', acad: 'Pad-cooled condensers', adia: 'Adiabatic coolers', wcc: 'Cooling towers', hyb: 'Dry coolers + towers', wcdc: 'Dry coolers' };
-const DRV = { wcc: 'wb', hyb: 'wb' };
-const hourTxt = (wx, h) => { const sc = 8760 / wx.T.length, hr = Math.floor(h * sc), m = wx.mon[h]; let d0 = 0; for (let i = 0; i < m; i++) d0 += MD[i]; return `${Math.floor(hr / 24) - d0 + 1} ${MON[m]}, ${String(hr % 24).padStart(2, '0')}:00`; };
+export { Timeline };   // used by the tank tools
+
 const readState = () => ({ P: G('P'), RES: G('RES'), DES: G('DES'), RANK: G('RANK'), SCEN: G('SCEN'), WX: G('WX'), t: Date.now() });
-const loopsOf = (P) => P.loops.map((L, i) => i).filter((i) => P.loops[i].Q > 0);
+const WLf = () => ({ plenty: G('tseOn')?.() ? 'Within TSE allocation' : 'If TSE is available', limited: 'If TSE is limited', none: 'If there is no water' });
+// compact names for the plant strip and charts (full name in the tooltip and the results panel)
+const SH = { acc: 'Air-cooled', accfc: 'AC + dry coolers', acad: 'AC + adiabatic', adia: 'WC + adiabatic', wcc: 'WC + towers', hyb: 'WC + hybrid', wcdc: 'WC + dry coolers' };
+// plant ID (fixed, outlined chip) and rank on the weighted score (#n): drawn differently so one is never read as the other
+const Pid = ({ M, id }) => <span className="cp-pid" title={`Plant ID ${M.pid[id]}`}>{M.pid[id]}</span>;
+const Rk = ({ M, id, plain }) => (M.rank[id] ? <span className={`cp-rk${plain ? ' p' : ''}`} title={`Rank ${M.rank[id]} on the weighted score`}><small>#</small>{M.rank[id]}</span> : plain ? <span className="cp-rk p n" title="Not ranked: not applicable">–</span> : null);
 
-export default function ResultsApp() {
-  const [st, setSt] = useState(() => (G('RES') ? readState() : null));
-  const [pick, setPick] = useState(null);
-  const [all, setAll] = useState(false);
-  useEffect(() => { const on = () => setSt(readState()); window.addEventListener('oel:run', on); if (G('RES')) on(); return () => window.removeEventListener('oel:run', on); }, []);
-  const go = (el) => setTimeout(() => document.getElementById(el)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
-  const open = (id) => { if (id === pick) return back(); setPick(id); G('setPick')?.(id); go('rx-det'); };
-  const back = () => { setPick(null); G('setPick')?.(null); go('rx-sched'); };
-  // after every run the top system (first row of the table) opens with its simulation, without moving the page
-  useEffect(() => { if (!st || !st.RES) return; const sc = st.SCEN || {}, WL = WLf();
-    const rec = [...new Set(Object.keys(WL).map((w) => sc[w]).filter(Boolean))], top = [...rec, ...G('order')().filter((i) => !rec.includes(i))].find((i) => st.RES[i]);
-    if (top) { setPick(top); G('setPick')?.(top); } }, [st && st.t]);
-  if (!st || !st.RES) return <div className="rx-panel rx-empty">Loading the weather year…</div>;
-  return (<>
-    <Overview st={st} all={all} setAll={setAll} open={open} pick={pick} />
-    {pick && st.RES[pick] && <Details st={st} id={pick} back={back} />}
-  </>);
+// ---------- workspace settings kept per browser ----------
+const KEY = 'oel-cp-ws';
+const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } };
+function useKept(k, d) {
+  const [v, setV] = useState(() => { const s = load()[k]; return s ?? d; });
+  const set = (x) => { setV(x); try { localStorage.setItem(KEY, JSON.stringify({ ...load(), [k]: x })); } catch (e) { /* private mode */ } };
+  return [v, set];
+}
+const useMq = (q) => { const [m, setM] = useState(() => typeof matchMedia !== 'undefined' && matchMedia(q).matches);
+  useEffect(() => { const mq = matchMedia(q), on = () => setM(mq.matches); mq.addEventListener?.('change', on); return () => mq.removeEventListener?.('change', on); }, [q]); return m; };
+
+// ---------- units: charts convert their own numbers (data-nounits); the rest of the text is converted by units.js ----------
+function useUnits() { const [, set] = useState(0); useEffect(() => { const on = () => set((x) => x + 1); addEventListener('oel:units', on); return () => removeEventListener('oel:units', on); }, []); }
+const UF = (u) => {   // display factor and unit for an SI unit (no offsets: no temperatures in the charts)
+  const U = typeof window !== 'undefined' && window.UNITS; if (!U || U.sys === 'si') return { f: 1, u };
+  const m = String(U.text(`1000 ${u}`)).match(/^([\d,.]+)\s*(.*)$/); return m ? { f: parseFloat(m[1].replace(/,/g, '')) / 1000, u: m[2] } : { f: 1, u };
+};
+const niceStep = (x) => { const p = Math.pow(10, Math.floor(Math.log10(x || 1))), m = x / p; return p * (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10); };
+const dec = (v) => (Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : 2);
+function useWidth() {
+  const ref = useRef(null), [w, setW] = useState(0);
+  useLayoutEffect(() => { const el = ref.current; if (!el) return undefined; const ro = new ResizeObserver(([e]) => setW(Math.round(e.contentRect.width))); ro.observe(el); setW(el.clientWidth); return () => ro.disconnect(); }, []);
+  return [ref, w];
 }
 
-const WLf = () => ({ plenty: G('tseOn')?.() ? 'Within TSE allocation' : 'If TSE is available', limited: 'If TSE is limited', none: 'If there is no water' });
+// ---------- ⓘ tooltip (hover, focus, tap) ----------
+function Tip({ t, label = 'About this' }) {
+  const [o, setO] = useState(false), ref = useRef(null), bub = useRef(null);
+  useEffect(() => { if (!o) return undefined; const off = (e) => { if (!ref.current?.contains(e.target)) setO(false); }; const k = (e) => { if (e.key === 'Escape') setO(false); }, sc = () => setO(false);
+    document.addEventListener('pointerdown', off); addEventListener('keydown', k); addEventListener('scroll', sc, true);
+    return () => { document.removeEventListener('pointerdown', off); removeEventListener('keydown', k); removeEventListener('scroll', sc, true); }; }, [o]);
+  // fixed bubble placed beside the ⓘ, kept inside the window (the panels scroll and would clip it)
+  useLayoutEffect(() => { const b = bub.current, a = ref.current; if (!o || !b || !a) return; const r = a.getBoundingClientRect(), w = b.offsetWidth, h = b.offsetHeight;
+    b.style.left = `${Math.min(Math.max(12, r.left - 14), innerWidth - w - 12)}px`; b.style.top = `${r.bottom + 8 + h > innerHeight - 8 ? r.top - h - 8 : r.bottom + 8}px`; }, [o]);
+  return <span className="cp-tip" ref={ref} onMouseEnter={() => setO(true)} onMouseLeave={() => setO(false)}>
+    <button type="button" className="cp-i" aria-label={label} aria-expanded={o} onClick={() => setO(true)} onFocus={() => setO(true)} onBlur={() => setO(false)}>i</button>
+    {o && <span className="cp-tipb" role="tooltip" ref={bub}>{t}</span>}</span>;
+}
 
-// the compared values: label, unit, raw value, text
-const COLS = [
-  ['Electricity', 'GWh/yr', (r) => r.E, (r) => fmt(r.E / 1000, 1)],
-  ['Peak power', 'MW', (r) => r.peak, (r) => fmt(r.peak / 1000, 1)],
-  ['Water', 'k m³/yr', (r) => r.W, (r) => (r.W < 1 ? '0' : fmt(r.W / 1000))],
-  ['Peak day water', 'm³/day', (r) => r.Wday, (r) => (r.Wday < 1 ? '0' : fmt(r.Wday))],
-  ['CO₂', 'kt/yr', (r) => r.co2, (r) => fmt(r.co2 / 1000, 1)],
-  ['Running cost', 'M$/yr', (r) => r.run, (r) => fmt(r.run / 1e6, 2)],
-  ['pPUE', 'cooling', (r) => r.ppue, (r) => r.ppue.toFixed(3)],
-  ['WUE', 'L/kWh', (r) => r.wue, (r) => (r.W < 1 ? '0' : r.wue.toFixed(2))]];
-
-function Overview({ st, all, setAll, open, pick }) {
-  const { P, RES, RANK, SCEN, WX } = st, WL = WLf();
-  const [sort, setSort] = useState(null);
-  const recIds = [...new Set(Object.keys(WL).map((w) => SCEN[w]).filter(Boolean))];
-  const order = [...recIds, ...G('order')().filter((i) => !recIds.includes(i))];
-  const num = Object.fromEntries(order.map((id, i) => [id, i + 1]));
-  const nRec = recIds.length || order.length;
-  let rows = order;
-  if (sort) rows = [...rows].sort((a, b) => (COLS[sort[0]][2](RES[a]) - COLS[sort[0]][2](RES[b])) * sort[1]);
-  const best = COLS.map((c) => (RANK.length ? Math.min(...RANK.map((i) => c[2](RES[i]))) : null));
-  const eMax = Math.max(...order.map((id) => RES[id].E));
-  const tot = P.lcp + P.acp, pc = (v) => fmt(v * 100), mlc = G('mlcLim')?.();
-  const notesOf = (id) => { const r = RES[id], d = st.DES[id];
-    return [r.warns.length ? `High-lift chillers: condenser water up to ${fmt(r.cwMax, 1)} °C` : d.warns.length ? `Condenser water above ${P.wcMax} °C at design` : mlc != null && r.mlc > mlc ? 'Exceeds ASHRAE 90.4 MLC' : '',
-      r.dryH > 0 && !r.excluded ? `Held to the TSE allocation: less water for ${fmt(r.dryH)} h/yr` : '',
-      r.shortH > 0 && !r.excluded ? `Chillers short when dry: ${fmt(r.shortH)} h/yr` : ''].filter(Boolean); };
-  // notes under the table: general basis first, then numbered notes for single systems (referenced from the table)
-  const s = WX.station, gen = [
-    <>Weather: {WX.name}{s ? `, ${s.station} (WMO ${s.wmo}), TMYx ${s.period} typical year` : WX.synthetic ? ', approximate year from monthly normals' : ', uploaded weather file'}, {fmt(WX.T.length)} h.</>,
-    <>Hourly simulation over the year at the usual operating load of {fmt(P.lf * 100)} %; peak power and peak day water at 100 % IT load.</>,
-    <>Standards: ASHRAE 90.1-2025, ASHRAE 90.4, AHRI 551/591. pPUE = (IT + cooling plant energy) / IT energy; WUE = site water / IT energy.</>,
-    <>Model v2026.12. Screening-level results; confirm with vendor selections and a detailed design. <a href="../../articles/how-to-use-cooling-plant-selector/">Method notes</a>.</>];
-  const fns = [], fnOf = {};
-  order.forEach((id) => { const r = RES[id]; [r.excluded ? `Not applicable: ${r.excluded}` : '', ...notesOf(id)].filter(Boolean).forEach((n) => { const k = gen.length + fns.length + 1; fns.push([id, n, k]); (fnOf[id] = fnOf[id] || []).push(k); }); });
-  const sortBy = (j) => setSort(sort && sort[0] === j ? (sort[1] === 1 ? [j, -1] : null) : [j, 1]);
-  return (<>
-    {P.warnIn && P.warnIn.length > 0 && <div className="rx-note rx-warnin"><b>Input corrected.</b> {P.warnIn.join(' ')}</div>}
-    {WX.synthetic && <div className="rx-note">Approximate weather generated from monthly normals (station data could not load). Upload an EPW file for design-grade results.</div>}
-    {!RANK.length && <div className="rx-note"><b>No system meets every constraint.</b> Try allowing water, raising the loop supply temperatures, or checking the design conditions and chiller limits.</div>}
-    {tot > 1.0001 && <p className="rx-line"><b>Equipment sized for {pc(tot)}% of IT load</b> (liquid {pc(P.lcp)}%, air {pc(P.acp)}%) for flexibility. Results use the real heat, 100%: peak at liquid {pc(1 - P.acp)}% / air {pc(P.acp)}%, annual at liquid {pc(P.lcp)}% / air {pc(1 - P.lcp)}%.</p>}
-    {tot <= 1.0001 && P.acp > P.acpIn + 1e-6 && <p className="rx-line">Air loop raised to {pc(P.acp)}% so the two loops cover 100% of the IT load.</p>}
-    <Basis st={st} />
-    <Verdict st={st} />
-    <div className="rx-res">
-      <div className="rx-schedbox" id="rx-sched">
-        <div className="rx-scroll">
-          <table className="rx-sched">
-            <colgroup><col className="rx-c-no" /><col className="rx-c-sys" />{COLS.map((c) => <col key={c[0]} className="rx-c-v" />)}<col className="rx-c-go" /></colgroup>
-            <thead><tr>
-              <th className="rx-no">No.</th><th>System</th>
-              {COLS.map((c, j) => <th key={c[0]} className="rx-n" aria-sort={sort && sort[0] === j ? (sort[1] === 1 ? 'ascending' : 'descending') : 'none'}>
-                <button type="button" onClick={() => sortBy(j)}><span className={/^[a-z]/.test(c[0]) ? 'rx-nc' : undefined}>{c[0]}</span><small>{c[1]}</small><span className="rx-ar">{sort && sort[0] === j ? (sort[1] === 1 ? '▲' : '▼') : ''}</span></button></th>)}
-              <th className="rx-goth">Simulation details</th>
-            </tr></thead>
-            <tbody>{rows.map((id) => { const r = RES[id], rw = Object.keys(WL).filter((w) => SCEN[w] === id), notes = notesOf(id), on = pick === id;
-              return (
-                <tr key={id} className={`${rw.length ? 'rx-recr' : ''}${r.excluded ? ' rx-offr' : ''}${on ? ' rx-sel' : ''}`} tabIndex={0} onClick={() => open(id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(id); } }}>
-                  <td className="rx-no">{String(num[id]).padStart(2, '0')}</td>
-                  <td className="rx-sys" title={r.o.name}><b>{r.o.short}</b>{(fnOf[id] || []).map((k) => <sup key={k} className={`rx-fn${r.excluded ? ' rx-xn' : ''}`}>{k}</sup>)}</td>
-                  {COLS.map((c, j) => { const hi = !r.excluded && best[j] != null && c[2](r) <= best[j] * (1 + 1e-6) + 1e-9;
-                    return <td key={c[0]} className={`rx-n${hi ? ' rx-best' : ''}`}>{c[3](r)}</td>; })}
-                  
-                  <td className="rx-gocell"><span className="rx-go">{on ? 'Close' : 'Run'}</span></td>
-                </tr>); })}
-            </tbody>
-          </table>
-        </div>
-        <div className="rx-notes">
-          <b>Notes</b>
-          <ol>{gen.map((g, i) => <li key={i}>{g}</li>)}{fns.map(([id, n, k]) => <li key={k} value={k} className={RES[id].excluded ? 'rx-xn' : 'rx-wnl'}><b>{String(num[id]).padStart(2, '0')} {RES[id].o.short}:</b> {n}.</li>)}</ol>
-        </div>
-      </div>
-    </div>
-  </>);
+// ---------- ranking state shared by the panels ----------
+function useModel(st) {
+  return useMemo(() => {
+    if (!st || !st.RES) return null;
+    const { RES, RANK, SCEN } = st, WL = WLf();
+    const recIds = [...new Set(Object.keys(WL).map((w) => SCEN[w]).filter(Boolean))];
+    const base = [...RANK, ...G('OPTIONS').map((o) => o.id).filter((id) => !RANK.includes(id))];
+    const order = base;   // rank order on the weighted score, then the plants that are not applicable
+    // plant ID: fixed for each plant (P1–P7, the model's plant order), never a position; rank: place on the weighted score (applicable plants only)
+    const pid = Object.fromEntries(G('OPTIONS').map((o, i) => [o.id, `P${i + 1}`]));
+    const rank = Object.fromEntries(RANK.map((id, i) => [id, i + 1]));
+    const low = RANK.length ? RANK.reduce((m, id) => (RES[id].E < RES[m].E ? id : m), RANK[0]) : null;
+    return { order, pid, rank, recIds, rec: SCEN.plenty || RANK[0] || null, low, WL };
+  }, [st && st.t]);
 }
 
 // how firm the ranking is: #1 against #2, and whether #1 stays first when one priority counts 25 % or 50 % more or less
 const CRIT = [['Electricity', 'E'], ['Water', 'W'], ['Peak power', 'peak'], ['Initial cost', 'capMid'], ['CO₂', 'co2']];
-const LVL = { clear: ['Clear winner', 'rx-firm'], lead: ['Leads', 'rx-lead'], close: ['Close call', 'rx-close'] };
-function Verdict({ st }) {
-  const { P, RES, DES, RANK } = st, score = G('score'), W = G('WEIGHTS');
-  const v = useMemo(() => {
+const LVL = { clear: ['Clear winner', 'v-clear'], lead: ['Leads', 'v-lead'], close: ['Close call', 'v-close'] };
+function useVerdict(st) {
+  return useMemo(() => {
+    if (!st || !st.RES) return null;
+    const { P, RES, DES, RANK } = st, score = G('score'), W = G('WEIGHTS');
     if (!score || !W || !RANK || RANK.length < 2) return null;
     const a = RANK[0], b = RANK[1], clone = () => Object.fromEntries(Object.entries(RES).map(([k, r]) => [k, { ...r }]));
     const flipsAt = (f) => { const fl = {};
@@ -127,314 +88,446 @@ function Verdict({ st }) {
     const f25 = flipsAt(0.25), f50 = Object.keys(f25).length ? f25 : flipsAt(0.5);
     const lvl = Object.keys(f25).length ? 'close' : Object.keys(f50).length ? 'lead' : 'clear';
     const diff = CRIT.map(([l, k]) => { const x = RES[a][k], y = RES[b][k]; return [l, Math.abs(y) < 1e-9 ? (Math.abs(x) < 1e-9 ? 0 : null) : (x - y) / y * 100]; });
-    // the lowest-energy plant is a separate result: the ranking weighs energy with water, peak power, initial cost and CO₂
-    const low = RANK.reduce((m, id) => (RES[id].E < RES[m].E ? id : m), RANK[0]);
-    return { a, b, gap: RES[a].score - RES[b].score, flips: lvl === 'clear' ? {} : f50, lvl, diff, low, lowRank: RANK.indexOf(low) + 1 };
-  }, [st.t]);
-  if (!v) return null;
-  const { a, b, gap, flips, lvl, diff, low, lowRank } = v, nm = (id) => RES[id].o.short;
-  const why = Object.entries(flips).map(([id, labs], i) => <span key={id}>{i ? ' ' : ''}<b>{nm(id)}</b> ranks first if {labs.slice(0, 2).join(', or ')}{labs.length > 2 ? ` (+${labs.length - 2} more)` : ''}.</span>);
+    return { a, b, gap: RES[a].score - RES[b].score, flips: lvl === 'clear' ? {} : f50, lvl, diff };
+  }, [st && st.t]);
+}
+const pctTxt = (d) => (d == null ? 'vs none' : Math.abs(d) < 0.5 ? 'same' : d > 200 ? `×${fmt(1 + d / 100, 0)}` : `${d > 0 ? '+' : '−'}${fmt(Math.abs(d), Math.abs(d) < 10 ? 1 : 0)} %`);
+
+// notes of one plant (warnings and limits that the engineer must see)
+function notesOf(st, id) {
+  const { P, RES, DES } = st, r = RES[id], d = DES[id], mlc = G('mlcLim')?.();
+  return [...r.warns, ...(d.warns || []).map((w) => (typeof w === 'string' ? w : '')).filter(Boolean),
+    mlc != null && r.mlc > mlc ? `Exceeds the ASHRAE 90.4 maximum MLC (${r.mlc.toFixed(3)} > ${mlc.toFixed(2)}).` : '',
+    r.dryH > 0 && !r.excluded ? `Held to the TSE allocation: less water for ${fmt(r.dryH)} h/yr.` : '',
+    r.shortH > 0 && !r.excluded ? `Chillers short of capacity when dry: ${fmt(r.shortH)} h/yr (up to ${fmt((r.shortX - 1) * 100)} % over); size them for dry operation.` : ''].filter(Boolean)
+    .filter((x, i, a) => a.indexOf(x) === i).map((x) => (P && x.endsWith('.') ? x : `${x}.`));
+}
+
+// phones and tablets: a workspace (Compare, Results) is drawn the first time it is opened, then kept (state preserved)
+function useSeenTabs() {
+  const [seen, setSeen] = useState(() => ({ [document.getElementById('cpw')?.dataset.mtab || 'compare']: true }));
+  useEffect(() => { const el = document.getElementById('cpw'); if (!el) return undefined;
+    const mo = new MutationObserver(() => { const t = el.dataset.mtab; setSeen((x) => (x[t] ? x : { ...x, [t]: true })); }); mo.observe(el, { attributes: true, attributeFilter: ['data-mtab'] }); return () => mo.disconnect(); }, []);
+  return seen;
+}
+
+// =====================================================================================================================
+export default function ResultsApp() {
+  const [st, setSt] = useState(() => (G('RES') ? readState() : null));
+  const [pick, setPickS] = useState(null);
+  const userPick = useRef(false);
+  const [vtab, setVtab] = useKept('vtab', 'sch');
+  const [smode, setSmode] = useKept('smode', 'op');
+  const [ctab, setCtab] = useKept('ctab', 'table');
+  const [con, setCon] = useKept('con', 'collapsed');
+  const narrow = useMq('(max-width: 1023.98px)');
+  const seen = useSeenTabs();
+  useUnits();
+  useEffect(() => { const on = () => setSt(readState()); window.addEventListener('oel:run', on); if (G('RES')) on(); return () => window.removeEventListener('oel:run', on); }, []);
+  const M = useModel(st);
+  // after a run: keep the plant the user opened; otherwise open the recommended plant (top of the ranking)
+  useEffect(() => { if (!M) return; const keep = userPick.current && pick && st.RES[pick];
+    const id = keep ? pick : (M.rec && st.RES[M.rec] ? M.rec : M.order.find((i) => st.RES[i])); if (id) { setPickS(id); G('setPick')?.(id); } }, [st && st.t]);
+  const setPick = (id) => { userPick.current = true; setPickS(id); G('setPick')?.(id); };
+  // the header menu opens console tabs (Assumptions, Diagnostics)
+  useEffect(() => { const on = (e) => { setCtab(e.detail); if (con === 'collapsed') setCon('compact'); }; addEventListener('cpw:console', on); return () => removeEventListener('cpw:console', on); }, [con]);
+
+  if (!st || !st.RES || !M) return <div className="cpw-main cp-loading"><div className="cp-load"><i aria-hidden="true" /><b>Loading the weather year</b><span>8,760 hours · 7 cooling plants</span></div></div>;
+  const id = pick && st.RES[pick] ? pick : (M.rec || M.order[0]);
+  const props = { st, M, pick: id, setPick };
   return (
-    <section className={`rx-verdict ${LVL[lvl][1]}`} aria-label="How firm the ranking is">
-      <div className="rx-vh"><span className="rx-vtag">{LVL[lvl][0]}</span>
-        <p><span className="rx-vw">Top ranked on the weighted score (energy, water, peak power, initial cost, CO₂).</span>{' '}
-          {lvl === 'clear' && <><b>{nm(a)}</b> stays first when any one priority counts 50 % more or less.</>}
-          {lvl === 'lead' && <><b>{nm(a)}</b> stays first within ±25 % on each priority. {why}</>}
-          {lvl === 'close' && <><b>{nm(a)}</b> leads by {fmt(gap, 1)} of 100 points. {why}</>}
-          <span className="rx-vlow">{low === a ? <>It also has the lowest annual electricity ({fmt(RES[low].E / 1000, 1)} GWh/yr).</> : <>Lowest annual electricity: <b>{nm(low)}</b> ({fmt(RES[low].E / 1000, 1)} GWh/yr), #{lowRank} on the weighted score.</>}</span></p></div>
-      <div className="rx-vd"><span className="rx-vl">#1 against #2 ({nm(b)})</span>
-        {diff.map(([l, d]) => <span key={l} className={d == null ? 'rx-dn' : d < -0.5 ? 'rx-up' : d > 0.5 ? 'rx-dn' : ''}>{l} <b>{d == null ? 'vs none' : Math.abs(d) < 0.5 ? 'same' : d > 200 ? `×${fmt(1 + d / 100, 0)}` : `${d > 0 ? '+' : '−'}${fmt(Math.abs(d), Math.abs(d) < 10 ? 1 : 0)} %`}</b></span>)}</div>
+    <div className={`cpw-main con-${narrow ? 'mobile' : con}`}>
+      {(!narrow || seen.compare) && <Viewport {...props} vtab={vtab} setVtab={setVtab} smode={smode} setSmode={setSmode} narrow={narrow} />}
+      {(!narrow || seen.results) && <ResultsPanel {...props} narrow={narrow} />}
+      {(!narrow || seen.results) && <Console {...props} tab={ctab} setTab={(t) => { setCtab(t); if (con === 'collapsed') setCon('compact'); }} state={narrow ? 'mobile' : con} setState={setCon} />}
+    </div>);
+}
+
+// =====================================================================================================================
+// 4 · viewport
+const VTABS = [['sch', 'Schematic'], ['energy', 'Energy'], ['water', 'Water'], ['cost', 'Cost'], ['carbon', 'Carbon'], ['cmp', 'Comparison']];
+function Viewport({ st, M, pick, setPick, vtab, setVtab, smode, setSmode, narrow }) {
+  const r = st.RES[pick], tabs = useRef(null), [fade, setFade] = useState('');
+  // narrow screens: the view tabs scroll; edge fades show that more tabs are there, the open tab is kept in view
+  const edges = () => { const el = tabs.current; if (!el) return; const l = el.scrollLeft > 2, rr = el.scrollLeft + el.clientWidth < el.scrollWidth - 2; setFade(`${l ? ' fl' : ''}${rr ? ' fr' : ''}`); };
+  useEffect(() => { const el = tabs.current; const b = el?.querySelector('[aria-selected=true]'); if (b) { const l = b.offsetLeft - el.offsetLeft, rr = l + b.offsetWidth; if (l < el.scrollLeft) el.scrollLeft = l - 24; else if (rr > el.scrollLeft + el.clientWidth) el.scrollLeft = rr - el.clientWidth + 24; } edges(); }, [vtab, narrow]);
+  useEffect(() => { addEventListener('resize', edges); return () => removeEventListener('resize', edges); }, []);
+  return (
+    <section className="ws-vp" aria-label="Plant visualisation and comparison">
+      <div className="ws-vtb">
+        <div className={`ws-vtabs${fade}`} ref={tabs} onScroll={edges} role="tablist" aria-label="View">{VTABS.map(([k, t]) => <button key={k} type="button" role="tab" aria-selected={vtab === k} onClick={() => setVtab(k)}>{t}</button>)}</div>
+        <span className="ws-sp" />
+        {vtab === 'sch' && <span className="ws-seg cp-smode" role="group" aria-label="Schematic type">
+          <button type="button" aria-pressed={smode === 'op'} onClick={() => setSmode('op')}>Operating</button>
+          <button type="button" aria-pressed={smode === 'concept'} onClick={() => setSmode('concept')}>Concept</button></span>}
+        <button type="button" className="ws-ib cp-max" onClick={() => window.CPW?.toggle('max')} title="Maximize the viewport (Esc restores)" aria-label="Maximize the viewport">
+          <svg viewBox="0 0 16 16"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" /></svg></button>
+      </div>
+      <PlantStrip st={st} M={M} pick={pick} setPick={setPick} />
+      <div className={`cp-vbody cp-v-${vtab}${vtab === 'sch' ? ` cp-s-${smode}` : ''}`}>
+        {vtab === 'sch' && (smode === 'op'
+          ? <><div className="cp-stamp s-calc"><b>Calculated</b> hourly simulation<span className="cp-stn"> of {r.o.name}</span> <Tip label="About the operating schematic" t="Operating conditions from the hourly simulation: equipment status, temperatures, flows, power and water for the year, a month, a day or one hour. Usual operating load for the period views; peak and design values in the console. Hover or tap a line for details; Ctrl + wheel or pinch to zoom; double-click to fit." /></div>
+            <Live st={st} id={pick} /></>
+          : <Concept st={st} id={pick} />)}
+        {vtab === 'energy' && <EnergyTab st={st} M={M} pick={pick} setPick={setPick} />}
+        {vtab === 'water' && <WaterTab st={st} M={M} pick={pick} setPick={setPick} />}
+        {vtab === 'cost' && <CostTab st={st} M={M} pick={pick} setPick={setPick} />}
+        {vtab === 'carbon' && <CarbonTab st={st} M={M} pick={pick} setPick={setPick} />}
+        {vtab === 'cmp' && <CompareTab st={st} M={M} pick={pick} setPick={setPick} narrow={narrow} />}
+      </div>
     </section>);
 }
 
-// the case the simulation was run for, above the results table
+// the seven plants, in the ranking order of the results table: select one to inspect it in every view
+function PlantStrip({ st, M, pick, setPick }) {
+  const ref = useRef(null);
+  useEffect(() => { const b = ref.current?.querySelector('[aria-pressed=true]'); b?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }, [pick]);
+  const key = (e) => { const k = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!k) return; e.preventDefault(); const i = M.order.indexOf(pick), n = M.order[(i + k + M.order.length) % M.order.length]; setPick(n); };
+  return (
+    <div className="cp-strip" ref={ref} role="group" aria-label="Cooling plant" onKeyDown={key}>
+      {M.order.map((id) => { const r = st.RES[id], rec = id === M.rec, low = id === M.low;
+        return <button key={id} type="button" aria-pressed={pick === id} className={`${r.excluded ? 'x' : ''}${rec ? ' rec' : ''}`} title={`${r.o.name}${r.excluded ? ` · not applicable: ${r.excluded}` : ''}`} onClick={() => setPick(id)}>
+          <Pid M={M} id={id} /><span className="cp-snm">{SH[id]}</span><Rk M={M} id={id} />
+          {rec && <span className="cp-tag t-rec">Rec</span>}{low && !rec && <span className="cp-tag t-low">Min E</span>}{r.excluded && <span className="cp-tag t-x">n/a</span>}</button>; })}
+    </div>);
+}
+
+// conceptual schematic: the arrangement of the selected plant (systems.js drawing), on a drawing sheet; the whole sheet
+// fits the view by default, zoom in with the buttons or Ctrl + wheel / pinch, Fit (or double-click) returns to the whole sheet
+const ZK = 1.4, ZMAX = 4;
+function Concept({ st, id }) {
+  const svg = useMemo(() => G('schematic')?.(id) || '', [id, st.t]);
+  const r = st.RES[id], box = useRef(null), [z, setZ] = useState(1), zr = useRef(1), pin = useRef({ pts: new Map(), d: 0 });
+  const zoomTo = (n, cx, cy) => { const el = box.current, z0 = zr.current, z1 = Math.min(ZMAX, Math.max(1, n)); if (!el || Math.abs(z1 - z0) < 1e-3) return;
+    const b = el.getBoundingClientRect(), px = cx == null ? b.width / 2 : cx - b.left, py = cy == null ? b.height / 2 : cy - b.top, k = z1 / z0;
+    const sx = (el.scrollLeft + px) * k - px, sy = (el.scrollTop + py) * k - py; zr.current = z1; setZ(z1);
+    requestAnimationFrame(() => { el.scrollLeft = sx; el.scrollTop = sy; }); };
+  useEffect(() => { const el = box.current; if (!el) return undefined;
+    const wheel = (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); zoomTo(zr.current * Math.exp(-e.deltaY * 0.0025), e.clientX, e.clientY); };
+    el.addEventListener('wheel', wheel, { passive: false }); return () => el.removeEventListener('wheel', wheel); }, []);
+  const pd = (e) => { if (e.pointerType !== 'touch') return; const P = pin.current; P.pts.set(e.pointerId, [e.clientX, e.clientY]); if (P.pts.size === 2) { const [p, q] = [...P.pts.values()]; P.d = Math.hypot(p[0] - q[0], p[1] - q[1]); } };
+  const pm = (e) => { const P = pin.current; if (!P.pts.has(e.pointerId)) return; P.pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (P.pts.size === 2 && P.d) { const [p, q] = [...P.pts.values()], d = Math.hypot(p[0] - q[0], p[1] - q[1]); zoomTo(zr.current * (d / P.d), (p[0] + q[0]) / 2, (p[1] + q[1]) / 2); P.d = d; } };
+  const pu = (e) => { const P = pin.current; P.pts.delete(e.pointerId); if (P.pts.size < 2) P.d = 0; };
+  return (<>
+    <div className="cp-stamp s-concept"><b>Conceptual</b> arrangement<span className="cp-stn"> of {r.o.name}</span>: not to scale; values shown are the loop design temperatures entered <Tip label="About the concept schematic" t="Arrangement of the equipment and the supply / return paths for this plant, one row per cooling loop. It is not a calculated operating state: switch to Operating for the simulated temperatures, flows and power. Zoom with + and −, Ctrl + wheel or pinch; Fit or double-click shows the whole sheet." /></div>
+    <div className="cp-zbar"><span className="bm-zoom" role="group" aria-label="Zoom the concept schematic">
+      <button type="button" onClick={() => zoomTo(z / ZK)} disabled={z <= 1} aria-label="Zoom out">−</button>
+      <output aria-live="polite">{Math.round(z * 100)} %</output>
+      <button type="button" onClick={() => zoomTo(z * ZK)} disabled={z >= ZMAX} aria-label="Zoom in">+</button>
+      <button type="button" onClick={() => zoomTo(1)} disabled={z <= 1}>Fit</button></span></div>
+    <div className={`cp-sheet${z > 1 ? ' zoomed' : ''}`} ref={box} onDoubleClick={() => zoomTo(1)} onPointerDown={pd} onPointerMove={pm} onPointerUp={pu} onPointerCancel={pu}
+      style={{ touchAction: z > 1 ? 'pan-x pan-y' : 'pan-y' }}>
+      <div className="cp-sheetin" style={{ '--z': z }} dangerouslySetInnerHTML={{ __html: svg }} /></div>
+  </>);
+}
+
+// ---------- charts: horizontal bars, one row per plant (values labelled, row selects the plant) ----------
+const C = { ch: '#5b8def', fan: '#d9a441', pump: '#8592a3', term: '#4fb3a9', wat: '#4aa3df', dem: '#c9a03a', ref: '#c27bb4', band: '#9fb4c8' };
+function HBars({ st, M, pick, setPick, segs, val, txt, unit, range, line, lineTxt, base = 0 }) {
+  useUnits();
+  const { f, u } = UF(unit);
+  const rows = M.order.map((id) => { const r = st.RES[id], v = segs.map((s) => Math.max(0, s.v(r))); return { id, r, v, tot: val(r), rg: range ? range(r) : null }; });
+  const top = Math.max(1e-9, ...rows.map((x) => Math.max(x.tot, x.rg ? x.rg[1] : 0)), line || 0) - base;
+  const st0 = niceStep(top / 4), max = Math.ceil(top / st0 - 1e-9) * st0, ticks = []; for (let t = st0; t < max - 1e-9; t += st0) ticks.push(t);
+  const px = (v) => `${Math.max(0, Math.min(100, ((v - base) / max) * 100))}%`;
+  return (
+    <div className="cb" data-nounits>
+      {segs.length > 1 && <div className="cb-leg">{segs.map((s) => <span key={s.l}><i style={{ background: s.c }} />{s.l}</span>)}{range && <span><i className="cb-lband" />Range</span>}</div>}
+      <ol className="cb-rows">{rows.map(({ id, r, v, tot, rg }) => {
+        let acc = base;
+        return (<li key={id}><button type="button" className={`cb-row${pick === id ? ' on' : ''}${r.excluded ? ' x' : ''}`} aria-pressed={pick === id} onClick={() => setPick(id)} title={r.o.name}>
+          <span className="cb-no cp-pid">{M.pid[id]}</span><span className="cb-lab">{SH[id]}</span>
+          <span className="cb-tr">{ticks.map((t) => <i key={t} className="cb-g" style={{ left: px(t + base) }} />)}
+            {segs.map((s, k) => { const x0 = acc; acc += v[k]; return v[k] > 0 ? <span key={s.l} className="cb-b" style={{ left: px(x0), width: `calc(${px(acc)} - ${px(x0)})`, background: s.c }} /> : null; })}
+            {rg && rg[1] > rg[0] * 1.001 && <span className="cb-rg" style={{ left: px(rg[0]), width: `calc(${px(rg[1])} - ${px(rg[0])})` }} />}
+            {line > 0 && <i className="cb-lim" style={{ left: px(line) }} />}</span>
+          <span className="cb-v">{txt ? txt(r, f, u) : `${fmt(tot * f, dec(tot * f))}`}</span></button></li>); })}
+      </ol>
+      <div className="cb-ax"><span>{base ? fmt(base, 1) : '0'}</span><span className="cb-u">{u}</span><span>{fmt((max + base) * f, dec((max + base) * f))}</span></div>
+      {line > 0 && <div className="cb-limk"><i />{lineTxt}</div>}
+    </div>);
+}
+
+// monthly columns of the selected plant, from its hourly series (sum of both loops)
+function monthly(st, id, keys) {
+  const { RES, WX } = st, r = RES[id], hs = 8760 / WX.T.length, out = keys.map(() => new Array(12).fill(0));
+  (r.ser || []).forEach((S) => { for (let h = 0; h < WX.T.length; h++) { const m = WX.mon[h]; keys.forEach((k, j) => { out[j][m] += k(S, h); }); } });
+  return out.map((a) => a.map((x) => (x * hs) / 1000));
+}
+function Columns({ data, segs, unit, d = 0 }) {
+  useUnits();
+  const [ref, w] = useWidth(), { f, u } = UF(unit);
+  const tot = MON.map((_, m) => data.reduce((s, a) => s + a[m], 0) * f), top = Math.max(1e-9, ...tot), s0 = niceStep(top / 3), max = Math.ceil(top / s0 - 1e-9) * s0;
+  const H = 164, L = 54, B = 18, cw = Math.max(0, (w - L - 4) / 12), y = (v) => 20 + (H - B - 20) * (1 - v / max), ticks = []; for (let t = 0; t <= max + 1e-9; t += s0) ticks.push(t);
+  return (
+    <div className="cc" ref={ref} data-nounits>
+      {segs.length > 1 && <div className="cb-leg">{segs.map((s) => <span key={s.l}><i style={{ background: s.c }} />{s.l}</span>)}</div>}
+      {w > 0 && <svg width={w} height={H} role="img" aria-label={`Monthly values, ${u}`}>
+        {ticks.map((t) => <g key={t}><line x1={L} x2={w} y1={y(t)} y2={y(t)} className="cc-g" /><text x={L - 6} y={y(t) + 4} textAnchor="end" className="cc-t">{fmt(t, s0 < 1 ? 1 : 0)}</text></g>)}
+        {MON.map((mn, m) => { let acc = 0; const x = L + m * cw + cw * 0.18, bw = cw * 0.64;
+          return <g key={mn}>{data.map((a, j) => { const v = a[m] * f, y0 = y(acc), y1 = y(acc + v); acc += v; return v > 0 ? <rect key={j} x={x} width={bw} y={y1} height={Math.max(0, y0 - y1)} fill={segs[j].c} /> : null; })}
+            <title>{`${mn}: ${fmt(tot[m], d)} ${u}`}</title><text x={x + bw / 2} y={H - 4} textAnchor="middle" className="cc-t">{mn}</text></g>; })}
+        <text x={4} y={12} className="cc-t cc-u">{u}</text>
+      </svg>}
+    </div>);
+}
+const Pane = ({ t, sub, tip, children, wide }) => <section className={`cp-pane${wide ? ' w' : ''}`}><h3>{t}{sub && <small>{sub}</small>}{tip && <Tip t={tip} />}</h3>{children}</section>;
+
+function EnergyTab({ st, M, pick, setPick }) {
+  const { P } = st, r = st.RES[pick], p = { st, M, pick, setPick };
+  const mo = useMemo(() => monthly(st, pick, [(S, h) => S.Pc[h], (S, h) => S.Pf[h], (S, h) => S.P[h] - S.Pc[h] - S.Pf[h]]), [pick, st.t]);
+  return (<div className="cp-grid">
+    <Pane wide t="Annual cooling electricity" sub={`by component · usual operating load ${fmt(P.lf * 100)} %`}>
+      <HBars {...p} unit="GWh/yr" val={(x) => x.E / 1000} segs={[{ l: 'Chiller compressors', c: C.ch, v: (x) => x.Ec / 1000 }, { l: 'Heat-rejection fans', c: C.fan, v: (x) => x.Ef / 1000 }, { l: 'Pumps', c: C.pump, v: (x) => x.Ep / 1000 }, { l: 'CDU pumps + fan walls', c: C.term, v: (x) => x.Et / 1000 }]}
+        txt={(x) => `${fmt(x.E / 1000, 1)}`} /></Pane>
+    <Pane t="Peak electrical power" sub="100 % IT load · design case"><HBars {...p} unit="MW" val={(x) => x.peak / 1000} segs={[{ l: 'Peak', c: C.ch, v: (x) => x.peak / 1000 }]} txt={(x) => fmt(x.peak / 1000, 2)} /></Pane>
+    <Pane t="Annual pPUE (cooling)" sub="(IT + cooling) ÷ IT" tip="Cooling partial PUE over the year at the usual operating load. Cooling plant only: UPS and electrical losses are not included.">
+      <HBars {...p} unit="pPUE" base={1} val={(x) => x.ppue} segs={[{ l: 'pPUE', c: C.term, v: (x) => x.ppue - 1 }]} txt={(x) => x.ppue.toFixed(3)} /></Pane>
+    <Pane wide t={`${SH[pick]}: electricity by month`} sub={`MWh · from the hourly simulation · year ${fmt(r.E / 1000, 1)} GWh`}>
+      <Columns unit="MWh" data={mo} segs={[{ l: 'Chiller compressors', c: C.ch }, { l: 'Heat-rejection fans', c: C.fan }, { l: 'Pumps, CDU pumps and fan walls', c: C.pump }]} /></Pane>
+  </div>);
+}
+function WaterTab({ st, M, pick, setPick }) {
+  const { P } = st, r = st.RES[pick], p = { st, M, pick, setPick };
+  const mo = useMemo(() => monthly(st, pick, [(S, h) => S.W[h]]), [pick, st.t]);
+  const wet = M.order.some((i) => st.RES[i].W >= 1);
+  return (<div className="cp-grid">
+    <Pane wide t="Annual water" sub={`k m³/yr · usual operating load ${fmt(P.lf * 100)} %`} tip="Make-up water of the cooling towers (evaporation and blowdown) or the adiabatic pads. The range on tower plants is the evaporation factor band, 0.15–0.27 % per kelvin of range.">
+      <HBars {...p} unit="k m³/yr" val={(x) => x.W / 1000} range={(x) => [x.Wlo / 1000, x.Whi / 1000]} segs={[{ l: 'Water', c: C.wat, v: (x) => x.W / 1000 }]}
+        line={P.tseYr > 0 ? P.tseYr / 1000 : 0} lineTxt="TSE per year" txt={(x, f) => (x.W < 1 ? '0' : fmt((x.W / 1000) * f, dec((x.W / 1000) * f)))} /></Pane>
+    <Pane t="Peak-day water" sub="m³/day · 100 % IT load"><HBars {...p} unit="m³/day" val={(x) => x.Wday} segs={[{ l: 'Peak day', c: C.wat, v: (x) => x.Wday }]} line={P.tseDay > 0 ? P.tseDay : 0} lineTxt="TSE per day"
+      txt={(x, f) => (x.Wday < 1 ? '0' : fmt(x.Wday * f))} /></Pane>
+    <Pane t="Annual WUE" sub="site water ÷ IT energy"><HBars {...p} unit="L/kWh" val={(x) => x.wue} segs={[{ l: 'WUE', c: C.wat, v: (x) => x.wue }]} txt={(x, f) => (x.W < 1 ? '0' : (x.wue * f).toFixed(2))} /></Pane>
+    <Pane wide t={`${SH[pick]}: water by month`} sub={r.W < 1 ? 'no water use' : `m³ · from the hourly simulation`}>
+      {wet && r.W >= 1 ? <Columns unit="m³" data={mo} segs={[{ l: 'Water', c: C.wat }]} /> : <p className="cp-none">{r.o.name} uses no water.</p>}</Pane>
+  </div>);
+}
+function CostTab({ st, M, pick, setPick }) {
+  const { P } = st, p = { st, M, pick, setPick }, pay = G('payback');
+  return (<div className="cp-grid">
+    <Pane wide t="Annual running cost of cooling" sub={`M$/yr · electricity ${P.tE} $/kWh · water ${P.tW} $/m³ · demand ${P.tD} $/kW-month`}>
+      <HBars {...p} unit="M$/yr" val={(x) => x.run / 1e6} segs={[{ l: 'Electricity', c: C.ch, v: (x) => x.costE / 1e6 }, { l: 'Water', c: C.wat, v: (x) => x.costW / 1e6 }, { l: 'Demand charge', c: C.dem, v: (x) => x.costD / 1e6 }]} txt={(x) => fmt(x.run / 1e6, 2)} /></Pane>
+    <Pane t="Initial cost (estimate)" sub={`M$ · low – high · redundancy ${fmt(P.red * 100)} %`} tip="Indicative equipment cost from the rates per kW (inputs); excludes building works, electrical and controls.">
+      <HBars {...p} unit="M$" val={(x) => x.capHi / 1e6} segs={[{ l: 'Low', c: 'transparent', v: (x) => x.capLo / 1e6 }]} range={(x) => [x.capLo / 1e6, x.capHi / 1e6]} txt={(x) => `${fmt(x.capLo / 1e6, 1)}–${fmt(x.capHi / 1e6, 1)}`} /></Pane>
+    <Pane t="Payback against air-cooled chillers" sub="extra initial cost ÷ running cost saved">
+      <table className="cp-tt"><tbody>{M.order.map((id) => { const r = st.RES[id], pb = pay ? pay(r) : null;
+        return <tr key={id} className={`${pick === id ? 'on' : ''}${r.excluded ? ' x' : ''}`} onClick={() => setPick(id)}><td className="cb-no"><Pid M={M} id={id} /></td><th>{SH[id]}</th><td>{pb ? pb.txt : '–'}</td></tr>; })}</tbody></table></Pane>
+  </div>);
+}
+function CarbonTab({ st, M, pick, setPick }) {
+  const { P } = st, p = { st, M, pick, setPick }, ref = (G('REFRIGERANTS') || {})[P.refr];
+  return (<div className="cp-grid">
+    <Pane wide t="Annual CO₂ emissions" sub={`kt CO₂e/yr · grid ${(+P.ef).toFixed(3)} kg CO₂/kWh${ref ? ` · ${ref.name}, leak ${fmt(P.leak * 100, 1)} %/yr` : ''}`} tip="Electricity × grid emission factor, plus water × the energy to supply it × the grid factor, plus refrigerant leakage × GWP. The range covers the water-supply carbon band where the utility publishes one.">
+      <HBars {...p} unit="kt/yr" val={(x) => x.co2 / 1000} range={(x) => [x.co2Lo / 1000, x.co2Hi / 1000]} segs={[{ l: 'Electricity', c: C.ch, v: (x) => x.co2E / 1000 }, { l: 'Water supply', c: C.wat, v: (x) => x.co2W / 1000 }, { l: 'Refrigerant', c: C.ref, v: (x) => x.co2R / 1000 }]} txt={(x) => fmt(x.co2 / 1000, 1)} /></Pane>
+    <Pane t="Carbon intensity" sub="kg CO₂e per MWh of IT energy"><HBars {...p} unit="kg/MWh" val={(x) => x.co2IT} segs={[{ l: 'Intensity', c: C.ch, v: (x) => x.co2IT }]} txt={(x) => fmt(x.co2IT, 1)} /></Pane>
+    <Pane t="Refrigerant leakage" sub="t CO₂e/yr · charge × leak rate × GWP"><HBars {...p} unit="t/yr" val={(x) => x.co2R} segs={[{ l: 'Refrigerant', c: C.ref, v: (x) => x.co2R }]} txt={(x) => fmt(x.co2R)} /></Pane>
+  </div>);
+}
+
+// comparison: the ranked results table (sortable, best value per column marked, notes) and the electricity / water trade-off
+const COLS = [
+  ['Electricity', 'GWh/yr', (r) => r.E, (r) => fmt(r.E / 1000, 1)],
+  ['Peak power', 'MW', (r) => r.peak, (r) => fmt(r.peak / 1000, 1)],
+  ['Water', 'k m³/yr', (r) => r.W, (r) => (r.W < 1 ? '0' : fmt(r.W / 1000))],
+  ['Peak day water', 'm³/day', (r) => r.Wday, (r) => (r.Wday < 1 ? '0' : fmt(r.Wday))],
+  ['CO₂', 'kt/yr', (r) => r.co2, (r) => fmt(r.co2 / 1000, 1)],
+  ['Running cost', 'M$/yr', (r) => r.run, (r) => fmt(r.run / 1e6, 2)],
+  ['pPUE', 'cooling', (r) => r.ppue, (r) => r.ppue.toFixed(3)],
+  ['WUE', 'L/kWh', (r) => r.wue, (r) => (r.W < 1 ? '0' : r.wue.toFixed(2))]];
+function CompareTab({ st, M, pick, setPick }) {
+  const { RES, RANK, WX, P } = st;
+  const [sort, setSort] = useState(null);
+  let rows = M.order;
+  if (sort) rows = [...rows].sort((a, b) => (COLS[sort[0]][2](RES[a]) - COLS[sort[0]][2](RES[b])) * sort[1]);
+  const best = COLS.map((c) => (RANK.length ? Math.min(...RANK.map((i) => c[2](RES[i]))) : null));
+  const sortBy = (j) => setSort(sort && sort[0] === j ? (sort[1] === 1 ? [j, -1] : null) : [j, 1]);
+  const fns = [], fnOf = {};
+  M.order.forEach((id) => { const r = RES[id]; [r.excluded ? `Not applicable: ${r.excluded}.` : '', ...notesOf(st, id)].filter(Boolean).forEach((n) => { const k = fns.length + 1; fns.push([id, n, k]); (fnOf[id] = fnOf[id] || []).push(k); }); });
+  const s = WX.station;
+  return (<div className="cp-grid">
+    <Pane wide t="Results of all plants" sub={`ranked · ${WX.name} · usual operating load ${fmt(P.lf * 100)} %`} tip="Sort by any column. The best value among the applicable plants is marked in each column. Select a row to inspect that plant.">
+      <div className="cp-tscroll"><table className="cp-sched">
+        <thead><tr><th className="c-rk" title="Rank on the weighted score">Rank</th><th className="c-sys">Plant</th><th className="c-sc">Score</th>
+          {COLS.map((c, j) => <th key={c[0]} aria-sort={sort && sort[0] === j ? (sort[1] === 1 ? 'ascending' : 'descending') : 'none'}>
+            <button type="button" onClick={() => sortBy(j)}>{c[0]}<small>{c[1]}</small><span className="c-ar">{sort && sort[0] === j ? (sort[1] === 1 ? '▲' : '▼') : ''}</span></button></th>)}</tr></thead>
+        <tbody>{rows.map((id) => { const r = RES[id];
+          return <tr key={id} className={`${pick === id ? 'on' : ''}${r.excluded ? ' x' : ''}${id === M.rec ? ' rec' : ''}`} tabIndex={0} onClick={() => setPick(id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPick(id); } }}>
+            <td className="c-rk"><Rk M={M} id={id} plain /></td>
+            <td className="c-sys" title={r.o.name}><Pid M={M} id={id} />{r.o.short}{(fnOf[id] || []).map((k) => <sup key={k}>{k}</sup>)}</td>
+            <td className="c-sc">{r.excluded ? '–' : fmt(r.score, 1)}</td>
+            {COLS.map((c, j) => { const hi = !r.excluded && best[j] != null && c[2](r) <= best[j] * (1 + 1e-6) + 1e-9; return <td key={c[0]} className={hi ? 'best' : undefined}>{c[3](r)}</td>; })}</tr>; })}
+        </tbody></table></div>
+      <ol className="cp-fn">{fns.map(([id, n, k]) => <li key={k} value={k} className={RES[id].excluded ? 'x' : ''}><b><Pid M={M} id={id} />{SH[id]}:</b> {n}</li>)}</ol>
+      <p className="cp-basis">Weather: {WX.name}{s ? `, ${s.station} (WMO ${s.wmo}), TMYx ${s.period}` : WX.synthetic ? ', approximate year from monthly normals' : ', uploaded weather file'} · {fmt(WX.T.length)} h · peak power and peak-day water at 100 % IT load · ASHRAE 90.1-2025, 90.4, AHRI 551/591 · model v2026.12</p>
+    </Pane>
+    <Pane wide t="Electricity against water" sub="annual · lower left uses less of both" tip="Each point is one plant, labelled with its plant ID (P1–P7). Plants that are not applicable are drawn hollow.">
+      <Scatter st={st} M={M} pick={pick} setPick={setPick} /></Pane>
+  </div>);
+}
+function Scatter({ st, M, pick, setPick }) {
+  useUnits();
+  const [ref, w] = useWidth(), { RES } = st, wu = UF('k m³/yr');
+  const pts = M.order.map((id) => ({ id, r: RES[id], x: RES[id].E / 1000, y: (RES[id].W / 1000) * wu.f }));
+  const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y), x0 = Math.min(...xs), x1 = Math.max(...xs), y1 = Math.max(1e-9, ...ys);
+  const sx0 = niceStep((x1 - x0) / 4 || 1), xa = Math.floor(x0 / sx0) * sx0, xb = Math.ceil(x1 / sx0) * sx0 + (x1 === x0 ? sx0 : 0), sy = niceStep(y1 / 3), yb = Math.ceil(y1 / sy) * sy;
+  const H = 240, L = 58, R = 16, T = 24, B = 34, X = (v) => L + ((v - xa) / (xb - xa || 1)) * (w - L - R), Y = (v) => T + (1 - v / yb) * (H - T - B);
+  const xt = []; for (let t = xa; t <= xb + 1e-9; t += sx0) xt.push(t); const yt = []; for (let t = 0; t <= yb + 1e-9; t += sy) yt.push(t);
+  return (<div className="cc" ref={ref} data-nounits>{w > 0 && <svg width={w} height={H} role="img" aria-label="Annual electricity against annual water, one point per plant">
+    {xt.map((t) => <g key={'x' + t}><line x1={X(t)} x2={X(t)} y1={T} y2={H - B} className="cc-g" /><text x={X(t)} y={H - B + 15} textAnchor="middle" className="cc-t">{fmt(t, sx0 < 1 ? 1 : 0)}</text></g>)}
+    {yt.map((t) => <g key={'y' + t}><line x1={L} x2={w - R} y1={Y(t)} y2={Y(t)} className="cc-g" /><text x={L - 6} y={Y(t) + 4} textAnchor="end" className="cc-t">{fmt(t, sy < 1 ? 1 : 0)}</text></g>)}
+    <text x={(L + w - R) / 2} y={H - 4} textAnchor="middle" className="cc-t cc-u">Electricity, GWh/yr</text>
+    <text x={4} y={11} className="cc-t cc-u">Water, {wu.u}</text>
+    {pts.map((p) => <g key={p.id} className={`sc-p${pick === p.id ? ' on' : ''}${p.r.excluded ? ' x' : ''}`} onClick={() => setPick(p.id)} role="button" tabIndex={0} aria-label={`${p.r.o.name}: ${fmt(p.x, 1)} GWh/yr, ${fmt(p.y)} ${wu.u}`}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPick(p.id); } }}>
+      <circle cx={X(p.x)} cy={Y(p.y)} r={pick === p.id ? 8 : 6} /><text x={X(p.x) + 10} y={Y(p.y) - 8} className="sc-l">{M.pid[p.id]}</text></g>)}
+  </svg>}</div>);
+}
+
+// =====================================================================================================================
+// 5 · results panel: recommendation, ranking firmness, lowest energy, the selected plant's figures, ranking, trade-offs, warnings
+function ResultsPanel({ st, M, pick, setPick, narrow }) {
+  const { P, RES, RANK, SCEN, WX } = st, v = useVerdict(st), rec = M.rec ? RES[M.rec] : null, r = RES[pick], mlc = G('mlcLim')?.();
+  const W = G('WEIGHTS') || [], wtxt = W.map((w) => `${w.l.replace(/ \(.*\)/, '')} ${w.v}`).join(' · ');
+  const tot = P.lcp + P.acp, pc = (x) => fmt(x * 100), notes = notesOf(st, pick), nm = (id) => SH[id];
+  const why = v ? Object.entries(v.flips).map(([id, labs]) => `${nm(id)} ranks first if ${labs.slice(0, 2).join(', or ')}${labs.length > 2 ? ` (+${labs.length - 2} more)` : ''}.`) : [];
+  const exp = (bid) => { const b = document.getElementById(bid); if (b && !b.disabled) b.click(); };
+  return (
+    <aside className="ws-res" aria-label="Engineering results">
+      <div className="ws-ph"><h2>Results</h2><span className="ws-phs">{WX.name} · {fmt(P.Qd / 1000, P.Qd < 10000 ? 1 : 0)} MW</span>
+        {!narrow && <button type="button" className="ws-ib" onClick={() => window.CPW?.toggle('res')} title="Collapse the results panel" aria-label="Collapse the results panel"><svg viewBox="0 0 16 16"><path d="M6 3l5 5-5 5" /></svg></button>}</div>
+      <div className="ws-resb">
+        {P.warnIn && P.warnIn.length > 0 && <div className="cp-alert a-warn"><b>Input corrected</b>{P.warnIn.join(' ')}</div>}
+        {WX.synthetic && <div className="cp-alert a-warn"><b>Approximate weather</b>Generated from monthly normals: station data could not load. Upload an EPW file for design-grade results.</div>}
+        {!RANK.length && <div className="cp-alert a-bad"><b>No plant meets every constraint</b>Allow water, raise the loop supply temperatures, or check the design conditions and chiller limits.</div>}
+        {tot > 1.0001 && <div className="cp-alert"><b>Equipment sized for {pc(tot)} % of IT load</b>Liquid {pc(P.lcp)} %, air {pc(P.acp)} %. Results use the real heat, 100 %: peak at liquid {pc(1 - P.acp)} % / air {pc(P.acp)} %, annual at liquid {pc(P.lcp)} % / air {pc(1 - P.lcp)} %.</div>}
+        {tot <= 1.0001 && P.acp > P.acpIn + 1e-6 && <div className="cp-alert">Air loop raised to {pc(P.acp)} % so the two loops cover 100 % of the IT load.</div>}
+
+        {rec && <>
+          <h3 className="ws-rh ws-rh0">Recommended plant<Tip label="About the recommendation" t={`Weighted score out of 100 over the applicable plants: ${wtxt}. Water counts double when TSE is limited. The lowest-energy plant is reported separately.`} /></h3>
+          <button type="button" className={`cp-rec${pick === M.rec ? ' on' : ''}`} onClick={() => setPick(M.rec)}>
+            {v && <span className={`cp-vst ${LVL[v.lvl][1]}`}>{LVL[v.lvl][0]}</span>}
+            <b>{rec.o.name}</b><span>Score {fmt(rec.score, 1)} / 100{v ? ` · ${fmt(v.gap, 1)} points ahead of ${nm(v.b)}` : ''}</span></button>
+          {v && <p className="cp-vtxt">{v.lvl === 'clear' ? `Stays first when any one priority counts 50 % more or less.` : v.lvl === 'lead' ? `Stays first within ±25 % on each priority. ${why.join(' ')}` : why.join(' ')}</p>}
+          <table className="ws-kv"><tbody>
+            <tr><th>Lowest annual electricity</th><td><button type="button" className="cp-lnk" onClick={() => setPick(M.low)}>{nm(M.low)}</button><small>{fmt(RES[M.low].E / 1000, 1)} GWh/yr{M.low === M.rec ? ' · also recommended' : ` · rank #${M.rank[M.low]}`}</small></td></tr>
+            {['limited', 'none'].map((w) => <tr key={w}><th>{M.WL[w]}</th><td>{SCEN[w] ? <button type="button" className="cp-lnk" onClick={() => setPick(SCEN[w])}>{nm(SCEN[w])}</button> : '–'}</td></tr>)}
+          </tbody></table></>}
+
+        <h3 className="ws-rh">Selected plant<span><Pid M={M} id={pick} />{r.excluded ? 'not applicable' : `rank #${M.rank[pick]} of ${RANK.length}`}{pick === M.rec ? ' · recommended' : pick === M.low ? ' · lowest energy' : ''}</span></h3>
+        <p className="cp-selnm">{r.o.name}</p>
+        {r.excluded && <div className="cp-alert a-bad"><b>Not applicable</b>{r.excluded}</div>}
+        <table className="ws-kv cp-kpi"><tbody>
+          <tr><th>Annual cooling electricity</th><td>{fmt(r.E / 1000, 1)} GWh/yr</td></tr>
+          <tr><th>Annual pPUE (cooling)</th><td>{r.ppue.toFixed(3)}</td></tr>
+          <tr><th>Peak electrical power<small>100 % IT load</small></th><td>{fmt(r.peak / 1000, 2)} MW</td></tr>
+          <tr><th>Water<small>WUE {r.W < 1 ? '0' : r.wue.toFixed(2)} L/kWh</small></th><td>{r.W < 1 ? '0' : `${fmt(r.W / 1000)} k m³/yr`}</td></tr>
+          <tr><th>Peak-day water</th><td>{r.Wday < 1 ? '0' : `${fmt(r.Wday)} m³/day`}</td></tr>
+          <tr><th>Running cost</th><td>{fmt(r.run / 1e6, 2)} M$/yr</td></tr>
+          <tr><th>Initial cost<small>estimate</small></th><td>{fmt(r.capLo / 1e6, 1)}–{fmt(r.capHi / 1e6, 1)} M$</td></tr>
+          <tr><th>CO₂ emissions</th><td>{fmt(r.co2 / 1000, 1)} kt/yr</td></tr>
+          <tr><th>ASHRAE 90.4 MLC<small>{mlc != null ? `max ${mlc.toFixed(2)}` : 'no climate zone: not checked'}</small></th><td className={mlc != null && r.mlc > mlc ? 's-bad' : undefined}>{r.mlc.toFixed(3)}{mlc != null ? (r.mlc <= mlc ? ' ✓' : ' ✕') : ''}</td></tr>
+        </tbody></table>
+
+        <h3 className="ws-rh">Weighted ranking<span>rank · plant ID · score / 100</span></h3>
+        <ol className="cp-rank">{M.order.map((id) => { const x = RES[id];
+          return <li key={id}><button type="button" aria-pressed={pick === id} className={x.excluded ? 'x' : ''} onClick={() => setPick(id)} title={x.o.name}>
+            <Rk M={M} id={id} plain /><Pid M={M} id={id} /><span className="cp-rn">{SH[id]}</span>
+            {x.excluded ? <span className="cp-rx">{x.excluded}</span> : <><span className="cp-rb"><i style={{ width: `${Math.max(2, x.score)}%` }} /></span><span className="cp-rv">{fmt(x.score, 1)}</span></>}</button></li>; })}</ol>
+
+        {v && <><h3 className="ws-rh">Trade-offs<span>rank #1 {nm(v.a)} against rank #2 {nm(v.b)}</span></h3>
+          <table className="ws-kv cp-trade"><tbody>{v.diff.map(([l, d]) => <tr key={l}><th>{l}</th><td className={d == null ? 's-warn' : d < -0.5 ? 's-good' : d > 0.5 ? 's-warn' : undefined}>{pctTxt(d)}</td></tr>)}</tbody></table></>}
+
+        <h3 className="ws-rh">Warnings<span>{notes.length ? `${notes.length} for ${nm(pick)}` : `none for ${nm(pick)}`}</span></h3>
+        {notes.length > 0 ? <ul className="cp-warns">{notes.map((n) => <li key={n}>{n}</li>)}</ul> : <p className="cp-ok">No warnings for the selected plant.</p>}
+      </div>
+      <div className="ws-resf">
+        <button type="button" className="ws-expb" onClick={() => exp('xpdf')}>PDF report</button>
+        <button type="button" className="ws-expb s" onClick={() => exp('xport')}>Excel tables</button>
+      </div>
+    </aside>);
+}
+
+// =====================================================================================================================
+// 6 · console: detailed numerical analysis
+const CTABS = [['table', 'Results table'], ['op', 'Operation'], ['eq', 'Equipment'], ['ec', 'Energy & cost'], ['basis', 'Basis'], ['assume', 'Assumptions'], ['diag', 'Diagnostics']];
+function Console({ st, M, pick, tab, setTab, state, setState }) {
+  const r = st.RES[pick], nd = diagCount(st);
+  const ic = { collapsed: <path d="M3 10l5-5 5 5" />, compact: <path d="M3 6h10M3 10h10" />, expanded: <path d="M3 3h10v10H3z" /> };
+  return (
+    <section className={`ws-con st-${state}`} aria-label="Detailed analysis">
+      <div className="ws-cth">
+        <div className="ws-ctabs" role="tablist" aria-label="Detailed analysis">{CTABS.map(([k, t]) => <button key={k} type="button" role="tab" aria-selected={tab === k && state !== 'collapsed'} className={k === 'diag' && nd ? 'has' : undefined} onClick={() => setTab(k)}>{t}{k === 'diag' && nd ? ` (${nd})` : ''}</button>)}</div>
+        <span className="ws-sp" />
+        {['op', 'eq', 'ec'].includes(tab) && state !== 'collapsed' && <span className="ws-ctst">{M.pid[pick]} {r.o.short}</span>}
+        {state !== 'mobile' && <span className="ws-cst" role="group" aria-label="Console size">{['collapsed', 'compact', 'expanded'].map((k) => <button key={k} type="button" aria-pressed={state === k} onClick={() => setState(k)} title={{ collapsed: 'Collapse', compact: 'Compact', expanded: 'Expand' }[k]} aria-label={`${k} console`}><svg viewBox="0 0 16 16">{ic[k]}</svg></button>)}</span>}
+      </div>
+      {state !== 'collapsed' && <div className="ws-cb">
+        {tab === 'table' && <FullTable st={st} M={M} pick={pick} />}
+        {tab === 'op' && <div className="cp-cv"><Operation st={st} id={pick} /></div>}
+        {tab === 'eq' && <div className="cp-cv"><Equipment st={st} id={pick} /></div>}
+        {tab === 'ec' && <div className="cp-cv"><Energy st={st} id={pick} /></div>}
+        {tab === 'basis' && <Basis st={st} />}
+        {tab === 'assume' && <Assumptions st={st} />}
+        {tab === 'diag' && <Diagnostics st={st} M={M} />}
+      </div>}
+    </section>);
+}
+
+// every result of every plant (the Results sheet of the Excel workbook)
+function FullTable({ st, M, pick }) {
+  const { RES } = st, pay = G('payback');
+  const cols = [['Electricity', 'MWh/yr', (r) => fmt(r.E)], ['Peak power', 'MW', (r) => fmt(r.peak / 1000, 2)], ['pPUE', 'cooling', (r) => r.ppue.toFixed(3)], ['WUE', 'L/kWh', (r) => r.wue.toFixed(3)], ['MLC', 'annual', (r) => r.mlc.toFixed(3)],
+    ['Water', 'm³/yr', (r) => fmt(r.W)], ['Peak day water', 'm³/day', (r) => fmt(r.Wday)], ['CO₂', 't/yr', (r) => fmt(r.co2)], ['Running cost', 'k$/yr', (r) => fmt(r.run / 1e3)], ['Initial cost', 'M$', (r) => `${fmt(r.capLo / 1e6, 1)}–${fmt(r.capHi / 1e6, 1)}`],
+    ['Payback', 'vs air-cooled', (r) => (pay ? pay(r).txt : '–')], ['Chillers', 'MWh/yr', (r) => fmt(r.Ec)], ['Heat-rejection fans', 'MWh/yr', (r) => fmt(r.Ef)], ['Pumps', 'MWh/yr', (r) => fmt(r.Ep)], ['CDU pumps + fan walls', 'MWh/yr', (r) => fmt(r.Et)],
+    ['CO₂ electricity', 't/yr', (r) => fmt(r.co2E)], ['CO₂ water', 't/yr', (r) => fmt(r.co2W)], ['CO₂ refrigerant', 't/yr', (r) => fmt(r.co2R)]];
+  return (<div className="cp-tscroll"><table className="ws-tab cp-full"><thead><tr><th>Rank</th><th>ID</th><th>Plant</th>{cols.map((c) => <th key={c[0]}>{c[0]}<small>{c[1]}</small></th>)}<th>Status</th></tr></thead>
+    <tbody>{M.order.map((id) => { const r = RES[id]; return <tr key={id} className={pick === id ? 'on' : undefined}><td>{M.rank[id] ? `#${M.rank[id]}` : '–'}</td><td>{M.pid[id]}</td><td className="c-sys">{r.o.name}</td>{cols.map((c) => <td key={c[0]}>{c[2](r)}</td>)}<td>{r.excluded || 'applicable'}</td></tr>; })}</tbody></table></div>);
+}
+
+// the case the simulation was run for
 function Basis({ st }) {
-  const { P, WX } = st, C = P.cases, s = WX.station, [LC, AIR] = P.loops;
+  const { P, WX } = st, C2 = P.cases, s = WX.station, [LC, AIR] = P.loops, zone = G('mlcZone')?.(), lim = G('mlcLimTxt')?.();
   const custom = !isNaN(P.dbIn) || !isNaN(P.wbIn), tse = [isFinite(P.tseDay) ? `${fmt(P.tseDay)} m³/day` : '', isFinite(P.tseYr) ? `${fmt(P.tseYr / 1000)} k m³/yr` : ''].filter(Boolean);
   const items = [
-    ['Location', WX.name, s ? `${s.station} · climate zone ${s.zone}` : WX.synthetic ? 'approximate weather' : 'uploaded weather file'],
+    ['Location', WX.name, s ? `${s.station} · WMO ${s.wmo} · elevation ${fmt(s.elev)} m` : WX.synthetic ? 'approximate weather' : 'uploaded weather file'],
+    ['Weather year', `${fmt(WX.T.length)} h · ${fmt(Math.min(...WX.T), 1)} to ${fmt(Math.max(...WX.T), 1)} °C`, s ? `TMYx ${s.period}` : ''],
+    ['Climate zone', zone || '–', lim ? `ASHRAE 90.4 maximum MLC ${lim}` : ''],
+    ['Case A', `${fmt(C2.A.db, 1)} °C db / ${fmt(C2.A.wb, 1)} °C wb`, custom ? 'custom peak values' : 'extreme dry-bulb, coincident wet-bulb'],
+    ['Case B', `${fmt(C2.B.wb, 1)} °C wb / ${fmt(C2.B.db, 1)} °C db`, custom ? 'custom peak values' : 'extreme wet-bulb, coincident dry-bulb'],
     ['IT load', `${fmt(P.Qd / 1000, P.Qd < 10000 ? 1 : 0)} MW`, 'cooling load = IT load'],
     ['Liquid loop', `${fmt(P.lcp * 100)} % · ${fmt(LC.Qs / 1000, 1)} MW`, `${fmt(LC.Ts)} / ${fmt(LC.Tr)} °C supply / return`],
     ['Air loop', `${fmt(P.acp * 100)} % · ${fmt(AIR.Qs / 1000, 1)} MW`, `${fmt(AIR.Ts)} / ${fmt(AIR.Tr)} °C supply / return`],
-    ['Peak condition', `${fmt(C.A.db, 1)} °C db / ${fmt(C.B.wb, 1)} °C wb`, custom ? 'custom peak values' : 'ASHRAE extreme; hottest hours checked'],
-    ['Weather year', `${fmt(WX.T.length)} h · ${fmt(Math.min(...WX.T), 1)} to ${fmt(Math.max(...WX.T), 1)} °C`, s ? `TMYx ${s.period}` : ''],
     ['Operating load', `${fmt(P.lf * 100)} % of design`, 'annual results, pPUE and WUE; peaks at 100 %'],
-    ['TSE limit', tse.length ? tse.join(' · ') : 'No limit', tse.length ? 'water-using systems kept within it' : 'water available as needed']];
-  return (
-    <section className="rx-basis" aria-label="Simulation basis">
-      <b className="rx-bt">Simulation basis</b>
-      <dl>{items.map(([k, v, sub]) => <div key={k}><dt>{k}</dt><dd>{v}{sub && <small>{sub}</small>}</dd></div>)}</dl>
-    </section>);
+    ['TSE limit', tse.length ? tse.join(' · ') : 'No limit', tse.length ? 'water-using plants kept within it' : 'water available as needed']];
+  return <dl className="cp-dl">{items.map(([k, v, sub]) => <div key={k}><dt>{k}</dt><dd>{v}{sub && <small>{sub}</small>}</dd></div>)}</dl>;
 }
-
-function Details({ st, id, back }) {
-  const [tab, setTab] = useState('lv');
-  useEffect(() => setTab('lv'), [id]);
-  const { RES } = st, r = RES[id];
-  const tabs = [['lv', 'Simulation'], ['op', 'Operation'], ['eq', 'Equipment'], ['ec', 'Energy & cost']];
-  return (
-    <div className="rx-panel rx-det" id="rx-det">
-      <button type="button" className="rx-lnk" onClick={back}>Close details</button>
-      <h2>{r.o.name}</h2>
-      <div className="rx-cap">{r.excluded ? `Not applicable: ${r.excluded}` : ''}</div>
-      <div className="rx-tabs" role="tablist">{tabs.map(([k, l]) => <button type="button" key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
-      {tab === 'lv' && <Live st={st} id={id} />}
-      {tab === 'op' && <Operation st={st} id={id} />}
-      {tab === 'eq' && <Equipment st={st} id={id} />}
-      {tab === 'ec' && <Energy st={st} id={id} />}
-    </div>);
+// the engineering values the run used (inputs and model basis), the standards and the model limits
+function Assumptions({ st }) {
+  const { P } = st, W = G('WEIGHTS') || [], ref = (G('REFRIGERANTS') || {})[P.refr];
+  const items = [
+    ['Chillers', `rated COP ${P.copW} water-cooled / ${P.copA} air-cooled (ASHRAE 90.1-2025 Path B, AHRI 551/591); low-lift limit COP ${P.copMax}; variable-speed part-load curve`],
+    ['Heat rejection', `approaches: tower ${P.aCT} K, dry cooler ${P.aDC} K, adiabatic ${P.aAD} K, plate HX ${P.aHX} K; tower cycles ${P.coc}`],
+    ['Fans and pumps', `tower fans ${fmt(P.kCT * 100, 1)} %, dry-cooler fans ${fmt(P.kDC * 100, 1)} %, adiabatic fans ${fmt(P.kAD * 100, 1)} % of heat; pump × motor × VFD ${fmt(P.etaP * 100)} %; fan walls ${fmt(P.dpFWU * 1000)} Pa at ${fmt(P.etaF * 100)} %`],
+    ['Water', 'tower evaporation 0.2 % per K of range (EnergyPlus default; band 0.15–0.27 %) plus blowdown at the cycles of concentration'],
+    ['Carbon', `grid ${(+P.ef).toFixed(3)} kg CO₂/kWh; water supply ${(+P.wkwh).toFixed(2)} kWh/m³; ${ref ? ref.name : P.refr} leak ${fmt(P.leak * 100, 1)} %/yr`],
+    ['Costs', `electricity ${P.tE} $/kWh; water ${P.tW} $/m³; demand ${P.tD} $/kW-month; redundancy ${fmt(P.red * 100)} %; indicative cost rates`],
+    ['Ranking weights', `${W.map((w) => `${w.l} ${w.v}`).join(', ')}; water counts double when TSE is limited`],
+    ['Standards', 'ASHRAE 90.1-2025, ASHRAE 90.4-2025 Table 6.5, AHRI 551/591, ASHRAE 2025 climatic design conditions, ASHRAE 169'],
+    ['Scope', 'cooling plant only: pPUE and WUE exclude UPS and electrical distribution losses; screening-level comparison under the same assumptions, not validated against metered plant data']];
+  return (<div className="cp-assume"><dl className="cp-dl w">{items.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+    <p><a href="#doc" onClick={(e) => { e.preventDefault(); document.getElementById('doc')?.scrollIntoView({ behavior: 'smooth' }); }}>Method and documentation</a> · <a href="../../articles/how-to-use-cooling-plant-selector/">How to use the Cooling Plant Selector</a></p></div>);
 }
-
-function OverviewTab({ st, id }) {
-  const r = st.RES[id], P = st.P;
-  const notes = [...r.warns, r.dryH > 0 ? `Held to the TSE allocation: less water for ${fmt(r.dryH)} h/yr.` : '', r.shortH > 0 ? `Chillers short of capacity when dry: ${fmt(r.shortH)} h/yr (up to ${fmt((r.shortX - 1) * 100)}% over); size them for dry operation.` : ''].filter(Boolean);
-  const svg = useMemo(() => G('schematic')?.(id) || '', [id, st.t]);
-  return (<>
-    {notes.map((n) => <div className="rx-warn" key={n}>{n}</div>)}
-    <div className="rx-kpis">{[[`${fmt(r.E / 1000, 1)} GWh/yr`, 'Electricity'], [`${fmt(r.peak / 1000, 2)} MW`, 'Peak power'], [r.W < 1 ? '0' : `${fmt(r.W / 1000)} k m³/yr`, 'Water'], [r.Wday < 1 ? '0' : `${fmt(r.Wday)} m³/day`, 'Peak day water'], [`${fmt(r.co2 / 1000, 1)} kt/yr`, 'CO₂'], [r.ppue.toFixed(3), 'Annual pPUE (cooling)'], [r.W < 1 ? '0' : `${r.wue.toFixed(2)} L/kWh`, 'Annual WUE']].map(([v, l]) => <div className="rx-kpi" key={l}><div className="rx-kv">{v}</div><div className="rx-kl">{l}</div></div>)}</div>
-    <div className="rx-scroll"><div className="rx-schem" dangerouslySetInnerHTML={{ __html: svg }} /></div>
-    <p className="rx-cap">How each system works: <a href="../../articles/cooling-towers-vs-adiabatic-vs-dry-coolers/">Cooling towers vs adiabatic vs dry coolers</a>. At the usual operating load of {fmt(P.lf * 100)}%.</p>
-  </>);
+function diagCount(st) { const { P, RES, WX } = st; return (P.warnIn?.length || 0) + (WX.synthetic ? 1 : 0) + Object.values(RES).filter((r) => r.excluded).length + Object.values(RES).reduce((s, r) => s + r.warns.length, 0); }
+function Diagnostics({ st, M }) {
+  const { P, RES, DES, WX, RANK } = st, rows = [];
+  (P.warnIn || []).forEach((w) => rows.push(['Input', 'corrected', w, 'warn']));
+  rows.push(['Weather', WX.synthetic ? 'approximate' : 'loaded', `${WX.name}: ${fmt(WX.T.length)} h${WX.station ? `, TMYx ${WX.station.period}` : WX.synthetic ? ', generated from monthly normals' : ', uploaded file'}${WX.note ? ` (read as ${WX.note})` : ''}`, WX.synthetic ? 'warn' : 'ok']);
+  M.order.forEach((id) => { const r = RES[id], d = DES[id];
+    rows.push([`${M.pid[id]} ${SH[id]}`, r.excluded ? 'not applicable' : d.ok ? 'design day met' : 'design day failed', r.excluded || `peak ${fmt(r.peak / 1000, 2)} MW (${r.peakCase === 'year' ? 'hottest hour of the weather year' : `case ${r.peakCase}`})`, r.excluded ? 'bad' : 'ok']);
+    r.warns.forEach((w) => rows.push([`${M.pid[id]} ${SH[id]}`, 'warning', w, 'warn'])); });
+  rows.push(['Ranking', RANK.length ? `${RANK.length} applicable` : 'none applicable', RANK.length ? `top: ${RES[RANK[0]].o.name}` : 'no plant meets every constraint', RANK.length ? 'ok' : 'bad']);
+  rows.push(['Model', 'v2026.12', 'hourly simulation, 7 plants, ASHRAE 90.1-2025 / 90.4 / AHRI 551/591; results computed in this browser', 'ok']);
+  return (<table className="ws-tab cp-diag"><thead><tr><th>Item</th><th>Status</th><th>Detail</th></tr></thead>
+    <tbody>{rows.map(([a, b, c, k], i) => <tr key={i}><td>{a}</td><td className={`s-${k}`}>{b}</td><td>{c}</td></tr>)}</tbody></table>);
 }
-
-function LoopSeg({ act, li, setLi }) {
-  return act.length > 1 ? <span className="lv-seg">{act.map((i) => <button type="button" key={i} aria-pressed={li === i} onClick={() => setLi(i)}>{i ? 'Air' : 'Liquid'}<span className="rx-wide"> loop</span></button>)}</span> : null;
-}
-
-// ---------- live hour: the plant at one hour of the year, animated ----------
-// ---------- simulation: the plant over the year, a month, a day or one hour (drill down from the bar chart) ----------
-const MONL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const RM = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-const RES_L = [['y', 'Year'], ['m', 'Month'], ['d', 'Day'], ['h', 'Hour']];
-
-// timeline under the plant screen: transport buttons, segmented track with labelled ticks, the steps played filled in,
-// a playhead that glides between steps while playing; click or drag to seek, arrow keys / Home / End on the track
-export function Timeline({ N, i, seek, lab, pos, ms, what, play, toggle, stop }) {
-  const tr = useRef(null), go = (k) => { stop(); seek(Math.max(0, Math.min(N - 1, k))); };
-  const at = (e) => { const r = tr.current.getBoundingClientRect(); return Math.floor(((e.clientX - r.left) / r.width) * N); };
-  const x = ((i + 0.5) / N) * 100, ease = play ? `${ms}ms linear` : '160ms ease-out';
-  const key = (e) => { const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
-    if (d) go(i + d); else if (e.key === 'Home') go(0); else if (e.key === 'End') go(N - 1); else if (e.key === ' ') toggle(); else return; e.preventDefault(); };
-  return (
-    <div className="lv-tl2">
-      <div className="lv-tx">
-        <button type="button" className="lv-ib" aria-label="To the start" onClick={() => go(0)}><svg viewBox="0 0 16 16"><path d="M3 3h2v10H3zM13 3v10L6 8z" /></svg></button>
-        <button type="button" className="lv-ib" aria-label={`Previous ${what}`} onClick={() => go(i - 1)}><svg viewBox="0 0 16 16"><path d="M11 3v10L4 8z" /></svg></button>
-        <button type="button" className="lv-play" aria-label={play ? 'Pause' : `Play the ${what}s`} onClick={toggle}>{play ? <svg viewBox="0 0 16 16"><path d="M4 3h3v10H4zM9 3h3v10H9z" /></svg> : <svg viewBox="0 0 16 16"><path d="M5 2.5v11L13.5 8z" /></svg>}</button>
-        <button type="button" className="lv-ib" aria-label={`Next ${what}`} onClick={() => go(i + 1)}><svg viewBox="0 0 16 16"><path d="M5 3v10l7-5z" /></svg></button>
-      </div>
-      <div className="lv-track" ref={tr} role="slider" tabIndex={0} aria-label={`Timeline, ${what}`} aria-valuemin={1} aria-valuemax={N} aria-valuenow={i + 1} aria-valuetext={pos}
-        onKeyDown={key} onPointerDown={(e) => { tr.current.setPointerCapture(e.pointerId); go(at(e)); }} onPointerMove={(e) => { if (e.buttons & 1) go(at(e)); }}>
-        <div className="lv-cells">{Array.from({ length: N }, (_, k) => <i key={k} className={k < i ? 'lv-done' : k === i ? 'lv-now' : ''} />)}</div>
-        <div className="lv-fillb" style={{ width: `${x}%`, transition: `width ${ease}` }} />
-        <div className="lv-head2" style={{ left: `${x}%`, transition: `left ${ease}` }}><span style={{ transform: `translateX(-${x}%)`, transition: `transform ${ease}` }}>{pos}</span></div>
-        <div className="lv-ticks">{Array.from({ length: N }, (_, k) => { const t = lab(k); return t ? <span key={k} style={{ left: `${((k + 0.5) / N) * 100}%` }} className={k === i ? 'lv-on' : ''}>{t}</span> : null; })}</div>
-      </div>
-    </div>);
-}
-
-function Live({ st, id }) {
-  const { P, RES, WX } = st, o = G('OPTIONS').find((x) => x.id === id), r = RES[id], act = loopsOf(P);
-  const n = WX.T.length, hs = 8760 / n, dayOf = (h) => Math.floor((h * hs) / 24), hpd = Math.round(24 / hs);
-  const peakH = r.pk && r.pk.src === 'year' && r.pk.h != null ? r.pk.h : WX.T.indexOf(Math.max(...WX.T)), coldH = WX.T.indexOf(Math.min(...WX.T));
-  const [li, setLi] = useState(act[0] ?? 0), [lvl, setLvl] = useState('y'), [fh, setFh] = useState(peakH), [play, setPlay] = useState(!RM()), [ym, setYm] = useState(RM() ? 11 : 0), [mi, setMi] = useState(0);
-  const ds = fh - (fh % hpd), hod = fh - ds;   // first hour of the focus day, hour of the day
-  useEffect(() => { setFh(peakH); setMi(0); setLvl('y'); setYm(RM() ? 11 : 0); setPlay(!RM()); if (!act.includes(li)) setLi(act[0] ?? 0); }, [id]);
-  useEffect(() => { if (!act.includes(li)) setLi(act[0] ?? 0); }, [st.t]);
-  useEffect(() => { if (!play) return;
-    const tick = lvl === 'y' ? () => setYm((m) => { if (m >= 11) { setPlay(false); return 11; } return m + 1; }) : lvl === 'm' ? () => setFh((x) => { const m = WX.mon[x], ms = WX.mon.indexOf(m), d = Math.floor((x - ms) / hpd); if (d >= MD[m] - 1) { setPlay(false); return x; } return ms + (d + 1) * hpd; })
-      // year: the 12 months, one month a step; month: the days of the month, one day a step; day: the 24 hours; hour: the 60 minutes; all stop at the end
-      : lvl === 'd' ? () => setFh((x) => { if ((x % hpd) >= hpd - 1) { setPlay(false); return x; } return x + 1; })
-      : () => setMi((m) => { if (m >= 59) { setPlay(false); return 59; } return m + 1; });
-    const t = setInterval(tick, lvl === 'y' ? 900 : lvl === 'm' ? 500 : lvl === 'd' ? 700 : 250); return () => clearInterval(t); }, [play, n, lvl]);
-  const L = P.loops[li]; if (!L) return null;
-  const S = r.ser && r.ser[li];
-  // each step shows only itself: year view = month ym, month view = the day of fh; the "so far" panel adds up from the start of the year / month
-  const fm = WX.mon[fh], ms = WX.mon.indexOf(fm), dm = Math.floor((fh - ms) / hpd), dayT = hourTxt(WX, ds).split(',')[0];
-  const all = [...Array(n).keys()];
-  const stepH = lvl === 'y' ? all.filter((h) => WX.mon[h] === ym) : all.filter((h) => dayOf(h) === dayOf(fh));
-  const sofar = lvl === 'y' ? { t: `Year so far · ${ym ? 'Jan–' + MON[ym] : 'Jan'}`, hrs: all.filter((h) => WX.mon[h] <= ym) }
-    : { t: `Month so far · to ${dayT}`, hrs: all.filter((h) => h >= ms && h < ds + hpd) };
-  const step = (dir) => { setPlay(false);
-    if (lvl === 'h') { setFh((fh + dir + n) % n); setMi(0); }
-    else if (lvl === 'd') setFh((fh + dir * hpd + n) % n);
-    else if (lvl === 'm') { const m = (WX.mon[fh] + dir + 12) % 12; setFh(WX.mon.indexOf(m)); } };
-  const period = lvl === 'y' ? 'Typical year' : lvl === 'm' ? MONL[WX.mon[fh]] : lvl === 'd' ? hourTxt(WX, fh).split(',')[0] : `${hourTxt(WX, fh)}–${String((Math.floor(fh * hs) + 1) % 24).padStart(2, '0')}:00`;
-  const clock = hourTxt(WX, fh).replace(/:00$/, `:${String(mi).padStart(2, '0')}`);
-  // switching views opens the step on screen: year on July → month opens July; month on 14 Jul → day opens 14 Jul
-  const pick = (k) => { setPlay(false); setLvl(k); if (k === 'y') { setYm(fm); return; }
-    const b = lvl === 'y' && fm !== ym ? WX.mon.indexOf(ym) : fh; setFh(k === 'h' ? b : b - (b % hpd)); setMi(0); };
-  return (
-    <div className="lv">
-      <div className="lv-head">
-        <span className="lv-seg lv-res">{RES_L.map(([k, l]) => <button type="button" key={k} aria-pressed={lvl === k} onClick={() => pick(k)}>{l}</button>)}</span>
-        <span className="lv-nav">{lvl !== 'y' && <button type="button" aria-label="Previous" onClick={() => step(-1)}>‹</button>}<b>{period}</b>{lvl !== 'y' && <button type="button" aria-label="Next" onClick={() => step(1)}>›</button>}</span>
-        <span className="lv-sp"><LoopSeg act={act} li={li} setLi={setLi} />
-          {(lvl === 'h' || lvl === 'd') && <span className="lv-seg"><button type="button" onClick={() => { setPlay(false); setFh(lvl === 'd' ? peakH - (peakH % hpd) : peakH); setMi(0); }}>Peak<span className="rx-wide"> {lvl === 'd' ? 'day' : 'hour'}</span></button><button type="button" onClick={() => { setPlay(false); setFh(lvl === 'd' ? coldH - (coldH % hpd) : coldH); setMi(0); }}>Coldest<span className="rx-wide"> {lvl === 'd' ? 'day' : 'hour'}</span></button></span>}</span>
-      </div>
-      {lvl === 'h' || lvl === 'd' || !S
-        ? <HourView st={st} o={o} id={id} L={L} li={li} h={fh} S={S} mi={lvl === 'h' ? mi : 0} sofar={lvl === 'd' && S ? { S, from: ds, to: fh, hs } : null} />
-        : <PeriodView st={st} o={o} id={id} L={L} S={S} hrs={stepH} hs={hs} sofar={sofar} ambT={`Worst · ${lvl === 'y' ? MON[ym] : dayT}`} />}
-      <Timeline {...(lvl === 'y' ? { N: 12, i: ym, seek: setYm, lab: (k) => MON[k], pos: MONL[ym], ms: 900, what: 'month' }
-        : lvl === 'm' ? { N: MD[fm], i: dm, seek: (k) => setFh(ms + k * hpd), lab: (k) => (k === 0 || (k + 1) % 5 === 0 ? String(k + 1) : ''), pos: dayT, ms: 500, what: 'day' }
-        : lvl === 'd' ? { N: hpd, i: hod, seek: (k) => setFh(ds + k), lab: (k) => (k % 3 === 0 ? `${String(Math.round(k * hs)).padStart(2, '0')}:00` : ''), pos: hourTxt(WX, fh), ms: 700, what: 'hour' }
-        : { N: 60, i: mi, seek: setMi, lab: (k) => (k % 10 === 0 ? `:${String(k).padStart(2, '0')}` : ''), pos: clock, ms: 250, what: 'minute' })}
-        play={play} stop={() => setPlay(false)}
-        toggle={() => { if (!play && lvl === 'y' && ym === 11) setYm(0); if (!play && lvl === 'm' && dm >= MD[fm] - 1) setFh(ms); if (!play && lvl === 'd' && hod >= hpd - 1) setFh(ds); if (!play && lvl === 'h' && mi >= 59) setMi(0); setPlay(!play); }} />
-    </div>);
-}
-
-// ---------- simulation views: build what the BMS plant screen shows, for one hour or for a period ----------
-const OUT_T = { wcc: 'Cooling tower', hyb: 'Cooling towers', adia: 'Adiabatic coolers', wcdc: 'Dry coolers' };
-const OUT_P = { wcc: 'CT · Cooling tower', hyb: 'CT · Dry coolers + towers', adia: 'AC · Adiabatic coolers', wcdc: 'DC · Dry coolers' };
-const TOWERS = ['wcc', 'hyb'], PADS = ['adia', 'acad'];
-const mhT = (v, u) => `${fmt(v, v < 10 ? 1 : 0)} ${u}`;
-
-function HourView({ st, o, id, L, li, h, S = null, mi = 0, sofar = null }) {
-  const { P, WX } = st, h2 = (h + 1) % WX.T.length, fr = mi / 60, db = WX.T[h] + (WX.T[h2] - WX.T[h]) * fr, wb = WX.Twb[h] + (WX.Twb[h2] - WX.Twb[h]) * fr;
-  // as the annual simulation: with a TSE allocation, the share of the hour without water runs dry; under half the hour wet, the dry state is shown
-  const fa = S && S.fa ? S.fa[h] : 1, hw = G('hourModel')(o, L, db, wb, P), hd = fa < 1 ? G('hourModel')(o, L, db, wb, P, true) : null, hm = hd && fa < 0.5 ? hd : hw;
-  const aw = hw.calc(L.Q), ad = hd ? hd.calc(L.Q) : null, a0 = hm === hd ? ad : aw;
-  const a = ad ? { ...a0, ...Object.fromEntries(['P', 'Pc', 'Pf', 'Pl', 'Pcw', 'Pt', 'Qr', 'Fcw'].map((k) => [k, fa * aw[k] + (1 - fa) * ad[k]])) } : aw;
-  const ff = hm.ff, fc = isFinite(hm.Tout), ac = hm.kind === 'ac', hxOn = fc && ff > 0, chOn = ff < 1, wc = !ac;
-  const tMid = ff >= 1 ? L.Ts : ff > 0 ? Math.min(L.Tr, hm.Tout) : L.Tr;
-  // loop: flow from the heat it carries (IT plus pump and CDU heat) at the design ΔT; speed as the model's VFD (minimum speed floor)
-  const dT = L.Tr - L.Ts, Fl = a0.qL / (4.18 * dT), spd = 100 * Math.max(P.minPump || 0, Math.min(1, L.Q / (L.Qs || L.Qd)));
-  const T = { ret: L.Tr, mid: fc ? tMid : null, sup: L.Ts }, F = { loop: Fl };
-  if (wc) {   // condenser water: P-2 flow as the model (design range at the reference heat, VFD speed); HX-1 balanced with the loop flow,
-    // which is the model's approach rule (water leaves HX-1 at loop return − approach), the rest to the condensers; all of it through HX-1 in full free cooling
-    const Fcw = a.Fcw, cwS = hm.ecw, Qhx = hxOn ? a0.qL * Math.min(1, ff) : 0;
-    const Fhx = hxOn ? (chOn ? Math.min(Fl, Fcw * 0.95) : Fcw) : 0, Fc = chOn ? Fcw - Fhx : 0;
-    Object.assign(F, { cw: Fcw, cwHX: Fhx, cwCond: Fc });
-    Object.assign(T, { cwS, cwHX: Fhx > 0 ? cwS + Qhx / (4.18 * Fhx) : null, cwCond: Fc > 0 ? cwS + (a.Qr - Qhx) / (4.18 * Fc) : null, cwMix: cwS + a.Qr / (4.18 * Fcw) });
-  }
-  const mk = (fa * (G('waterKgH')?.(o, aw.Qw, db, wb, P, hw.wet) || 0)) / 1000, coc = P.coc || 4, tw = TOWERS.includes(id);
-  const water = tw || PADS.includes(id) ? { make: mk, evap: tw ? (mk * (coc - 1)) / coc : mk, blow: tw ? mk / coc : 0 } : null;
-  if (water) Object.assign(water, { mkT: mhT(water.make, 'm³/h'), evT: mhT(water.evap, 'm³/h'), blT: mhT(water.blow, 'm³/h') });
-  const cwOn = wc && (hxOn || chOn), fanOn = a.Pf > 0, mode = ff >= 1 ? 'Free cooling' : ff > 0 ? 'Partial free cooling' : 'Chillers only';
-  const panels = [
-    { t: 'System mode', rows: [['Mode', mode], fc && [ac ? 'Free cooling V-1' : 'Free cooling HX-1', hxOn ? 'ON' : 'OFF', hxOn], ['Chiller bypass V-2', chOn ? 'closed' : 'open', !chOn],
-      wc && fc && ['Valve V-3 (HX-1)', hxOn ? 'open' : 'closed', hxOn], wc && ['Valve V-4 (chillers)', chOn ? 'open' : 'closed', chOn], wc && ['Valve V-6 (evaporator)', chOn ? 'open' : 'closed', chOn],
-      id === 'hyb' && ['Bypass V-5 (towers)', hm.wet > 0 ? 'closed' : 'open', !(hm.wet > 0)], fa < 1 && ['Water (TSE)', `${fmt(fa * 100)} % of the hour`, fa > 0]] },
-    { t: 'Plant points', rows: [['Plant power', `${fmt(a.P / 1000, 2)} MW`], ['kW / kW', fmt(a.P / L.Q, 3)], ['pPUE', fmt(1 + a.P / L.Q, 3)], [L.name === 'Air' ? 'Fan walls' : 'CDU pumps', `${fmt(a.Pt)} kW`]] },
-    sofar && (() => { const { S, from, to, hs } = sofar; let e = 0, w = 0; for (let i = from; i <= to; i++) { e += S.P[i]; w += S.W[i]; }
-      return { t: `Day so far · to ${String(Math.floor(to * hs) % 24 + 1).padStart(2, '0')}:00`, rows: [['Electricity', `${fmt((e * hs) / 1000, 1)} MWh`], water && ['Water', `${fmt((w * hs) / 1000, 1)} m³`]] }; })(),
-    { t: 'CH · Chillers', rows: [['Status', chOn ? 'ON' : 'OFF', chOn], ['Running', `${chOn ? a.nOn : 0} / ${hm.N}`], ['Compressors', `${fmt(a.Pc / 1000, 2)} MW`], ac && chOn && ['Condensing', `${fmt(hm.Tc, 1)} °C`]] },
-    wc ? { t: OUT_P[id], rows: [...(id === 'hyb' ? [['Dry coolers', hm.dShare > 0 ? 'ON' : 'OFF', hm.dShare > 0], ['Cooling towers', hm.wet > 0 ? 'ON' : 'OFF', hm.wet > 0]] : [['Status', fanOn ? 'ON' : 'OFF', fanOn]]), ['Fans', `${fmt(a.Pf / 1000, 2)} MW`], water && ['Evaporation', water.evT], water && tw && ['Blowdown', water.blT], water && ['Make-up', water.mkT]] }
-      : fc && { t: 'DC · Dry coolers', rows: [['Status', hxOn ? 'ON' : 'OFF', hxOn], ['Fans', `${fmt(a.Pf / 1000, 2)} MW`]] },
-    ac && water && { t: 'Chiller pads', rows: [['Pads', hm.wet ? 'wet' : 'dry', hm.wet > 0], ['Pad water', water.mkT]] },
-    { t: 'P-1 · Loop pump', rows: [['Status', 'ON', true], ['Speed', `${fmt(spd)} %`], ['Flow', `${fmt(Fl)} L/s`], ['Power', `${fmt(a.Pl)} kW`]] },
-    wc && { t: 'P-2 · Condenser pump', rows: [['Status', cwOn ? 'ON' : 'OFF', cwOn], ['Flow', `${fmt(F.cw)} L/s`], ['Power', `${fmt(a.Pcw)} kW`]] }].filter(Boolean);
-  const v = { kind: ac ? 'ac' : 'wc', id, fc, air: L.name === 'Air', hallT: `${L.name === 'Air' ? 'Fan walls' : 'CDUs'} · ${fmt(L.Q / 1000, 1)} MW`, outT: OUT_T[id] || '',
-    ambT: 'Ambient', amb: { db, wb }, hxOn, chOn, cbOn: !chOn, byOn: fc && !hxOn, cwOn, fanOn, wet: hm.wet > 0, dcOn: hm.dShare > 0, twOn: hm.wet > 0, T, F, tc: ac ? hm.Tc : null, water, panels };
-  return <BmsPlant v={v} />;
-}
-
-function PeriodView({ st, o, id, L, S, hrs, hs, sofar, ambT }) {
-  const { P, WX } = st;
-  const z = { E: 0, Ec: 0, Ef: 0, W: 0, fr: 0, pa: 0, me: 0, nS: 0, nMax: 0, db: -99, wb: -99, to: 0, toN: 0, cw: 0, cwN: 0 };
-  for (const h of hrs) { z.E += S.P[h]; z.Ec += S.Pc[h]; z.Ef += S.Pf[h]; z.W += S.W[h]; const m = S.md[h]; if (m === 0) z.fr++; else if (m === 1) z.pa++; else if (m === 2) z.me++;
-    z.nS += S.nOn[h]; if (S.nOn[h] > z.nMax) z.nMax = S.nOn[h]; z.db = Math.max(z.db, WX.T[h]); z.wb = Math.max(z.wb, WX.Twb[h]);
-    if (m < 2 && isFinite(S.to[h])) { z.to += S.to[h]; z.toN++; } if (m >= 1 && m < 255 && isFinite(S.cw[h])) { z.cw += S.cw[h]; z.cwN++; } }
-  const k = hrs.length || 1, H = hrs.length * hs, E = (z.E * hs) / 1000, Ec = (z.Ec * hs) / 1000, Ef = (z.Ef * hs) / 1000, Wm = (z.W * hs) / 1000;
-  const fr = z.fr * hs, pa = z.pa * hs, me = z.me * hs, hm0 = G('hourModel')(o, L, WX.T[hrs[0]], WX.Twb[hrs[0]], P), fc = isFinite(hm0.Tout), ac = hm0.kind === 'ac', wc = !ac;
-  const hxOn = fc && fr + pa > 0, chOn = pa + me > 0, cwOn = wc && (hxOn || chOn), tw = TOWERS.includes(id), coc = P.coc || 4;
-  const mwh = (v) => (v >= 100 ? `${fmt(v)} MWh` : `${fmt(v, 1)} MWh`), hh = (v) => `${fmt(v)} h`;
-  // same panels and rows as the hour view, with the period's figures: equipment status (worst case: ON if it ran at all) with its hours
-  const on = (x, h) => (x ? `ON · ${hh(h)}` : 'OFF'), op = (x, h) => (x ? `open · ${hh(h)}` : 'closed');
-  let fanH = 0, wetH = 0, nF = 0, Fcw = 0, Pcw = 0, Pl = 0, Pt = 0;
-  for (const h of hrs) { if (S.Pf[h] > 0) fanH++; if (S.W[h] > 0) wetH++; const m = S.md[h];
-    const c = G('hourModel')(o, L, WX.T[h], WX.Twb[h], P).calc(L.Q); Pl += c.Pl; Pt += c.Pt;   // pump figures from the model (not kept in the hourly series)
-    if (wc && m <= 2) { Fcw += c.Fcw; Pcw += c.Pcw; nF++; } }
-  fanH *= hs; wetH *= hs; const cwH = nF * hs;
-  const Fl = L.Q / (4.18 * (L.Tr - L.Ts)), Qh = (L.Q * H) / 1000, spd = 100 * Math.max(P.minPump || 0, Math.min(1, L.Q / (L.Qs || L.Qd)));
-  const water = tw || PADS.includes(id) ? { make: Wm, evap: tw ? (Wm * (coc - 1)) / coc : Wm, blow: tw ? Wm / coc : 0 } : null;
-  if (water) Object.assign(water, { mkT: `${fmt(water.make)} m³`, evT: `${fmt(water.evap)} m³`, blT: `${fmt(water.blow)} m³` });
-  const mode = fr >= H ? 'Free cooling' : me >= H ? 'Chillers only' : pa >= H ? 'Partial free cooling' : 'Mixed';
-  const panels = [
-    { t: 'System mode', rows: [['Mode', mode], ['Free cooling', hh(fr)], ['Partial', hh(pa)], ['Chillers only', hh(me)],
-      fc && [ac ? 'Free cooling V-1' : 'Free cooling HX-1', on(hxOn, fr + pa), hxOn], ['Chiller bypass V-2', op(fr > 0, fr), fr > 0],
-      wc && fc && ['Valve V-3 (HX-1)', op(hxOn, fr + pa), hxOn], wc && ['Valve V-4 (chillers)', op(chOn, pa + me), chOn], wc && ['Valve V-6 (evaporator)', op(chOn, pa + me), chOn],
-      id === 'hyb' && ['Bypass V-5 (towers)', op(cwH - wetH > 0, Math.max(0, cwH - wetH)), cwH - wetH > 0]] },
-    { t: 'Plant points', rows: [['Electricity', mwh(E)], ['kW / kW (avg)', fmt(E / (Qh || 1), 3)], ['pPUE', fmt(1 + E / (Qh || 1), 3)], [L.name === 'Air' ? 'Fan walls' : 'CDU pumps', mwh((Pt * hs) / 1000)]] },
-    { t: 'CH · Chillers', rows: [['Status', on(chOn, pa + me), chOn], ['Running', chOn ? `avg ${fmt(z.nS / k, 1)}, max ${fmt(z.nMax)} / ${hm0.N}` : `0 / ${hm0.N}`], ['Compressors', mwh(Ec)]] },
-    wc ? { t: OUT_P[id], rows: [...(id === 'hyb' ? [['Dry coolers', on(cwOn, cwH), cwOn], ['Cooling towers', on(wetH > 0, wetH), wetH > 0]] : [['Status', on(fanH > 0, fanH), fanH > 0]]),
-        ['Fans', mwh(Ef)], water && ['Evaporation', water.evT], water && tw && ['Blowdown', water.blT], water && ['Make-up', water.mkT]] }
-      : fc && { t: 'DC · Dry coolers', rows: [['Status', on(hxOn, fr + pa), hxOn], ['Fans', mwh(Ef)]] },
-    ac && water && { t: 'Chiller pads', rows: [['Pads', wetH > 0 ? `wet · ${hh(wetH)}` : 'dry', wetH > 0], ['Pad water', water.mkT]] },
-    { t: 'P-1 · Loop pump', rows: [['Status', 'ON', true], ['Speed', `${fmt(spd)} %`], ['Flow', `${fmt(Fl)} L/s`], ['Energy', mwh((Pl * hs) / 1000)]] },
-    wc && { t: 'P-2 · Condenser pump', rows: [['Status', on(cwOn, cwH), cwOn], ['Flow (avg)', `${fmt(nF ? Fcw / nF : 0)} L/s`], ['Energy', mwh((Pcw * hs) / 1000)]] }].filter(Boolean);
-  if (sofar) { let e = 0, w = 0; for (const h of sofar.hrs) { e += S.P[h]; w += S.W[h]; }
-    panels.splice(2, 0, { t: sofar.t, rows: [['Electricity', mwh((e * hs) / 1000)], water && ['Water', `${fmt((w * hs) / 1000)} m³`]].filter(Boolean) }); }
-  const T = { ret: L.Tr, sup: L.Ts, mid: fc && z.toN ? Math.min(L.Tr, z.to / z.toN) : null, cwS: wc && z.cwN ? z.cw / z.cwN : null };
-  const v = { kind: ac ? 'ac' : 'wc', id, fc, air: L.name === 'Air', hallT: `${L.name === 'Air' ? 'Fan walls' : 'CDUs'} · ${fmt(L.Q / 1000, 1)} MW`, outT: OUT_T[id] || '',
-    ambT, amb: { db: z.db, wb: z.wb }, hxOn, chOn, cbOn: fr > 0, byOn: fc && me > 0, cwOn, fanOn: Ef > 0, wet: Wm > 0.5,
-    T, F: { loop: Fl }, tc: null, water, panels };
-  return <BmsPlant v={v} />;
-}
-
-// ---------- operation: hours, months, every hour ----------
-function Operation({ st, id }) {
-  const { P, RES, WX } = st, r = RES[id], o = G('OPTIONS').find((x) => x.id === id), act = loopsOf(P);
-  const [li, setLi] = useState(act[0] ?? 0);
-  useEffect(() => { if (!act.includes(li)) setLi(act[0] ?? 0); }, [id, st.t]);
-  const sc = 8760 / WX.T.length, drv = DRV[id] === 'wb' ? 'wet-bulb' : 'dry-bulb', k = DRV[id] === 'wb' ? 'Wb' : 'Db';
-  const months = MON.map((m, i) => [r.mFree[li][i] * sc, r.mPart[li][i] * sc, r.mMech[li][i] * sc]);
-  const ffs = useMemo(() => { const L = P.loops[li]; return L ? WX.T.map((t, h) => G('hourModel')(o, L, t, WX.Twb[h], P).ff) : []; }, [id, st.t, li]);
-  const cv = useRef(null);
-  useEffect(() => {
-    const c = cv.current; if (!c) return; const x = c.getContext('2d'), cs = getComputedStyle(c), col = [cs.getPropertyValue('--lv-mech'), cs.getPropertyValue('--lv-part'), cs.getPropertyValue('--lv-free')];
-    x.clearRect(0, 0, c.width, c.height); ffs.forEach((f, h) => { const hr = Math.floor(h * sc); x.fillStyle = col[f >= 1 ? 2 : f > 0 ? 1 : 0]; x.fillRect(Math.floor(hr / 24) * 2, (hr % 24) * 6, 2, 6 * Math.max(1, sc)); });
-  }, [ffs]);
-  return (<>
-    <table className="rx-t"><thead><tr><th>Loop</th><th className="rx-n">Free cooling</th><th className="rx-n">Partial</th><th className="rx-n">Chillers only</th><th className="rx-n">Chiller run</th></tr></thead>
-      <tbody>{act.map((i) => { const t = r.thr[i], on = r.part[i] + r.mech[i]; return (
-        <tr key={i}><td>{i ? 'Air' : 'Liquid'}<small>{P.loops[i].Ts}/{P.loops[i].Tr} °C</small></td>
-          <td className="rx-n">{fmt(r.free[i])}{r.free[i] > 0 && t['f' + k] != null && <small>up to {fmt(t['f' + k], 1)} °C {drv}</small>}</td>
-          <td className="rx-n">{fmt(r.part[i])}</td>
-          <td className="rx-n">{fmt(r.mech[i])}{r.mech[i] > 0 && t['m' + k] != null && r.free[i] + r.part[i] > 0 && <small>from {fmt(t['m' + k], 1)} °C {drv}</small>}</td>
-          <td className="rx-n">{fmt(r.chU[i])}{on > 0 && <small>average {fmt(r.chU[i] / on, 1)} units on</small>}</td></tr>); })}</tbody></table>
-    <p className="rx-cap">Hours per year at the usual operating load ({fmt(P.lf * 100)}%); chiller run in unit-hours per year. Temperatures: outdoor {drv} at the hottest free-cooling hour and the coolest chillers-only hour.</p>
-    <div className="rx-sub"><b>Operation by month</b><LoopSeg act={act} li={li} setLi={setLi} /><span className="lv-key"><i className="lv-k-free" />Free cooling<i className="lv-k-part" />Partial<i className="lv-k-mech" />Chillers only</span></div>
-    <svg className="rx-month" viewBox="0 0 960 230" role="img" aria-label="Operating hours by month">
-      {[0, 200, 400, 600].map((v) => <g key={v}><line x1="44" x2="956" y1={200 - v * 0.25} y2={200 - v * 0.25} className="lv-div" strokeWidth="1" /><text x="38" y={204 - v * 0.25} className="lv-sub" textAnchor="end">{v}</text></g>)}
-      {months.map(([f, p, m], i) => { const x = 54 + i * 75.5, y0 = 200, hf = f * 0.25, hp = p * 0.25, hmh = m * 0.25; return (
-        <g key={i}><rect x={x} width="58" y={y0 - hf} height={hf} fill="var(--lv-free)" /><rect x={x} width="58" y={y0 - hf - hp} height={hp} fill="var(--lv-part)" /><rect x={x} width="58" y={y0 - hf - hp - hmh} height={hmh} fill="var(--lv-mech)" />
-          <text x={x + 29} y="222" className="lv-sub" textAnchor="middle">{MON[i]}</text></g>); })}
-    </svg>
-    <div className="rx-sub"><b>Every hour of the year</b></div>
-    <div className="lv"><canvas ref={cv} className="lv-heat" width="730" height="144" aria-label="Operating mode for every hour of the year" /></div>
-    <p className="rx-cap">Days left to right (January to December); hours of the day top (00:00) to bottom (23:00).</p>
-  </>);
-}
-
-function Equipment({ st, id }) {
-  const { P, RES, DES, WX } = st, r = RES[id], d = DES[id], pp = (r.pk && r.pk.parts) || [0, 0, 0, 0];
-  const when = r.pk.src === 'year' ? `${hourTxt(WX, r.pk.h)} (hottest hour of the weather year)` : `Design case ${r.pk.src} (${r.pk.src === 'A' ? 'extreme dry-bulb' : 'extreme wet-bulb'})`;
-  return (<>
-    <table className="rx-t"><thead><tr><th>Loop</th><th>Equipment</th><th className="rx-n">Installed</th></tr></thead><tbody>
-      {d.units.map((u) => { const i = u.loop === 'Air' ? 1 : 0; return <tr key={'c' + u.loop}><td>{i ? 'Air' : 'Liquid'}<small>{P.loops[i].Ts}/{P.loops[i].Tr} °C</small></td><td>{u.kind === 'ac' ? 'Air-cooled' : 'Water-cooled'} chillers</td><td className="rx-n">{u.N} duty + 1 standby × {fmt(u.unit)} kW<small>{fmt(r.chMax[i])} running at peak</small></td></tr>; })}
-      {['acc', 'acad'].includes(id) ? <tr><td>Both</td><td>{HR[id]}</td><td className="rx-n">part of the chillers</td></tr>
-        : P.loops.map((L, i) => { const q = P.des?.[id]?.[L.name]; return q && (L.Q > 0 || L.Qd > 0) ? <tr key={'h' + i}><td>{i ? 'Air' : 'Liquid'}</td><td>{HR[id]}</td><td className="rx-n">{fmt(q.Qr / 1000, 1)} MW<small>heat rejected at design</small></td></tr> : null; })}
-    </tbody></table>
-    <div className="rx-sub"><b>Peak hour</b></div>
-    <p className="rx-cap">{when}: {fmt(r.pk.db, 1)} °C dry-bulb, {fmt(r.pk.wb, 1)} °C wet-bulb, 100% IT load</p>
-    <table className="rx-t"><tbody>{[['Chiller compressors', pp[0]], ['Heat-rejection fans', pp[1]], ['Pumps', pp[2]], ['CDU pumps + fan walls', pp[3]]].map(([l, v]) => <tr key={l}><td>{l}</td><td className="rx-n">{fmt(v / 1000, 2)} MW</td></tr>)}
-      <tr className="rx-tot"><td>Total</td><td className="rx-n">{fmt(pp.reduce((a, b) => a + b, 0) / 1000, 2)} MW</td></tr></tbody></table>
-  </>);
-}
-
-function Energy({ st, id }) {
-  const r = st.RES[id], P = st.P, m = G('mlcLim')?.();
-  const rows = [['Chiller compressors', `${fmt(r.Ec)} MWh/yr`], ['Heat-rejection fans', `${fmt(r.Ef)} MWh/yr`], ['Pumps', `${fmt(r.Ep)} MWh/yr`], ['CDU pumps + fan walls', `${fmt(r.Et)} MWh/yr`],
-    ['Annual pPUE (cooling)', r.ppue.toFixed(3)], ['Annual MLC', `${r.mlc.toFixed(3)}${m != null ? (r.mlc <= m ? ' (meets 90.4)' : ` (exceeds 90.4 max ${m.toFixed(2)})`) : ' (no climate zone for this weather file: 90.4 limit not checked)'}`],
-    ['Water', G('wTxt')?.(r) ?? `${fmt(r.W)} m³/yr`], ['CO₂: electricity / water / refrigerant', `${fmt(r.co2E)} / ${fmt(r.co2W)} / ${fmt(r.co2R)} t/yr`]];
-  const cost = [['Initial cost (estimate)', G('costTxt')?.(r)], ['Running cost', G('runTxt')?.(r)], ['Payback vs air-cooled', G('payback')?.(r)?.txt]];
-  return (
-    <div className="rx-two">
-      <div><div className="rx-sub"><b>Energy, water and carbon</b></div><table className="rx-t"><tbody>{rows.map(([l, v]) => <tr key={l}><td>{l}</td><td className="rx-n">{v}</td></tr>)}</tbody></table></div>
-      <div><div className="rx-sub"><b>Cost</b></div><table className="rx-t"><tbody>{cost.map(([l, v]) => <tr key={l}><td>{l}</td><td className="rx-n">{v}</td></tr>)}</tbody></table>
-        <p className="rx-cap">Electricity {P.tE} $/kWh · water {P.tW} $/m³ · demand {P.tD} $/kW-month. Initial cost excludes building works, electrical and controls.</p></div>
-    </div>);
-}
-

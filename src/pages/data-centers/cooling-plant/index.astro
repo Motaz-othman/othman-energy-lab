@@ -1,7 +1,11 @@
 ---
-// Cooling Plant Selector: the checked plain-JavaScript tool (public/data-centers/cooling-plant/js) with React islands
-// for the results (cards, details, live hour schematic, hourly heat map). Scripts are kept as they are (is:inline).
+// Cooling Plant Selector: engineering workspace (same suite as the Data Hall Airflow Simulation).
+// The checked plain-JavaScript tool (public/data-centers/cooling-plant/js: inputs, model run, PDF / Excel) is kept as it is
+// (scripts is:inline, every input id unchanged); the static shell below holds the header, toolbar and configuration panel,
+// and the React island draws the viewport, the results panel and the console from the tool's state (oel:run event).
+// public/data-centers/cooling-plant/js/workspace.js runs the shell: status, section summaries, panels, phone workspaces.
 import ResultsApp from '../../../components/ResultsApp.jsx';
+const chev = '<svg class="ws-dd" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg>';
 ---
 <!DOCTYPE html>
 <html lang="en" class="eng">
@@ -9,12 +13,12 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
 <!-- Analytics (GA4 + Vercel): production host only, see /shared/js/analytics.js -->
 <script is:inline async src="/shared/js/analytics.js"></script>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Compare data center cooling plants by city · Othman Energy Lab</title>
 <meta name="description" content="Compare seven data center cooling plants hour by hour over a city’s measured weather year: energy, pPUE and ASHRAE 90.4 MLC, peak power, water, CO₂ and cost.">
 <link rel="icon" href="../../shared/img/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="../../shared/img/apple-touch-icon.png">
-<meta name="theme-color" content="#0f1b2d">
+<meta name="theme-color" content="#101b2b">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Othman Energy Lab">
 <meta property="og:title" content="Compare data center cooling plants by city · Othman Energy Lab">
@@ -26,224 +30,306 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
 <meta property="og:image:alt" content="Cooling Plant Selector: plant simulation screen of a water-cooled plant with cooling tower, HX-1 free cooling, chillers and pumps">
 <link rel="canonical" href="https://www.oenergylab.com/data-centers/cooling-plant/">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- workspace font, not render-blocking: the layout is fixed, the system font shows until it arrives -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap"></noscript>
 <link rel="stylesheet" href="../../shared/css/base.css">
 <link rel="stylesheet" href="../../shared/css/theme-eng.css?v=9">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="workspace.css?v=1">
 <meta name="author" content="Mutaz Othman">
 <script is:inline type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","name":"Cooling Plant Selector","url":"https://www.oenergylab.com/data-centers/cooling-plant/","description":"Compare seven data center cooling plants hour by hour over a city’s measured weather year: energy, pPUE and ASHRAE 90.4 MLC, peak power, water, CO₂ and cost.","applicationCategory":"EngineeringApplication","applicationSubCategory":"Data center cooling plant comparison (hourly energy simulation)","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"creator":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"author":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Data Centers","item":"https://www.oenergylab.com/data-centers/"},{"@type":"ListItem","position":3,"name":"Cooling Plant Selector","item":"https://www.oenergylab.com/data-centers/cooling-plant/"}]}]}</script>
 </head>
-<body class="wide">
+<body class="wide cpw-page">
 <header class="sitebar" data-root="../../" data-page="data-centers"></header>
 <div class="pagehead">
   <nav class="crumbs" aria-label="Breadcrumb"><a href="../../">Home</a> / <a href="../">Data Centers</a> / Cooling Plant Selector</nav>
   <h1>Cooling Plant Selector</h1>
 </div>
-<main class="layout stack">
-<div class="casebar" id="casebar">
-  <span class="cbtitle">Input data</span>
-  <span class="imode" role="group" aria-label="Input detail"><button type="button" id="modeQ" aria-pressed="true">Quick</button><button type="button" id="modeA" aria-pressed="false">Advanced</button></span>
-  <span class="cbact"><button type="button" class="link runb" id="runSim">Run simulation</button><button type="button" class="link intog" id="intog" aria-expanded="true" aria-controls="inputs">Hide inputs</button><span class="rptwrap"><button type="button" class="link rptbtn" id="rptBtn" aria-haspopup="menu" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>Report<span class="caret" aria-hidden="true"></span></button><span class="rptmenu" id="rptMenu" role="menu" hidden><button type="button" role="menuitem" class="link" id="xpdf" title="Open a print-ready report and save it as PDF"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>PDF report</button><button type="button" role="menuitem" class="link" id="xport" title="Download every results table as an Excel workbook"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>Excel tables</button></span></span></span>
+<main class="layout stack cpw-host">
+<div class="cpw" id="cpw" data-mtab="compare">
+
+  <!-- 1 · application header -->
+  <header class="ws-head">
+    <div class="ws-brand"><a href="/" class="cp-bfull">Othman Energy Lab</a><a href="/" class="cp-bshort" aria-label="Othman Energy Lab home">OEL</a><i aria-hidden="true"></i><span>Cooling Plant Selector</span></div>
+    <nav class="ws-hnav" aria-label="Application">
+      <span class="ws-menu" id="cpHelp">
+        <button type="button" class="ws-mb cp-help" aria-haspopup="menu" aria-expanded="false"><span class="cp-mtxt">Help</span><svg class="cp-burger" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+        <span class="ws-pop r" role="menu" hidden>
+          <span class="ws-mh cp-monly">Export</span>
+          <button type="button" role="menuitem" class="cp-monly" data-click="xpdf">PDF report <em>print-ready</em></button>
+          <button type="button" role="menuitem" class="cp-monly" data-click="xport">Excel tables <em>.xlsx</em></button>
+          <hr class="cp-monly">
+          <a role="menuitem" href="../../articles/how-to-use-cooling-plant-selector/">How to use the Cooling Plant Selector <em>article</em></a>
+          <a role="menuitem" href="#doc" data-doc>Method and documentation</a>
+          <button type="button" role="menuitem" data-console="assume">Assumptions and limitations</button>
+          <button type="button" role="menuitem" data-console="diag">Diagnostics</button>
+          <hr>
+          <a role="menuitem" href="../benchmarks/">Cooling Plant Benchmarks <em>33 cities</em></a>
+          <a role="menuitem" href="../low-carbon-cooling/">Low-Carbon Cooling Selector</a>
+          <a role="menuitem" href="../airflow-simulation/">Data Hall Airflow Simulation</a>
+          <hr>
+          <button type="button" role="menuitem" class="cp-donly" data-layout="reset">Reset workspace layout</button>
+          <a role="menuitem" href="../">Data center tools</a>
+        </span>
+      </span>
+      <a class="ws-exit" href="../">Exit workspace</a>
+    </nav>
+  </header>
+
+  <!-- 2 · toolbar: location, input level, units, status, export, run -->
+  <div class="ws-tb" id="cptb">
+    <span class="cp-loc"><label class="ws-tl cp-loclbl" for="city">City</label><select id="city" class="ws-sel cp-city"></select><button type="button" class="ws-mb cp-wxf" id="cpWxf" hidden title="Uploaded weather file: change it in Site and weather"><span class="ws-tl">Weather file</span><b></b></button></span>
+    <span class="cp-modes" id="cpModes"><span class="ws-seg imode" role="group" aria-label="Input detail"><button type="button" id="modeQ" aria-pressed="true">Quick</button><button type="button" id="modeA" aria-pressed="false">Advanced</button></span><span data-units-here></span></span>
+    <button type="button" class="ws-status s-run" id="cpStatus" disabled aria-live="polite"><i aria-hidden="true"></i><b>Loading weather year</b><span></span></button>
+    <span class="ws-sp"></span>
+    <span class="rptwrap ws-menu"><button type="button" class="ws-mb rptbtn" id="rptBtn" aria-haspopup="menu" aria-expanded="false">Export<Fragment set:html={chev} /></button><span class="rptmenu ws-pop r" id="rptMenu" role="menu" hidden><span class="ws-mh">Engineering report</span><button type="button" role="menuitem" id="xpdf" title="Open a print-ready report and save it as PDF">PDF report <em>print-ready</em></button><button type="button" role="menuitem" id="xport" title="Download every results table as an Excel workbook">Excel tables <em>.xlsx</em></button></span></span>
+    <button type="button" class="ws-run runb" id="runSim"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2v12l10-6z"/></svg>Run</button>
+  </div>
+
+  <div class="ws-body">
+  <!-- 3 · configuration (every input of the tool, in numbered sections) -->
+  <div class="incol">
+  <aside class="card ws-cfg" id="inputs" aria-label="Configuration">
+    <div class="ws-ph"><h2>Configuration</h2><span class="ws-phs" id="cpChg"></span>
+      <button type="button" class="cp-i" data-tip="Default: engineering value. A bar marks a value changed by you; a dot on a section header marks a section with changes. Blank fields marked auto take the city’s weather and grid data. ⓘ beside a field: meaning, typical range and source." aria-label="About the configuration panel">i</button>
+      <button type="button" class="link intog ws-ib" id="intog" aria-expanded="true" aria-controls="inputs" title="Collapse or show the configuration panel">Hide inputs</button></div>
+    <div class="cp-mset" id="cpMset"></div>
+    <p class="qnote" id="qnote">Quick mode · equipment efficiencies, heat rejection, pumps, refrigerant and grid factors use engineering defaults. <button type="button" class="qlink">Show advanced</button></p>
+    <p class="ilegend"><span class="lg lg-def">Default</span> engineering value · <span class="lg lg-chg">Changed</span> by you · <span class="lg lg-auto">auto</span> filled from the city’s weather and grid data · <span class="lg lg-i">i</span> meaning, range and source</p>
+    <div class="itabs" role="tablist"><button type="button" role="tab" id="itab-site" aria-controls="ip-site" aria-selected="true">Site & weather</button><button type="button" role="tab" id="itab-hall" aria-controls="ip-hall" aria-selected="false">Data hall</button><button type="button" role="tab" id="itab-loops" aria-controls="ip-loops" aria-selected="false">Loops</button><button type="button" role="tab" id="itab-water" aria-controls="ip-water" aria-selected="false">Water (TSE)</button><button type="button" role="tab" id="itab-equip" aria-controls="ip-equip" aria-selected="false" hidden>Equipment</button><button type="button" role="tab" id="itab-env" aria-controls="ip-env" aria-selected="false" hidden>Environmental impact</button><button type="button" role="tab" id="itab-cost" aria-controls="ip-cost" aria-selected="false">Costs</button></div>
+    <div class="ws-cfgb">
+
+    <details class="ws-sec cps" id="sec-site" data-sec="site" open>
+      <summary><span class="ws-chev"></span><span class="ws-secn"></span><span class="ws-sect">Site and weather<i class="cps-chg" title="Changed values"></i></span><span class="ws-secs" data-sum="site"></span></summary>
+      <div class="ws-secb">
+      <div class="ipanel isite" id="ip-site" role="tabpanel" aria-labelledby="itab-site">
+        <div class="fr cp-src"><span class="cp-lbl">Weather source</span><span class="tabs ws-seg"><button type="button" id="tabCity" class="on">City</button><button type="button" id="tabFile">Weather file</button></span></div>
+        <div id="cityPane" class="cp-citypane"></div>
+        <div id="filePane" hidden>
+          <div class="drop" id="drop">Drop an <b>.epw</b> file (ASHRAE IWEC / TMY) or a CSV here, or click to choose<input type="file" id="file" accept=".epw,.csv,.txt" hidden></div>
+          <div id="fileInfo" class="note"></div>
+          <details class="cp-sub"><summary>CSV format</summary>
+          <div class="csvfmt">
+            <p>One row per hour, 8,760 rows from 1 January 00:00, with a header row:</p>
+            <code>Month,Day,Hour,DryBulb_C,RH_pct,Pressure_Pa<br>1,1,0,17.1,64.9,101205<br>1,1,1,15.9,70.0,101205</code>
+            <ul>
+              <li><b>Required:</b> dry-bulb (°C) and one of RH (%), dew point (°C) or wet-bulb (°C).</li>
+              <li><b>Optional:</b> month (1–12); station pressure (Pa, hPa or kPa), otherwise sea level is assumed.</li>
+              <li>Comma, semicolon or tab separated. Headers are matched by name: “dry”/“DB”, “RH”/“humid”, “dew”, “wet”/“WB”, “month”, “press”.</li>
+              <li>EPW files for most locations are free at climate.onebuilding.org.</li>
+            </ul>
+            <button type="button" class="link" id="csvSample">Download sample CSV</button>
+            <span class="note" id="csvSampleNote"></span>
+          </div>
+          </details>
+        </div>
+        <h4 class="dh">Custom peak values <span class="opt">optional</span></h4>
+        <div class="row">
+          <div><label for="dbD">Peak dry-bulb (°C)</label><input type="number" id="dbD" step="0.1" placeholder="auto"></div>
+          <div><label for="wbD">Peak wet-bulb (°C)</label><input type="number" id="wbD" step="0.1" placeholder="auto"></div>
+        </div>
+        <details class="more cp-sub"><summary>Station details</summary>
+          <div class="stcard" id="stcard"></div>
+          <button type="button" class="link wxdl" id="wxDl">Download weather (CSV)</button>
+        </details>
+        <input type="hidden" id="water" value="plenty">
+      </div>
+      </div>
+    </details>
+
+    <details class="ws-sec cps" id="sec-hall" data-sec="hall" open>
+      <summary><span class="ws-chev"></span><span class="ws-secn"></span><span class="ws-sect">Data hall<i class="cps-chg" title="Changed values"></i></span><span class="ws-secs" data-sum="hall"></span></summary>
+      <div class="ws-secb">
+      <div class="ipanel" id="ip-hall" role="tabpanel" aria-labelledby="itab-hall">
+        <div class="fr"><label for="it">Cooling (IT) load (MW)</label><input type="number" id="it" value="20" min="0.1" step="0.5"></div>
+        <div class="row">
+          <div><label for="lcp">Liquid loop (% of IT)</label><input type="number" id="lcp" value="80" min="0" max="100" step="5"></div>
+          <div><label for="acp">Air loop (% of IT)</label><input type="number" id="acp" value="20" min="0" max="100" step="5"></div>
+        </div>
+        <div class="fr"><label for="lf">Usual operating load (% of design)</label><input type="number" id="lf" value="80" min="10" max="100" step="5"></div>
+      </div>
+      </div>
+    </details>
+
+    <details class="ws-sec cps" id="sec-loops" data-sec="loops" open>
+      <summary><span class="ws-chev"></span><span class="ws-secn"></span><span class="ws-sect">Cooling loops<i class="cps-chg" title="Changed values"></i></span><span class="ws-secs" data-sum="loops"></span></summary>
+      <div class="ws-secb">
+      <div class="ipanel" id="ip-loops" role="tabpanel" aria-labelledby="itab-loops">
+        <h4>Liquid cooling loop</h4>
+        <div class="fr"><label for="lcls">Liquid cooling class (ASHRAE)</label><select id="lcls"><option value="17">W17 · up to 17 °C</option><option value="27">W27 · up to 27 °C</option><option value="32" selected>W32 · up to 32 °C</option><option value="40">W40 · up to 40 °C</option><option value="45">W45 · up to 45 °C</option><option value="50">W+ · above 45 °C</option></select></div>
+        <div class="row">
+          <div><label for="lcs">Supply (°C)</label><input type="number" id="lcs" value="30" min="5" max="50" step="1"></div>
+          <div><label for="lcr">Return (°C)</label><input type="number" id="lcr" value="40" min="6" max="65" step="1"></div>
+        </div>
+        <h4>Air cooling loop <span id="airShare" class="cp-ash"></span></h4>
+        <div class="row">
+          <div><label for="acs">Supply (°C)</label><input type="number" id="acs" value="20" min="5" max="40" step="1"></div>
+          <div><label for="acr">Return (°C)</label><input type="number" id="acr" value="30" min="6" max="50" step="1"></div>
+        </div>
+      </div>
+      </div>
+    </details>
+
+    <details class="ws-sec cps" id="sec-water" data-sec="water">
+      <summary><span class="ws-chev"></span><span class="ws-secn"></span><span class="ws-sect">Water (TSE)<i class="cps-chg" title="Changed values"></i></span><span class="ws-secs" data-sum="water"></span></summary>
+      <div class="ws-secb">
+      <div class="ipanel" id="ip-water" role="tabpanel" aria-labelledby="itab-water">
+        <div class="row">
+          <div><label for="tseD">TSE per day (m³/day)</label><input type="number" id="tseD" min="0" step="50" placeholder="no limit"></div>
+          <div><label for="tseY">TSE per year (k m³/yr)</label><input type="number" id="tseY" min="0" step="10" placeholder="no limit"></div>
+        </div>
+        <details class="more cp-sub"><summary>Peak-day water by system</summary><div class="calc" id="calc-w"></div></details>
+      </div>
+      </div>
+    </details>
+
+    <details class="ws-sec cps cps-adv" id="sec-equip" data-sec="equip">
+      <summary><span class="ws-chev"></span><span class="ws-secn"></span><span class="ws-sect">Equipment<i class="cps-chg" title="Changed values"></i></span><span class="ws-secs" data-sum="equip"></span></summary>
+      <div class="ws-secb">
+      <div class="ipanel" id="ip-equip" role="tabpanel" aria-labelledby="itab-equip" hidden>
+        <h4>Chiller units</h4>
+        <div class="row">
+          <div><label for="unitWL">Water-cooled unit, liquid loop (kW)</label><input type="number" id="unitWL" value="7000" step="100" min="100"></div>
+          <div><label for="unitWA">Water-cooled unit, air loop (kW)</label><input type="number" id="unitWA" value="5500" step="100" min="100"></div>
+        </div>
+        <h4>Chillers <button type="button" class="cp-i" data-tip="Rated COP: ASHRAE 90.1-2025 Path B at the AHRI 551/591 rating points." aria-label="About the chiller inputs">i</button></h4>
+        <div class="row">
+          <div><label for="copA">Air-cooled rated COP</label><input type="number" id="copA" value="2.866" step="0.1" min="1"></div>
+          <div><label for="copW">Water-cooled rated COP</label><input type="number" id="copW" value="6.018" step="0.1" min="1"></div>
+        </div>
+        <div class="row">
+          <div><label for="unitA">Air-cooled unit (kW)</label><input type="number" id="unitA" value="1500" step="50" min="50"></div>
+          <div><label for="derA">Air-cooled capacity loss above 35 °C (%/K)</label><input type="number" id="derA" value="1.35" step="0.05" min="0"></div>
+        </div>
+        <div class="row">
+          <div><label for="copMax">Max COP (low lift)</label><input type="number" id="copMax" value="14" step="1" min="4"></div>
+          <div><label for="acMax">Air-cooled max ambient (°C)</label><input type="number" id="acMax" value="52" step="1"></div>
+        </div>
+        <div class="row">
+          <div><label for="wcMax">Condenser water warning above (°C)</label><input type="number" id="wcMax" value="43" step="1"></div>
+          <div></div>
+        </div>
+        <h4>Heat rejection <button type="button" class="cp-i" data-tip="Approaches: ASHRAE 90.1-2025 rating points." aria-label="About the heat rejection inputs">i</button></h4>
+        <div class="row">
+          <div><label for="aCT">Tower approach to wb (K)</label><input type="number" id="aCT" value="5.56" step="0.1"></div>
+          <div><label for="aDC">Dry cooler approach to db (K)</label><input type="number" id="aDC" value="5.56" step="0.1"></div>
+        </div>
+        <div class="row">
+          <div><label for="aAD">Adiabatic coil approach above pad air (K)</label><input type="number" id="aAD" value="9.4" step="0.1"></div>
+          <div><label for="aHX">Plate HX approach (K)</label><input type="number" id="aHX" value="1.5" step="0.5"></div>
+        </div>
+        <div class="row">
+          <div><label for="swAD">Adiabatic cooler pads on above (°C)</label><input type="number" id="swAD" value="24" step="1"></div>
+          <div><label for="cwSet">Hybrid: condenser-water setpoint (°C)</label><input type="number" id="cwSet" value="30" step="0.5"></div>
+        </div>
+        <div class="row">
+          <div><label for="kCT">Tower fans (% of heat rejected)</label><input type="number" id="kCT" value="1.2" step="0.1" min="0"></div>
+          <div><label for="kDC">Dry-cooler fans (% of heat)</label><input type="number" id="kDC" value="3" step="0.1" min="0"></div>
+        </div>
+        <div class="row">
+          <div><label for="kAD">Adiabatic fans (% of heat rejected)</label><input type="number" id="kAD" value="3" step="0.1" min="0"></div>
+          <div><label for="coc">Tower cycles of conc.</label><input type="number" id="coc" value="4" step="0.5" min="1.5"></div>
+        </div>
+        <div class="row">
+          <div><label for="eAD">Adiabatic cooler pad effectiveness</label><input type="number" id="eAD" value="0.85" step="0.05" min="0" max="1"></div>
+          <div><label for="padOn">Air-cooled chiller pads on above (°C)</label><input type="number" id="padOn" value="32" step="1"></div>
+        </div>
+        <div class="row">
+          <div><label for="padEff">Air-cooled chiller pad effectiveness</label><input type="number" id="padEff" value="0.75" step="0.05" min="0" max="1"></div>
+          <div></div>
+        </div>
+        <h4>Pumps and fan wall units <button type="button" class="cp-i" data-tip="Pump and fan heat is added to the chiller load." aria-label="About the pump and fan inputs">i</button></h4>
+        <div class="row">
+          <div><label for="dpCDU">CDU pumps head (kPa)</label><input type="number" id="dpCDU" value="320" step="10" min="0"></div>
+          <div><label for="dpPri">Primary pumps head (kPa)</label><input type="number" id="dpPri" value="200" step="10" min="0"></div>
+        </div>
+        <div class="row">
+          <div><label for="dpSec">Secondary pumps head (kPa)</label><input type="number" id="dpSec" value="400" step="10" min="0"></div>
+          <div><label for="dpCW">Condenser pumps head (kPa)</label><input type="number" id="dpCW" value="211" step="10" min="0"></div>
+        </div>
+        <div class="row">
+          <div><label for="etaP">Pump × motor × VFD efficiency (%)</label><input type="number" id="etaP" value="70" step="1" min="20" max="100"></div>
+          <div><label for="dpCWd">Condenser pumps head, water-cooled + dry coolers (kPa)</label><input type="number" id="dpCWd" value="280" step="10" min="0"></div>
+        </div>
+        <div class="row">
+          <div><label for="dpFWU">FWU static pressure (Pa)</label><input type="number" id="dpFWU" value="300" step="10" min="0"></div>
+          <div><label for="dtAir">Air rise across the IT (K)</label><input type="number" id="dtAir" value="12" step="1" min="2"></div>
+        </div>
+        <div class="row">
+          <div><label for="etaF">Fan × motor × VFD efficiency (%)</label><input type="number" id="etaF" value="65" step="1" min="20" max="100"></div>
+          <div></div>
+        </div>
+      </div>
+      </div>
+    </details>
+
+    <details class="ws-sec cps" id="sec-cost" data-sec="cost">
+      <summary><span class="ws-chev"></span><span class="ws-secn"></span><span class="ws-sect">Costs<i class="cps-chg" title="Changed values"></i></span><span class="ws-secs" data-sum="cost"></span></summary>
+      <div class="ws-secb">
+      <div class="ipanel" id="ip-cost" role="tabpanel" aria-labelledby="itab-cost" hidden>
+        <h4>Tariffs <button type="button" class="cp-i" data-tip="Indicative defaults; enter the local tariff." aria-label="About the tariffs">i</button></h4>
+        <div class="row">
+          <div><label for="tE">Electricity ($/kWh)</label><input type="number" id="tE" value="0.10" step="0.01" min="0"></div>
+          <div><label for="tW">Water incl. treatment ($/m³)</label><input type="number" id="tW" value="2.5" step="0.1" min="0"></div>
+        </div>
+        <details class="adv cp-sub"><summary>Demand charge, initial cost and redundancy</summary><div class="advgrid">
+          <div class="row"><div><label for="tD">Demand charge ($/kW per month)</label><input type="number" id="tD" value="0" step="1" min="0"></div><div></div></div>
+          <h4>Initial cost rates ($ per kW, low / high) <button type="button" class="cp-i" data-tip="Indicative; replace with local quotes." aria-label="About the initial cost rates">i</button></h4>
+          <div id="rates"></div>
+          <div class="row"><div><label for="red">Redundancy (%)</label><input type="number" id="red" value="25" step="5" min="0"></div><div></div></div>
+        </div></details>
+      </div>
+      </div>
+    </details>
+
+    <details class="ws-sec cps cps-adv" id="sec-env" data-sec="env">
+      <summary><span class="ws-chev"></span><span class="ws-secn"></span><span class="ws-sect">Environmental impact<i class="cps-chg" title="Changed values"></i></span><span class="ws-secs" data-sum="env"></span></summary>
+      <div class="ws-secb">
+      <div class="ipanel" id="ip-env" role="tabpanel" aria-labelledby="itab-env" hidden>
+        <div class="row">
+          <div><label for="envEF">Grid emission factor (kg CO₂/kWh)</label><input type="number" id="envEF" step="0.01" min="0" placeholder="auto"></div>
+          <div><label for="envW">Water supply energy (kWh/m³)</label><input type="number" id="envW" step="0.1" min="0" placeholder="auto"></div>
+        </div>
+        <h4>Refrigerant <button type="button" class="cp-i" data-tip="Blank emission and water-energy fields use the city’s values. Refrigerant charge and leak rate are assumptions; enter the chiller’s data." aria-label="About the environmental inputs">i</button></h4>
+        <div class="row">
+          <div><label for="refr">Chiller refrigerant</label><select id="refr"><option value="r513a">R-513A (GWP 631)</option><option value="r134a">R-134a (GWP 1,430)</option><option value="r1234ze">R-1234ze(E) (GWP 1.37)</option></select></div>
+          <div><label for="leak">Refrigerant leak (% of charge per year)</label><input type="number" id="leak" value="2" step="0.5" min="0"></div>
+        </div>
+        <div class="row">
+          <div><label for="chW">Charge, water-cooled (kg/kW)</label><input type="number" id="chW" value="0.3" step="0.05" min="0"></div>
+          <div><label for="chA">Charge, air-cooled (kg/kW)</label><input type="number" id="chA" value="0.4" step="0.05" min="0"></div>
+        </div>
+      </div>
+      </div>
+    </details>
+
+    <div class="ifoot"><button type="button" class="link" id="resetIn">Reset to defaults</button></div>
+    </div>
+    <input type="checkbox" id="wp1" checked hidden>
+  </aside>
+  </div>
+
+  <!-- 4–6 · viewport, results panel and console (React island) -->
+  <section id="results" class="pending cpw-res" aria-label="Results">
+    <div class="runbox" id="runbox"><p><b>Set the inputs, then run the simulation.</b><br>8,760 hours for every cooling plant. After any change to the inputs, run it again.</p><button type="button" class="link runb ws-run" id="runSim2"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2v12l10-6z"/></svg>Run simulation</button></div>
+    <ResultsApp client:only="react" />
+  </section>
+  </div>
+
+  <!-- phones and tablets: workspaces -->
+  <nav class="m-nav" aria-label="Workspaces">
+    <button type="button" data-mtab="setup"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M21.2 12h-2.6M5.4 12H2.8M18.5 5.5l-1.8 1.8M7.3 16.7l-1.8 1.8M18.5 18.5l-1.8-1.8M7.3 7.3 5.5 5.5"/><circle cx="12" cy="12" r="6.4"/></svg><span>Setup</span></button>
+    <button type="button" data-mtab="compare" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12.5"/><path d="M9 20.5h6M12 16.5v4M6.5 12.5l3-3 3 2 5-4.5"/></svg><span>Compare</span></button>
+    <button type="button" data-mtab="results"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V13M10 20V8M15 20v-9M20 20V4M3 20.5h18"/></svg><span>Results</span></button>
+  </nav>
 </div>
-<div class="incol">
-<aside class="card" id="inputs">
-  <div class="itabs" role="tablist"><button type="button" role="tab" id="itab-site" aria-controls="ip-site" aria-selected="true">Site & weather</button><button type="button" role="tab" id="itab-hall" aria-controls="ip-hall" aria-selected="false">Data hall</button><button type="button" role="tab" id="itab-loops" aria-controls="ip-loops" aria-selected="false">Loops</button><button type="button" role="tab" id="itab-water" aria-controls="ip-water" aria-selected="false">Water (TSE)</button><button type="button" role="tab" id="itab-equip" aria-controls="ip-equip" aria-selected="false" hidden>Equipment</button><button type="button" role="tab" id="itab-env" aria-controls="ip-env" aria-selected="false" hidden>Environmental impact</button><button type="button" role="tab" id="itab-cost" aria-controls="ip-cost" aria-selected="false">Costs</button></div>
-  <p class="qnote" id="qnote">Quick mode · equipment efficiencies, heat rejection, pumps, refrigerant and grid factors use engineering defaults. <button type="button" class="qlink">Show advanced</button></p>
-  <p class="ilegend"><span class="lg lg-def">Default</span> engineering value · <span class="lg lg-chg">Changed</span> by you · <span class="lg lg-auto">auto</span> filled from the city’s weather and grid data · <span class="lg lg-i">i</span> meaning, range and source</p>
-  <div class="ipanel isite" id="ip-site" role="tabpanel" aria-labelledby="itab-site">
-  <div class="tabs"><button id="tabCity" class="on">City</button><button id="tabFile">Weather file</button></div>
-  <div id="cityPane">
-    <label for="city">City</label>
-    <select id="city"></select>
-  </div>
-  <div id="filePane" hidden>
-    <div class="drop" id="drop">Drop an <b>.epw</b> file (ASHRAE IWEC / TMY) or a CSV here, or click to choose<input type="file" id="file" accept=".epw,.csv,.txt" hidden></div>
-    <div id="fileInfo" class="note"></div>
-    <div class="csvfmt">
-      <div class="ctitle">CSV format</div>
-      <p>One row per hour, 8,760 rows from 1 January 00:00, with a header row:</p>
-      <code>Month,Day,Hour,DryBulb_C,RH_pct,Pressure_Pa<br>1,1,0,17.1,64.9,101205<br>1,1,1,15.9,70.0,101205</code>
-      <ul>
-        <li><b>Required:</b> dry-bulb (°C) and one of RH (%), dew point (°C) or wet-bulb (°C).</li>
-        <li><b>Optional:</b> month (1–12); station pressure (Pa, hPa or kPa), otherwise sea level is assumed.</li>
-        <li>Comma, semicolon or tab separated. Headers are matched by name: “dry”/“DB”, “RH”/“humid”, “dew”, “wet”/“WB”, “month”, “press”.</li>
-      </ul>
-      <button type="button" class="link" id="csvSample">Download sample CSV</button>
-      <span class="note" id="csvSampleNote"></span>
-    </div>
-    <div class="note">EPW files for most locations are free at climate.onebuilding.org.</div>
-  </div>
-  <h4 class="dh">Custom peak values <span class="opt">optional</span></h4>
-    <div class="row">
-      <div><label for="dbD">Peak dry-bulb (°C)</label><input type="number" id="dbD" step="0.1" placeholder="auto"></div>
-      <div><label for="wbD">Peak wet-bulb (°C)</label><input type="number" id="wbD" step="0.1" placeholder="auto"></div>
-    </div>
-  <details class="more"><summary>Station details</summary>
-    <div class="stcard" id="stcard"></div>
-    <button type="button" class="link wxdl" id="wxDl">Download weather (CSV)</button>
-  </details>
-
-  <input type="hidden" id="water" value="plenty">
-  </div>
-  <div class="ipanel" id="ip-hall" role="tabpanel" aria-labelledby="itab-hall" hidden>
-  <label for="it">Cooling (IT) load (MW)</label><input type="number" id="it" value="20" min="0.1" step="0.5">
-  <div class="row">
-    <div><label for="lcp">Liquid loop (% of IT)</label><input type="number" id="lcp" value="80" min="0" max="100" step="5"></div>
-    <div><label for="acp">Air loop (% of IT)</label><input type="number" id="acp" value="20" min="0" max="100" step="5"></div>
-  </div>
-    <h4>Operating load</h4>
-    <label for="lf">Usual operating load (% of design)</label><input type="number" id="lf" value="80" min="10" max="100" step="5">
-    <div class="note">Used for the annual figures (electricity, water, CO₂, cost) and for pPUE and WUE. Peaks and equipment sizing always use 100 %.</div>
-  
-  </div>
-  <div class="ipanel" id="ip-loops" role="tabpanel" aria-labelledby="itab-loops" hidden>
-  <h3>Liquid cooling loop</h3>
-  <label for="lcls">Liquid cooling class (ASHRAE)</label><select id="lcls"><option value="17">W17 · up to 17 °C</option><option value="27">W27 · up to 27 °C</option><option value="32" selected>W32 · up to 32 °C</option><option value="40">W40 · up to 40 °C</option><option value="45">W45 · up to 45 °C</option><option value="50">W+ · above 45 °C</option></select>
-  <div class="row">
-    <div><label for="lcs">Supply (°C)</label><input type="number" id="lcs" value="30" min="5" max="50" step="1"></div>
-    <div><label for="lcr">Return (°C)</label><input type="number" id="lcr" value="40" min="6" max="65" step="1"></div>
-  </div>
-  <h3>Air cooling loop <span id="airShare" style="text-transform:none;letter-spacing:0;font-weight:400"></span></h3>
-  <div class="row">
-    <div><label for="acs">Supply (°C)</label><input type="number" id="acs" value="20" min="5" max="40" step="1"></div>
-    <div><label for="acr">Return (°C)</label><input type="number" id="acr" value="30" min="6" max="50" step="1"></div>
-  </div>
-  </div>
-  <div class="ipanel" id="ip-water" role="tabpanel" aria-labelledby="itab-water" hidden>
-  <div class="row">
-    <div><label for="tseD">TSE per day (m³/day)</label><input type="number" id="tseD" min="0" step="50" placeholder="no limit"></div>
-    <div><label for="tseY">TSE per year (k m³/yr)</label><input type="number" id="tseY" min="0" step="10" placeholder="no limit"></div>
-  </div>
-  <div class="note">Blank = no limit. Systems that use water are kept within it.</div>
-  <details class="more"><summary>Peak-day water by system</summary><div class="calc" id="calc-w"></div></details>
-  </div>
-  <div class="ipanel" id="ip-equip" role="tabpanel" aria-labelledby="itab-equip" hidden>
-    <div class="row">
-      <div><label for="unitWL">Water-cooled unit, liquid loop (kW)</label><input type="number" id="unitWL" value="7000" step="100" min="100"></div>
-      <div><label for="unitWA">Water-cooled unit, air loop (kW)</label><input type="number" id="unitWA" value="5500" step="100" min="100"></div>
-    </div>
-    <details class="adv"><summary>Advanced</summary><div class="advgrid">
-    <h4>Chillers (ASHRAE 90.1-2025 Path B / AHRI 551/591)</h4>
-    <div class="row">
-      <div><label for="copA">Air-cooled rated COP</label><input type="number" id="copA" value="2.866" step="0.1" min="1"></div>
-      <div><label for="copW">Water-cooled rated COP</label><input type="number" id="copW" value="6.018" step="0.1" min="1"></div>
-    </div>
-    <div class="row">
-      <div><label for="unitA">Air-cooled unit (kW)</label><input type="number" id="unitA" value="1500" step="50" min="50"></div>
-      <div><label for="derA">Air-cooled capacity loss above 35 °C (%/K)</label><input type="number" id="derA" value="1.35" step="0.05" min="0"></div>
-    </div>
-    <div class="row">
-      <div><label for="copMax">Max COP (low lift)</label><input type="number" id="copMax" value="14" step="1" min="4"></div>
-      <div><label for="acMax">Air-cooled max ambient (°C)</label><input type="number" id="acMax" value="52" step="1"></div>
-    </div>
-    <div class="row">
-      <div><label for="wcMax">Condenser water warning above (°C)</label><input type="number" id="wcMax" value="43" step="1"></div>
-      <div></div>
-    </div>
-    <div class="note">Rated COP: ASHRAE 90.1-2025 Path B at AHRI 551/591.</div>
-  
-    <h4>Heat rejection</h4>
-    <div class="row">
-      <div><label for="aCT">Tower approach to wb (K)</label><input type="number" id="aCT" value="5.56" step="0.1"></div>
-      <div><label for="aDC">Dry cooler approach to db (K)</label><input type="number" id="aDC" value="5.56" step="0.1"></div>
-    </div>
-    <div class="row">
-      <div><label for="aAD">Adiabatic coil approach above pad air (K)</label><input type="number" id="aAD" value="9.4" step="0.1"></div>
-      <div><label for="aHX">Plate HX approach (K)</label><input type="number" id="aHX" value="1.5" step="0.5"></div>
-    </div>
-    <div class="row">
-      <div><label for="swAD">Adiabatic cooler pads on above (°C)</label><input type="number" id="swAD" value="24" step="1"></div>
-      <div><label for="cwSet">Hybrid: condenser-water setpoint (°C)</label><input type="number" id="cwSet" value="30" step="0.5"></div>
-    </div>
-    <div class="row">
-      <div><label for="kCT">Tower fans (% of heat rejected)</label><input type="number" id="kCT" value="1.2" step="0.1" min="0"></div>
-      <div><label for="kDC">Dry-cooler fans (% of heat)</label><input type="number" id="kDC" value="3" step="0.1" min="0"></div>
-    </div>
-    <div class="row">
-      <div><label for="kAD">Adiabatic fans (% of heat rejected)</label><input type="number" id="kAD" value="3" step="0.1" min="0"></div>
-      <div><label for="coc">Tower cycles of conc.</label><input type="number" id="coc" value="4" step="0.5" min="1.5"></div>
-    </div>
-    <div class="row">
-      <div><label for="eAD">Adiabatic cooler pad effectiveness</label><input type="number" id="eAD" value="0.85" step="0.05" min="0" max="1"></div>
-      <div><label for="padOn">Air-cooled chiller pads on above (°C)</label><input type="number" id="padOn" value="32" step="1"></div>
-    </div>
-    <div class="row">
-      <div><label for="padEff">Air-cooled chiller pad effectiveness</label><input type="number" id="padEff" value="0.75" step="0.05" min="0" max="1"></div>
-      <div></div>
-    </div>
-    <div class="note">Approaches: ASHRAE 90.1-2025 rating points.</div>
-  
-    <h4>Pumps and fan wall units</h4>
-    <div class="row">
-      <div><label for="dpCDU">CDU pumps head (kPa)</label><input type="number" id="dpCDU" value="320" step="10" min="0"></div>
-      <div><label for="dpPri">Primary pumps head (kPa)</label><input type="number" id="dpPri" value="200" step="10" min="0"></div>
-    </div>
-    <div class="row">
-      <div><label for="dpSec">Secondary pumps head (kPa)</label><input type="number" id="dpSec" value="400" step="10" min="0"></div>
-      <div><label for="dpCW">Condenser pumps head (kPa)</label><input type="number" id="dpCW" value="211" step="10" min="0"></div>
-    </div>
-    <div class="row">
-      <div><label for="etaP">Pump × motor × VFD efficiency (%)</label><input type="number" id="etaP" value="70" step="1" min="20" max="100"></div>
-      <div><label for="dpCWd">Condenser pumps head, water-cooled + dry coolers (kPa)</label><input type="number" id="dpCWd" value="280" step="10" min="0"></div>
-    </div>
-    <div class="row">
-      <div><label for="dpFWU">FWU static pressure (Pa)</label><input type="number" id="dpFWU" value="300" step="10" min="0"></div>
-      <div><label for="dtAir">Air rise across the IT (K)</label><input type="number" id="dtAir" value="12" step="1" min="2"></div>
-    </div>
-    <div class="row">
-      <div><label for="etaF">Fan × motor × VFD efficiency (%)</label><input type="number" id="etaF" value="65" step="1" min="20" max="100"></div>
-      <div></div>
-    </div>
-    <div class="note">Pump and fan heat is added to the chiller load.</div>
-  
-      </div></details>
-  </div>
-  <div class="ipanel" id="ip-cost" role="tabpanel" aria-labelledby="itab-cost" hidden>
-    <div class="row">
-      <div><label for="tE">Electricity ($/kWh)</label><input type="number" id="tE" value="0.10" step="0.01" min="0"></div>
-      <div><label for="tW">Water incl. treatment ($/m³)</label><input type="number" id="tW" value="2.5" step="0.1" min="0"></div>
-    </div>
-    <details class="adv"><summary>Advanced</summary><div class="advgrid">
-    <div class="row"><div><label for="tD">Demand charge ($/kW per month)</label><input type="number" id="tD" value="0" step="1" min="0"></div><div></div></div>
-    <div class="note">Indicative defaults; enter the local tariff.</div>
-  
-    <h4>Initial cost rates ($ per kW, low / high)</h4>
-    <div id="rates"></div>
-    <div class="row"><div><label for="red">Redundancy (%)</label><input type="number" id="red" value="25" step="5" min="0"></div><div></div></div>
-    <div class="note">Indicative; replace with local quotes.</div>
-  
-
-  
-      </div></details>
-  </div>
-  <div class="ipanel" id="ip-env" role="tabpanel" aria-labelledby="itab-env" hidden>
-    <div class="row">
-      <div><label for="envEF">Grid emission factor (kg CO₂/kWh)</label><input type="number" id="envEF" step="0.01" min="0" placeholder="auto"></div>
-      <div><label for="envW">Water supply energy (kWh/m³)</label><input type="number" id="envW" step="0.1" min="0" placeholder="auto"></div>
-    </div>
-    <div class="row">
-      <div><label for="refr">Chiller refrigerant</label><select id="refr"><option value="r513a">R-513A (GWP 631)</option><option value="r134a">R-134a (GWP 1,430)</option><option value="r1234ze">R-1234ze(E) (GWP 1.37)</option></select></div>
-      <div><label for="leak">Refrigerant leak (% of charge per year)</label><input type="number" id="leak" value="2" step="0.5" min="0"></div>
-    </div>
-    <div class="row">
-      <div><label for="chW">Charge, water-cooled (kg/kW)</label><input type="number" id="chW" value="0.3" step="0.05" min="0"></div>
-      <div><label for="chA">Charge, air-cooled (kg/kW)</label><input type="number" id="chA" value="0.4" step="0.05" min="0"></div>
-    </div>
-    <div class="note" id="envNote">Blank = the city's values. Refrigerant charge and leak rate are assumptions; enter the chiller's data.</div>
-  </div>
-  <div class="ifoot"><button type="button" class="link" id="resetIn">Reset to defaults</button></div>
-  <input type="checkbox" id="wp1" checked hidden>
-</aside>
-</div>
-
-<section id="results" class="pending">
-  <div class="runbox" id="runbox"><p><b>Set the inputs, then run the simulation.</b><br>8,760 hours for every cooling plant. After any change to the inputs, run it again.</p><button type="button" class="link runb" id="runSim2">Run simulation</button></div>
-  <ResultsApp client:only="react" />
-</section>
 </main>
 
 <p class="toolfoot">How it works and how to read the results: <a href="../../articles/how-to-use-cooling-plant-selector/">How to use the Cooling Plant Selector</a>. Screening-level results; confirm with vendor selections and a detailed design.</p>
 
-<!-- engineering documentation: static HTML, visible below the tool (purpose, method, inputs, outputs, example, validation, limits, references) -->
+<!-- engineering documentation: static HTML, below the workspace (purpose, method, inputs, outputs, example, validation, limits, references) -->
 <section class="toolinfo" aria-labelledby="doc">
 <div class="card">
   <h2 id="doc">How the Cooling Plant Selector works</h2>
@@ -341,9 +427,7 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
 </section>
 <footer class="sitefoot" data-root="../../"></footer>
 
-<!-- Chart.js: local copy in shared/lib/ (works offline); CDN fallback. Loaded here, before the tool scripts that draw charts, so it does not hold up the first paint -->
-<script is:inline src="../../shared/lib/chart.umd.min.js"></script>
-<script is:inline>window.Chart||document.write('<script is:inline src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"><\/script>')</script>
+<!-- no Chart.js: every chart of the workspace is drawn by the React island (SVG) -->
 <script is:inline src="../../shared/js/site.js"></script>
 <script is:inline src="../../shared/js/ui.js"></script>
 <script is:inline src="../../shared/js/units.js"></script>
@@ -355,5 +439,6 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
 <script is:inline src="../../shared/js/export.js"></script>
 <script is:inline src="js/app.js"></script>
 <script is:inline src="js/report.js"></script>
+<script is:inline src="js/workspace.js"></script>
 </body>
 </html>

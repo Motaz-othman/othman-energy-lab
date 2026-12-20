@@ -102,12 +102,13 @@ const fmtF = (v) => (v == null || !isFinite(v) || v <= 0 ? '' : `${Math.round(v)
 // zoom and pan: the view box of the drawing; kept across hours and plants while the page is open
 const W0 = 1150, H0 = 590, ZMAX = 4, FIT = { x: 0, y: 0, w: W0, h: H0 };
 let keptVB = FIT;
+let keptFlow = null;   // flowAuto={false}: the flow animation runs only after the user presses Play flow (kept while the page is open)
 const clampVB = ({ x, y, w }) => {
   const nw = Math.min(W0, Math.max(W0 / ZMAX, w)), nh = (nw * H0) / W0;
   return { x: Math.min(W0 - nw, Math.max(0, x)), y: Math.min(H0 - nh, Math.max(0, y)), w: nw, h: nh };
 };
 
-export default function BmsPlant({ v }) {
+export default function BmsPlant({ v, flowAuto = true }) {
   const [vb, setVbRaw] = useState(keptVB), vbRef = useRef(vb), svgRef = useRef(null), ptr = useRef({ pts: new Map(), moved: false, pinch: null });
   const setVb = (n) => { const c = clampVB(n); vbRef.current = c; keptVB = c; setVbRaw(c); };
   const toSvg = (cx, cy) => { const r = svgRef.current.getBoundingClientRect(), b = vbRef.current; return [b.x + ((cx - r.left) / r.width) * b.w, b.y + ((cy - r.top) / r.height) * b.h]; };
@@ -134,7 +135,8 @@ export default function BmsPlant({ v }) {
     const r = svgRef.current.getBoundingClientRect(), b = vbRef.current;
     setVb({ x: b.x - (dx / r.width) * b.w, y: b.y - (dy / r.height) * b.h, w: b.w }); };
   const pUp = (e) => { const P = ptr.current; P.pts.delete(e.pointerId); if (P.pts.size < 2) P.pinch = null; };
-  const [tip, setTip] = useState(null), [paused, setPaused] = useState(() => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [tip, setTip] = useState(null), [paused, setPausedRaw] = useState(() => (!flowAuto ? keptFlow !== true : typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches));
+  const setPaused = (p) => { if (!flowAuto) keptFlow = !p; setPausedRaw(p); };
   const still = paused || v.still, T = v.T, F = v.F, L = (d, c, on, info, w) => <Line d={d} c={c} on={on} info={info} setTip={setTip} still={still} w={w} hl={!!tip && tip.d === d} />;
   const pre = v.hxOn && !v.chOn ? 'cold' : 'warm';   // water after the free-cooling equipment is chilled water when the chillers are off
   const tipBox = tip && (() => { const r = document.getElementById('bm-graphic')?.getBoundingClientRect(); return r ? { left: Math.min(tip.x - r.left + 12, r.width - 270), top: tip.y - r.top + 14 } : null; })();

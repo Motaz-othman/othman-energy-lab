@@ -68,7 +68,7 @@
     "lastmod": "2026-12-20"
   },
   "/data-centers/cooling-plant/": {
-    "hash": "b5af2785d310b5da",
+    "hash": "51b874e3f8b2d1d7",
     "lastmod": "2026-12-20"
   },
   "/data-centers/low-carbon-cooling/": {
@@ -96,11 +96,11 @@
     "lastmod": "2026-12-19"
   },
   "/learn/": {
-    "hash": "28feb68bf78ad870",
+    "hash": "36d93b5a1b666bc5",
     "lastmod": "2026-12-20"
   },
   "/learn/data-center-cooling-roadmap/": {
-    "hash": "9014135b8533304e",
+    "hash": "2bb66d153bec36e1",
     "lastmod": "2026-12-20"
   },
   "/learn/data-center-cooling-roadmap/step-1-basis-of-design/": {
@@ -120,7 +120,11 @@
     "lastmod": "2026-12-20"
   },
   "/learn/data-center-cooling-roadmap/step-5-calculations-verification/": {
-    "hash": "de441dc1121ae4f9",
+    "hash": "fb7dc7c04610a9fa",
+    "lastmod": "2026-12-20"
+  },
+  "/learn/data-center-cooling-roadmap/step-6-controls-monitoring/": {
+    "hash": "405f6fd405030cc1",
     "lastmod": "2026-12-20"
   },
   "/tools/": {
