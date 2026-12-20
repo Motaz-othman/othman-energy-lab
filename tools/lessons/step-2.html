@@ -1,22 +1,12 @@
-<p class="lead">A 135 kW hybrid rack at 90 % liquid capture still rejects 13.5 kW to air, close to the 15 kW of a conventional rack. Step 2 sizes the air side for the Step 1 project.</p>
-<ul class="pts">
-<li><b>Project:</b> Dallas, 20 MW IT, 370 racks.</li>
-<li><b>Output:</b> rack airflow, containment concept, fan wall count with one unit isolated, site tests.</li>
-</ul>
+<p class="lead">A 135 kW hybrid rack at 90 % liquid capture still rejects 13.5 kW to air, close to the 15 kW of a conventional rack. Step 2 sizes the air side for the Step 1 project: Dallas, 20 MW IT, 370 racks.</p>
 <p class="hint noprint">Select any drawing to enlarge it. The worksheet in <a href="#calc">section 2.7</a> repeats the fan wall count.</p>
+<p class="printonly">Online calculator for the fan wall count in section 2.7: <a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-2-air-distribution-containment/#calc">oenergylab.com/learn/data-center-cooling-roadmap/step-2-air-distribution-containment/#calc</a></p>
 
 <h2 id="heat-path">2.1 Follow the heat through the rack</h2>
-<ul class="pts">
-<li><b>Orientation:</b> stand in the cold aisle; the server intakes should face you.</li>
-<li><b>Network switches:</b> check their airflow direction separately before fixing the rack orientation.</li>
-</ul>
-<figure class="lfig fw"><a href="1A.svg"><img src="1A.svg" alt="Plan section of a Lenovo ThinkSystem SR650 V3 in a rack: cold aisle air passes the perforated front door, drive bays, six fans, two CPU heat sinks with memory, power supplies and rear I/O, then leaves through the perforated rear door to the hot aisle" width="1100" height="650" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 2.1A</b> — CPU server in plan <a class="cr" href="#ref-1">[1]</a> <a class="cr" href="#ref-2">[2]</a></span><span class="cs">[1] Lenovo Press LP1601, ThinkSystem SR650 V3; [2] Lenovo Press LP1287, Rack Cabinet Reference. Fans behind the drives move air across both processor zones.</span></figcaption></figure>
+<p>Stand in the cold aisle: the server intakes should face you. Check the airflow direction of network switches separately before fixing the rack orientation. In the CPU server (Fig. 2.1A), fans behind the drives pull air across both processor zones and push it out through the rear door.</p>
+<figure class="lfig fw"><a href="1A.svg"><img src="1A.svg" alt="Plan section of a Lenovo ThinkSystem SR650 V3 in a rack: cold aisle air passes the perforated front door, drive bays, six fans, two CPU heat sinks with memory, power supplies and rear I/O, then leaves through the perforated rear door to the hot aisle" width="1100" height="650" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 2.1A</b> — CPU server in plan <a class="cr" href="#ref-1">[1]</a> <a class="cr" href="#ref-2">[2]</a></span><span class="cs">[1] Lenovo Press LP1601, ThinkSystem SR650 V3; [2] Lenovo Press LP1287, Rack Cabinet Reference.</span></figcaption></figure>
 <figure class="lfig fw"><a href="1B.svg"><img src="1B.svg" alt="NVIDIA DGX H100: front fan modules, GPU tray in plan with eight H100 GPUs and four NVSwitch chips, rear with GPU tray, motherboard tray and six power supplies; 1,105 CFM (0.522 m³/s) front to back at 80% fan PWM" width="1100" height="650" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 2.1B</b> — Air-cooled GPU server <a class="cr" href="#ref-3">[3]</a></span><span class="cs">[3] NVIDIA DGX H100/H200 User Guide. The published airflow covers the whole chassis at the stated fan setting.</span></figcaption></figure>
-<ul class="pts">
-<li><b>Four DGX H100 servers:</b> about <b>2.09 m³/s</b> at that fan setting (Fig. 2.1B).</li>
-<li><b>Final sizing:</b> use vendor airflow at the design load and inlet temperature.</li>
-<li>The Dallas AI rows below use hybrid racks.</li>
-</ul>
+<p>Four DGX H100 servers draw about <b>2.09 m³/s</b> at that fan setting (Fig. 2.1B). Use vendor airflow at the design load and inlet temperature for final sizing. The Dallas AI rows below use hybrid racks.</p>
 
 <h2 id="cooling-units">2.2 Choose how to cool the room</h2>
 <p>Four equipment types are in common use (Fig. 2.2A):</p>
@@ -29,26 +19,24 @@
 <tr><td>In-row cooler</td><td>Local load concentration</td><td>Adjacent coverage during isolation</td></tr>
 </table></div>
 <div class="sp">
-<div class="sp-t"><ul class="pts"><li><b>Selected concept (Fig. 2.2B):</b> a fan wall with a common return plenum.</li></ul></div>
+<div class="sp-t"><p>This exercise uses a fan wall with a common return plenum (Fig. 2.2B).</p></div>
 <figure class="lfig"><a href="2B.svg"><img src="2B.svg" alt="Draw-through chilled-water unit: hall return air passes the water coil, then the supply fan; cold water in, warm water out" width="900" height="205" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 2.2B</b> — Selected concept: draw-through chilled-water unit</span><span class="cs">Original schematic. A separate gallery gives maintenance staff access from outside the rack rows.</span></figcaption></figure>
 <div class="sp-b">
+<p>Hall return air is drawn through the water coil, then the supply fan pushes it back into the room. The separate gallery lets maintenance staff work from outside the rack rows. Reserve space for:</p>
 <ul class="pts">
-<li><b>Air path:</b> hall return air passes the water coil, then the supply fan.</li>
-<li><b>Gallery:</b> maintenance access from outside the rack rows.</li>
-<li><b>Reserve space for:</b> coil withdrawal, isolation valves, condensate drainage and filter changes.</li>
+<li>coil withdrawal and isolation valves;</li>
+<li>condensate drainage;</li>
+<li>filter changes.</li>
 </ul>
 </div>
 </div>
 
 <h2 id="air-liquid">2.3 Separate air and liquid loads</h2>
 <div class="sp">
-<div class="sp-t"><ul class="pts"><li>A hybrid rack sends heat two ways (Fig. 2.3A). Lenovo states the 90 / 10 split at rack level.</li></ul></div>
+<div class="sp-t"><p>A hybrid rack sends its heat two ways (Fig. 2.3A). Lenovo states the 90 / 10 split at rack level.</p></div>
 <figure class="lfig"><a href="3A.svg"><img src="3A.svg" alt="135 kW AI rack: 121.5 kW to liquid through cold plates on GPU, CPU and HBM to the rack manifold and CDU; 13.5 kW to air from the PDB, M.2 and front options through the server fans to the hot aisle and fan wall" width="900" height="308" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 2.3A</b> — GB300 NVL72 hybrid cooling <a class="cr" href="#ref-4">[4]</a></span><span class="cs">[4] Lenovo Press LP2357, Lenovo NVIDIA GB300 NVL72. Selected components illustrate each heat path.</span></figcaption></figure>
 <div class="sp-b">
-<ul class="pts">
-<li><b>To liquid, 121.5 kW:</b> cold plates on GPU, CPU and HBM, to the rack manifold and CDU.</li>
-<li><b>To air, 13.5 kW:</b> the PDB, M.2 and front options, through the server fans to the hot aisle and fan wall.</li>
-</ul>
+<p>Cold plates on the GPU, CPU and HBM carry 121.5 kW to the rack manifold and the CDU. The remaining 13.5 kW, from the PDB, M.2 storage and front options, leaves through the server fans to the hot aisle and the fan wall.</p>
 </div>
 </div>
 <div class="tw"><table class="n">
@@ -58,13 +46,10 @@
 <tr class="tot"><td>370 scheduled racks</td><td>19.95 MW</td><td>14.58 MW</td><td>5.37 MW</td></tr>
 </table></div>
 <div class="sp">
-<div class="sp-t"><ul class="pts"><li>AI racks add 1.62 MW to the room even at 90 % liquid capture (Fig. 2.3B).</li></ul></div>
+<div class="sp-t"><p>AI racks add 1.62 MW to the room even at 90 % liquid capture (Fig. 2.3B).</p></div>
 <figure class="lfig"><a href="3B.svg"><img src="3B.svg" alt="Split of the 5.37 MW air load: AI rows 30.2%, air-cooled rows 69.8%" width="900" height="170" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 2.3B</b> — Split of the 5.37 MW air load</span><span class="cs">Original calculation from the Dallas rack schedule.</span></figcaption></figure>
 <div class="sp-b">
-<ul class="pts">
-<li><b>AI rows:</b> 30.2 % of the air load.</li>
-<li><b>Air-cooled rows:</b> 69.8 %.</li>
-</ul>
+<p>That is 30.2 % of the 5.37 MW air load; the air-cooled rows carry the other 69.8 %.</p>
 </div>
 </div>
 <div class="k k-limit" data-k="Resolve before approval">
@@ -76,16 +61,20 @@
 </div>
 
 <h2 id="airflow">2.4 Calculate rack airflow</h2>
-<ul class="pts">
-<li><b>Method:</b> sensible heat balance across each rack.</li>
-<li><b>Temperatures:</b> air enters at 24 °C and leaves at 36 °C.</li>
-<li><b>Density:</b> 1.16 kg/m³ (Dallas, about 180 m elevation, 24 °C, standard atmosphere; 1.20 kg/m³ is the general sea-level reference).</li>
-<li><b>Specific heat:</b> 1.006 kJ/(kg·K).</li>
-</ul>
+<p>Rack airflow comes from the sensible heat balance across each rack: the heat picked up by the air equals its mass flow, multiplied by its specific heat, multiplied by its temperature rise.</p>
+<div class="cg">
+<p class="cl">Design inputs</p>
+<div class="tw"><table class="in">
+<tr><td>Rack inlet air</td><td>24</td><td>°C</td></tr>
+<tr><td>Rack exhaust air</td><td>36</td><td>°C</td></tr>
+<tr><td>Air density (Dallas, about 180 m elevation, 24 °C, standard atmosphere; 1.20 kg/m³ is the general sea-level reference)</td><td>1.16</td><td>kg/m³</td></tr>
+<tr><td>Air specific heat</td><td>1.006</td><td>kJ/(kg·K)</td></tr>
+</table></div>
 <div class="eq" role="math" aria-label="Airflow in cubic metres per second equals heat in kilowatts divided by density times specific heat times temperature rise">
 <div class="eb"><div class="el"><span class="t"><i><span class="vd">V</span></i> (m³/s) = <span class="fr"><span><i>Q</i> (kW)</span><span><i>ρ</i> · <i>c</i><sub>p</sub> · <i>ΔT</i></span></span></span></div></div></div>
+</div>
 <div class="sp">
-<div class="sp-t"><ul class="pts"><li><b>One conventional rack (Fig. 2.4A):</b> 15 kW, 24 °C inlet, 36 °C exhaust, ΔT 12 K.</li></ul></div>
+<div class="sp-t"><p>For one conventional 15 kW rack, air enters at 24 °C and leaves at 36 °C, a 12 K rise (Fig. 2.4A).</p></div>
 <figure class="lfig"><a href="4A.svg"><img src="4A.svg" alt="One 15 kW rack: 24 °C inlet, 36 °C exhaust, ΔT 12 K, 1.071 m³/s" width="900" height="208" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 2.4A</b> — One conventional rack</span><span class="cs">Original calculation. A 12 K rise requires 15 ÷ (1.16 × 1.006 × 12) ≈ 1.071 m³/s.</span></figcaption></figure>
 <div class="sp-b">
 <div class="eq" role="math" aria-label="Airflow equals 15 divided by 1.16 times 1.006 times 12, approximately 1.071 cubic metres per second">
@@ -99,38 +88,24 @@
 <tr class="tot"><td>Combined rack intake</td><td>370 racks</td><td>383.5 m³/s</td></tr>
 </table></div>
 <div class="sp">
-<div class="sp-t"><ul class="pts"><li><b>Bypass:</b> supply air that returns to the units without passing through servers (Fig. 2.4B).</li></ul></div>
+<div class="sp-t"><p>Some supply air returns to the units without passing through any server. This bypass means the units must supply more air than the racks draw (Fig. 2.4B).</p></div>
 <figure class="lfig"><a href="4B.svg"><img src="4B.svg" alt="Supply airflow at 0, 10 and 20% bypass: 383.5, 426.1 and 479.3 m³/s" width="900" height="218" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 2.4B</b> — Supply airflow at 0, 10 and 20 % bypass</span><span class="cs">Original calculation. The blue portion passes through servers; the extension bypasses them and returns directly to the units.</span></figcaption></figure>
 <div class="sp-b">
 <div class="eq" role="math" aria-label="Supply airflow equals rack airflow divided by one minus the bypass fraction">
 <div class="eb"><div class="el"><span class="t"><i><span class="vd">V</span></i><sub>supply</sub> = <span class="fr"><span><i><span class="vd">V</span></i><sub>rack</sub></span><span>1 − bypass fraction</span></span></span></div></div></div>
-<ul class="pts">
-<li><b>At 10 % bypass:</b> supply is 426.1 m³/s.</li>
-<li><b>Return temperature:</b> with no recirculation, 90 % exhaust at 36 °C and 10 % bypass at 24 °C mix to 34.8 °C.</li>
-<li>Check the result against vendor fan curves.</li>
-</ul>
+<p>At 10 % bypass, supply is 426.1 m³/s. With no recirculation, 90 % exhaust at 36 °C and 10 % bypass at 24 °C mix to 34.8 °C at the return. Check the result against vendor fan curves.</p>
 </div>
 </div>
 
 <h2 id="air-paths">2.5 Route supply and return air</h2>
-<ul class="pts">
-<li><b>Dallas concept (Fig. 2.5A):</b> rack backs face each other; the enclosed hot aisle opens into the ceiling return.</li>
-</ul>
+<p>In the Dallas concept (Fig. 2.5A), rack backs face each other across an enclosed hot aisle that opens into the ceiling return. Cold supply air fills the room on both sides.</p>
 <figure class="lfig fw"><a href="5A.svg"><img src="5A.svg" alt="Section: rack backs face each other across an enclosed hot aisle that opens into the ceiling return plenum; cold supply fills the room on both sides" width="900" height="330" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 2.5A</b> — Dallas concept: enclosed hot aisle <a class="cr" href="#ref-6">[6]</a></span><span class="cs">[6] US DOE / NREL, Best Practices Guide for Energy-Efficient Data Center Design (rev. July 2024), §4.2. Rack backs face each other; the enclosed hot aisle opens into the ceiling return.</span></figcaption></figure>
-<ul class="pts">
-<li><b>Alternative (Fig. 2.5B):</b> rack fronts face each other; floor tiles supply an enclosed cold aisle and the room carries the exhaust.</li>
-</ul>
+<p>The alternative turns the racks around (Fig. 2.5B): rack fronts face each other, floor tiles supply an enclosed cold aisle, and the room carries the exhaust back to the units.</p>
 <figure class="lfig fw"><a href="5B.svg"><img src="5B.svg" alt="Section: rack fronts face each other across an enclosed cold aisle supplied from the raised floor; hot exhaust returns through the room" width="900" height="330" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 2.5B</b> — Alternative: enclosed cold aisle <a class="cr" href="#ref-6">[6]</a> <a class="cr" href="#ref-7">[7]</a></span><span class="cs">[6] US DOE / NREL, §4.2; [7] Schneider Electric White Paper 135. Floor tiles supply the cold aisle; the room carries the exhaust.</span></figcaption></figure>
-<ul class="pts">
-<li><b>Chimney:</b> a third option connects each rack exhaust to the return plenum. Check the available pressure against rack fan limits.</li>
-<li><b>Raised floor:</b> verify individual tile flow with cables and obstructions in place.</li>
-</ul>
+<p>A third option connects each rack exhaust to the return plenum through a chimney; check the available pressure against rack fan limits. For a raised floor, verify individual tile flow with cables and obstructions in place.</p>
 
 <h2 id="leaks">2.6 Locate the leaks</h2>
-<ul class="pts">
-<li><b>Recirculation (Fig. 2.6A, left):</b> exhaust spills over the rack into the cold side.</li>
-<li><b>Bypass (Fig. 2.6A, right):</b> cold air crosses an empty rack opening without cooling IT.</li>
-</ul>
+<p>Containment works only if the air stays on its path. Two leaks spoil it (Fig. 2.6A): recirculation, where exhaust spills over the rack into the cold side, and bypass, where cold air crosses an empty rack opening without cooling any IT.</p>
 <figure class="lfig fw"><a href="6A.svg"><img src="6A.svg" alt="Left: exhaust recirculates over the rack top into the cold side. Right: cold air bypasses through an empty rack opening" width="900" height="304" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 2.6A</b> — Recirculation and bypass</span><span class="cs">Original schematic. Left, exhaust spills over the rack. Right, cold air crosses an empty rack opening without cooling IT.</span></figcaption></figure>
 <div class="tw"><table>
 <tr><th>Observation</th><th>First inspection</th><th>Corrective work</th></tr>
@@ -140,13 +115,13 @@
 <tr><td>Hot row end</td><td>Aisle door and nearby obstructions</td><td>Restore seals and measure flow</td></tr>
 </table></div>
 <div class="sp">
-<div class="sp-t"><ul class="pts"><li><b>Local mixing (Fig. 2.6B):</b> 25 % recirculated exhaust at fixed stream temperatures.</li></ul></div>
+<div class="sp-t"><p>Recirculation raises the server inlet temperature. With 25 % of the inlet air coming from the exhaust (Fig. 2.6B):</p></div>
 <figure class="lfig"><a href="6B.svg"><img src="6B.svg" alt="Inlet mixture with 25% recirculated exhaust: 0.75 × 24 + 0.25 × 36 = 27 °C" width="900" height="193" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 2.6B</b> — Inlet mixture with 25 % recirculated exhaust <a class="cr" href="#ref-5">[5]</a></span><span class="cs">[5] Othman Energy Lab, Step 1, Basis of Design sheet. Local mixing at fixed stream temperatures.</span></figcaption></figure>
 <div class="sp-b">
 <div class="eq" role="math" aria-label="Inlet temperature equals 0.75 times 24 plus 0.25 times 36, equals 27 degrees Celsius">
 <div class="eb"><div class="el"><span class="t"><i>T</i><sub>inlet</sub> = 0.75 × 24 + 0.25 × 36</span><span class="t">= <span class="r">27 °C</span></span></div></div></div>
+<p>The inlet reaches the project upper limit of 27 °C.</p>
 <ul class="pts">
-<li>The inlet reaches the project upper limit of 27 °C.</li>
 <li>Coordinate containment with sprinkler coverage, detection, egress and door release.</li>
 <li>Recheck the seals after every rack change.</li>
 </ul>
@@ -155,12 +130,10 @@
 
 <h2 id="fan-wall">2.7 Select the fan wall</h2>
 <div class="sp">
-<div class="sp-t"><ul class="pts"><li><b>Coil duty (Fig. 2.7A):</b> mixed return at 34.8 °C is cooled 10.8 K to 24 °C room supply.</li></ul></div>
+<div class="sp-t"><p>Each fan wall unit cools the mixed return air at 34.8 °C by 10.8 K to the 24 °C room supply (Fig. 2.7A).</p></div>
 <figure class="lfig"><a href="7A.svg"><img src="7A.svg" alt="Mixed return at 34.8 °C passes coil and fans with a 10.8 K drop to 24 °C room supply, served by a colder water supply" width="900" height="236" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 2.7A</b> — Fan wall coil duty</span><span class="cs">Original schematic. Mixed return at 34.8 °C, 24 °C room supply, colder water circuit.</span></figcaption></figure>
 <div class="sp-b">
-<ul class="pts">
-<li><b>Water circuit:</b> a passive coil on the 30 °C facility water used for liquid cooling cannot deliver 24 °C air. Provide a colder circuit.</li>
-</ul>
+<p>A passive coil on the 30 °C facility water used for liquid cooling cannot deliver 24 °C air, so the coils need a colder water circuit.</p>
 </div>
 </div>
 <div class="tw"><table>
@@ -169,20 +142,17 @@
 <tr><td>Net sensible cooling</td><td>450 kW</td><td>5,370 ÷ 450 → 12</td></tr>
 <tr class="tot"><td>Governing requirement</td><td>Larger count</td><td>12 duty + 1 spare</td></tr>
 </table></div>
+<p>Request from the vendor:</p>
 <ul class="pts">
-<li><b>Certified selection:</b> at the actual water temperatures, return humidity and end-of-life filter resistance.</li>
-<li><b>Same fan setting:</b> require both ratings at it.</li>
-<li><b>Fan heat:</b> deduct from gross capacity only if the vendor’s net rating excludes it.</li>
+<li>a certified selection at the actual water temperatures, return humidity and end-of-life filter resistance;</li>
+<li>both ratings at the same fan setting;</li>
+<li>fan heat deducted from gross capacity only if the net rating excludes it.</li>
 </ul>
 <div class="sp">
-<div class="sp-t"><ul class="pts"><li><b>Count (Fig. 2.7B):</b> capacity governs, not airflow.</li></ul></div>
+<div class="sp-t"><p>Cooling capacity, not airflow, sets the unit count (Fig. 2.7B).</p></div>
 <figure class="lfig"><a href="7B.svg"><img src="7B.svg" alt="Unit count: 11 by airflow, 12 by cooling, 13 installed including one spare" width="900" height="185" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 2.7B</b> — Fan wall unit count</span><span class="cs">Original calculation. Each block is one example unit; the green block is the spare.</span></figcaption></figure>
 <div class="sp-b">
-<ul class="pts">
-<li><b>By airflow:</b> 11 units.</li>
-<li><b>By cooling:</b> 12 units.</li>
-<li><b>Installed:</b> 13, including one spare.</li>
-</ul>
+<p>Airflow needs 11 units and cooling needs 12, so 13 are installed, including one spare.</p>
 </div>
 </div>
 <div class="k k-limit" data-k="Selection hold">
@@ -191,6 +161,7 @@
 <li>Add lighting, people, electrical losses and other coincident room loads before ordering.</li>
 </ul>
 </div>
+<p class="printonly">To repeat the count for another capture, rise, density, bypass or unit rating, use the online calculator: <a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-2-air-distribution-containment/#calc">oenergylab.com/learn/data-center-cooling-roadmap/step-2-air-distribution-containment/#calc</a></p>
 <form class="ws" id="calc">
 <div class="wh"><h3>Try the Dallas rack schedule · IT loads only</h3><button class="btn" type="reset">Restore example</button></div>
 <div class="wg">
@@ -224,11 +195,7 @@ form.oninput=update;form.onreset=()=>setTimeout(update);form.onsubmit=e=>e.preve
 </script>
 
 <h2 id="layout">2.8 Lay out the rows and test an outage</h2>
-<ul class="pts">
-<li><b>Rows (Fig. 2.8A):</b> five pairs; each row has 12 hybrid racks (green) and 25 air-cooled racks (navy).</li>
-<li><b>Return:</b> each central hot aisle returns overhead.</li>
-<li><b>Outage test:</b> unit 7 is isolated.</li>
-</ul>
+<p>The hall has five pairs of rows (Fig. 2.8A). Each row has 12 hybrid racks (green) and 25 air-cooled racks (navy), and each central hot aisle returns overhead. The plan tests an outage with unit 7 isolated.</p>
 <figure class="lfig fw"><a href="8A.svg"><img src="8A.svg" alt="Concept plan: 13 fan wall units with unit 7 off, serving five pairs of rows; each row has 12 hybrid racks and 25 air-cooled racks facing a central hot aisle" width="900" height="435" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 2.8A</b> — Five pairs of rows with unit 7 isolated</span><span class="cs">Original schematic. Concept only, no dimensions.</span></figcaption></figure>
 <div class="tw"><table class="n">
 <tr><th>Each pair of rows</th><th>Load to air</th><th>Rack flow</th><th>Supply at 10% bypass</th></tr>
@@ -240,6 +207,7 @@ form.oninput=update;form.onreset=()=>setTimeout(update);form.onsubmit=e=>e.preve
 <tr><td>One isolated</td><td>12</td><td>447.5 kW</td><td>35.5 m³/s</td></tr>
 <tr><td>Two isolated</td><td>11</td><td>488.2 kW · exceeds rating</td><td>38.7 m³/s</td></tr>
 </table></div>
+<p class="cl">Outage checks</p>
 <ul class="pts">
 <li>Isolate the stopped unit against backflow.</li>
 <li>Check the farthest inlets as the remaining fans ramp up.</li>
@@ -249,13 +217,10 @@ form.oninput=update;form.onreset=()=>setTimeout(update);form.onsubmit=e=>e.preve
 
 <h2 id="site-test">2.9 Verify the design on site</h2>
 <div class="sp">
-<div class="sp-t"><ul class="pts"><li><b>Probes (Fig. 2.9):</b> in the incoming air at occupied server heights: top, middle and bottom.</li></ul></div>
+<div class="sp-t"><p>On site, measure the air entering the servers. Place probes in the incoming air at occupied server heights: top, middle and bottom (Fig. 2.9).</p></div>
 <figure class="lfig"><a href="9.svg"><img src="9.svg" alt="Front elevation of three racks with temperature probes at top, middle and bottom inlets; project target 18–27 °C at the intake" width="900" height="241" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 2.9</b> — Inlet temperature survey <a class="cr" href="#ref-5">[5]</a> <a class="cr" href="#ref-6">[6]</a></span><span class="cs">[5] Othman Energy Lab, Step 1; [6] US DOE / NREL, §4.2. Front elevation, project target 18–27 °C at the intake.</span></figcaption></figure>
 <div class="sp-b">
-<ul class="pts">
-<li><b>Locations:</b> repeat at the ends and middle of each row.</li>
-<li><b>Target:</b> 18–27 °C at the intake.</li>
-</ul>
+<p>Repeat at the ends and middle of each row. The project target is 18–27 °C at the intake.</p>
 </div>
 </div>
 <div class="tw"><table>
@@ -273,6 +238,7 @@ form.oninput=update;form.onreset=()=>setTimeout(update);form.onsubmit=e=>e.preve
 </ul>
 </div>
 <p class="noprint">Try it: <a href="../../../data-centers/airflow-simulation/">Airflow Simulation →</a></p>
+<p class="printonly">Related online tool: <a href="https://www.oenergylab.com/data-centers/airflow-simulation/">oenergylab.com/data-centers/airflow-simulation/</a></p>
 <h3 id="references">References</h3>
 <ol>
 <li id="ref-1"><a href="https://lenovopress.lenovo.com/lp1601-thinksystem-sr650-v3-server#figure-internal-view-of-the-thinksystem-sr650-v3">Lenovo Press LP1601, ThinkSystem SR650 V3 product guide · Fig. 5, internal view; cooling (six fans with two processors)</a></li>

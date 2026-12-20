@@ -27,12 +27,12 @@ body.lv2{background:var(--surface);--lmuted:color-mix(in srgb,var(--muted) 72%,v
 .lmtoc a:focus-visible,.lmtoc summary:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
 
 /* ---------- reading column ---------- */
-.art.lv{min-width:0;padding:26px 0 40px;font-size:17.5px;line-height:1.7;color:var(--text2)}
+.art.lv{min-width:0;padding:22px 0 32px;font-size:17.5px;line-height:1.65;color:var(--text2)}
 .lv>p,.lv>ul,.lv>ol,.lv>.k{max-width:880px}
-.lv p,.lv li{font-size:inherit;line-height:inherit;color:inherit;margin:0 0 .85em}
+.lv p,.lv li{font-size:inherit;line-height:inherit;color:inherit;margin:0 0 .75em}
 .lv ul,.lv ol{padding-left:1.3em}
 .lv ul.pts{list-style:none;padding:0;margin:0 0 .85em}
-.lv ul.pts>li{position:relative;padding-left:1.15em;margin:0 0 .45em}
+.lv ul.pts>li{position:relative;padding-left:1.15em;margin:0 0 .3em}
 .lv ul.pts>li::before{content:"";position:absolute;left:.1em;top:.68em;width:.38em;height:.38em;background:var(--brand);border-radius:1px}
 .lv>ul.pts{max-width:880px}
 .lv a:not(.btn){color:var(--brand-ink);text-underline-offset:2px}
@@ -41,15 +41,15 @@ body.lv2{background:var(--surface);--lmuted:color-mix(in srgb,var(--muted) 72%,v
 .lv .meta{font-size:14px;color:var(--lmuted);margin:0 0 18px}
 .lv .lead{font-size:18.5px;color:var(--text)}
 .lv .hint{font-size:15px;color:var(--lmuted)}
-.lv h2{font-size:clamp(21px,2.1vw,25px);line-height:1.25;color:var(--text);margin:46px 0 14px;padding-top:22px;border-top:1px solid var(--border);scroll-margin-top:calc(var(--lstick) + var(--lbar) + 8px)}
+.lv h2{font-size:clamp(21px,2.1vw,25px);line-height:1.25;color:var(--text);margin:34px 0 12px;padding-top:18px;border-top:1px solid var(--border);scroll-margin-top:calc(var(--lstick) + var(--lbar) + 8px)}
 .lv h2 .sn{color:var(--brand);margin-right:.3em;font-variant-numeric:tabular-nums}
-.lv h3{font-size:19px;line-height:1.3;color:var(--text);margin:30px 0 10px;scroll-margin-top:calc(var(--lstick) + var(--lbar) + 8px)}
+.lv h3{font-size:19px;line-height:1.3;color:var(--text);margin:24px 0 8px;scroll-margin-top:calc(var(--lstick) + var(--lbar) + 8px)}
 .lv [id^="ref-"]{scroll-margin-top:calc(var(--lstick) + var(--lbar) + 8px)}
 
 /* ---------- text and figure side by side: text 40 % left beside a fixed figure 60 % right; text longer than the figure continues full width below it (one column below 1000 px) ---------- */
-.lv .sp{display:flow-root;margin:20px 0 6px}
+.lv .sp{display:flow-root;margin:14px 0 4px}
 .lv .sp>.sp-t{float:left;width:calc(40% - 22px);margin-right:22px}
-.lv .sp>.lfig{float:right;width:calc(60% - 22.5px);margin:4px 0 22px 22px}
+.lv .sp>.lfig{float:right;width:calc(60% - 22.5px);margin:4px 0 16px 22px}
 .lv .sp>.sp-b{clear:left}
 .lv .sp>.sp-b>*{max-width:880px}
 .lv .sp .k{display:flow-root}
@@ -58,7 +58,7 @@ body.lv2{background:var(--surface);--lmuted:color-mix(in srgb,var(--muted) 72%,v
 .lv b{color:var(--text)}
 
 /* ---------- figures ---------- */
-.lv .lfig{margin:20px 0 26px}
+.lv .lfig{margin:14px 0 18px}
 .lv .lfig>a{display:block;position:relative;background:#fff;border:1px solid var(--border);border-radius:6px;cursor:zoom-in}
 .lv .lfig>a:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
 .lv .lfig img{display:block;width:100%;height:auto;border:0;border-radius:6px}
@@ -74,7 +74,7 @@ body.lv2{background:var(--surface);--lmuted:color-mix(in srgb,var(--muted) 72%,v
 .lv .lfig figcaption b{margin-right:.15em}
 
 /* ---------- equations ---------- */
-.lv .eq{display:flex;align-items:center;gap:18px;margin:18px 0 22px;padding:14px 18px;border-left:3px solid var(--brand);background:color-mix(in srgb,var(--brand) 4%,var(--surface));color:var(--text);overflow-x:auto}
+.lv .eq{display:flex;align-items:center;gap:18px;margin:12px 0 16px;padding:12px 18px;border-left:3px solid var(--brand);background:color-mix(in srgb,var(--brand) 4%,var(--surface));color:var(--text);overflow-x:auto}
 .lv .eq .eb{flex:1;min-width:0;display:grid;gap:10px}
 .lv .eq .ec{font-size:12.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--lmuted)}
 .lv .eq .el{display:flex;align-items:center;flex-wrap:wrap;gap:.3em .4em;font-family:"Cambria Math",Cambria,"STIX Two Math","Times New Roman",serif;font-size:19px;line-height:1.3}
@@ -87,7 +87,7 @@ body.lv2{background:var(--surface);--lmuted:color-mix(in srgb,var(--muted) 72%,v
 .lv .fr>span:last-child{padding-top:2px}
 
 /* ---------- assumptions, notes, limitations, design rules ---------- */
-.lv .k{margin:18px 0 20px;padding:2px 0 2px 16px;border-left:3px solid var(--kc)}
+.lv .k{margin:14px 0 16px;padding:2px 0 2px 16px;border-left:3px solid var(--kc)}
 .lv .k::before{content:attr(data-k);display:block;margin-bottom:2px;font-size:12.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--kc)}
 .lv .k p:last-child,.lv .k ul:last-child{margin-bottom:0}
 .lv .k ul{margin:.3em 0 0}
@@ -97,7 +97,7 @@ body.lv2{background:var(--surface);--lmuted:color-mix(in srgb,var(--muted) 72%,v
 .lv .k-limit{--kc:var(--warn)}
 
 /* ---------- tables ---------- */
-.lv .tw{overflow-x:auto;margin:16px 0 24px}
+.lv .tw{overflow-x:auto;margin:12px 0 18px}
 .lv table{border-collapse:collapse;width:100%;font-size:15.5px;line-height:1.45;font-variant-numeric:tabular-nums}
 .lv th{padding:8px 12px;text-align:left;vertical-align:bottom;font-size:14px;font-weight:700;color:var(--text);background:none;border-bottom:2px solid var(--text)}
 .lv td{padding:9px 12px;text-align:left;vertical-align:top;color:var(--text2);border-bottom:1px solid var(--border)}
@@ -115,7 +115,7 @@ body.lv2{background:var(--surface);--lmuted:color-mix(in srgb,var(--muted) 72%,v
 .lv table.db th:nth-child(2){text-align:right}
 
 /* ---------- calculation sequence: inputs, principle, equation, variables, substitution, result, implication ---------- */
-.lv .cl{margin:18px 0 4px;font-size:12.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--lmuted)}
+.lv .cl{margin:14px 0 4px;font-size:12.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--lmuted)}
 .lv .calc>.cl:first-child{margin-top:4px}
 .lv .calc .tw{margin:6px 0 12px}
 .lv .calc .eq{margin:8px 0 12px}
@@ -124,7 +124,7 @@ body.lv2{background:var(--surface);--lmuted:color-mix(in srgb,var(--muted) 72%,v
 .lv .vars dd{margin:0}
 .lv .res{font-size:18px;color:var(--text)}
 .lv .res b{font-size:20px}
-.lv .tcap{margin:22px 0 -8px;font-size:12.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--lmuted)}
+.lv .tcap{margin:18px 0 -6px;font-size:12.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--lmuted)}
 
 /* ---------- worksheet (calculator) ---------- */
 .lv .ws{margin:26px 0 28px;border:1px solid var(--border);border-top:3px solid var(--brand);border-radius:4px;background:var(--surface)}
@@ -154,6 +154,10 @@ body.lv2{background:var(--surface);--lmuted:color-mix(in srgb,var(--muted) 72%,v
 .lv .ws .bad{color:var(--bad)}
 .lv .ws .sel{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px 12px;margin:12px 0 0;padding:10px 12px;border:2px solid var(--text);font-size:15px;color:var(--text)}
 .lv .ws .sel b{font-size:18px}
+.lv .ws .sel-bad{flex-direction:column;align-items:flex-start;border-color:var(--bad)}
+.lv .ws .sel-bad b{font-size:16px;color:var(--bad)}
+.lv .ws .sel-bad span{font-size:14px;color:var(--text2)}
+.lv .printonly{display:none}
 .lv .ws .msg{margin:10px 0 0;padding:8px 12px;border-left:4px solid var(--mc);background:color-mix(in srgb,var(--mc) 8%,var(--surface));font-size:15px;line-height:1.5;color:var(--text)}
 .lv .ws .msg b{color:var(--mc)}
 .lv .ws .m-bad{--mc:var(--bad)}
@@ -228,7 +232,7 @@ html.lv-lock{overflow:hidden}
 @media print{
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   body.lv2{background:#fff}
-  .sitebar,.sitefoot,.lv .crumbs,.lv .lnav,.lv .ws,.lmtoc,.noprint,.lview,.lv .zbtn{display:none!important}
+  .sitebar,.sitefoot,.oel-head,.oel-foot,.oel-skip,.oel-menu,.lv .crumbs,.lv .lnav,.lv .ws,.lmtoc,.noprint,.lview,.lv .zbtn{display:none!important}
   .lv .sp{display:block;margin:0}
   .lv .sp>.sp-t,.lv .sp>.lfig{float:none;width:auto;margin-right:0}
   .lv .sp>.lfig{margin:10px 0 12px}
@@ -242,7 +246,8 @@ html.lv-lock{overflow:hidden}
   .lv h2{break-before:auto;margin-top:16pt;padding-top:0;border-top:0;font-size:16pt}
   .lv h2:first-of-type{margin-top:18px}
   .lv h2,.lv h3,.lv .tcap{break-after:avoid}
-  .lv .lfig,.lv .tw,.lv tr,.lv .eq,.lv .k,.lv .vars{break-inside:avoid}
+  .lv .lfig,.lv .tw,.lv tr,.lv .eq,.lv .k,.lv .vars,.lv .cg{break-inside:avoid}
+  .lv .printonly{display:block;font-size:10pt}
   .lv .cl{break-after:avoid}
   .lv .lfig>a{border:0}
   .lv .lfig img{max-height:80mm;width:auto;max-width:100%;margin:0 auto}

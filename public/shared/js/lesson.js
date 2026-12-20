@@ -32,7 +32,7 @@
   // ---------- tables and equations that scroll sideways on small screens: reachable by keyboard ----------
   const scrollers=[...art.querySelectorAll('.tw,.eq')];
   const tag=()=>scrollers.forEach(el=>{ const s=el.scrollWidth>el.clientWidth+1;
-    if(s&&!el.hasAttribute('tabindex')){ el.tabIndex=0; if(!el.getAttribute('role')) el.setAttribute('role','region'); if(!el.hasAttribute('aria-label')){ const th=el.querySelector('th'), cap=el.previousElementSibling, no=el.querySelector('.no'); el.setAttribute('aria-label',no?'Equation '+no.textContent:'Table: '+(th?th.textContent:cap&&cap.classList.contains('tcap')?cap.textContent:'data')); } }
+    if(s&&!el.hasAttribute('tabindex')){ el.tabIndex=0; if(!el.getAttribute('role')) el.setAttribute('role','region'); if(!el.hasAttribute('aria-label')){ const th=el.querySelector('th'), cap=el.previousElementSibling, no=el.querySelector('.no'); const ths=[...el.querySelectorAll('th')].slice(0,2).map(x=>x.textContent).join(', '); let lb=no?'Equation '+no.textContent:'Table: '+(ths||(cap&&cap.classList.contains('tcap')?cap.textContent:'data')); while(document.querySelector('[aria-label="'+lb.replace(/"/g,'')+'"]')) lb+=' (more)'; el.setAttribute('aria-label',lb); } }
     else if(!s&&el.hasAttribute('tabindex')){ el.removeAttribute('tabindex'); if(el.getAttribute('role')==='region'){ el.removeAttribute('role'); el.removeAttribute('aria-label'); } } });
   tag(); addEventListener('resize',tag);
 
