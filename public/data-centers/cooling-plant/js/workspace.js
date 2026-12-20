@@ -28,6 +28,20 @@
   $('city').addEventListener('change',()=>setSt('run','Loading weather year',($('city').selectedOptions[0]||{}).textContent||''));
   $('tabCity').addEventListener('click',()=>setSt('run','Loading weather year',''));
   new MutationObserver(status).observe(sec,{attributes:true,attributeFilter:['class']});
+  // ---- Run when the results are already current: run the simulation again (the model's own run(), as an input change does),
+  // with a visible running state, then show the fresh results; with inputs changed, Run shows the new results as before ----
+  let rerun=false;
+  const again=e=>{
+    if(rerun){ e.stopImmediatePropagation(); return; }
+    if(sec.classList.contains('pending')||typeof run!=='function'||typeof RES==='undefined'||!RES||(typeof SIMPEND!=='undefined'&&SIMPEND)) return;
+    e.stopImmediatePropagation(); rerun=true;
+    const bs=['runSim','runSim2'].map($).filter(Boolean); bs.forEach(b=>{ b.disabled=true; b.setAttribute('aria-busy','true'); });
+    setSt('run','Running simulation',`8,760 hours · ${OPTIONS.length} cooling plants`);
+    requestAnimationFrame(()=>setTimeout(()=>{   // paint the running state before the calculation holds the page
+      try{ run(); } finally{ rerun=false; bs.forEach(b=>{ b.disabled=false; b.removeAttribute('aria-busy'); }); if(sec.classList.contains('pending')) $('runSim').onclick(); else status(); }
+    },30));
+  };
+  ['runSim','runSim2'].forEach(id=>$(id)&&$(id).addEventListener('click',again,true));
 
   // weather file in use: the toolbar shows its name instead of the city list
   function wxPill(){ const on=$('tabFile').classList.contains('on')&&typeof WX!=='undefined'&&WX&&!WX.station; root.classList.toggle('cp-file',!!on);
