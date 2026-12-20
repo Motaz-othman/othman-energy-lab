@@ -32,7 +32,9 @@ const chev = '<svg class="ws-dd" viewBox="0 0 10 10" aria-hidden="true"><path d=
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<!-- workspace font, not render-blocking: the layout is fixed, the system font shows until it arrives -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap"></noscript>
 <link rel="stylesheet" href="../../shared/css/base.css">
 <link rel="stylesheet" href="../../shared/css/theme-eng.css?v=9">
 <link rel="stylesheet" href="workspace.css?v=1">
@@ -425,9 +427,7 @@ const chev = '<svg class="ws-dd" viewBox="0 0 10 10" aria-hidden="true"><path d=
 </section>
 <footer class="sitefoot" data-root="../../"></footer>
 
-<!-- Chart.js: local copy in shared/lib/ (works offline); CDN fallback. Loaded here, before the tool scripts that draw charts, so it does not hold up the first paint -->
-<script is:inline src="../../shared/lib/chart.umd.min.js"></script>
-<script is:inline>window.Chart||document.write('<script is:inline src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"><\/script>')</script>
+<!-- no Chart.js: every chart of the workspace is drawn by the React island (SVG) -->
 <script is:inline src="../../shared/js/site.js"></script>
 <script is:inline src="../../shared/js/ui.js"></script>
 <script is:inline src="../../shared/js/units.js"></script>

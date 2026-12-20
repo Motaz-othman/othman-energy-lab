@@ -99,6 +99,14 @@ function notesOf(st, id) {
     .filter((x, i, a) => a.indexOf(x) === i).map((x) => (P && x.endsWith('.') ? x : `${x}.`));
 }
 
+// phones and tablets: a workspace (Compare, Results) is drawn the first time it is opened, then kept (state preserved)
+function useSeenTabs() {
+  const [seen, setSeen] = useState(() => ({ [document.getElementById('cpw')?.dataset.mtab || 'compare']: true }));
+  useEffect(() => { const el = document.getElementById('cpw'); if (!el) return undefined;
+    const mo = new MutationObserver(() => { const t = el.dataset.mtab; setSeen((x) => (x[t] ? x : { ...x, [t]: true })); }); mo.observe(el, { attributes: true, attributeFilter: ['data-mtab'] }); return () => mo.disconnect(); }, []);
+  return seen;
+}
+
 // =====================================================================================================================
 export default function ResultsApp() {
   const [st, setSt] = useState(() => (G('RES') ? readState() : null));
@@ -109,6 +117,7 @@ export default function ResultsApp() {
   const [ctab, setCtab] = useKept('ctab', 'table');
   const [con, setCon] = useKept('con', 'collapsed');
   const narrow = useMq('(max-width: 1023.98px)');
+  const seen = useSeenTabs();
   useUnits();
   useEffect(() => { const on = () => setSt(readState()); window.addEventListener('oel:run', on); if (G('RES')) on(); return () => window.removeEventListener('oel:run', on); }, []);
   const M = useModel(st);
@@ -124,9 +133,9 @@ export default function ResultsApp() {
   const props = { st, M, pick: id, setPick };
   return (
     <div className={`cpw-main con-${narrow ? 'mobile' : con}`}>
-      <Viewport {...props} vtab={vtab} setVtab={setVtab} smode={smode} setSmode={setSmode} narrow={narrow} />
-      <ResultsPanel {...props} narrow={narrow} />
-      <Console {...props} tab={ctab} setTab={(t) => { setCtab(t); if (con === 'collapsed') setCon('compact'); }} state={narrow ? 'mobile' : con} setState={setCon} />
+      {(!narrow || seen.compare) && <Viewport {...props} vtab={vtab} setVtab={setVtab} smode={smode} setSmode={setSmode} narrow={narrow} />}
+      {(!narrow || seen.results) && <ResultsPanel {...props} narrow={narrow} />}
+      {(!narrow || seen.results) && <Console {...props} tab={ctab} setTab={(t) => { setCtab(t); if (con === 'collapsed') setCon('compact'); }} state={narrow ? 'mobile' : con} setState={setCon} />}
     </div>);
 }
 
