@@ -3,7 +3,7 @@
 (function(){
   const art=document.querySelector('.art.lv'); if(!art) return;
 
-  // ---------- sticky offset: the contents menu and side figures sit below the site header only while that header stays on screen ----------
+  // ---------- sticky offset: the contents menu sits below the site header only while that header stays on screen ----------
   const hdr=document.querySelector('body>header');
   const stick=()=>{ if(!hdr) return; const p=getComputedStyle(hdr).position; document.body.style.setProperty('--lstick',(p==='sticky'||p==='fixed')?hdr.getBoundingClientRect().height+'px':'0px'); };
   stick(); addEventListener('resize',stick); addEventListener('load',stick);
