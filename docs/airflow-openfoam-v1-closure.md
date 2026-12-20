@@ -304,7 +304,10 @@ exhaust air mass, consistent with diffusion through the porous zones. SST, with 
    replacement air; with less supply, OpenFOAM's back-feed would grow, and the browser would keep reporting near-
    supply inlets at row 4. The FWU failure comparison (section 16) tests this directly.
 
-## 15. Controlled diagnostic proposal (not run; awaiting approval)
+## 15. Controlled diagnostic proposal (approved and run 2026-12-20: results in `airflow-openfoam-v1-panel-diagnostic.md`)
+
+As run, the zone names are `panel_1`–`panel_8` (read from the exported fvOptions), an SST zero-diffusion job (P6)
+was added for symmetry, and the 4× job is P7. The code below is the proposal as approved.
 
 ### Purpose
 Establish whether the remaining thermal disagreement originates from turbulent heat diffusion through the solid part

@@ -32,7 +32,7 @@ const mesh = (f: string) => stripHeader(readFileSync(join(caseDir, 'constant', '
 const labelList = (f: string) => { const s = mesh(f); const { txt } = listAfter(s, /(\d+)\s*\(/); return Int32Array.from(nums(txt)); };
 const pts = (() => { const v = nums(listAfter(mesh('points'), /(\d+)\s*\(/).txt); return Float64Array.from(v); })();
 const faces: number[][] = (() => { const { txt } = listAfter(mesh('faces'), /(\d+)\s*\(/); const o: number[][] = []; const re = /\d+\(([^)]*)\)/g; let g; while ((g = re.exec(txt))) o.push(g[1].trim().split(/\s+/).map(Number)); return o; })();
-const owner = labelList('owner'), neigh = labelList('neighbour'), nInt = neigh.length, nCells = Math.max(...owner) + 1;
+const owner = labelList('owner'), neigh = labelList('neighbour'), nInt = neigh.length, nCells = owner.reduce((a, b) => (b > a ? b : a), 0) + 1;
 const patches = (() => { const s = mesh('boundary'); const o: { name: string; start: number; n: number }[] = []; const re = /([A-Za-z0-9_]+)\s*\{([^}]*)\}/g; let g;
   while ((g = re.exec(s))) { const nf = /nFaces\s+(\d+)/.exec(g[2]), sf = /startFace\s+(\d+)/.exec(g[2]); if (nf && sf) o.push({ name: g[1], start: +sf[1], n: +nf[1] }); } return o; })();
 const zonesCells = (() => { const s = mesh('cellZones'); const o: Record<string, Int32Array> = {}; const re = /([A-Za-z0-9_]+)\s*\{\s*type\s+cellZone;\s*cellLabels\s+List<label>\s+(\d+)/g; let g;
