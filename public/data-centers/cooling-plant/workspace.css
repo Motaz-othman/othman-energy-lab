@@ -6,13 +6,17 @@
 body.cpw-page{margin:0;background:#101b2b}
 body.cpw-page .sitebar,body.cpw-page .oel-head{display:none}
 body.cpw-page .pagehead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;margin:0;padding:0}
+/* below the workspace: documentation in the workspace font (no second font family to fetch at startup); it and the footer are laid out only when scrolled near */
+body.cpw-page .pagehead,body.cpw-page .toolfoot,body.cpw-page .toolinfo,body.cpw-page .oel-skip{--font:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--cond:var(--font);--mono:var(--font);font-family:var(--font)}
+body.cpw-page .pagehead *{font-family:inherit}
+body.cpw-page .toolfoot,body.cpw-page .toolinfo,body.cpw-page .sitefoot,body.cpw-page .oel-foot{content-visibility:auto;contain-intrinsic-size:auto 900px}
 body.cpw-page main.cpw-host{display:block;max-width:none;width:auto;margin:0;padding:0;gap:0}
 body.cpw-page .fab{display:none!important}
 body.cpw-page .toolfoot,body.cpw-page .toolinfo{background:var(--bg,#f3f5f8)}
 body.cpw-page .toolfoot{margin:0;padding:14px max(16px,calc((100vw - 1100px)/2));font-size:13px}
 
 /* ---------- tokens (light; dark below) ---------- */
-.cpw{--hd:#101b2b;--tb:#243244;--vpb:#1b222c;--cfg:#f1f3f5;--pn:#fff;--ac:#1649b8;--run:#14713d;--sep:#cbd1d8;--row:#e3e7ec;
+.cpw{--font:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--cond:var(--font);--mono:var(--font);--hd:#101b2b;--tb:#243244;--vpb:#1b222c;--cfg:#f1f3f5;--pn:#fff;--ac:#1649b8;--run:#14713d;--sep:#cbd1d8;--row:#e3e7ec;
   --ink:#17202b;--ink2:#526071;--ink3:#6b7785;--inb:#fff;--inl:#b7c0ca;--good:#14713d;--warn:#8f6200;--bad:#b4232a;--wbg:#fff7e3;--bbg:#fdeced;
   --surface:var(--pn);--border:var(--sep);--text:var(--ink);--text2:var(--ink2);--muted:var(--ink3);--brand:var(--ac);--brand-ink:#123c99;--bg:var(--cfg);--grey2:#8592a3;
   font-family:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:13px;line-height:1.4;color:var(--ink);font-variant-numeric:tabular-nums;
@@ -271,6 +275,18 @@ html.eng body .cpw .ws-vtabs button[aria-selected=true]{color:#fff;background:va
 .cpw .cp-strip button.x{color:#8794a4}
 .cpw .cp-strip button.x[aria-pressed=true]{color:#3d4a5c}
 .cpw .cp-sno{font-size:10.5px;font-weight:700;color:#7f8da0}
+/* plant ID: fixed, outlined mono chip; rank on the weighted score: # and number, bold, no box */
+.cpw .cp-pid{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:17px;padding:0 3px;border:1px solid currentColor;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:10px;font-weight:600;letter-spacing:0;line-height:1;color:#8fa0b4;opacity:.95;box-sizing:border-box;margin-right:6px;vertical-align:1px}
+.cpw .cb-no.cp-pid,.cpw .cp-rank .cp-pid,.cpw .cp-strip .cp-pid{margin-right:0}
+.cpw .cp-rk{display:inline-flex;align-items:baseline;gap:1px;padding:1px 5px;background:#2f6fe4;color:#fff;font-size:11px;font-weight:700;line-height:1.35}
+.cpw .cp-rk small{font-size:9px;font-weight:600;opacity:.85}
+.cpw .cp-rk.p{background:transparent;color:inherit;padding:0;font-size:12px}
+.cpw .cp-rk.p.n{color:#7f8da0}
+.cpw .cp-strip button[aria-pressed=true] .cp-pid{color:#1649b8}
+.cpw .cp-strip button[aria-pressed=true] .cp-rk{background:#1649b8}
+.cpw .cp-rank .cp-pid,.cpw .ws-rh .cp-pid,.cpw .cp-fn .cp-pid{color:var(--ink3,#7f8da0)}
+.cpw .cp-sched td.c-rk,.cpw .cp-sched th.c-rk{text-align:left;width:44px;padding-left:8px}
+.cpw .cp-sched td.c-sys .cp-pid{color:#8fa0b4}
 .cpw .cp-strip button[aria-pressed=true] .cp-sno{color:#1649b8}
 .cpw .cp-tag{font-size:9.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:1px 4px;line-height:1.3}
 .cpw .cp-tag.t-rec{background:#14713d;color:#fff}
@@ -284,14 +300,21 @@ html.eng body .cpw .ws-vtabs button[aria-selected=true]{color:#fff;background:va
 .cpw .cp-stamp.s-calc b{color:#86dcab;border-color:#2f7a52;background:#14301f}
 .cpw .cp-stamp.s-concept b{color:#f2c86e;border-color:#8a6a1d;background:#30270f}
 .cpw .cp-sheet{padding:12px;overflow-x:auto;background:#f6f7f9;border:1px solid #3a4658;--surface:#fff;--text:#17202b;--text2:#3b4a5e;--muted:#687588;--grey2:#8592a3;--border:#d6dce4;--brand:#0b5cad;color:#17202b}
-.cpw .cp-sheet .schem{min-width:640px;max-width:1100px;margin:0 auto}
+.cpw .cp-sheet{overflow:auto;max-height:none;overscroll-behavior:contain}
+.cpw .cp-sheetin{width:calc(var(--z,1) * 100%);max-width:calc(var(--z,1) * 1100px);margin:0 auto}
+.cpw .cp-sheet .schem{display:block;width:100%;min-width:0;max-width:none;margin:0}
+.cpw .cp-sheet.zoomed{cursor:grab}
+.cpw .cp-zbar{display:flex;align-items:center;gap:8px;margin:0 0 6px}
+.cpw .cp-zbar .bm-zoom button{min-width:34px;height:30px;padding:0 9px;border:1px solid #4a586b;background:#253040;color:#fff;font:inherit;font-weight:600;cursor:pointer}
+.cpw .cp-zbar .bm-zoom button:disabled{opacity:.4;cursor:default}
+.cpw .cp-zbar .bm-zoom output{height:30px;display:inline-flex;align-items:center;justify-content:center;background:#1a222c;border-color:#4a586b}
 /* operating schematic: plant screen (bms.css, shared with the tank tools) and the period controls (lv.css) */
 .cpw .ws-vp .lv{border-color:#344051}
 .cpw .ws-vp .lv-head{background:#1f2731}
 .cpw .ws-vp .bm{grid-template-columns:212px minmax(0,1fr);padding:8px;gap:8px}
-.cpw .ws-vp .bm-graphic svg{max-width:none}
+.cpw .ws-vp .bm-graphic svg{max-width:none;min-width:0}
 .cpw .ws-vp .bm-ctl>span:last-child{display:none}
-@container (max-width:900px){.cpw .ws-vp .bm{grid-template-columns:1fr}.cpw .ws-vp .bm-graphic{order:-1}.cpw .ws-vp .bm-side{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}.cpw .ws-vp .bm-graphic svg{min-width:640px}}
+@container (max-width:900px){.cpw .ws-vp .bm{grid-template-columns:1fr}.cpw .ws-vp .bm-graphic{order:-1}.cpw .ws-vp .bm-side{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}}
 /* charts */
 .cpw .cp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:10px}
 .cpw .cp-pane{min-width:0;padding:10px 12px 12px;background:#202833;border:1px solid #2e3947}
@@ -305,7 +328,7 @@ html.eng body .cpw .ws-vtabs button[aria-selected=true]{color:#fff;background:va
 .cpw .cb-lband{background:repeating-linear-gradient(45deg,#9fb4c8 0 2px,transparent 2px 4px);outline:1px solid #9fb4c8;outline-offset:-1px}
 .cpw .cb-rows{list-style:none;margin:0;padding:0}
 .cpw .cb-rows li{margin:0;padding:0}
-.cpw .cb-row{display:grid;grid-template-columns:20px 112px minmax(0,1fr) 72px;align-items:center;gap:8px;width:100%;height:26px;padding:0 4px;border:0;background:transparent;color:#c9d2dc;font-size:12px;text-align:left;cursor:pointer}
+.cpw .cb-row{display:grid;grid-template-columns:24px 108px minmax(0,1fr) 72px;align-items:center;gap:8px;width:100%;height:26px;padding:0 4px;border:0;background:transparent;color:#c9d2dc;font-size:12px;text-align:left;cursor:pointer}
 .cpw .cb-row:hover{background:#28323f}
 html.eng body .cpw .cb-row.on{background:#2c3a4e;box-shadow:inset 2px 0 0 #6f9bff!important;color:#fff}
 .cpw .cb-row.x{color:#7f8da0}
@@ -406,7 +429,7 @@ html.eng body .cpw .cp-sched tbody tr.on td.c-no{box-shadow:inset 2px 0 0 #6f9bf
 .cpw .cp-alert.a-bad{border-left-color:var(--bad);background:var(--bbg)}
 .cpw .cp-rank{list-style:none;margin:0;padding:0}
 .cpw .cp-rank li{margin:0}
-.cpw .cp-rank button{display:grid;grid-template-columns:20px minmax(0,1fr) 64px 34px;align-items:center;gap:6px;width:100%;height:26px;padding:0 4px;border:0;background:transparent;color:var(--ink);font-size:12px;text-align:left;cursor:pointer}
+.cpw .cp-rank button{display:grid;grid-template-columns:24px 26px minmax(0,1fr) 56px 34px;align-items:center;gap:6px;width:100%;height:26px;padding:0 4px;border:0;background:transparent;color:var(--ink);font-size:12px;text-align:left;cursor:pointer}
 .cpw .cp-rank button:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
 html.eng body .cpw .cp-rank button[aria-pressed=true]{background:color-mix(in srgb,var(--ac) 11%,var(--pn));box-shadow:inset 2px 0 0 var(--ac)!important}
 .cpw .cp-rank .cp-sno{color:var(--ink3)}
@@ -415,7 +438,7 @@ html.eng body .cpw .cp-rank button[aria-pressed=true]{background:color-mix(in sr
 .cpw .cp-rb{height:8px;background:var(--row)}
 .cpw .cp-rb i{display:block;height:100%;background:var(--ac)}
 .cpw .cp-rv{text-align:right;font-weight:600}
-.cpw .cp-rx{grid-column:3/5;font-size:11px;color:var(--bad);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cpw .cp-rx{grid-column:4/6;font-size:11px;color:var(--bad);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cpw .cp-warns{margin:0;padding:0 0 0 16px;font-size:12px;line-height:1.45;color:var(--ink)}
 .cpw .cp-warns li{margin:3px 0}
 .cpw .cp-warns li::marker{color:#d09400}
@@ -547,7 +570,7 @@ html.eng .cpw .ws-tab tbody tr.on td{background:color-mix(in srgb,var(--ac) 10%,
   .cpw .ws-con.st-mobile .ws-cb{overflow:visible;flex:none;min-height:50vh}
   .cpw .ws-con.st-mobile .ws-tab th{position:static}
   .cpw .ws-con.st-mobile .cp-tscroll,.cpw .ws-con.st-mobile .cp-cv{overflow-x:auto}
-  .cpw .cp-sched th.c-no,.cpw .cp-sched td.c-no{display:none}
+
   .cpw .cp-sched th.c-sys,.cpw .cp-sched td.c-sys{position:sticky;left:0;z-index:1;background:#202833;max-width:170px;overflow:hidden;text-overflow:ellipsis;box-shadow:1px 0 0 #3a4658}
   html.eng .cpw .cp-sched tbody tr.on td.c-sys{background:#2c3a4e}
   .cpw[data-mtab=results] #results{background:var(--pn)}
@@ -557,7 +580,7 @@ html.eng .cpw .ws-tab tbody tr.on td{background:color-mix(in srgb,var(--ac) 10%,
   .cpw .ws-vp .ws-ib{width:44px;height:44px}
   .cpw .cp-strip button{height:40px;font-size:13px;min-width:0}
   .cpw .cp-vbody{padding:10px 10px 18px}
-  .cpw .cb-row{grid-template-columns:20px 96px minmax(0,1fr) 64px;height:34px;font-size:12.5px}
+  .cpw .cb-row{grid-template-columns:24px 92px minmax(0,1fr) 64px;height:34px;font-size:12.5px}
   .cpw .cb-ax{margin-left:140px;margin-right:76px}
   .cpw .ws-ctabs button{padding:0 14px;font-size:13px}
   .cpw .ws-cth{height:40px}
@@ -585,6 +608,41 @@ html.eng .cpw .ws-tab tbody tr.on td{background:color-mix(in srgb,var(--ac) 10%,
   .cpw .cp-vexit svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6}
   .cpw.vmax .cp-vexit{display:inline-flex}
   .cpw.vmax .ws-vtb .cp-max{visibility:hidden}
+}
+/* phones, portrait: view tabs (scrolling, edge fades show more) and maximize on the first row, schematic type on its own row */
+@media (max-width:699.98px){
+  .cpw .ws-vtb{flex-wrap:wrap;height:auto;gap:0;padding-right:0}
+  .cpw .ws-vtabs{flex:1 1 0;height:44px}
+  .cpw .ws-vtabs.fr{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
+  .cpw .ws-vtabs.fl{-webkit-mask-image:linear-gradient(90deg,transparent,#000 28px);mask-image:linear-gradient(90deg,transparent,#000 28px)}
+  .cpw .ws-vtabs.fl.fr{-webkit-mask-image:linear-gradient(90deg,transparent,#000 28px,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,transparent,#000 28px,#000 calc(100% - 28px),transparent)}
+  .cpw .ws-vtabs button{padding:0 12px}
+  .cpw .ws-vtb>.ws-sp{display:none}
+  .cpw .ws-vtb .cp-max{order:2;flex:none;border-left:1px solid #232c38}
+  .cpw .ws-vtb .cp-smode{order:3;flex:1 0 100%;display:grid;grid-template-columns:1fr 1fr;margin:0;padding:6px 8px;border-top:1px solid #0a0e13;background:#18202a}
+  .cpw .ws-vtb .cp-smode button{height:36px}
+  .cpw .cp-stn{display:none}
+}
+/* phones, landscape: one-row toolbar, slim header and bottom bar so the viewport keeps the height */
+@media (max-width:1023.98px) and (orientation:landscape) and (max-height:540px){
+  .cpw{grid-template-rows:calc(40px + env(safe-area-inset-top)) auto minmax(0,1fr) calc(44px + env(safe-area-inset-bottom))}
+  .cpw .ws-head{min-height:0}
+  .cpw .cp-help{height:40px}
+  .cpw .ws-tb{grid-template-columns:minmax(160px,280px) minmax(0,1fr) auto;grid-template-areas:"loc st run";padding-top:4px;padding-bottom:4px}
+  .cpw .ws-sel,.cpw .cp-wxf,.cpw #runSim{height:38px}
+  .cpw .ws-status{height:38px}
+  .cpw .m-nav button{flex-direction:row;gap:8px;min-height:44px;font-size:13px}
+  .cpw .m-nav svg{width:18px;height:18px}
+  .cpw .ws-vtb{height:40px}
+  .cpw .ws-vp .ws-ib{height:40px}
+  .cpw .cp-strip{padding:4px 8px}
+  .cpw .cp-strip button{height:36px}
+  .cpw .cp-vbody{padding:8px max(10px,env(safe-area-inset-right)) 14px max(10px,env(safe-area-inset-left))}
+  .cpw .ws-pop{top:calc(40px + env(safe-area-inset-top));max-height:calc(100dvh - 60px)}
+  /* the viewport scrolls as one page: the view tabs stay pinned, the plant strip scrolls away to give the drawing the height */
+  .cpw .ws-vp{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#3a4658 transparent}
+  .cpw .ws-vp .ws-vtb{position:sticky;top:0;z-index:5}
+  .cpw .ws-vp .cp-vbody{flex:none;overflow:visible;min-height:calc(100% - 84px)}
 }
 @media (min-width:1024px){.cpw .m-nav{display:none}}
 /* compact desktop (1024–1279): narrower side panels, toolbar labels shortened */

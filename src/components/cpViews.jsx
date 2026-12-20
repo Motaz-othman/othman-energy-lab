@@ -19,7 +19,7 @@ export function LoopSeg({ act, li, setLi }) {
 // ---------- live hour: the plant at one hour of the year, animated ----------
 // ---------- simulation: the plant over the year, a month, a day or one hour (drill down from the bar chart) ----------
 const MONL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const RM = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+// animations start only when the user presses Play (the year opens on the full year, January to December)
 const RES_L = [['y', 'Year'], ['m', 'Month'], ['d', 'Day'], ['h', 'Hour']];
 
 // timeline under the plant screen: transport buttons, segmented track with labelled ticks, the steps played filled in,
@@ -52,9 +52,9 @@ export function Live({ st, id }) {
   const { P, RES, WX } = st, o = G('OPTIONS').find((x) => x.id === id), r = RES[id], act = loopsOf(P);
   const n = WX.T.length, hs = 8760 / n, dayOf = (h) => Math.floor((h * hs) / 24), hpd = Math.round(24 / hs);
   const peakH = r.pk && r.pk.src === 'year' && r.pk.h != null ? r.pk.h : WX.T.indexOf(Math.max(...WX.T)), coldH = WX.T.indexOf(Math.min(...WX.T));
-  const [li, setLi] = useState(act[0] ?? 0), [lvl, setLvl] = useState('y'), [fh, setFh] = useState(peakH), [play, setPlay] = useState(!RM()), [ym, setYm] = useState(RM() ? 11 : 0), [mi, setMi] = useState(0);
+  const [li, setLi] = useState(act[0] ?? 0), [lvl, setLvl] = useState('y'), [fh, setFh] = useState(peakH), [play, setPlay] = useState(false), [ym, setYm] = useState(11), [mi, setMi] = useState(0);
   const ds = fh - (fh % hpd), hod = fh - ds;   // first hour of the focus day, hour of the day
-  useEffect(() => { setFh(peakH); setMi(0); setLvl('y'); setYm(RM() ? 11 : 0); setPlay(!RM()); if (!act.includes(li)) setLi(act[0] ?? 0); }, [id]);
+  useEffect(() => { setFh(peakH); setMi(0); setLvl('y'); setYm(11); setPlay(false); if (!act.includes(li)) setLi(act[0] ?? 0); }, [id]);
   useEffect(() => { if (!act.includes(li)) setLi(act[0] ?? 0); }, [st.t]);
   useEffect(() => { if (!play) return;
     const tick = lvl === 'y' ? () => setYm((m) => { if (m >= 11) { setPlay(false); return 11; } return m + 1; }) : lvl === 'm' ? () => setFh((x) => { const m = WX.mon[x], ms = WX.mon.indexOf(m), d = Math.floor((x - ms) / hpd); if (d >= MD[m] - 1) { setPlay(false); return x; } return ms + (d + 1) * hpd; })
@@ -142,7 +142,7 @@ function HourView({ st, o, id, L, li, h, S = null, mi = 0, sofar = null }) {
     wc && { t: 'P-2 · Condenser pump', rows: [['Status', cwOn ? 'ON' : 'OFF', cwOn], ['Flow', `${fmt(F.cw)} L/s`], ['Power', `${fmt(a.Pcw)} kW`]] }].filter(Boolean);
   const v = { kind: ac ? 'ac' : 'wc', id, fc, air: L.name === 'Air', hallT: `${L.name === 'Air' ? 'Fan walls' : 'CDUs'} · ${fmt(L.Q / 1000, 1)} MW`, outT: OUT_T[id] || '',
     ambT: 'Ambient', amb: { db, wb }, hxOn, chOn, cbOn: !chOn, byOn: fc && !hxOn, cwOn, fanOn, wet: hm.wet > 0, dcOn: hm.dShare > 0, twOn: hm.wet > 0, T, F, tc: ac ? hm.Tc : null, water, panels };
-  return <BmsPlant v={v} />;
+  return <BmsPlant v={v} flowAuto={false} />;
 }
 
 function PeriodView({ st, o, id, L, S, hrs, hs, sofar, ambT }) {
@@ -185,7 +185,7 @@ function PeriodView({ st, o, id, L, S, hrs, hs, sofar, ambT }) {
   const v = { kind: ac ? 'ac' : 'wc', id, fc, air: L.name === 'Air', hallT: `${L.name === 'Air' ? 'Fan walls' : 'CDUs'} · ${fmt(L.Q / 1000, 1)} MW`, outT: OUT_T[id] || '',
     ambT, amb: { db: z.db, wb: z.wb }, hxOn, chOn, cbOn: fr > 0, byOn: fc && me > 0, cwOn, fanOn: Ef > 0, wet: Wm > 0.5,
     T, F: { loop: Fl }, tc: null, water, panels };
-  return <BmsPlant v={v} />;
+  return <BmsPlant v={v} flowAuto={false} />;
 }
 
 // ---------- operation: hours, months, every hour ----------

@@ -13,7 +13,9 @@ const readState = () => ({ P: G('P'), RES: G('RES'), DES: G('DES'), RANK: G('RAN
 const WLf = () => ({ plenty: G('tseOn')?.() ? 'Within TSE allocation' : 'If TSE is available', limited: 'If TSE is limited', none: 'If there is no water' });
 // compact names for the plant strip and charts (full name in the tooltip and the results panel)
 const SH = { acc: 'Air-cooled', accfc: 'AC + dry coolers', acad: 'AC + adiabatic', adia: 'WC + adiabatic', wcc: 'WC + towers', hyb: 'WC + hybrid', wcdc: 'WC + dry coolers' };
-const nn = (k) => String(k).padStart(2, '0');
+// plant ID (fixed, outlined chip) and rank on the weighted score (#n): drawn differently so one is never read as the other
+const Pid = ({ M, id }) => <span className="cp-pid" title={`Plant ID ${M.pid[id]}`}>{M.pid[id]}</span>;
+const Rk = ({ M, id, plain }) => (M.rank[id] ? <span className={`cp-rk${plain ? ' p' : ''}`} title={`Rank ${M.rank[id]} on the weighted score`}><small>#</small>{M.rank[id]}</span> : plain ? <span className="cp-rk p n" title="Not ranked: not applicable">–</span> : null);
 
 // ---------- workspace settings kept per browser ----------
 const KEY = 'oel-cp-ws';
@@ -61,10 +63,12 @@ function useModel(st) {
     const { RES, RANK, SCEN } = st, WL = WLf();
     const recIds = [...new Set(Object.keys(WL).map((w) => SCEN[w]).filter(Boolean))];
     const base = [...RANK, ...G('OPTIONS').map((o) => o.id).filter((id) => !RANK.includes(id))];
-    const order = [...recIds, ...base.filter((i) => !recIds.includes(i))];
-    const num = Object.fromEntries(order.map((id, i) => [id, i + 1]));
+    const order = base;   // rank order on the weighted score, then the plants that are not applicable
+    // plant ID: fixed for each plant (P1–P7, the model's plant order), never a position; rank: place on the weighted score (applicable plants only)
+    const pid = Object.fromEntries(G('OPTIONS').map((o, i) => [o.id, `P${i + 1}`]));
+    const rank = Object.fromEntries(RANK.map((id, i) => [id, i + 1]));
     const low = RANK.length ? RANK.reduce((m, id) => (RES[id].E < RES[m].E ? id : m), RANK[0]) : null;
-    return { order, num, recIds, rec: SCEN.plenty || RANK[0] || null, low, WL };
+    return { order, pid, rank, recIds, rec: SCEN.plenty || RANK[0] || null, low, WL };
   }, [st && st.t]);
 }
 
@@ -123,13 +127,13 @@ export default function ResultsApp() {
   const M = useModel(st);
   // after a run: keep the plant the user opened; otherwise open the recommended plant (top of the ranking)
   useEffect(() => { if (!M) return; const keep = userPick.current && pick && st.RES[pick];
-    const id = keep ? pick : M.order.find((i) => st.RES[i]); if (id) { setPickS(id); G('setPick')?.(id); } }, [st && st.t]);
+    const id = keep ? pick : (M.rec && st.RES[M.rec] ? M.rec : M.order.find((i) => st.RES[i])); if (id) { setPickS(id); G('setPick')?.(id); } }, [st && st.t]);
   const setPick = (id) => { userPick.current = true; setPickS(id); G('setPick')?.(id); };
   // the header menu opens console tabs (Assumptions, Diagnostics)
   useEffect(() => { const on = (e) => { setCtab(e.detail); if (con === 'collapsed') setCon('compact'); }; addEventListener('cpw:console', on); return () => removeEventListener('cpw:console', on); }, [con]);
 
   if (!st || !st.RES || !M) return <div className="cpw-main cp-loading"><div className="cp-load"><i aria-hidden="true" /><b>Loading the weather year</b><span>8,760 hours · 7 cooling plants</span></div></div>;
-  const id = pick && st.RES[pick] ? pick : M.order[0];
+  const id = pick && st.RES[pick] ? pick : (M.rec || M.order[0]);
   const props = { st, M, pick: id, setPick };
   return (
     <div className={`cpw-main con-${narrow ? 'mobile' : con}`}>
@@ -143,11 +147,15 @@ export default function ResultsApp() {
 // 4 · viewport
 const VTABS = [['sch', 'Schematic'], ['energy', 'Energy'], ['water', 'Water'], ['cost', 'Cost'], ['carbon', 'Carbon'], ['cmp', 'Comparison']];
 function Viewport({ st, M, pick, setPick, vtab, setVtab, smode, setSmode, narrow }) {
-  const r = st.RES[pick];
+  const r = st.RES[pick], tabs = useRef(null), [fade, setFade] = useState('');
+  // narrow screens: the view tabs scroll; edge fades show that more tabs are there, the open tab is kept in view
+  const edges = () => { const el = tabs.current; if (!el) return; const l = el.scrollLeft > 2, rr = el.scrollLeft + el.clientWidth < el.scrollWidth - 2; setFade(`${l ? ' fl' : ''}${rr ? ' fr' : ''}`); };
+  useEffect(() => { const el = tabs.current; const b = el?.querySelector('[aria-selected=true]'); if (b) { const l = b.offsetLeft - el.offsetLeft, rr = l + b.offsetWidth; if (l < el.scrollLeft) el.scrollLeft = l - 24; else if (rr > el.scrollLeft + el.clientWidth) el.scrollLeft = rr - el.clientWidth + 24; } edges(); }, [vtab, narrow]);
+  useEffect(() => { addEventListener('resize', edges); return () => removeEventListener('resize', edges); }, []);
   return (
     <section className="ws-vp" aria-label="Plant visualisation and comparison">
       <div className="ws-vtb">
-        <div className="ws-vtabs" role="tablist" aria-label="View">{VTABS.map(([k, t]) => <button key={k} type="button" role="tab" aria-selected={vtab === k} onClick={() => setVtab(k)}>{t}</button>)}</div>
+        <div className={`ws-vtabs${fade}`} ref={tabs} onScroll={edges} role="tablist" aria-label="View">{VTABS.map(([k, t]) => <button key={k} type="button" role="tab" aria-selected={vtab === k} onClick={() => setVtab(k)}>{t}</button>)}</div>
         <span className="ws-sp" />
         {vtab === 'sch' && <span className="ws-seg cp-smode" role="group" aria-label="Schematic type">
           <button type="button" aria-pressed={smode === 'op'} onClick={() => setSmode('op')}>Operating</button>
@@ -158,7 +166,7 @@ function Viewport({ st, M, pick, setPick, vtab, setVtab, smode, setSmode, narrow
       <PlantStrip st={st} M={M} pick={pick} setPick={setPick} />
       <div className={`cp-vbody cp-v-${vtab}${vtab === 'sch' ? ` cp-s-${smode}` : ''}`}>
         {vtab === 'sch' && (smode === 'op'
-          ? <><div className="cp-stamp s-calc"><b>Calculated</b> hourly simulation of {r.o.name} <Tip label="About the operating schematic" t="Operating conditions from the hourly simulation: equipment status, temperatures, flows, power and water for the year, a month, a day or one hour. Usual operating load for the period views; peak and design values in the console. Hover or tap a line for details; Ctrl + wheel or pinch to zoom; double-click to fit." /></div>
+          ? <><div className="cp-stamp s-calc"><b>Calculated</b> hourly simulation<span className="cp-stn"> of {r.o.name}</span> <Tip label="About the operating schematic" t="Operating conditions from the hourly simulation: equipment status, temperatures, flows, power and water for the year, a month, a day or one hour. Usual operating load for the period views; peak and design values in the console. Hover or tap a line for details; Ctrl + wheel or pinch to zoom; double-click to fit." /></div>
             <Live st={st} id={pick} /></>
           : <Concept st={st} id={pick} />)}
         {vtab === 'energy' && <EnergyTab st={st} M={M} pick={pick} setPick={setPick} />}
@@ -179,18 +187,38 @@ function PlantStrip({ st, M, pick, setPick }) {
     <div className="cp-strip" ref={ref} role="group" aria-label="Cooling plant" onKeyDown={key}>
       {M.order.map((id) => { const r = st.RES[id], rec = id === M.rec, low = id === M.low;
         return <button key={id} type="button" aria-pressed={pick === id} className={`${r.excluded ? 'x' : ''}${rec ? ' rec' : ''}`} title={`${r.o.name}${r.excluded ? ` · not applicable: ${r.excluded}` : ''}`} onClick={() => setPick(id)}>
-          <span className="cp-sno">{nn(M.num[id])}</span><span className="cp-snm">{SH[id]}</span>
+          <Pid M={M} id={id} /><span className="cp-snm">{SH[id]}</span><Rk M={M} id={id} />
           {rec && <span className="cp-tag t-rec">Rec</span>}{low && !rec && <span className="cp-tag t-low">Min E</span>}{r.excluded && <span className="cp-tag t-x">n/a</span>}</button>; })}
     </div>);
 }
 
-// conceptual schematic: the arrangement of the selected plant (systems.js drawing), on a drawing sheet
+// conceptual schematic: the arrangement of the selected plant (systems.js drawing), on a drawing sheet; the whole sheet
+// fits the view by default, zoom in with the buttons or Ctrl + wheel / pinch, Fit (or double-click) returns to the whole sheet
+const ZK = 1.4, ZMAX = 4;
 function Concept({ st, id }) {
   const svg = useMemo(() => G('schematic')?.(id) || '', [id, st.t]);
-  const r = st.RES[id];
+  const r = st.RES[id], box = useRef(null), [z, setZ] = useState(1), zr = useRef(1), pin = useRef({ pts: new Map(), d: 0 });
+  const zoomTo = (n, cx, cy) => { const el = box.current, z0 = zr.current, z1 = Math.min(ZMAX, Math.max(1, n)); if (!el || Math.abs(z1 - z0) < 1e-3) return;
+    const b = el.getBoundingClientRect(), px = cx == null ? b.width / 2 : cx - b.left, py = cy == null ? b.height / 2 : cy - b.top, k = z1 / z0;
+    const sx = (el.scrollLeft + px) * k - px, sy = (el.scrollTop + py) * k - py; zr.current = z1; setZ(z1);
+    requestAnimationFrame(() => { el.scrollLeft = sx; el.scrollTop = sy; }); };
+  useEffect(() => { const el = box.current; if (!el) return undefined;
+    const wheel = (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); zoomTo(zr.current * Math.exp(-e.deltaY * 0.0025), e.clientX, e.clientY); };
+    el.addEventListener('wheel', wheel, { passive: false }); return () => el.removeEventListener('wheel', wheel); }, []);
+  const pd = (e) => { if (e.pointerType !== 'touch') return; const P = pin.current; P.pts.set(e.pointerId, [e.clientX, e.clientY]); if (P.pts.size === 2) { const [p, q] = [...P.pts.values()]; P.d = Math.hypot(p[0] - q[0], p[1] - q[1]); } };
+  const pm = (e) => { const P = pin.current; if (!P.pts.has(e.pointerId)) return; P.pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (P.pts.size === 2 && P.d) { const [p, q] = [...P.pts.values()], d = Math.hypot(p[0] - q[0], p[1] - q[1]); zoomTo(zr.current * (d / P.d), (p[0] + q[0]) / 2, (p[1] + q[1]) / 2); P.d = d; } };
+  const pu = (e) => { const P = pin.current; P.pts.delete(e.pointerId); if (P.pts.size < 2) P.d = 0; };
   return (<>
-    <div className="cp-stamp s-concept"><b>Conceptual</b> arrangement of {r.o.name}: not to scale; values shown are the loop design temperatures entered <Tip label="About the concept schematic" t="Arrangement of the equipment and the supply / return paths for this plant, one row per cooling loop. It is not a calculated operating state: switch to Operating for the simulated temperatures, flows and power." /></div>
-    <div className="cp-sheet"><div className="cp-sheetin" dangerouslySetInnerHTML={{ __html: svg }} /></div>
+    <div className="cp-stamp s-concept"><b>Conceptual</b> arrangement<span className="cp-stn"> of {r.o.name}</span>: not to scale; values shown are the loop design temperatures entered <Tip label="About the concept schematic" t="Arrangement of the equipment and the supply / return paths for this plant, one row per cooling loop. It is not a calculated operating state: switch to Operating for the simulated temperatures, flows and power. Zoom with + and −, Ctrl + wheel or pinch; Fit or double-click shows the whole sheet." /></div>
+    <div className="cp-zbar"><span className="bm-zoom" role="group" aria-label="Zoom the concept schematic">
+      <button type="button" onClick={() => zoomTo(z / ZK)} disabled={z <= 1} aria-label="Zoom out">−</button>
+      <output aria-live="polite">{Math.round(z * 100)} %</output>
+      <button type="button" onClick={() => zoomTo(z * ZK)} disabled={z >= ZMAX} aria-label="Zoom in">+</button>
+      <button type="button" onClick={() => zoomTo(1)} disabled={z <= 1}>Fit</button></span></div>
+    <div className={`cp-sheet${z > 1 ? ' zoomed' : ''}`} ref={box} onDoubleClick={() => zoomTo(1)} onPointerDown={pd} onPointerMove={pm} onPointerUp={pu} onPointerCancel={pu}
+      style={{ touchAction: z > 1 ? 'pan-x pan-y' : 'pan-y' }}>
+      <div className="cp-sheetin" style={{ '--z': z }} dangerouslySetInnerHTML={{ __html: svg }} /></div>
   </>);
 }
 
@@ -209,7 +237,7 @@ function HBars({ st, M, pick, setPick, segs, val, txt, unit, range, line, lineTx
       <ol className="cb-rows">{rows.map(({ id, r, v, tot, rg }) => {
         let acc = base;
         return (<li key={id}><button type="button" className={`cb-row${pick === id ? ' on' : ''}${r.excluded ? ' x' : ''}`} aria-pressed={pick === id} onClick={() => setPick(id)} title={r.o.name}>
-          <span className="cb-no">{nn(M.num[id])}</span><span className="cb-lab">{SH[id]}</span>
+          <span className="cb-no cp-pid">{M.pid[id]}</span><span className="cb-lab">{SH[id]}</span>
           <span className="cb-tr">{ticks.map((t) => <i key={t} className="cb-g" style={{ left: px(t + base) }} />)}
             {segs.map((s, k) => { const x0 = acc; acc += v[k]; return v[k] > 0 ? <span key={s.l} className="cb-b" style={{ left: px(x0), width: `calc(${px(acc)} - ${px(x0)})`, background: s.c }} /> : null; })}
             {rg && rg[1] > rg[0] * 1.001 && <span className="cb-rg" style={{ left: px(rg[0]), width: `calc(${px(rg[1])} - ${px(rg[0])})` }} />}
@@ -284,7 +312,7 @@ function CostTab({ st, M, pick, setPick }) {
       <HBars {...p} unit="M$" val={(x) => x.capHi / 1e6} segs={[{ l: 'Low', c: 'transparent', v: (x) => x.capLo / 1e6 }]} range={(x) => [x.capLo / 1e6, x.capHi / 1e6]} txt={(x) => `${fmt(x.capLo / 1e6, 1)}–${fmt(x.capHi / 1e6, 1)}`} /></Pane>
     <Pane t="Payback against air-cooled chillers" sub="extra initial cost ÷ running cost saved">
       <table className="cp-tt"><tbody>{M.order.map((id) => { const r = st.RES[id], pb = pay ? pay(r) : null;
-        return <tr key={id} className={`${pick === id ? 'on' : ''}${r.excluded ? ' x' : ''}`} onClick={() => setPick(id)}><td className="cb-no">{nn(M.num[id])}</td><th>{SH[id]}</th><td>{pb ? pb.txt : '–'}</td></tr>; })}</tbody></table></Pane>
+        return <tr key={id} className={`${pick === id ? 'on' : ''}${r.excluded ? ' x' : ''}`} onClick={() => setPick(id)}><td className="cb-no"><Pid M={M} id={id} /></td><th>{SH[id]}</th><td>{pb ? pb.txt : '–'}</td></tr>; })}</tbody></table></Pane>
   </div>);
 }
 function CarbonTab({ st, M, pick, setPick }) {
@@ -320,20 +348,20 @@ function CompareTab({ st, M, pick, setPick }) {
   return (<div className="cp-grid">
     <Pane wide t="Results of all plants" sub={`ranked · ${WX.name} · usual operating load ${fmt(P.lf * 100)} %`} tip="Sort by any column. The best value among the applicable plants is marked in each column. Select a row to inspect that plant.">
       <div className="cp-tscroll"><table className="cp-sched">
-        <thead><tr><th className="c-no">No.</th><th className="c-sys">Plant</th><th className="c-sc">Score</th>
+        <thead><tr><th className="c-rk" title="Rank on the weighted score">Rank</th><th className="c-sys">Plant</th><th className="c-sc">Score</th>
           {COLS.map((c, j) => <th key={c[0]} aria-sort={sort && sort[0] === j ? (sort[1] === 1 ? 'ascending' : 'descending') : 'none'}>
             <button type="button" onClick={() => sortBy(j)}>{c[0]}<small>{c[1]}</small><span className="c-ar">{sort && sort[0] === j ? (sort[1] === 1 ? '▲' : '▼') : ''}</span></button></th>)}</tr></thead>
         <tbody>{rows.map((id) => { const r = RES[id];
           return <tr key={id} className={`${pick === id ? 'on' : ''}${r.excluded ? ' x' : ''}${id === M.rec ? ' rec' : ''}`} tabIndex={0} onClick={() => setPick(id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPick(id); } }}>
-            <td className="c-no">{nn(M.num[id])}</td>
-            <td className="c-sys" title={r.o.name}>{r.o.short}{(fnOf[id] || []).map((k) => <sup key={k}>{k}</sup>)}</td>
+            <td className="c-rk"><Rk M={M} id={id} plain /></td>
+            <td className="c-sys" title={r.o.name}><Pid M={M} id={id} />{r.o.short}{(fnOf[id] || []).map((k) => <sup key={k}>{k}</sup>)}</td>
             <td className="c-sc">{r.excluded ? '–' : fmt(r.score, 1)}</td>
             {COLS.map((c, j) => { const hi = !r.excluded && best[j] != null && c[2](r) <= best[j] * (1 + 1e-6) + 1e-9; return <td key={c[0]} className={hi ? 'best' : undefined}>{c[3](r)}</td>; })}</tr>; })}
         </tbody></table></div>
-      <ol className="cp-fn">{fns.map(([id, n, k]) => <li key={k} value={k} className={RES[id].excluded ? 'x' : ''}><b>{nn(M.num[id])} {SH[id]}:</b> {n}</li>)}</ol>
+      <ol className="cp-fn">{fns.map(([id, n, k]) => <li key={k} value={k} className={RES[id].excluded ? 'x' : ''}><b><Pid M={M} id={id} />{SH[id]}:</b> {n}</li>)}</ol>
       <p className="cp-basis">Weather: {WX.name}{s ? `, ${s.station} (WMO ${s.wmo}), TMYx ${s.period}` : WX.synthetic ? ', approximate year from monthly normals' : ', uploaded weather file'} · {fmt(WX.T.length)} h · peak power and peak-day water at 100 % IT load · ASHRAE 90.1-2025, 90.4, AHRI 551/591 · model v2026.12</p>
     </Pane>
-    <Pane wide t="Electricity against water" sub="annual · lower left uses less of both" tip="Each point is one plant (its number in the ranking). Plants that are not applicable are drawn hollow.">
+    <Pane wide t="Electricity against water" sub="annual · lower left uses less of both" tip="Each point is one plant, labelled with its plant ID (P1–P7). Plants that are not applicable are drawn hollow.">
       <Scatter st={st} M={M} pick={pick} setPick={setPick} /></Pane>
   </div>);
 }
@@ -352,7 +380,7 @@ function Scatter({ st, M, pick, setPick }) {
     <text x={4} y={11} className="cc-t cc-u">Water, {wu.u}</text>
     {pts.map((p) => <g key={p.id} className={`sc-p${pick === p.id ? ' on' : ''}${p.r.excluded ? ' x' : ''}`} onClick={() => setPick(p.id)} role="button" tabIndex={0} aria-label={`${p.r.o.name}: ${fmt(p.x, 1)} GWh/yr, ${fmt(p.y)} ${wu.u}`}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPick(p.id); } }}>
-      <circle cx={X(p.x)} cy={Y(p.y)} r={pick === p.id ? 8 : 6} /><text x={X(p.x) + 10} y={Y(p.y) - 8} className="sc-l">{nn(M.num[p.id])}</text></g>)}
+      <circle cx={X(p.x)} cy={Y(p.y)} r={pick === p.id ? 8 : 6} /><text x={X(p.x) + 10} y={Y(p.y) - 8} className="sc-l">{M.pid[p.id]}</text></g>)}
   </svg>}</div>);
 }
 
@@ -382,11 +410,11 @@ function ResultsPanel({ st, M, pick, setPick, narrow }) {
             <b>{rec.o.name}</b><span>Score {fmt(rec.score, 1)} / 100{v ? ` · ${fmt(v.gap, 1)} points ahead of ${nm(v.b)}` : ''}</span></button>
           {v && <p className="cp-vtxt">{v.lvl === 'clear' ? `Stays first when any one priority counts 50 % more or less.` : v.lvl === 'lead' ? `Stays first within ±25 % on each priority. ${why.join(' ')}` : why.join(' ')}</p>}
           <table className="ws-kv"><tbody>
-            <tr><th>Lowest annual electricity</th><td><button type="button" className="cp-lnk" onClick={() => setPick(M.low)}>{nm(M.low)}</button><small>{fmt(RES[M.low].E / 1000, 1)} GWh/yr{M.low === M.rec ? ' · also recommended' : ` · #${RANK.indexOf(M.low) + 1} on score`}</small></td></tr>
+            <tr><th>Lowest annual electricity</th><td><button type="button" className="cp-lnk" onClick={() => setPick(M.low)}>{nm(M.low)}</button><small>{fmt(RES[M.low].E / 1000, 1)} GWh/yr{M.low === M.rec ? ' · also recommended' : ` · rank #${M.rank[M.low]}`}</small></td></tr>
             {['limited', 'none'].map((w) => <tr key={w}><th>{M.WL[w]}</th><td>{SCEN[w] ? <button type="button" className="cp-lnk" onClick={() => setPick(SCEN[w])}>{nm(SCEN[w])}</button> : '–'}</td></tr>)}
           </tbody></table></>}
 
-        <h3 className="ws-rh">Selected plant<span>{nn(M.num[pick])} · {pick === M.rec ? 'recommended' : pick === M.low ? 'lowest energy' : r.excluded ? 'not applicable' : `#${RANK.indexOf(pick) + 1} on score`}</span></h3>
+        <h3 className="ws-rh">Selected plant<span><Pid M={M} id={pick} />{r.excluded ? 'not applicable' : `rank #${M.rank[pick]} of ${RANK.length}`}{pick === M.rec ? ' · recommended' : pick === M.low ? ' · lowest energy' : ''}</span></h3>
         <p className="cp-selnm">{r.o.name}</p>
         {r.excluded && <div className="cp-alert a-bad"><b>Not applicable</b>{r.excluded}</div>}
         <table className="ws-kv cp-kpi"><tbody>
@@ -401,13 +429,13 @@ function ResultsPanel({ st, M, pick, setPick, narrow }) {
           <tr><th>ASHRAE 90.4 MLC<small>{mlc != null ? `max ${mlc.toFixed(2)}` : 'no climate zone: not checked'}</small></th><td className={mlc != null && r.mlc > mlc ? 's-bad' : undefined}>{r.mlc.toFixed(3)}{mlc != null ? (r.mlc <= mlc ? ' ✓' : ' ✕') : ''}</td></tr>
         </tbody></table>
 
-        <h3 className="ws-rh">Weighted ranking<span>score / 100</span></h3>
+        <h3 className="ws-rh">Weighted ranking<span>rank · plant ID · score / 100</span></h3>
         <ol className="cp-rank">{M.order.map((id) => { const x = RES[id];
           return <li key={id}><button type="button" aria-pressed={pick === id} className={x.excluded ? 'x' : ''} onClick={() => setPick(id)} title={x.o.name}>
-            <span className="cp-sno">{nn(M.num[id])}</span><span className="cp-rn">{SH[id]}</span>
+            <Rk M={M} id={id} plain /><Pid M={M} id={id} /><span className="cp-rn">{SH[id]}</span>
             {x.excluded ? <span className="cp-rx">{x.excluded}</span> : <><span className="cp-rb"><i style={{ width: `${Math.max(2, x.score)}%` }} /></span><span className="cp-rv">{fmt(x.score, 1)}</span></>}</button></li>; })}</ol>
 
-        {v && <><h3 className="ws-rh">Trade-offs<span>#1 {nm(v.a)} against #2 {nm(v.b)}</span></h3>
+        {v && <><h3 className="ws-rh">Trade-offs<span>rank #1 {nm(v.a)} against rank #2 {nm(v.b)}</span></h3>
           <table className="ws-kv cp-trade"><tbody>{v.diff.map(([l, d]) => <tr key={l}><th>{l}</th><td className={d == null ? 's-warn' : d < -0.5 ? 's-good' : d > 0.5 ? 's-warn' : undefined}>{pctTxt(d)}</td></tr>)}</tbody></table></>}
 
         <h3 className="ws-rh">Warnings<span>{notes.length ? `${notes.length} for ${nm(pick)}` : `none for ${nm(pick)}`}</span></h3>
@@ -431,7 +459,7 @@ function Console({ st, M, pick, tab, setTab, state, setState }) {
       <div className="ws-cth">
         <div className="ws-ctabs" role="tablist" aria-label="Detailed analysis">{CTABS.map(([k, t]) => <button key={k} type="button" role="tab" aria-selected={tab === k && state !== 'collapsed'} className={k === 'diag' && nd ? 'has' : undefined} onClick={() => setTab(k)}>{t}{k === 'diag' && nd ? ` (${nd})` : ''}</button>)}</div>
         <span className="ws-sp" />
-        {['op', 'eq', 'ec'].includes(tab) && state !== 'collapsed' && <span className="ws-ctst">{nn(M.num[pick])} {r.o.short}</span>}
+        {['op', 'eq', 'ec'].includes(tab) && state !== 'collapsed' && <span className="ws-ctst">{M.pid[pick]} {r.o.short}</span>}
         {state !== 'mobile' && <span className="ws-cst" role="group" aria-label="Console size">{['collapsed', 'compact', 'expanded'].map((k) => <button key={k} type="button" aria-pressed={state === k} onClick={() => setState(k)} title={{ collapsed: 'Collapse', compact: 'Compact', expanded: 'Expand' }[k]} aria-label={`${k} console`}><svg viewBox="0 0 16 16">{ic[k]}</svg></button>)}</span>}
       </div>
       {state !== 'collapsed' && <div className="ws-cb">
@@ -453,8 +481,8 @@ function FullTable({ st, M, pick }) {
     ['Water', 'm³/yr', (r) => fmt(r.W)], ['Peak day water', 'm³/day', (r) => fmt(r.Wday)], ['CO₂', 't/yr', (r) => fmt(r.co2)], ['Running cost', 'k$/yr', (r) => fmt(r.run / 1e3)], ['Initial cost', 'M$', (r) => `${fmt(r.capLo / 1e6, 1)}–${fmt(r.capHi / 1e6, 1)}`],
     ['Payback', 'vs air-cooled', (r) => (pay ? pay(r).txt : '–')], ['Chillers', 'MWh/yr', (r) => fmt(r.Ec)], ['Heat-rejection fans', 'MWh/yr', (r) => fmt(r.Ef)], ['Pumps', 'MWh/yr', (r) => fmt(r.Ep)], ['CDU pumps + fan walls', 'MWh/yr', (r) => fmt(r.Et)],
     ['CO₂ electricity', 't/yr', (r) => fmt(r.co2E)], ['CO₂ water', 't/yr', (r) => fmt(r.co2W)], ['CO₂ refrigerant', 't/yr', (r) => fmt(r.co2R)]];
-  return (<div className="cp-tscroll"><table className="ws-tab cp-full"><thead><tr><th>No.</th><th>Plant</th>{cols.map((c) => <th key={c[0]}>{c[0]}<small>{c[1]}</small></th>)}<th>Status</th></tr></thead>
-    <tbody>{M.order.map((id) => { const r = RES[id]; return <tr key={id} className={pick === id ? 'on' : undefined}><td>{nn(M.num[id])}</td><td className="c-sys">{r.o.name}</td>{cols.map((c) => <td key={c[0]}>{c[2](r)}</td>)}<td>{r.excluded || 'applicable'}</td></tr>; })}</tbody></table></div>);
+  return (<div className="cp-tscroll"><table className="ws-tab cp-full"><thead><tr><th>Rank</th><th>ID</th><th>Plant</th>{cols.map((c) => <th key={c[0]}>{c[0]}<small>{c[1]}</small></th>)}<th>Status</th></tr></thead>
+    <tbody>{M.order.map((id) => { const r = RES[id]; return <tr key={id} className={pick === id ? 'on' : undefined}><td>{M.rank[id] ? `#${M.rank[id]}` : '–'}</td><td>{M.pid[id]}</td><td className="c-sys">{r.o.name}</td>{cols.map((c) => <td key={c[0]}>{c[2](r)}</td>)}<td>{r.excluded || 'applicable'}</td></tr>; })}</tbody></table></div>);
 }
 
 // the case the simulation was run for
@@ -496,8 +524,8 @@ function Diagnostics({ st, M }) {
   (P.warnIn || []).forEach((w) => rows.push(['Input', 'corrected', w, 'warn']));
   rows.push(['Weather', WX.synthetic ? 'approximate' : 'loaded', `${WX.name}: ${fmt(WX.T.length)} h${WX.station ? `, TMYx ${WX.station.period}` : WX.synthetic ? ', generated from monthly normals' : ', uploaded file'}${WX.note ? ` (read as ${WX.note})` : ''}`, WX.synthetic ? 'warn' : 'ok']);
   M.order.forEach((id) => { const r = RES[id], d = DES[id];
-    rows.push([`${nn(M.num[id])} ${SH[id]}`, r.excluded ? 'not applicable' : d.ok ? 'design day met' : 'design day failed', r.excluded || `peak ${fmt(r.peak / 1000, 2)} MW (${r.peakCase === 'year' ? 'hottest hour of the weather year' : `case ${r.peakCase}`})`, r.excluded ? 'bad' : 'ok']);
-    r.warns.forEach((w) => rows.push([`${nn(M.num[id])} ${SH[id]}`, 'warning', w, 'warn'])); });
+    rows.push([`${M.pid[id]} ${SH[id]}`, r.excluded ? 'not applicable' : d.ok ? 'design day met' : 'design day failed', r.excluded || `peak ${fmt(r.peak / 1000, 2)} MW (${r.peakCase === 'year' ? 'hottest hour of the weather year' : `case ${r.peakCase}`})`, r.excluded ? 'bad' : 'ok']);
+    r.warns.forEach((w) => rows.push([`${M.pid[id]} ${SH[id]}`, 'warning', w, 'warn'])); });
   rows.push(['Ranking', RANK.length ? `${RANK.length} applicable` : 'none applicable', RANK.length ? `top: ${RES[RANK[0]].o.name}` : 'no plant meets every constraint', RANK.length ? 'ok' : 'bad']);
   rows.push(['Model', 'v2026.12', 'hourly simulation, 7 plants, ASHRAE 90.1-2025 / 90.4 / AHRI 551/591; results computed in this browser', 'ok']);
   return (<table className="ws-tab cp-diag"><thead><tr><th>Item</th><th>Status</th><th>Detail</th></tr></thead>
