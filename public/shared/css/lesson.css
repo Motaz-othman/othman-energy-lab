@@ -28,13 +28,11 @@ body.lv2{background:var(--surface);--lmuted:color-mix(in srgb,var(--muted) 72%,v
 
 /* ---------- reading column ---------- */
 .art.lv{min-width:0;padding:22px 0 32px;font-size:17.5px;line-height:1.65;color:var(--text2)}
-.lv>p,.lv>ul,.lv>ol,.lv>.k{max-width:880px}
 .lv p,.lv li{font-size:inherit;line-height:inherit;color:inherit;margin:0 0 .75em}
 .lv ul,.lv ol{padding-left:1.3em}
 .lv ul.pts{list-style:none;padding:0;margin:0 0 .85em}
 .lv ul.pts>li{position:relative;padding-left:1.15em;margin:0 0 .3em}
 .lv ul.pts>li::before{content:"";position:absolute;left:.1em;top:.68em;width:.38em;height:.38em;background:var(--brand);border-radius:1px}
-.lv>ul.pts{max-width:880px}
 .lv a:not(.btn){color:var(--brand-ink);text-underline-offset:2px}
 .lv .crumbs{font-size:13.5px;color:var(--lmuted);margin:0 0 8px}
 .lv h1{font-size:clamp(28px,3.1vw,38px);line-height:1.15;letter-spacing:-.01em;color:var(--text);margin:0 0 6px}
@@ -51,7 +49,6 @@ body.lv2{background:var(--surface);--lmuted:color-mix(in srgb,var(--muted) 72%,v
 .lv .sp>.sp-t{float:left;width:calc(40% - 22px);margin-right:22px}
 .lv .sp>.lfig{float:right;width:calc(60% - 22.5px);margin:4px 0 16px 22px}
 .lv .sp>.sp-b{clear:left}
-.lv .sp>.sp-b>*{max-width:880px}
 .lv .sp .k{display:flow-root}
 .lv .sp p:last-child{margin-bottom:.85em}
 .lv sub,.lv sup{font-size:.72em;line-height:0}
@@ -62,6 +59,7 @@ body.lv2{background:var(--surface);--lmuted:color-mix(in srgb,var(--muted) 72%,v
 .lv .lfig>a{display:block;position:relative;background:#fff;border:1px solid var(--border);border-radius:6px;cursor:zoom-in}
 .lv .lfig>a:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
 .lv .lfig img{display:block;width:100%;height:auto;border:0;border-radius:6px}
+.lv .lfig img[width="1260"]{aspect-ratio:1260/1050;max-height:400px;object-fit:contain}
 .lv .lfig figcaption{display:flex;align-items:flex-start;gap:14px;margin-top:9px;font-size:14.5px;line-height:1.5;color:var(--text2)}
 .lv .lfig figcaption>.cw{flex:1;min-width:0}
 .lv .lfig .ct{display:block;color:var(--text)}
