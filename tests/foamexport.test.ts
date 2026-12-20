@@ -114,6 +114,48 @@ describe('OpenFOAM export check rejects inconsistent cases', () => {
   });
 });
 
+describe('OpenFOAM export check: inlet and exhaust faces', () => {
+  const equip = [
+    { name: 'PDU-A', kind: 'PDU' as const, x: 1.0, y: 0.4, lx: 1.0, ly: 0.8, h: 2.0, kW: 8, dT: 10 },
+    { name: 'CDU-1', kind: 'CDU' as const, x: 1.0, y: 12.0, lx: 1.0, ly: 0.8, h: 2.0, kW: 15, dT: 12, facing: '+x' as const },
+  ];
+  const line = (p: string, name: string) => new RegExp(`    \\{ name ${name}; type faceSet;[^\\n]*\\n`).exec(p)![0];
+  /** Swap the face sets of two patches (geometry only; flows and loads stay valid). */
+  const swap = (files: Record<string, string>, a: string, b: string) => {
+    const p = files['system/topoSetDict.patches'], la = line(p, a), lb = line(p, b);
+    return { ...files, 'system/topoSetDict.patches': p.replace(la, '\u0000').replace(lb, lb.replace(`name ${b};`, `name ${a};`).replace(/\n$/, '') + '\n').replace('\u0000', la.replace(`name ${a};`, `name ${b};`)) };
+  };
+  it('every rack and equipment block in every exported case has its inlet and exhaust on the intended opposing faces', () => {
+    for (const o of [{}, { orientation: 'parallel' }, { fanWall: 'y0' }, { fanWalls: 2 }, { equip }] as Partial<HallInput>[]) {
+      const m = model(o);
+      expect(checkFoamExport(m, openFoamCase(m)).errors.filter((e) => /face/.test(e))).toEqual([]);
+    }
+  });
+  it('swapped rack inlet and exhaust faces are rejected', () => {
+    for (const o of [{}, { orientation: 'parallel' }] as Partial<HallInput>[]) {
+      const m = model(o), files = openFoamCase(m);
+      for (const r of [m.racks[0], m.racks[m.racks.length - 1]]) {
+        const id = r.id.replace(/[^A-Za-z0-9]/g, '_');
+        const chk = checkFoamExport(m, swap(files, `rack_front_${id}`, `rack_back_${id}`));
+        expect(chk.ok).toBe(false);
+        expect(chk.errors.join(' ')).toMatch(new RegExp(`Rack ${r.id}: inlet patch rack_front_${id} is on the [-+][xy] face, intended [-+][xy]`));
+        expect(chk.errors.join(' ')).toMatch(new RegExp(`Rack ${r.id}: exhaust patch`));
+      }
+    }
+  });
+  it('swapped equipment inlet and exhaust faces are rejected, and so is an exhaust moved off the opposite face', () => {
+    const m = model({ equip }), files = openFoamCase(m);
+    expect(checkFoamExport(m, files).ok).toBe(true);
+    const chk = checkFoamExport(m, swap(files, 'equip_front_2', 'equip_back_2'));
+    expect(chk.ok).toBe(false);
+    expect(chk.errors.join(' ')).toMatch(/CDU CDU-1: inlet patch equip_front_2 is on the -x face, intended \+x/);
+    // exhaust on the same face as the inlet (both on the front)
+    const p = files['system/topoSetDict.patches'];
+    const same = { ...files, 'system/topoSetDict.patches': p.replace(line(p, 'equip_back_1'), line(p, 'equip_front_1').replace('equip_front_1', 'equip_back_1')) };
+    expect(checkFoamExport(m, same).errors.join(' ')).toMatch(/PDU PDU-A: exhaust patch equip_back_1 is on the -x face, intended \+x/);
+  });
+});
+
 describe('OpenFOAM export: hall configurations, restrictions, handover README and project files', () => {
   const variants: Record<string, Partial<HallInput>> = {
     parallel: { orientation: 'parallel' }, fanWallY0: { fanWall: 'y0' }, twoFanWalls: { fanWalls: 2, unitsOff: [0, 5] }, noPlenum: { plenum: false },

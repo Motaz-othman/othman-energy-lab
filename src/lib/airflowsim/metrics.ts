@@ -169,11 +169,11 @@ export function hints(o: { res: HallResults; flow: FlowCheck; containment: Conta
      change to any result or threshold */
   if ((o.unitsOff ?? []).length || o.unevenSupply) h.push(mk('uneven', 'model',
     (o.unitsOff ?? []).length ? `Fan wall unit${o.unitsOff!.length > 1 ? 's' : ''} ${o.unitsOff!.join(', ')} off: the supply along the fan wall is uneven.` : 'The running fan wall units are off-centre relative to the rack load: the supply along the fan wall is uneven.',
-    'Local hotspot predictions have limited reliability with uneven supply: in verification against detailed CFD the hall-level result held, but the hottest racks could be in a different zone, with local inlet differences of up to about 6 K.',
+    'Local hotspot predictions have limited reliability with uneven supply: the hall-level result is more dependable than the location and temperature of the hottest racks.',
     'Use the hall-level result for screening; confirm rack-level actions (equipment placement, local remediation) with detailed CFD.'));
   if (o.res.recircWorst >= RECIRC_LEVEL - RECIRC_NEAR && o.res.recircWorst < RECIRC_LEVEL) h.push(mk('recnear', 'model',
     `Worst-rack recirculation ${(o.res.recircWorst * 100).toFixed(1)} %, close to the 10 % screening level.`,
-    'Near this level the screening model has read recirculation up to about 3.5 percentage points lower than detailed CFD.',
+    'Near this level the screening model may under- or overstate recirculation, so the result could fall on either side of the screening level.',
     'Treat the result as borderline; confirm with detailed CFD before relying on it.'));
   if (o.containment === 'hot') h.push(mk('hotplenum', 'model', 'Hot-aisle containment with fan wall supply: the room acts as the cold-air plenum.', '', 'Keep the room sealed from the hot aisles and the return path.'));
   return h;
