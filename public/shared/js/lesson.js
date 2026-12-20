@@ -1,4 +1,4 @@
-// Lesson layout 2 (roadmap lessons, <body class="lv2">): main menu on phones, current section in the contents,
+// Lesson layout 2 (roadmap lessons, <body class="lv2">): main menu on phones, current section in the contents menu,
 // and the figure viewer (zoom, pan, full screen, keyboard). Loaded after site.js, which builds the site header.
 (function(){
   const art=document.querySelector('.art.lv'); if(!art) return;
@@ -17,9 +17,9 @@
     matchMedia('(min-width:761px)').addEventListener('change',()=>set(false));
   }
 
-  // ---------- contents: mark the section being read (sidebar and the bar on small screens) ----------
+  // ---------- contents menu: mark the section being read ----------
   const heads=[...art.querySelectorAll('h2[id],h3#references')];
-  const links=[...document.querySelectorAll('.ltoc a[href^="#"],.lmtoc a[href^="#"]')];
+  const links=[...document.querySelectorAll('.lmtoc a[href^="#"]')];
   const cur=document.querySelector('.lmtoc .cur'), det=document.querySelector('.lmtoc');
   let active;
   const spy=()=>{
@@ -34,7 +34,8 @@
   let tick=false;
   addEventListener('scroll',()=>{ if(!tick){ tick=true; requestAnimationFrame(()=>{ tick=false; spy(); }); } },{passive:true});
   addEventListener('resize',spy); spy();
-  if(det) det.addEventListener('click',e=>{ if(e.target.closest('a')) det.open=false; });
+  if(det){ det.addEventListener('click',e=>{ if(e.target.closest('a')) det.open=false; });
+    document.addEventListener('click',e=>{ if(det.open&&!det.contains(e.target)) det.open=false; }); }
   document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&det&&det.open){ det.open=false; det.querySelector('summary').focus(); } });
 
   // ---------- tables and equations that scroll sideways on small screens: reachable by keyboard ----------
@@ -78,7 +79,8 @@
     const fi=a.querySelector('img');
     S.w=+fi.getAttribute('width')||900; S.h=+fi.getAttribute('height')||300;
     const cap=a.parentElement.querySelector('figcaption');
-    tt.innerHTML=cap?(cap.querySelector('span')||cap).innerHTML:''; img.alt=fi.alt||'';
+    tt.innerHTML=cap?(cap.querySelector('.ct')||cap.querySelector('span')||cap).innerHTML:''; img.alt=fi.alt||'';
+    tt.querySelectorAll('a').forEach(x=>x.replaceWith(x.textContent));
     img.src=a.href;
     document.documentElement.classList.add('lv-lock');
     dlg.showModal();

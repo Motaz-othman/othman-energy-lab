@@ -86,10 +86,11 @@ figs['1A']=()=>{let b='';
   b+=QD(592,140)+QD(592,190);
   // rear manifolds and TCS connection
   b+=TCS([[598,140],[612,140]],'s')+TCS([[598,190],[634,190]],'r');
-  b+=TCS([[870,318],[612,318],[612,56]],'s')+TCS([[634,56],[634,300],[870,300]],'r');
-  b+=FA(612,250,-90,'s')+FA(634,250,90,'r')+FA(760,318,180,'s')+FA(760,300,0,'r');
-  b+=T(623,46,'Rear manifolds',{size:12.5,a:'middle',c:'mu'});
-  b+=TAG(790,282,'TCS return 54.6 °C','r')+TAG(790,338,'TCS supply 35 °C','s');
+  // top feed, as Fig. 3.2A: supply enters the top of the supply manifold, return leaves the top of the return manifold
+  b+=TCS([[870,58],[612,58],[612,304]],'s')+TCS([[634,304],[634,74],[870,74]],'r');
+  b+=FA(612,250,90,'s')+FA(634,250,-90,'r')+FA(760,58,180,'s')+FA(760,74,0,'r');
+  b+=T(623,324,'Rear manifolds',{size:12.5,a:'middle',c:'mu'});
+  b+=TAG(790,98,'TCS supply 35 °C','s')+TAG(790,126,'TCS return 54.6 °C','r');
   b+=T(662,262,'121.5 kW to liquid → CDU',{size:14,b:1,c:'eq'});
   // air path
   [160,178,196].forEach(y=>{b+=AIR(36,y,168,y,'sa');b+=AIR(650,y,858,y,'ra');});
@@ -288,8 +289,8 @@ figs['7A']=()=>{let b='';
     b+=TCS([[x,top],[x,top+66]],'r',{op:iso?.45:1})+VALVE(x,top+38,{v:1,closed:iso});
     b+=PUMP(x,top+80,90)+TCS([[x,top+94],[x,top+108]],'r',{op:iso?.45:1})+CHECK(x,top+118,90)+TCS([[x,top+127],[x,top+140]],'r',{op:iso?.45:1});
     b+=HX(x-22,top+140,44,56)+TCS([[x,top+196],[x,bot]],'s',{op:iso?.45:1})+VALVE(x,bot-26,{v:1,closed:iso});
-    b+=FWS([[x+22,top+152],[x+66,top+152]],'s',{w:2.5})+FWS([[x+66,top+184],[x+22,top+184]],'r',{w:2.5});
-    b+=T(x+70,top+156,'FWS 30 °C',{size:11.5,c:'s'})+T(x+70,top+188,'FWS 40 °C',{size:11.5,c:'r'});
+    b+=FWS([[x+22,top+152],[x+50,top+152]],'s',{w:2.5,dash:'7 4'})+FWS([[x+50,top+184],[x+22,top+184]],'r',{w:2.5,dash:'7 4'});
+    b+=T(x+54,top+156,'FWS 30 °C',{size:11.5,c:'s'})+T(x+54,top+188,'FWS 40 °C',{size:11.5,c:'r'});
     if(!iso) b+=FA(x,top+16,90,'r')+FA(x,bot-8,90,'s');
   });
   b+=T(886,170,['Internal order','of pump,','exchanger and','filter varies by','manufacturer.','Facility piping','beyond the CDU','not shown.'],{size:12,a:'end',c:'mu'});
