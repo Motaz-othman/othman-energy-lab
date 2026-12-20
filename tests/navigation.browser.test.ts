@@ -180,6 +180,7 @@ describe.skipIf(!READY)('Tools directory filters', () => {
 
   it('every row links to its tool; the Guide link is separate and opens an article', async () => {
     const p = await open('/tools/');
+    await p.waitForFunction(() => [...document.querySelectorAll('.res .thumb')].every(i => (i as HTMLImageElement).complete), null, { timeout: 10_000 });
     const rows = await p.$$eval('.res', els => els.map(e => ({ tool: e.querySelector('.resl')!.getAttribute('href'), guide: e.querySelector('.guide')?.getAttribute('href') || null, img: (e.querySelector('.thumb') as HTMLImageElement).complete && (e.querySelector('.thumb') as HTMLImageElement).naturalWidth > 0 })));
     expect(rows.map(r => r.tool).sort()).toEqual(tools.map(t => t.h).sort());
     for (const r of rows) { expect(r.img, `${r.tool} illustration loaded`).toBe(true); if (r.guide) expect(r.guide).toMatch(/^\/articles\/[^/]+\/$/); }
