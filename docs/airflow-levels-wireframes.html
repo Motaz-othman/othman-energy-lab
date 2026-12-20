@@ -88,7 +88,8 @@ nav a{color:var(--acc);text-decoration:none;flex:none}
 .ph-f .mt{background:var(--tb);color:#e6ebf1;display:flex;align-items:center;gap:6px;padding:0 8px}
 .mt .tbb{display:flex;flex-direction:column;line-height:1.15;padding:3px 7px;border:1px solid #3a4a60;border-radius:3px;background:#2b3a4f;font-size:12px}
 .mt .tbb small{color:#9fb0c4;font-size:10.5px}
-.mt .runb{margin-left:auto;padding:0 10px}
+.mt .tbb,.mt .tbb small{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mt .runb{margin-left:auto;padding:0 10px;flex:none;white-space:nowrap}
 .ph-f .nav{display:grid;grid-template-columns:repeat(3,1fr);background:var(--pan);border-top:1px solid var(--sep)}
 .ph-f .nav span{display:flex;align-items:center;justify-content:center;font-size:12.5px;color:var(--wi2)}
 .ph-f .nav span.a{color:var(--wi);font-weight:600;box-shadow:inset 0 2px var(--wacc)}
@@ -110,9 +111,10 @@ nav a{color:var(--acc);text-decoration:none;flex:none}
 </head>
 <body>
 <header class="band" style="padding-bottom:10px"><div class="wrap">
-<p class="meta"><span class="status">For visual review</span>Data Hall Airflow Simulation · analysis levels · interface wireframes, revision B · 20 December 2026 · not implemented</p>
+<p class="meta"><span class="status">For visual review</span>Data Hall Airflow Simulation · analysis levels · interface wireframes, revision C · 20 December 2026 · not implemented</p>
 <h1>Analysis levels: desktop and mobile wireframes</h1>
-<p>This revision follows decisions D1 to D5. Level 2 carries the seven-item assessment logic only, and items the production solver cannot support read <i>not assessed</i>. The input tabs are Basic / Detailed / Advanced. A grid is recommended per level with its estimated run time and is never changed silently. Level 3 is <i>OpenFOAM Handover</i>, showing export readiness and history only. The project file (M3) is being built separately; its states appear in W5 and P4.</p>
+<p>This revision follows decisions D1 to D5. Level 2 carries the seven-item assessment logic only, and items the production solver cannot support read <i>not assessed</i>. The input tabs are Basic / Detailed / Advanced. A grid is recommended per level with its estimated run time and is never changed silently. Level 3 is <i>OpenFOAM Handover</i>, showing export readiness and history only. The project file (M3) is in production; its states appear in W5 and P4.</p>
+<p><b>Revision C changes:</b> the Level 2 item <i>Numerical reliability</i> is now <i>Convergence &amp; conservation</i>, because the time-step sensitivity is not available with this solver. At Level 3 the Run button becomes <i>Export CFD Case</i> on desktop and phone. OpenFOAM Handover is labelled throughout as model preparation for external detailed CFD.</p>
 <p class="legend"><span class="new"></span>Dashed outline: new or changed element. Everything else is the existing workspace. All values are illustrative (synthetic hall: 40 racks × 10 kW, 3 + 1 fan wall units).</p>
 </div></header>
 <nav class="scroll" aria-label="Wireframes"><a href="#w1">W1 Level menu</a><a href="#w2">W2 Grid recommendation</a><a href="#w3">W3 Level 2 results</a><a href="#w4">W4 OpenFOAM Handover</a><a href="#w5">W5 Project and scenarios</a><a href="#phone">P1–P4 Phone</a><a href="#rules">Interface rules</a></nav>
@@ -138,7 +140,7 @@ nav a{color:var(--acc);text-decoration:none;flex:none}
       <div class="mh">Analysis level for S2 FWU-1 failed: any level can be opened directly</div>
       <div class="it a"><span class="rad on"></span><span>1 Preliminary screening<small>Recommended grid: Quick · about 6 s</small></span><span class="r s-ok">PASS · 14:02</span></div>
       <div class="it"><span class="rad"></span><span>2 Engineering assessment<small>Recommended grid: Standard · about 1 min 15 s · seven items</small></span><span class="r s-na">not run</span></div>
-      <div class="it"><span class="rad"></span><span>3 OpenFOAM Handover<small>Case export checked against this model · history</small></span><span class="r s-na">ready · not exported</span></div>
+      <div class="it"><span class="rad"></span><span>3 OpenFOAM Handover<small>Model preparation for external detailed CFD · export check · history</small></span><span class="r s-na">ready · not exported</span></div>
       <hr><div class="mh">Changing level never starts a run and never changes inputs or the grid already chosen.</div>
     </div>
   </div></div></div>
@@ -182,25 +184,25 @@ nav a{color:var(--acc);text-decoration:none;flex:none}
         <tr><td>Airflow distribution</td><td>−0.6 Pa, R4-08…10</td><td class="s-chk">CHECK</td></tr>
         <tr><td>Recirculation, bypass</td><td>4.6 % / 9 %</td><td class="s-ok">PASS</td></tr>
         <tr><td>Equipment failure</td><td>no standby left</td><td class="s-chk">CHECK</td></tr>
-        <tr><td>Numerical reliability</td><td>converged, balances 0.4 %</td><td class="s-ok">PASS</td></tr></tbody></table>
-      <p class="small" style="font-size:11.5px;margin:4px 0 0">Overall CHECK. The time-step sensitivity is not assessed by this solver; the results are not more accurate because more items are assessed.</p>
+        <tr class="new"><td>Convergence &amp; conservation</td><td>converged, mass and energy balances 0.4 %</td><td class="s-ok">PASS</td></tr></tbody></table>
+      <p class="small" style="font-size:11.5px;margin:4px 0 0">Overall CHECK. Convergence &amp; conservation covers convergence and the mass and energy balances only; the time-step sensitivity is not available with this solver. The results are not more accurate because more items are assessed.</p>
       <div class="rec open new"><span>▾ Analysis record</span></div>
       <table class="rt new"><tbody>
         <tr><td>1 Screening</td><td class="s-ok">PASS</td><td>Quick · 14:02</td></tr>
         <tr><td><b>2 Assessment</b></td><td class="s-chk">CHECK</td><td>Standard · 14:31</td></tr>
         <tr><td>3 OpenFOAM Handover</td><td class="s-ok">ready</td><td>not exported</td></tr></tbody></table></div></div>
   </div></div></div>
-<p class="cap">Same place and layout as the screening table. "Not assessed" covers both a missing input (capacity) and a check this production solver cannot provide (the time-step sensitivity). Neither stops the run, and the overall result cannot be better than CHECK while capacity is not assessed. The record is expanded here; one click collapses it to one line.</p>
+<p class="cap">Same place and layout as the screening table. "Not assessed" covers a missing input (capacity). The seventh item is named <i>Convergence &amp; conservation</i>, not numerical reliability, because this production solver cannot provide the time-step sensitivity; the Checks tab states this. Neither stops the run, and the overall result cannot be better than CHECK while capacity is not assessed. The record is expanded here; one click collapses it to one line.</p>
 
-<h2 id="w4">W4 · OpenFOAM Handover: export readiness and export history</h2>
+<h2 id="w4">W4 · Level 3, OpenFOAM Handover: model preparation for external detailed CFD</h2>
 <div class="wfs"><div class="wf dk" role="img" aria-label="Desktop: OpenFOAM Handover dialog">
   <div class="hd"><b>Othman Energy Lab</b><span>|</span><span>Airflow Simulation</span><span style="margin-left:18px">Project</span><span>Help</span><span class="sp"></span><span>Exit workspace</span></div>
-  <div class="tb"><span class="mb new"><i>Level</i> 3 OpenFOAM Handover</span><span class="mb"><i>Scenario</i> S2 FWU-1 failed</span><span class="mb"><i>Grid</i> Standard · 0.25 m</span><span class="stt">Converged · 14:31</span><span class="sp"></span><span class="mb">Analysis</span><span class="mb">Export</span><span class="runb">▶ Run</span></div>
+  <div class="tb"><span class="mb new"><i>Level</i> 3 OpenFOAM Handover</span><span class="mb"><i>Scenario</i> S2 FWU-1 failed</span><span class="mb"><i>Grid</i> Standard · 0.25 m</span><span class="stt">Converged · 14:31</span><span class="sp"></span><span class="mb">Analysis</span><span class="mb">Export</span><span class="runb new">Export CFD Case</span></div>
   <div class="bd" style="position:relative"><div class="cfg"></div><div class="viz"></div><div class="res"></div><div class="dlgbg"></div>
     <div class="dlg new" style="width:820px">
-      <div class="ph"><h4>OpenFOAM Handover</h4><em>BETA · starting point for detailed CFD</em><span style="margin-left:10px">✕</span></div>
+      <div class="ph"><h4>OpenFOAM Handover</h4><em>BETA · model preparation for external detailed CFD</em><span style="margin-left:10px">✕</span></div>
       <div class="b">
-        <p>Each case is generated from the scenario inputs and checked against this model before it is written. This page records what was exported; it does not track whether detailed CFD has been run.</p>
+        <p>Prepares an OpenFOAM case for detailed CFD carried out outside this tool. Each case is generated from the scenario inputs and checked against this model before it is written. This page records what was exported; it does not run, track or report detailed CFD.</p>
         <table class="rt"><thead><tr><th style="width:26px"></th><th>Scenario</th><th>Latest result</th><th>Export readiness</th><th>Exported</th></tr></thead><tbody>
           <tr><td><span class="ck"></span></td><td>S1 Base, hot aisle</td><td>Level 2 · PASS</td><td class="s-ok">Ready · check passes</td><td>–</td></tr>
           <tr><td><span class="ck on"></span></td><td>S2 FWU-1 failed</td><td>Level 2 · CHECK</td><td class="s-ok">Ready · check passes</td><td>1 export · matches inputs</td></tr>
@@ -212,11 +214,11 @@ nav a{color:var(--acc);text-decoration:none;flex:none}
           <tr><td>19 Dec 16:05</td><td>S3 Cold aisle option</td><td>airflow-simulation-openfoam-2026-12-19.zip</td><td class="s-ok">passed · 400 kW · 30.0 m³/s</td><td class="s-chk">outdated</td></tr></tbody></table>
         <div class="rh">Reasons for detailed CFD, from the results</div>
         <ol class="obs"><li>S2: airflow distribution CHECK at R4-08 to R4-10; uneven supply after the FWU-1 failure.</li></ol>
-        <div style="display:flex;align-items:center;margin-top:10px"><span class="btn p">Export selected (1)</span><span class="btn">Close</span></div>
+        <div style="display:flex;align-items:center;margin-top:10px"><span class="btn p">Export CFD Case (1 selected)</span><span class="btn">Close</span></div>
       </div></div></div></div></div>
-<p class="cap">Readiness comes from the existing restriction and consistency check: ready, ready with a note (pressure-gap confirmation), or not supported with the reason. The history comes from the export records saved in the project file (M3). Reading OpenFOAM results back is deferred (D4), so the dialog offers no such action.</p>
+<p class="cap">Readiness comes from the existing restriction and consistency check: ready, ready with a note (pressure-gap confirmation), or not supported with the reason. The history comes from the export records saved in the project file (M3). Reading OpenFOAM results back is deferred (D4), so the dialog offers no such action. At Level 3 the toolbar Run button becomes <i>Export CFD Case</i> and opens this dialog; no simulation is started from Level 3. Choosing Level 1 or 2 brings Run back.</p>
 
-<h2 id="w5">W5 · Project menu and saved-result states (M3, in development)</h2>
+<h2 id="w5">W5 · Project menu and saved-result states (M3, in production)</h2>
 <div class="wfs"><div class="wf dk" role="img" aria-label="Desktop: Project menu and scenario list with saved result states" style="grid-template-rows:34px 40px 360px">
   <div class="hd"><b>Othman Energy Lab</b><span>|</span><span>Airflow Simulation</span><span style="margin-left:18px;position:relative" class="mb on">Project</span><span>Help</span><span class="sp"></span><span>Exit workspace</span></div>
   <div class="tb"><span class="mb on"><i>Scenario</i> S1 Base</span><span class="mb"><i>Grid</i> Quick · 0.5 m</span><span class="stt new">Saved result · summary only · run to view fields</span><span class="sp"></span><span class="mb">Export</span><span class="runb">▶ Run</span></div>
@@ -236,7 +238,7 @@ nav a{color:var(--acc);text-decoration:none;flex:none}
         <tr><td>S2 FWU-1 failed</td><td>Unit failure</td><td class="new">24.1° outdated</td></tr>
         <tr><td>S3 Option</td><td>Custom rack loads</td><td class="s-na">not run</td></tr></tbody></table></div>
   </div></div></div>
-<p class="cap">The project file is being built now (M3). Current: same inputs, solver build and model, full result restored, or a summary when saved without fields. Outdated: inputs changed, or another solver build or model version; the summary is kept for reference. Not run: no result.</p>
+<p class="cap">The project file (M3) is in production. Current: same inputs, solver build and model, full result restored, or a summary when saved without fields. Outdated: inputs changed, or another solver build or model version; the summary is kept for reference. Not run: no result.</p>
 </div></section>
 
 <section class="band" id="phone"><div class="wrap">
@@ -248,7 +250,7 @@ nav a{color:var(--acc);text-decoration:none;flex:none}
     <div class="sheet new"><h5>Level · S2 FWU-1 failed</h5>
       <div class="it"><span class="rad"></span><span>1 Preliminary screening<small>PASS · 14:02</small></span></div>
       <div class="it a"><span class="rad on"></span><span>2 Engineering assessment<small>not run</small></span></div>
-      <div class="it"><span class="rad"></span><span>3 OpenFOAM Handover<small>ready · not exported</small></span></div>
+      <div class="it"><span class="rad"></span><span>3 OpenFOAM Handover<small>model preparation for external CFD · ready · not exported</small></span></div>
       <div class="mh">Grid</div>
       <div class="it a"><span class="rad on"></span><span>Quick · 0.5 m<small>about 6 s · your selection, kept</small></span></div>
       <div class="it"><span class="rad"></span><span>Standard · 0.25 m · recommended<small>about 1 min 15 s</small></span></div></div></div>
@@ -258,22 +260,22 @@ nav a{color:var(--acc);text-decoration:none;flex:none}
     <div class="mt"><span class="tbb"><small>Airflow Simulation</small>S2 FWU-1 failed ▾</span><span class="tbb new"><small>Level</small>2 · Standard ▾</span><span class="runb">▶ Run</span></div>
     <div class="cnt"><div class="ph" style="padding:4px 0;border:0;background:none"><h4>Engineering results</h4><em class="new">Assessment</em></div>
       <div class="vl"><span class="stamp s-chk">CHECK</span><span>Distribution, row 4 far end</span></div>
-      <table class="rt"><tbody><tr><td>Cooling capacity</td><td class="s-na">NOT ASSESSED</td></tr><tr><td>Airflow sufficiency</td><td class="s-ok">PASS</td></tr><tr><td>Thermal compliance</td><td class="s-ok">PASS</td></tr><tr><td>Airflow distribution</td><td class="s-chk">CHECK</td></tr><tr><td>Recirculation, bypass</td><td class="s-ok">PASS</td></tr><tr><td>Equipment failure</td><td class="s-chk">CHECK</td></tr><tr><td>Numerical reliability</td><td class="s-ok">PASS</td></tr></tbody></table>
+      <table class="rt"><tbody><tr><td>Cooling capacity</td><td class="s-na">NOT ASSESSED</td></tr><tr><td>Airflow sufficiency</td><td class="s-ok">PASS</td></tr><tr><td>Thermal compliance</td><td class="s-ok">PASS</td></tr><tr><td>Airflow distribution</td><td class="s-chk">CHECK</td></tr><tr><td>Recirculation, bypass</td><td class="s-ok">PASS</td></tr><tr><td>Equipment failure</td><td class="s-chk">CHECK</td></tr><tr class="new"><td>Convergence &amp; conservation</td><td class="s-ok">PASS</td></tr></tbody></table>
       <div class="rec new"><span>▸ Analysis record</span><span class="s-ok">1 PASS</span><span class="s-chk">2 CHECK</span><span>3 ready</span></div>
       <div class="rh">Engineering observations</div><ol class="obs"><li>Fan wall unit FWU-1 off: …</li></ol></div>
     <div class="nav"><span>Setup</span><span>View</span><span class="a">Results</span></div></div>
     <p class="cap" style="max-width:300px;margin-top:6px">P2 · Results tab: item and status only, with the record collapsed to one line.</p></div>
 
   <div><div class="ph-f wf" role="img" aria-label="Phone: OpenFOAM Handover sheet">
-    <div class="mt"><span class="tbb"><small>Airflow Simulation</small>S2 FWU-1 failed ▾</span><span class="tbb new"><small>Level</small>3 · Handover ▾</span><span class="runb">▶ Run</span></div>
+    <div class="mt"><span class="tbb"><small>Airflow Simulation</small>S2 FWU-1 failed ▾</span><span class="tbb new"><small>Level</small>3 · Handover ▾</span><span class="runb new">Export CFD Case</span></div>
     <div class="cnt"></div><div class="nav"><span>Setup</span><span>View</span><span class="a">Results</span></div><div class="dim"></div>
-    <div class="sheet new" style="top:56px"><h5>OpenFOAM Handover <span style="font-weight:400;color:#526071">· BETA</span></h5>
+    <div class="sheet new" style="top:56px"><h5>OpenFOAM Handover <span style="font-weight:400;color:#526071">· BETA · model preparation for external detailed CFD</span></h5>
       <div class="it"><span class="ck"></span><span>S1 Base, hot aisle<small>Ready · not exported</small></span></div>
       <div class="it a"><span class="ck on"></span><span>S2 FWU-1 failed<small>Ready · exported 20 Dec 14:40 · matches inputs</small></span></div>
       <div class="it"><span class="ck"></span><span>S3 Cold aisle option<small>Ready · exported 19 Dec · <span class="s-chk">inputs changed since</span></small></span></div>
       <div class="mh">Export history: 2 exports · details on desktop and in the project file</div>
-      <div style="padding:8px 12px"><span class="btn p" style="height:40px">Export selected (1)</span><span class="btn" style="height:40px">Close</span></div></div></div>
-    <p class="cap" style="max-width:300px;margin-top:6px">P3 · Handover sheet: readiness and the last export per scenario.</p></div>
+      <div style="padding:8px 12px"><span class="btn p" style="height:40px">Export CFD Case (1)</span><span class="btn" style="height:40px">Close</span></div></div></div>
+    <p class="cap" style="max-width:300px;margin-top:6px">P3 · Handover sheet: readiness and the last export per scenario. At Level 3 the Run button reads Export CFD Case and opens this sheet.</p></div>
 
   <div><div class="ph-f wf" role="img" aria-label="Phone: scenario sheet with saved result states">
     <div class="mt"><span class="tbb"><small>Airflow Simulation</small>S1 Base ▾</span><span class="tbb"><small>Level</small>1 · Quick ▾</span><span class="runb">▶ Run</span></div>
@@ -293,8 +295,8 @@ nav a{color:var(--acc);text-decoration:none;flex:none}
 <li>One new toolbar menu (Level). There is no new permanent panel, banner or card, and no mandatory sequence: any level opens directly.</li>
 <li>The analysis record is one collapsible line in the results panel. It opens to three rows.</li>
 <li>Grid: recommended per level with the estimated time, shown before the run. New scenarios start on the recommendation; an existing selection is never changed silently.</li>
-<li>Level 2: the seven-item assessment logic only, on the production solver. A check the solver cannot support reads <i>not assessed</i>. No accuracy claim.</li>
-<li>Level 3: <i>OpenFOAM Handover</i>, showing export readiness and export history. Nothing suggests that detailed CFD has been completed.</li>
+<li>Level 2: the seven-item assessment logic only, on the production solver. A check the solver cannot support reads <i>not assessed</i>. The seventh item is <i>Convergence &amp; conservation</i> while the time-step sensitivity is unavailable. No accuracy claim.</li>
+<li>Level 3: <i>OpenFOAM Handover</i>, model preparation for external detailed CFD, showing export readiness and export history. The Run button becomes <i>Export CFD Case</i> on desktop and phone. Nothing suggests that detailed CFD has been completed.</li>
 <li>Mobile: Setup / View / Results unchanged. Level and grid share one sheet; the handover is a sheet.</li>
 <li>Terminology: input tabs Basic / Detailed / Advanced; grid Quick / Standard / Fine.</li>
 </ul>
