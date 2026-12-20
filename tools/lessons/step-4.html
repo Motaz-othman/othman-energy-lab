@@ -57,7 +57,8 @@
 <tr><td>Hourly weather</td><td>TMYx 2011–2025, 8,760 h</td><td>Climate.OneBuilding [<a class="cr" href="#ref-9">9</a>]</td></tr>
 <tr class="grp"><td colspan="3">Owner decisions</td></tr>
 <tr><td>Water for heat rejection</td><td>Limited</td><td>Recorded in the BoD</td></tr>
-<tr><td>Redundancy</td><td>N+1 on each loop</td><td>Step 1 [<a class="cr" href="#ref-1">1</a>]</td></tr>
+<tr><td>Redundancy, selected arrangement</td><td>N+1 on each loop</td><td>Step 1 [<a class="cr" href="#ref-1">1</a>]</td></tr>
+<tr><td>Maintainability</td><td>Concurrently maintainable, whole system (Tier III)</td><td>Step 1 [<a class="cr" href="#ref-1">1</a>]</td></tr>
 </table></div>
 <p class="k k-note" data-k="Note">Step 5 completes the heat load with electrical, lighting and other room heat and the unassigned 50 kW, and confirms the pump and fan heat with the selected equipment.</p>
 
@@ -83,10 +84,14 @@
 <tr><td>Air</td><td>20 / 30 °C</td><td>5,677 kW</td><td>135.8 L/s</td><td>13 fan wall units</td></tr>
 </table></div>
 <div class="sp">
-<div class="sp-t"><p>The air loop supply sets the coil approach. In the counterflow coil, the 24.0 °C leaving air meets the 20 °C entering water, a 4.0 K cold-end approach. At the air inlet the difference is 4.8 K (Fig. 4.2B).</p></div>
-<figure class="lfig"><a href="2B.svg"><img src="2B.svg" alt="Counterflow chilled-water coil: mixed return air 34.8 °C cooled to 24.0 °C supply air; water enters at 20 °C and leaves at 30 °C; cold end 4.0 K, hot end 4.8 K" width="823" height="210" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 4.2B</b> — Fan wall coil approach</span></figcaption></figure>
+<div class="sp-t"><p>The air loop supply sets the coil approach. The 34.8 °C mixed return air is taken at the coil inlet and the 24.0 °C supply air at the fan wall discharge. In this draw-through unit the fans follow the coil, so their heat warms the air after it leaves the coil (Fig. 4.2B).</p></div>
+<figure class="lfig"><a href="2B.svg"><img src="2B.svg" alt="Draw-through fan wall: mixed return air 34.8 °C at the coil inlet is cooled to 23.6 °C at the coil outlet; the fans add 0.4 K, giving 24.0 °C supply air at the discharge; water enters at 20 °C and leaves at 30 °C; cold end 3.6 K, hot end 4.8 K" width="936" height="256" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 4.2B</b> — Fan wall coil approach</span></figcaption></figure>
 <div class="sp-b">
-<p>Approaches this small need a deep coil with many rows. Obtain the fan wall vendor’s certified selection at 20 / 30 °C water, as Step 2 requires for the bid.</p>
+<div class="eq" role="math" aria-label="Fan temperature rise equals 196.7 divided by 1.16 times 1.006 times 426.1, equals 0.4 K. Coil leaving air equals 24.0 minus 0.4 equals 23.6 degrees">
+<div class="eb"><div class="el"><span class="t"><i>ΔT</i><sub>fan</sub> = <span class="fr"><span>196.7</span><span>1.16 × 1.006 × 426.1</span></span> = <span class="r">0.4 K</span></span></div>
+<div class="el"><span class="t">Coil leaving air = 24.0 − 0.4 = <span class="r">23.6 °C</span></span></div></div></div>
+<p>The coil removes the IT heat and the fan heat, 5,370 + 196.7 = 5,567 kW, or about 464 kW per duty unit. The 450 kW per unit in Step 2 is the net sensible rating after fan heat. Against water entering at 20 °C the cold-end approach is 3.6 K; at the coil inlet it is 34.8 − 30 = 4.8 K.</p>
+<p>Approaches this small need a deep coil with many rows. Obtain the fan wall vendor’s certified selection at 20 / 30 °C water, stating gross coil duty, fan heat and net sensible capacity at the same fan setting, as Step 2 requires for the bid.</p>
 <p class="k k-rule" data-k="Rule">The 20 °C supply is 5 K above the 15 °C room dew point ceiling, so the coils stay dry and remove sensible heat only.</p>
 </div>
 </div>
@@ -96,7 +101,7 @@
 <div class="sp-t"><p>Seven plant types can serve these loops. The Cooling Plant Selector runs each one through the 8,760 hours of the Dallas TMYx year with the same loads, loop temperatures and calculation basis, and checks both design cases of section 4.6 [<a class="cr" href="#ref-4">4</a>].</p></div>
 <figure class="lfig"><a href="3A.svg"><img src="3A.svg" alt="Annual cooling energy and water for seven plants in Dallas. Air-cooled chillers 16,472 MWh, no water; air-cooled with dry coolers 10,506 MWh; air-cooled with adiabatic pads 9,842 MWh and 16.9 thousand cubic metres; water-cooled with dry coolers 10,588 MWh; water-cooled with adiabatic coolers 9,661 MWh and 43.4 thousand; water-cooled with towers 6,665 MWh and 331.5 thousand; water-cooled hybrid 7,412 MWh and 104.1 thousand" width="813" height="319" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 4.3A</b> — Seven plants, Dallas <a class="cr" href="#ref-4">[4]</a></span></figcaption></figure>
 <div class="sp-b">
-<p>Towers alone use the least energy, 6,665 MWh a year, but evaporate 331,549 m³. Dry coolers placed ahead of the towers carry the cooler hours without water. This cuts water use by 69 % for 11 % more energy, with the same peak (Fig. 4.3A). Plants without water use 42–122 % more energy than the hybrid plant and need about twice its peak power.</p>
+<p>Towers alone use the least energy, 6,665 MWh a year, but require 331,549 m³ of annual make-up water, including evaporation and blowdown. Dry coolers placed ahead of the towers carry the cooler hours without water. This cuts water use by 69 % for 11 % more energy, with the same peak (Fig. 4.3A). Plants without water use 42–122 % more energy than the hybrid plant and need about twice its peak power.</p>
 <p>With water recorded as limited in the BoD, the hybrid plant ranks first, so the Dallas design uses it.</p>
 </div>
 </div>
@@ -205,20 +210,21 @@ function update(){
  if(r1<s1+1||r2<s2+1){result.innerHTML=msg('bad','','Enter each return at least 1 K above its supply.');return}
  const L=loop(db,wb,s1,r1,14960),A=loop(db,wb,s2,r2,5677),mode=x=>x.ff>=1?['ok','Full free cooling']:x.ff>0?['warn','Partial']:['bad','Chillers only'];
  const tw=x=>x.off?'Off: dry coolers alone':'On';
- const one=(t,x,Q)=>grp(t)+row('Towers',tw(x),'')+row('Water to the loop',f1(x.out),'°C')+row('Free-cooling fraction',f2(x.ff),'',mode(x))+row('Chiller load',fmt(x.ch),'kW')+row('Condenser water to chillers',f1(x.cw),'°C',x.ch>0&&x.cw>43?['bad','Over 43 °C']:null);
+ const one=(t,x,Q)=>grp(t)+row('Towers',tw(x),'')+row('Water to the loop',f1(x.out),'°C')+row('Free-cooling fraction',f2(x.ff),'',mode(x))+row('Chiller load',fmt(x.ch),'kW')+row('Condenser water to chillers',f1(x.cw),'°C');
  const both=L.off&&A.off;
  result.innerHTML=(both?msg('ok','No water.','The dry coolers alone cool both loops this hour.'):'')
   +'<table><tbody>'+grp('Outdoor equipment')+row('Dry section leaving water',f1(db+5.56),'°C')+row('Tower leaving water',f1(wb+5.56),'°C')
   +one('Liquid loop · '+s1+' / '+r1+' °C · 14,960 kW',L)+one('Air loop · '+s2+' / '+r2+' °C · 5,677 kW',A)
   +'</tbody></table>'
   +'<p class="sel"><span>Chiller load, both loops</span><b>'+fmt(L.ch+A.ch)+' kW</b></p>'
-  +((L.ch>0&&L.cw>43)||(A.ch>0&&A.cw>43)?msg('warn','','Entering condenser water above 43 °C is outside the standard chiller range: a high-lift chiller is needed.'):msg('info','','Each loop is evaluated with its own target, as in the Cooling Plant Selector.'));
+  +msg('info','','Each loop is evaluated with its own target, as in the Cooling Plant Selector. Confirm chiller operation at the condenser water shown with the manufacturer.');
 }
 form.oninput=update;form.onchange=update;form.onreset=()=>setTimeout(update);form.onsubmit=e=>e.preventDefault();update();})();
 </script>
 
 <h2 id="chillers">4.6 Select the chillers</h2>
-<p>Chillers are sized for each loop’s full chiller load without credit for free cooling, so the loop stays cooled when an exchanger or the outdoor equipment is out of service. Tier III needs one standby unit on each loop (Step 1).</p>
+<p>Chillers are sized for each loop’s full chiller load without credit for free cooling, so the loop stays cooled when an exchanger or the outdoor equipment is out of service. The project uses N+1 on each loop, one standby chiller per loop, as selected in Step 1.</p>
+<p class="k k-rule" data-k="Rule">Standby units alone do not make the plant concurrently maintainable. Every component and distribution path, including headers, valves, pipes, power and controls, must be maintainable without interrupting cooling. Step 5 reviews this for the whole system.</p>
 <div class="tw"><table class="n">
 <tr><th>Loop</th><th>Chiller load</th><th>Duty capacity</th><th>Installed</th></tr>
 <tr><td>Liquid, 30 / 40 °C</td><td>14,960 kW</td><td>3 × 5,500 = 16,500 kW</td><td>4 units (3 + 1)</td></tr>
@@ -257,11 +263,31 @@ form.oninput=update;form.onchange=update;form.onreset=()=>setTimeout(update);for
 <p class="cl">Substitution, air loop at Case B</p>
 <div class="eq" role="math" aria-label="T e equals 20 minus 2 equals 18. T c equals 32.16 plus 7 equals 39.16. COP equals 6.018 times 291.15 over 21.16, divided by 278.15 over 32, equals 9.53">
 <div class="eb"><div class="el"><span class="t"><i>T</i><sub>e</sub> = 20 − 2 = 18 °C, <i>T</i><sub>c</sub> = 32.16 + 7 = 39.16 °C</span></div>
-<div class="el"><span class="t">COP = 6.018 × <span class="fr"><span>291.15 / 21.16</span><span>278.15 / 32</span></span> = <span class="r">9.53</span></span></div></div></div>
+<div class="el"><span class="t">COP = 6.018 × <span class="fr"><span>291.15 / 21.16</span><span>278.15 / 32</span></span> = <span class="r">9.526</span></span></div></div></div>
 </div>
+<p>The limit of 14 applies to this full-load COP at the hour’s lift, before the part-load correction. Chiller power then follows from the part-load factor (PLF) of the existing model [<a class="cr" href="#ref-4">4</a>]:</p>
+<div class="cg">
+<div class="eq" role="math" aria-label="P equals n times cap divided by COP, times P L F. P L F equals 0.1969 plus 0.1318 times P L R plus 0.6713 times P L R squared. P L R equals Q chiller divided by n times cap">
+<div class="eb"><div class="el"><span class="t"><i>P</i> = <span class="fr"><span><i>n</i> · cap</span><span>COP</span></span> × PLF</span></div>
+<div class="el"><span class="t">PLF = 0.1969 + 0.1318 · PLR + 0.6713 · PLR²</span><span class="t">, PLR = <span class="fr"><span><i>Q</i><sub>ch</sub></span><span><i>n</i> · cap</span></span></span></div></div>
+<span class="no">(4.6)</span></div>
+<dl class="vars">
+<dt><i>n</i>, cap</dt><dd>running chillers and capacity of one unit, kW</dd>
+<dt><i>Q</i><sub>ch</sub></dt><dd>chiller load after free cooling, kW</dd>
+<dt>PLF</dt><dd>variable-speed part-load factor, calibrated to the ASHRAE 90.1-2025 Path B full-load COP and IPLV; 1.0 at full load</dd>
+</dl>
+<p class="cl">Substitution at Case B</p>
+<div class="eq" role="math" aria-label="Liquid loop: COP 18.68 limited to 14; P L R equals 5,475 divided by 2 times 5,500 equals 0.498; P L F equals 0.4288; P equals 2 times 5,500 divided by 14 times 0.4288 equals 336.9 kW. Air loop: P L R equals 5,677 divided by 2 times 3,000 equals 0.946; P L F equals 0.9225; P equals 2 times 3,000 divided by 9.526 times 0.9225 equals 581.0 kW. Total 917.9 kW">
+<div class="eb"><div class="el"><span class="t">Liquid loop: COP 18.68 → limited to 14, PLR = <span class="fr"><span>5,475</span><span>2 × 5,500</span></span> = 0.498, PLF = 0.4288</span></div>
+<div class="el"><span class="t"><i>P</i> = <span class="fr"><span>2 × 5,500</span><span>14</span></span> × 0.4288 = <span class="r">336.9 kW</span></span></div>
+<div class="el"><span class="t">Air loop: COP 9.526, PLR = <span class="fr"><span>5,677</span><span>2 × 3,000</span></span> = 0.946, PLF = 0.9225</span></div>
+<div class="el"><span class="t"><i>P</i> = <span class="fr"><span>2 × 3,000</span><span>9.526</span></span> × 0.9225 = <span class="r">581.0 kW</span></span></div>
+<div class="el"><span class="t">Compressors: 336.9 + 581.0 = <span class="r">917.9 ≈ 918 kW</span></span></div></div></div>
 </div>
-<p class="k k-limit" data-k="Limitation">On the liquid loop the lift at Case B is only 11.2 K, and the model limits the COP to 14 (calculation basis). Published data for chillers on warm water can fall well below that at low lift. Use the manufacturers’ certified part-load data at both design cases before fixing the chiller power.</p>
-<p class="k k-rule" data-k="Rule">The highest condenser water entering the chillers in the weather year is 33.2 °C, inside the 43 °C limit of standard water-cooled chillers, so no high-lift units are needed.</p>
+<p>Because the part-load factor is below 1, the effective COP of the liquid loop chillers at Case B, 5,475 ÷ 336.9 = 16.3, is above the full-load limit.</p>
+</div>
+<p class="k k-limit" data-k="Limitation">On the liquid loop the lift at Case B is only 11.2 K, and the full-load COP of 18.7 is limited to 14 before the part-load correction (calculation basis). Published data for chillers on warm water can fall well below that at low lift. Use the manufacturers’ certified part-load data at both design cases before fixing the chiller power.</p>
+<p class="k k-rule" data-k="Rule">The highest condenser water entering the chillers in the weather year is 33.2 °C. Confirm with the manufacturer’s certified performance that the selected chillers operate across the full range of entering condenser water and chilled-water temperatures.</p>
 
 <h2 id="heat-rejection">4.7 Size the heat rejection and condenser water</h2>
 <div class="sp">
@@ -302,7 +328,7 @@ form.oninput=update;form.onchange=update;form.onreset=()=>setTimeout(update);for
 <div class="eq" role="math" aria-label="Evaporation equals 0.0020 times V dot times range. Blowdown equals evaporation divided by C o C minus 1">
 <div class="eb"><div class="el"><span class="t">Evaporation = 0.0020 × <i><span class="vd">V</span></i> × range</span></div>
 <div class="el"><span class="t">Blowdown = <span class="fr"><span>evaporation</span><span>CoC − 1</span></span></span></div></div>
-<span class="no">(4.6)</span></div>
+<span class="no">(4.7)</span></div>
 <dl class="vars">
 <dt>0.0020</dt><dd>evaporation per kelvin of range, the EnergyPlus default 0.2 % per K [<a class="cr" href="#ref-12">12</a>]</dd>
 <dt>CoC</dt><dd>cycles of concentration, 4 (assumption)</dd>
@@ -339,9 +365,10 @@ form.oninput=update;form.onchange=update;form.onreset=()=>setTimeout(update);for
 <p class="cl">Governing equation</p>
 <div class="eq" role="math" aria-label="M L C equals annual cooling energy divided by annual IT energy, equals 7,412 divided by 139,810, equals 0.053">
 <div class="eb"><div class="el"><span class="t">MLC = <span class="fr"><span>annual cooling energy</span><span>annual IT energy</span></span></span><span class="t">= <span class="fr"><span>7,412</span><span>139,810</span></span> = <span class="r">0.053</span></span></div></div>
-<span class="no">(4.7)</span></div>
+<span class="no">(4.8)</span></div>
 </div>
-<p>ASHRAE 90.4-2025 limits the annualised mechanical load component (MLC) to 0.27 for IT loads above 300 kW in climate zone 2A, which covers Dallas County [<a class="cr" href="#ref-7">7</a>, <a class="cr" href="#ref-8">8</a>]. The design is well inside the limit. The cooling partial PUE is 1.053.</p>
+<p>As a preliminary design assessment, the MLC is compared with the maximum annualised mechanical load component of ASHRAE 90.4-2025 Table 6.5 used by the Cooling Plant Selector: 0.27 for IT loads above 300 kW in climate zone 2A [<a class="cr" href="#ref-7">7</a>, <a class="cr" href="#ref-8">8</a>]. Dallas County is in zone 2A on the IECC 2021 county map, 3A on the earlier map [<a class="cr" href="#ref-14">14</a>]. The design value of 0.053 is well inside that limit, and the cooling partial PUE is 1.053.</p>
+<p class="k k-limit" data-k="Limitation">Confirm the climate zone, the MLC limit and the calculation method against the published ASHRAE 90.4-2025 and the code edition adopted by the jurisdiction before using this result for compliance.</p>
 </div>
 </div>
 <p>The highest plant power at 100 % IT load is 2,266 kW, in a weather-file hour at 33.3 °C dry-bulb and 27.6 °C wet-bulb; Case B gives 2,143 kW. The weather file contains hours more humid than the ASHRAE extreme, and the peak is the worst of both design cases and the weather year (calculation basis). Carry 2,266 kW to the electrical design as the cooling share of the peak.</p>
@@ -373,4 +400,5 @@ form.oninput=update;form.onchange=update;form.onreset=()=>setTimeout(update);for
 <li id="ref-11">CTI STD-201 · Thermal performance certification of evaporative heat rejection equipment</li>
 <li id="ref-12">U.S. DOE · EnergyPlus Engineering Reference · cooling tower evaporation loss</li>
 <li id="ref-13"><a href="https://www.oenergylab.com/articles/cooling-towers-vs-adiabatic-vs-dry-coolers/">Othman Energy Lab · Cooling towers vs adiabatic vs dry coolers</a></li>
+<li id="ref-14"><a href="https://pnnldoc.pnnl.gov/main/publications/external/technical_reports/PNNL-33270.pdf">PNNL-33270 · Guide to Determining Climate Zones by County: Building America and IECC 2021</a></li>
 </ol>
