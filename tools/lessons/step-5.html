@@ -1,0 +1,515 @@
+<p class="lead">Step 4 sized the plant from allowances. This step replaces them with calculations for the Dallas hall. We complete the heat load, fix the water flows, size the pipes, calculate friction and fitting losses, find the critical circuit, select the pumps and run them at part load. Then we test failures and issue the verified equipment schedules.</p>
+<p class="hint noprint">Select any drawing to enlarge it. The worksheets in <a href="#calc">section 5.4</a> and <a href="#calc2">section 5.8</a> repeat the pipe friction and part-load pump calculations.</p>
+<p class="printonly">Online calculators for this step: pipe friction, <a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-5-calculations-verification/#calc">oenergylab.com/learn/data-center-cooling-roadmap/step-5-calculations-verification/#calc</a>; pumps at part load, <a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-5-calculations-verification/#calc2">oenergylab.com/learn/data-center-cooling-roadmap/step-5-calculations-verification/#calc2</a></p>
+
+<h2 id="heat-load">5.1 Complete the cooling load</h2>
+<div class="sp">
+<div class="sp-t"><p>Steps 2 and 3 counted the rack heat, and Step 4 added pump and fan heat from allowances. The plant must also remove the electrical losses, lighting, envelope gains, people and the 50 kW the owner has not yet assigned. Together they add 1,651 kW to the 19,950 kW rack schedule (Fig. 5.1A).</p></div>
+<figure class="lfig"><a href="1A.svg"><img src="1A.svg" alt="Heat beyond the rack IT load: UPS losses 768.4 kW, switchgear, busway and PDUs 300 kW, fan walls 245.8 kW, liquid loop pumps 104.7 kW, air loop pumps 56.1 kW, unassigned IT 50 kW, electrical room fans 45.1 kW, CDU pumps 28.7 kW, envelope 24.6 kW, lighting 22.5 kW, CDU motor losses and people 5 kW; total 1,651 kW" width="737" height="404"></a><figcaption><span class="ct"><b>Fig. 5.1A</b> — Heat beyond the rack IT load</span></figcaption></figure>
+<div class="sp-b calc">
+<p class="cl">Design inputs</p>
+<div class="tw"><table class="in">
+<tr><td>IT load on UPS, full brief</td><td>20,000</td><td>kW</td></tr>
+<tr><td>UPS efficiency, AC-AC at 100 % load, double conversion</td><td>96.3</td><td>%</td></tr>
+</table></div>
+<div class="cg">
+<p class="cl">Governing equation</p>
+<div class="eq" role="math" aria-label="Q UPS equals P IT times 1 over eta minus 1">
+<div class="eb"><div class="el"><span class="t"><i>Q</i><sub>UPS</sub> = <i>P</i><sub>IT</sub> · <span class="fr"><span>1 − <i>η</i></span><span><i>η</i></span></span></span></div></div>
+<span class="no">(5.1)</span></div>
+<p class="cl">Substitution and result</p>
+<div class="eq" role="math" aria-label="Q UPS equals 20,000 times 0.037 divided by 0.963 equals 768.4 kW">
+<div class="eb"><div class="el"><span class="t"><i>Q</i><sub>UPS</sub> = 20,000 × <span class="fr"><span>0.037</span><span>0.963</span></span> = <span class="r">768.4 kW</span></span></div></div></div>
+</div>
+<p>The efficiency is that of a 1,200 kW Liebert EXL S1 module at full load [<a class="cr" href="#ref-11">11</a>]. The same data sheet lists 148,502 BTU/h of heat per module, or 725 kW for the hall. The design carries the larger 768 kW.</p>
+</div>
+</div>
+<p>Only the shaft power of a pump enters the water. The motor and drive losses heat the room where the motor stands:</p>
+<div class="cg">
+<div class="eq" role="math" aria-label="Heat into the water equals electric power times motor efficiency times drive efficiency">
+<div class="eb"><div class="el"><span class="t"><i>Q</i><sub>water</sub> = <i>P</i><sub>el</sub> · <i>η</i><sub>m</sub> · <i>η</i><sub>d</sub></span></div></div>
+<span class="no">(5.2)</span></div>
+</div>
+<p>The plant room is ventilated, so the losses of the facility water pumps leave the building. The CDU pump motors stand in the hall, so their 4.4 kW of losses go to the air loop. The pump powers come from section 5.7.</p>
+<div class="tw"><table class="n">
+<tr><th>Heat source</th><th>Room</th><th>kW</th></tr>
+<tr class="grp"><td colspan="3">Liquid loop, 30 / 40 °C</td></tr>
+<tr><td>Rack IT to liquid</td><td>Hall</td><td>14,580.0</td></tr>
+<tr><td>CDU pumps, shaft power into the coolant</td><td>Hall</td><td>28.7</td></tr>
+<tr><td>Liquid loop pumps, shaft power into the water</td><td>Plant room</td><td>104.7</td></tr>
+<tr class="tot"><td>Liquid loop</td><td></td><td>14,713.4</td></tr>
+<tr class="grp"><td colspan="3">Air loop, 20 / 30 °C</td></tr>
+<tr><td>Rack IT to air</td><td>Hall</td><td>5,370.0</td></tr>
+<tr><td>Unassigned IT, allocated to air</td><td>Hall</td><td>50.0</td></tr>
+<tr><td>Lighting, 8 W/m² on 1,216 m²; roof and wall gains; 6 people</td><td>Hall and fan wall gallery</td><td>21.0</td></tr>
+<tr><td>CDU motor and drive losses</td><td>Hall</td><td>4.4</td></tr>
+<tr><td>Fan walls, 426.1 m³/s at 0.375 kPa, <i>η</i> 0.65</td><td>Hall</td><td>245.8</td></tr>
+<tr><td>UPS losses, equation (5.1)</td><td>Electrical rooms</td><td>768.4</td></tr>
+<tr><td>Switchgear, busway and PDU transformers, 1.5 % of IT</td><td>Electrical rooms</td><td>300.0</td></tr>
+<tr><td>Lighting, 8 W/m² on 1,600 m²; roof and wall gains</td><td>Electrical rooms</td><td>26.7</td></tr>
+<tr><td>CRAH fans, 78.2 m³/s at 0.375 kPa, <i>η</i> 0.65</td><td>Electrical rooms</td><td>45.1</td></tr>
+<tr><td>Air loop pumps, shaft power into the water</td><td>Plant room</td><td>56.1</td></tr>
+<tr class="tot"><td>Air loop</td><td></td><td>6,887.7</td></tr>
+<tr class="tot"><td>Plant design heat</td><td></td><td>21,601.1</td></tr>
+</table></div>
+<p>The fan wall pressure is now built up from its parts rather than taken as one allowance: coil 150 Pa, MERV 8 filters at their 150 Pa final resistance, casing and discharge 50 Pa, and hall and containment 25 Pa. That gives 375 Pa, against 300 Pa in Step 4. MERV 8 is the filter class recommended for recirculated data center air [<a class="cr" href="#ref-19">19</a>]. Electrical room CRAH units use the same build-up and a 12 K air temperature rise.</p>
+<p class="k k-rule" data-k="Rule">The hall now needs 5,445.4 kW of net sensible cooling, or 453.8 kW for each of the 12 duty fan walls. That exceeds the 450 kW net rating of Step 2. Specify at least 460 kW net per unit at 20 / 30 °C water and the same 40 m³/s, and keep 13 units. Fan heat rises to 0.5 K, so the coil must deliver 23.5 °C air with a 3.5 K cold-end approach.</p>
+<p class="k k-assume" data-k="Assumption">The distribution loss of 1.5 % of IT, the lighting density, the 1,600 m² of electrical rooms, roof U-value 0.22 W/(m²·K) at a 35 K sol-air difference and six occupants are design assumptions. Replace the distribution loss with the electrical engineer’s loss schedule: each 0.5 % of IT moves the air loop by 100 kW. Lighting, envelope and people together are 0.7 % of the air loop.</p>
+
+<h2 id="flows">5.2 Set the final water flows</h2>
+<div class="sp">
+<div class="sp-t"><p>Each loop’s design flow follows from its final heat load and its 10 K temperature difference, using equation (4.2). The condenser water uses the 5.56 K range of Step 4 and the larger of two heat rejection cases (Fig. 5.2A).</p></div>
+<figure class="lfig"><a href="2A.svg"><img src="2A.svg" alt="Water circuits: 120 hybrid racks to 15 CDUs by 178 L/s TCS; CDUs to the liquid loop plant at 352 L/s; liquid loop plant to heat rejection at 676 L/s; hall and electrical rooms, 6,888 kW to air, to the air loop plant at 164.8 L/s (fan walls 136.2 plus electrical rooms 28.6); air loop plant to heat rejection at 326 L/s" width="898" height="292" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 5.2A</b> — Water circuits and design flows</span></figcaption></figure>
+<div class="sp-b calc">
+<p class="cl">Substitution and result</p>
+<div class="eq" role="math" aria-label="Liquid loop 14,713.4 divided by 1.00 times 4.18 times 10 equals 352.0 litres per second. Air loop 6,887.7 divided by 41.8 equals 164.8 litres per second. Liquid condenser water 15,713.1 divided by 1.00 times 4.18 times 5.56 equals 676.1 litres per second">
+<div class="eb"><div class="el"><span class="t">Liquid loop: <span class="fr"><span>14,713.4</span><span>1.00 × 4.18 × 10</span></span> = <span class="r">352.0 L/s</span></span></div>
+<div class="el"><span class="t">Air loop: <span class="fr"><span>6,887.7</span><span>1.00 × 4.18 × 10</span></span> = <span class="r">164.8 L/s</span></span></div>
+<div class="el"><span class="t">Condenser, liquid loop: <span class="fr"><span>15,713.1</span><span>1.00 × 4.18 × 5.56</span></span> = <span class="r">676.1 L/s</span></span></div></div></div>
+<p>The liquid loop condenser water is sized for the loss of free cooling. Step 4 sized the chillers to carry the loop without the exchangers. Three chillers then reject 14,713 + 1,000 = 15,713 kW at Case B, against 15,045 kW with normal free cooling.</p>
+</div>
+</div>
+<div class="tw"><table class="n">
+<tr><th>Circuit</th><th>Heat (kW)</th><th>ΔT (K)</th><th>Design flow (L/s)</th><th>Step 4 (L/s)</th></tr>
+<tr><td>TCS, 120 racks at 89 L/min (Step 3)</td><td>14,580</td><td>19.6</td><td>178.0</td><td>178.0</td></tr>
+<tr><td>Liquid loop, 30 / 40 °C</td><td>14,713</td><td>10</td><td>352.0</td><td>357.9</td></tr>
+<tr><td>Air loop, 20 / 30 °C: fan walls 136.2, electrical rooms 28.6</td><td>6,888</td><td>10</td><td>164.8</td><td>135.8</td></tr>
+<tr><td>Condenser water, liquid loop, loss of free cooling</td><td>15,713</td><td>5.56</td><td>676.1</td><td rowspan="2">927.5 together</td></tr>
+<tr><td>Condenser water, air loop, Case B</td><td>7,580</td><td>5.56</td><td>326.1</td></tr>
+</table></div>
+<p>The air loop flow rises by 21 % because Step 4 carried only the rack heat on that loop. The liquid loop flow falls slightly because the calculated pump heat is lower than the allowance.</p>
+
+<h2 id="pipe-sizing">5.3 Select pipe sizes and velocities</h2>
+<div class="sp">
+<div class="sp-t"><p>A pipe size is a balance between first cost and pump energy. Two limits bound it. Friction should not exceed 400 Pa/m [<a class="cr" href="#ref-6">6</a>]. Velocity is limited by erosion, and the allowable velocity falls as annual operating hours rise. The loops run 8,760 hours a year, so this lesson uses 2.4 m/s, the 8,000-hour value [<a class="cr" href="#ref-7">7</a>]. Each segment takes the smallest standard size that meets both limits (Fig. 5.3A).</p></div>
+<figure class="lfig"><a href="3A.svg"><img src="3A.svg" alt="Log-log chart of friction in Pa/m against flow in L/s for 6 to 30 inch steel pipe, with the 400 Pa/m line and the 2.4 m/s locus; selected points: zone branch 8 inch at 70.4 L/s, pump branch 10 inch at 117.3, air loop main 12 inch at 164.8, liquid main 18 inch at 352, condenser air main 18 inch at 326 and condenser liquid main 30 inch at 676" width="886" height="381" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 5.3A</b> — Pipe selection chart</span></figcaption></figure>
+<div class="sp-b">
+<p>Velocity sets the size of every large main. The 18 in liquid loop main runs at 2.34 m/s but only 81 Pa/m. The next size up, 20 in, would cut that to 47 Pa/m. On 120 m of main this saves about 8 kPa, or 3 kW of pump power. Check that saving against the cost of the larger pipe and valves.</p>
+<p>The TCS uses stainless steel to the CDU vendor’s wetted-material list (Step 3). Small pipes are held below 1.2 m/s for noise [<a class="cr" href="#ref-6">6</a>]. The 1.5 in rack drops run at 1.04 m/s.</p>
+</div>
+</div>
+<div class="tw"><table class="n">
+<tr><th>Segment</th><th>Flow (L/s)</th><th>Pipe</th><th>ID (mm)</th><th>Velocity (m/s)</th><th>Friction (Pa/m)</th></tr>
+<tr class="grp"><td colspan="6">TCS, one zone · stainless steel Sch 10S</td></tr>
+<tr><td>Zone header, CDU bank to the rows</td><td>35.6</td><td>6 in</td><td>161.5</td><td>1.74</td><td>134</td></tr>
+<tr><td>Row header, first rack</td><td>17.8</td><td>4 in</td><td>108.2</td><td>1.94</td><td>265</td></tr>
+<tr><td>Rack drop</td><td>1.48</td><td>1.5 in</td><td>42.7</td><td>1.04</td><td>257</td></tr>
+<tr class="grp"><td colspan="6">Liquid loop · carbon steel, standard weight</td></tr>
+<tr><td>Mains A and B, supply header</td><td>352.0</td><td>18 in</td><td>438.1</td><td>2.34</td><td>81</td></tr>
+<tr><td>Pump, exchanger and evaporator branches</td><td>117.3</td><td>10 in</td><td>254.5</td><td>2.31</td><td>152</td></tr>
+<tr><td>Zone branch</td><td>70.4</td><td>8 in</td><td>202.7</td><td>2.18</td><td>180</td></tr>
+<tr><td>CDU connection, one CDU isolated</td><td>35.2</td><td>6 in</td><td>154.1</td><td>1.89</td><td>190</td></tr>
+<tr class="grp"><td colspan="6">Air loop</td></tr>
+<tr><td>Mains</td><td>164.8</td><td>12 in</td><td>304.8</td><td>2.26</td><td>120</td></tr>
+<tr><td>Fan wall header</td><td>136.2</td><td>12 in</td><td>304.8</td><td>1.87</td><td>83</td></tr>
+<tr><td>Electrical room mains</td><td>28.6</td><td>5 in</td><td>128.2</td><td>2.22</td><td>330</td></tr>
+<tr class="grp"><td colspan="6">Condenser water</td></tr>
+<tr><td>Liquid loop main</td><td>676.1</td><td>30 in</td><td>742.9</td><td>1.56</td><td>20</td></tr>
+<tr><td>Liquid loop pump branches</td><td>225.4</td><td>16 in</td><td>387.4</td><td>1.91</td><td>64</td></tr>
+<tr><td>Air loop main</td><td>326.1</td><td>18 in</td><td>438.1</td><td>2.16</td><td>71</td></tr>
+<tr><td>Air loop pump branches</td><td>163.1</td><td>12 in</td><td>304.8</td><td>2.24</td><td>116</td></tr>
+</table></div>
+<p>The liquid loop must stay in service while any section of pipe is maintained. Two mains therefore feed the two ends of the supply header: Main A runs 40 m to the west end, and Main B runs 80 m around the hall to the east end (Fig. 5.3B). Sectionalising valves between the zone taps let any header section be isolated while every zone stays fed. Both mains and the header carry the full flow when the other main is closed, so all three are 18 in.</p>
+<figure class="lfig fw"><a href="3B.svg"><img src="3B.svg" alt="Plan: plant room with pumps 3 plus 1; Main A, 18 inch, 40 m, to the west end of the supply header; Main B, 18 inch, 80 m, around the south side to the east end; header with sectionalising valves and five zone taps, each to a bank of 3 CDUs through an 8 inch branch; zone 3 marked; return pipework alongside at the same sizes" width="898" height="410" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 5.3B</b> — Liquid loop distribution, concept layout</span></figcaption></figure>
+<p class="k k-assume" data-k="Assumption">Pipe lengths come from a concept layout: plant room west of the hall, CDU banks along the north wall, fan wall gallery on the north side and electrical rooms 60 m from the plant. Replace them with routed lengths from the coordinated model.</p>
+
+<h2 id="friction">5.4 Calculate friction with Darcy–Weisbach</h2>
+<p>The Darcy–Weisbach equation gives the pressure lost to friction in a straight pipe. The friction factor follows from the Reynolds number and the relative roughness through the Colebrook equation, which is solved by iteration [<a class="cr" href="#ref-8">8</a>].</p>
+<div class="calc">
+<p class="cl">Governing equations</p>
+<div class="cg">
+<div class="eq" role="math" aria-label="Delta p equals f times L over D times rho v squared over 2">
+<div class="eb"><div class="el"><span class="t"><i>Δp</i> = <i>f</i> · <span class="fr"><span><i>L</i></span><span><i>D</i></span></span> · <span class="fr"><span><i>ρ</i> <i>v</i>²</span><span>2</span></span></span></div></div>
+<span class="no">(5.3)</span></div>
+<div class="eq" role="math" aria-label="1 over square root of f equals minus 2 log of epsilon over 3.7 D plus 2.51 over Re square root of f; Re equals rho v D over mu">
+<div class="eb"><div class="el"><span class="t"><span class="fr"><span>1</span><span>√<i>f</i></span></span> = −2 log<sub>10</sub>(<span class="fr"><span><i>ε</i></span><span>3.7 <i>D</i></span></span> + <span class="fr"><span>2.51</span><span><i>Re</i> √<i>f</i></span></span>)</span><span class="t">, <i>Re</i> = <span class="fr"><span><i>ρ</i> <i>v</i> <i>D</i></span><span><i>μ</i></span></span></span></div></div>
+<span class="no">(5.4)</span></div>
+<dl class="vars">
+<dt><i>f</i></dt><dd>Darcy friction factor</dd>
+<dt><i>L</i>, <i>D</i></dt><dd>pipe length and inside diameter, m (ASME B36.10M and B36.19M [<a class="cr" href="#ref-9">9</a>])</dd>
+<dt><i>v</i></dt><dd>mean velocity, flow ÷ bore area, m/s</dd>
+<dt><i>ε</i></dt><dd>roughness: commercial steel 0.046 mm [<a class="cr" href="#ref-8">8</a>], stainless steel 0.015 mm (assumption)</dd>
+<dt><i>ρ</i>, <i>μ</i></dt><dd>water density and viscosity at the loop mean temperature [<a class="cr" href="#ref-10">10</a>]</dd>
+</dl>
+</div>
+<div class="tw"><table class="in">
+<tr><td>Water at 25 °C, air loop: <i>ρ</i> / <i>μ</i></td><td>997.1 / 0.890</td><td>kg/m³, mPa·s</td></tr>
+<tr><td>Water at 35 °C, liquid loop</td><td>994.0 / 0.719</td><td>kg/m³, mPa·s</td></tr>
+<tr><td>Water at 44.8 °C, TCS mean of 35 and 54.6 °C</td><td>990.3 / 0.598</td><td>kg/m³, mPa·s</td></tr>
+</table></div>
+<p class="cl">Substitution, zone branch: 70.4 L/s, 8 in, 8 m</p>
+<div class="eq" role="math" aria-label="v equals 0.0704 divided by 0.03227 equals 2.18 metres per second. Re equals 994.0 times 2.18 times 0.2027 divided by 0.000719 equals 611,000. Epsilon over D equals 0.000227; f equals 0.0154. Friction equals 0.0154 divided by 0.2027 times 994.0 times 2.18 squared over 2 equals 180 pascals per metre. Over 8 metres, 1.44 kPa">
+<div class="eb"><div class="el"><span class="t"><i>v</i> = <span class="fr"><span>0.0704</span><span>0.03227</span></span> = 2.18 m/s, <i>Re</i> = <span class="fr"><span>994.0 × 2.18 × 0.2027</span><span>0.000719</span></span> = 611,000</span></div>
+<div class="el"><span class="t"><span class="fr"><span><i>ε</i></span><span><i>D</i></span></span> = <span class="fr"><span>0.046</span><span>202.7</span></span> = 0.000227 → <i>f</i> = 0.0154</span></div>
+<div class="el"><span class="t"><span class="fr"><span><i>Δp</i></span><span><i>L</i></span></span> = <span class="fr"><span>0.0154</span><span>0.2027</span></span> × <span class="fr"><span>994.0 × 2.18²</span><span>2</span></span> = 180 Pa/m, × 8 m = <span class="r">1.44 kPa</span></span></div></div></div>
+</div>
+<div class="sp">
+<div class="sp-t"><p>All the Dallas pipes are in the transition zone between smooth and fully rough flow, where both the Reynolds number and the roughness matter (Fig. 5.4A). In the larger main the friction factor is lower, so friction per metre falls faster than velocity alone suggests.</p></div>
+<figure class="lfig"><a href="4A.svg"><img src="4A.svg" alt="Moody chart excerpt: friction factor from 0.008 to 0.04 against Reynolds number from 10 to the 4 to 10 to the 7, curves for relative roughness 0.001, 0.0005, 0.0002, 0.0001, 0.00005 and smooth; points TCS row header 4 inch stainless f 0.0155, zone branch 8 inch f 0.0154, liquid main 18 inch f 0.0132" width="923" height="352" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 5.4A</b> — Friction factor of the worked segments <a class="cr" href="#ref-8">[8]</a></span></figcaption></figure>
+<div class="sp-b">
+<p class="k k-note" data-k="Note">Water is used throughout. A glycol mixture such as PG25 has about twice the viscosity at these temperatures and a lower specific heat, so both the flow and the friction rise. Recalculate if the TCS fluid is a glycol mixture.</p>
+</div>
+</div>
+<p class="noprint">Use the worksheet to size any segment. It applies equations (5.3) to (5.5) with the pipe data, roughness and water properties above.</p>
+<p class="printonly">To size another pipe segment, use the online calculator: <a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-5-calculations-verification/#calc">oenergylab.com/learn/data-center-cooling-roadmap/step-5-calculations-verification/#calc</a></p>
+<form class="ws" id="calc">
+<div class="wh"><h3>Size one pipe segment</h3><button class="btn" type="reset">Restore zone branch</button></div>
+<div class="wg">
+<fieldset><legend class="wl">Inputs</legend>
+<label class="wr"><span>Flow</span><input type="number" value="70.4" min="0.1" max="3000" step="any" inputmode="decimal"><span class="u">L/s</span></label>
+<label class="wr"><span>Pipe</span><select>
+<optgroup label="Carbon steel, standard weight"><option value="c2">2 in</option><option value="c2.5">2.5 in</option><option value="c3">3 in</option><option value="c4">4 in</option><option value="c5">5 in</option><option value="c6">6 in</option><option value="c8" selected>8 in</option><option value="c10">10 in</option><option value="c12">12 in</option><option value="c14">14 in</option><option value="c16">16 in</option><option value="c18">18 in</option><option value="c20">20 in</option><option value="c24">24 in</option><option value="c30">30 in</option></optgroup>
+<optgroup label="Stainless steel, Sch 10S"><option value="s1.5">1.5 in</option><option value="s2">2 in</option><option value="s2.5">2.5 in</option><option value="s3">3 in</option><option value="s4">4 in</option><option value="s5">5 in</option><option value="s6">6 in</option><option value="s8">8 in</option></optgroup>
+</select><span class="u"></span></label>
+<label class="wr"><span>Straight length</span><input type="number" value="8" min="0" max="2000" step="any" inputmode="decimal"><span class="u">m</span></label>
+<label class="wr"><span>Long-radius elbows</span><input type="number" value="4" min="0" max="100" step="1" inputmode="numeric"><span class="u">no.</span></label>
+<label class="wr"><span>Tee branches</span><input type="number" value="1" min="0" max="50" step="1" inputmode="numeric"><span class="u">no.</span></label>
+<label class="wr"><span>Butterfly valves</span><input type="number" value="1" min="0" max="50" step="1" inputmode="numeric"><span class="u">no.</span></label>
+<label class="wr"><span>Water temperature</span><input type="number" value="35" min="20" max="45" step="any" inputmode="decimal"><span class="u">°C</span></label>
+</fieldset>
+<div class="wo"><p class="wl">Results</p><output aria-live="polite"></output></div>
+</div>
+<p class="wt">Try 352 L/s in 16 in pipe. The friction is only 152 Pa/m, but the velocity of 3.0 m/s exceeds the 2.4 m/s erosion limit, so the main needs 18 in.</p>
+</form>
+<script>
+(()=>{const form=document.getElementById('calc'),pipe=form.querySelector('select'),fields=[...form.querySelectorAll('input')],result=form.querySelector('output');
+fields.forEach(el=>{el.required=true});
+const ID={c2:52.5,'c2.5':62.7,c3:77.9,c4:102.3,c5:128.2,c6:154.1,c8:202.7,c10:254.5,c12:304.8,c14:336.6,c16:387.4,c18:438.1,c20:489.0,c24:590.5,c30:742.9,'s1.5':42.7,s2:54.8,'s2.5':66.9,s3:82.8,s4:108.2,s5:134.5,s6:161.5,s8:211.6};
+const WP=[[20,998.21,1.0016],[25,997.05,0.8900],[30,995.65,0.7972],[35,994.03,0.7191],[40,992.22,0.6527],[45,990.21,0.5958]];
+const wp=t=>{for(let i=0;i<WP.length-1;i++){const a=WP[i],b=WP[i+1];if(t<=b[0]||i===WP.length-2){const k=(t-a[0])/(b[0]-a[0]);return [a[1]+k*(b[1]-a[1]),(a[2]+k*(b[2]-a[2]))/1000]}}};
+const cole=(Re,rr)=>{if(Re<2300) return 64/Re;let f=0.02;for(let i=0;i<50;i++) f=Math.pow(-2*Math.log10(rr/3.7+2.51/(Re*Math.sqrt(f))),-2);return f;};
+const nps=k=>parseFloat(k.slice(1)),bf=s=>s<=8?45:s<=14?35:25;
+const calc=(Q,key,L,ne,nt,nb,t)=>{const D=ID[key]/1000,eps=key[0]==='s'?0.015e-3:0.046e-3,[rho,mu]=wp(t),A=Math.PI*D*D/4,v=Q/1000/A,Re=rho*v*D/mu,f=cole(Re,eps/D),q=rho*v*v/2,fT=Math.pow(-2*Math.log10(eps/D/3.7),-2),K=(14*ne+60*nt+bf(nps(key))*nb)*fT;
+ return {D,v,Re,f,pm:f/D*q,K,dpp:f*L/D*q/1000,dpf:K*q/1000};};
+const f1=x=>x.toFixed(1),f2=x=>x.toFixed(2);
+const row=(l,v,u,st,cl)=>'<tr'+(cl?' class="'+cl+'"':'')+'><td>'+l+'</td><td class="v">'+v+'</td><td class="u">'+u+'</td><td class="s'+(st?' '+st[0]:'')+'">'+(st?st[1]:'')+'</td></tr>';
+const grp=t=>'<tr class="g"><td colspan="4">'+t+'</td></tr>';
+const msg=(c,b,t)=>'<p class="msg m-'+c+'">'+(b?'<b>'+b+'</b> ':'')+t+'</p>';
+function update(){
+ if(fields.some(el=>!el.validity.valid)){result.innerHTML=msg('bad','','Check the highlighted inputs: values within range, whole numbers for fittings.');return}
+ const [Q,L,ne,nt,nb,t]=fields.map(el=>el.valueAsNumber),key=pipe.value,r=calc(Q,key,L,ne,nt,nb,t);
+ const vOK=r.v<=2.4+1e-9,pOK=r.pm<=400+1e-9,small=nps(key)<=2&&r.v>1.2;
+ const mat=key[0],sizes=Object.keys(ID).filter(k=>k[0]===mat).sort((a,b)=>nps(a)-nps(b));let fit=null;for(const k of sizes){const s=calc(Q,k,1,0,0,0,t);if(s.v<=2.4&&s.pm<=400&&!(nps(k)<=2&&s.v>1.2)){fit=k;break;}}
+ result.innerHTML=(vOK&&pOK&&!small?msg('ok','Within both limits.',''):'')
+  +(!vOK?msg('bad','Velocity above 2.4 m/s.','Erosion limit for 8,760 h a year: select a larger pipe.'):'')
+  +(!pOK?msg('bad','Friction above 400 Pa/m.','Select a larger pipe.'):'')
+  +(small&&vOK?msg('warn','Above 1.2 m/s in a small pipe.','Check noise at occupied locations.'):'')
+  +'<table><tbody>'+grp('Flow')+row('Inside diameter',f1(r.D*1000),'mm')+row('Velocity',f2(r.v),'m/s',vOK?['ok','≤ 2.4']:['bad','> 2.4'])+row('Reynolds number',Math.round(r.Re).toLocaleString('en-US'),'')+row('Friction factor',r.f.toFixed(4),'')
+  +grp('Pressure loss')+row('Friction per metre',Math.round(r.pm),'Pa/m',pOK?['ok','≤ 400']:['bad','> 400'])+row('Straight pipe',f2(r.dpp),'kPa')+row('Fittings, K = '+f2(r.K),f2(r.dpf),'kPa')+row('Segment total',f2(r.dpp+r.dpf),'kPa','', 'gov')
+  +'</tbody></table>'
+  +'<p class="sel"><span>Smallest size within both limits</span><b>'+(fit?nps(fit)+' in':'none listed')+'</b></p>'
+  +msg('info','','Pipe data ASME B36.10M / B36.19M; K values from Crane TP-410: long-radius elbow 14 f<sub>T</sub>, tee branch 60 f<sub>T</sub>, butterfly valve 45, 35 or 25 f<sub>T</sub> by size.');
+}
+form.oninput=update;form.onchange=update;form.onreset=()=>setTimeout(update);form.onsubmit=e=>e.preventDefault();update();})();
+</script>
+
+<h2 id="fittings">5.5 Add fittings, valves and equipment losses</h2>
+<p>Each fitting and valve adds a loss of <i>K</i> velocity heads. Crane expresses <i>K</i> as a multiple of the fully turbulent friction factor of the pipe size, so the same table serves every size [<a class="cr" href="#ref-8">8</a>]:</p>
+<div class="calc">
+<div class="cg">
+<div class="eq" role="math" aria-label="Delta p fittings equals sum of K times rho v squared over 2, with K equals n times f T">
+<div class="eb"><div class="el"><span class="t"><i>Δp</i><sub>fit</sub> = Σ<i>K</i> · <span class="fr"><span><i>ρ</i> <i>v</i>²</span><span>2</span></span></span><span class="t">, <i>K</i> = <i>n</i> · <i>f</i><sub>T</sub></span></div></div>
+<span class="no">(5.5)</span></div>
+</div>
+<div class="tw"><table class="n">
+<tr><th>Fitting or valve</th><th><i>n</i> (multiple of <i>f</i><sub>T</sub>)</th></tr>
+<tr><td>90° long-radius welded elbow, r/d = 1.5</td><td>14</td></tr>
+<tr><td>Tee, flow through the run / through the branch</td><td>20 / 60</td></tr>
+<tr><td>Butterfly valve, 2–8 in / 10–14 in / 16–24 in</td><td>45 / 35 / 25</td></tr>
+<tr><td>Tilting-disc check valve, 2–8 in / 10–14 in / 16–24 in</td><td>40 / 30 / 20</td></tr>
+<tr><td>Ball valve, full port</td><td>3</td></tr>
+</table></div>
+<p class="cl">Substitution, zone branch</p>
+<div class="eq" role="math" aria-label="4 elbows times 14 plus 1 tee branch times 60 plus 1 butterfly valve times 45 equals 161, times f T 0.0141 equals 2.27. Fittings loss 2.27 times 2,366 pascals equals 5.37 kPa. Branch segment 1.44 plus 5.37 equals 6.81 kPa">
+<div class="eb"><div class="el"><span class="t">Σ<i>K</i> = (4 × 14 + 60 + 45) × 0.0141 = 2.27</span></div>
+<div class="el"><span class="t"><i>Δp</i><sub>fit</sub> = 2.27 × <span class="fr"><span>994.0 × 2.18²</span><span>2</span></span> = 5.37 kPa; segment = 1.44 + 5.37 = <span class="r">6.81 kPa</span></span></div></div></div>
+<p>In this short branch the fittings lose almost four times as much as the pipe. Fittings dominate every branch and plant connection, so count them from the layout rather than adding a percentage.</p>
+</div>
+<div class="sp">
+<div class="sp-t"><p>Equipment losses are much larger than pipe losses. Until certified submittals arrive, each item is carried at the highest pressure drop the bid will allow. Fig. 5.5A shows the zone branch with one CDU isolated, the case that sets the branch requirement.</p></div>
+<figure class="lfig"><a href="5A.svg"><img src="5A.svg" alt="Zone branch from the 18 inch supply header through a zone isolation valve and 8 inch branch at 70.4 L/s to three CDUs, each with isolation valves, a 500 micron strainer and a control valve on the return; CDU 3 isolated; strainer 15 kPa and CDU facility side 100 kPa at 35.2 L/s; zone DP sensor across the branch" width="888" height="353" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 5.5A</b> — Zone branch, one CDU isolated</span></figcaption></figure>
+<div class="sp-b">
+<p>Vertiv lists field-supplied 500 µm primary filtration for its CoolChip CDUs [<a class="cr" href="#ref-12">12</a>]. Each CDU branch therefore carries a strainer, sized here for 15 kPa at the one-isolated flow.</p>
+</div>
+</div>
+<div class="tw"><table class="n">
+<tr><th>Equipment</th><th>Pressure drop</th><th>At flow</th><th>Basis</th></tr>
+<tr><td>Free-cooling exchanger, each side</td><td>50 kPa</td><td>117.3 L/s</td><td>Selection limit</td></tr>
+<tr><td>Chiller evaporator</td><td>60 kPa</td><td>10 K rated flow: 131.6 / 90.9 L/s</td><td>Bid limit; vendor selection program [<a class="cr" href="#ref-15">15</a>]</td></tr>
+<tr><td>Chiller condenser</td><td>60 kPa</td><td>Rated flow: 276.0 / 190.7 L/s</td><td>Bid limit [<a class="cr" href="#ref-15">15</a>]</td></tr>
+<tr><td>CDU facility side, including its control valve</td><td>100 kPa</td><td>35.2 L/s, one CDU isolated</td><td>Bid limit</td></tr>
+<tr><td>CDU strainer, 500 µm</td><td>15 kPa</td><td>35.2 L/s</td><td>[<a class="cr" href="#ref-12">12</a>]</td></tr>
+<tr><td>Pump suction strainer, half clogged / air separator</td><td>15 / 10 kPa</td><td>Design flow</td><td>Selection limit</td></tr>
+<tr><td>Fan wall coil / PICV, Danfoss AB-QM DN 100 HF</td><td>50 / 60 kPa</td><td>11.35 L/s per unit</td><td>Bid limit / data sheet minimum [<a class="cr" href="#ref-13">13</a>]</td></tr>
+<tr><td>CRAH coil / PICV, AB-QM DN 65</td><td>40 / 30 kPa</td><td>3.6 L/s per unit</td><td>Bid limit / data sheet minimum [<a class="cr" href="#ref-13">13</a>]</td></tr>
+<tr><td>Dry cooler coil and its valves</td><td>70 + 10 kPa</td><td>Design flow</td><td>Bid limit</td></tr>
+<tr><td>Cooling tower static lift / inlet valves</td><td>5.0 m (48.8 kPa) / 8 kPa</td><td>Design flow</td><td>Manufacturer to confirm [<a class="cr" href="#ref-14">14</a>]</td></tr>
+<tr><td>Rack, GB300 NVL72 / hose set and couplings</td><td>33.8 / 15 kPa</td><td>89 L/min</td><td>Lenovo Table 27 [<a class="cr" href="#ref-22">22</a>] / Step 3</td></tr>
+</table></div>
+<p>At other flows an item’s loss scales with the square of the flow, <i>Δp</i> = <i>Δp</i><sub>rated</sub> (<i>Q</i> / <i>Q</i><sub>rated</sub>)². The calculated pipework and fittings carry a 10 % margin for route changes. On the open condenser circuits, pipe friction is doubled for 15-year-old pipe, as the Bell &amp; Gossett method recommends [<a class="cr" href="#ref-14">14</a>].</p>
+<p class="k k-rule" data-k="Rule">Base the pump head on the highest-loss equipment the bid allows, then re-run the calculation with the certified submittals. A lower-loss substitute lowers the head, and the drives trim the speed. A higher-loss substitute can leave the pumps short.</p>
+
+<h2 id="critical">5.6 Identify the critical hydraulic circuit</h2>
+<p>In a closed loop the static heights cancel, so the pump head is the sum of the friction and equipment losses around the highest-loss path from the pump discharge back to its suction [<a class="cr" href="#ref-14">14</a>]. Every zone has the same branch, so the critical zone is the one the distribution reaches with the largest loss. With both mains open, the flows from the two ends meet near zone 3, and zone 3 is critical. The critical zone moves when a main or a header section is closed, so each maintenance case is checked.</p>
+<div class="tw"><table class="n">
+<tr><th>Liquid loop case, 352.0 L/s</th><th>Critical zone</th><th>Plant (kPa)</th><th>Mains and header (kPa)</th><th>Zone branch (kPa)</th><th>Pump head (kPa)</th></tr>
+<tr><td>Normal, both mains open</td><td>3</td><td>175.7</td><td>7.0</td><td>70.1</td><td>252.9</td></tr>
+<tr class="tot"><td>One CDU isolated in zone 3</td><td>3</td><td>175.7</td><td>7.0</td><td>139.0</td><td>321.7</td></tr>
+<tr><td>Main A isolated</td><td>1</td><td>175.7</td><td>37.2</td><td>70.1</td><td>283.1</td></tr>
+<tr><td>Main B isolated</td><td>5</td><td>175.7</td><td>26.0</td><td>70.1</td><td>271.8</td></tr>
+<tr><td>Header section between zones 1 and 2 isolated, the worst section</td><td>2</td><td>175.7</td><td>23.1</td><td>70.1</td><td>268.9</td></tr>
+<tr><td>Case B, two chillers at rated flow with bypass</td><td>3</td><td>183.6</td><td>7.0</td><td>70.1</td><td>260.7</td></tr>
+</table></div>
+<p>The plant section is 53.0 kPa of pipework and fittings, 50 kPa for the exchanger and 47.7 kPa for the evaporator: 60 × (117.3 / 131.6)². The air separator adds 10 kPa and the suction strainer 15 kPa. The zone branch with three CDUs running is 19.0 kPa of pipe and fittings, 6.7 kPa for the strainer and 44.4 kPa for the CDU facility side.</p>
+<div class="sp">
+<div class="sp-t"><p>Isolating one CDU doubles the flow through the other two, and their facility-side loss rises fourfold. That single event governs the pump head: 321.7 kPa, against 252.9 kPa in normal operation (Fig. 5.6A).</p></div>
+<figure class="lfig"><a href="6A.svg"><img src="6A.svg" alt="Pressure above pump suction along the critical path: normal operation starts at 252.9 kPa, one CDU isolated at 321.7 kPa; the largest drops are the free-cooling exchanger, the evaporator and the CDU facility side; differential pressure across the zone 3 branch rises from 70.1 to 139.0 kPa" width="898" height="332" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 5.6A</b> — Pressure along the critical circuit</span></figcaption></figure>
+<div class="sp-b">
+<p>Free cooling and the chillers work in series (Step 4), so the full loop flow passes the evaporators. At Case B two chillers carry the trim load. A modulating bypass keeps each evaporator at its 131.6 L/s rated flow and passes the other 88.8 L/s around the running chillers. The chillers then leave at 28.8 °C, so the mixed supply is 30 °C. Without the bypass, each evaporator would carry 176 L/s, 134 % of its rated flow.</p>
+</div>
+</div>
+<p>The air loop is checked the same way. Its critical circuit is the farthest fan wall unit with Main A closed. The plant section is 163.4 kPa, the header 34.1 kPa, and the unit branch 119.8 kPa (coil 42.6, PICV 60, strainer 10, pipe and fittings 7.2), for a head of 317.3 kPa. The electrical room CRAHs on one main need 315.7 kPa, almost the same.</p>
+
+<h2 id="pumps">5.7 Select the pumps</h2>
+<div class="calc">
+<p class="cl">Governing equation</p>
+<div class="cg">
+<div class="eq" role="math" aria-label="P equals V dot times H divided by eta pump times eta motor times eta drive">
+<div class="eb"><div class="el"><span class="t"><i>P</i><sub>el</sub> = <span class="fr"><span><i><span class="vd">V</span></i> · <i>H</i></span><span><i>η</i><sub>p</sub> · <i>η</i><sub>m</sub> · <i>η</i><sub>d</sub></span></span></span></div></div>
+<span class="no">(5.6)</span></div>
+<dl class="vars">
+<dt><i>H</i></dt><dd>pump head, kPa</dd>
+<dt><i>η</i><sub>p</sub></dt><dd>pump efficiency at the duty point: 0.85 for split-case pumps of this size (assumption, confirm on the certified curve); 0.70 for CDU pumps</dd>
+<dt><i>η</i><sub>m</sub></dt><dd>NEMA Premium motor, 4-pole: 95.4 % at 75 kW (100 hp) [<a class="cr" href="#ref-18">18</a>]</dd>
+<dt><i>η</i><sub>d</sub></dt><dd>variable-frequency drive, 0.97 (assumption)</dd>
+</dl>
+<p class="cl">Substitution, liquid loop pumps in normal operation</p>
+<div class="eq" role="math" aria-label="P equals 0.3520 times 252.9 divided by 0.85 times 0.954 times 0.97, equals 113.2 kW for three pumps">
+<div class="eb"><div class="el"><span class="t"><i>P</i><sub>el</sub> = <span class="fr"><span>0.3520 × 252.9</span><span>0.85 × 0.954 × 0.97</span></span> = <span class="r">113.2 kW</span>, three pumps running</span></div></div></div>
+</div>
+<p>The wire-to-water efficiency is 0.787, against 0.70 in the Step 4 basis. Together with the calculated head of 252.9 kPa, against the 600 kPa allowance, this cuts the liquid loop pump power from 299.0 to 113.2 kW.</p>
+</div>
+<div class="tw"><table class="n">
+<tr><th>Pumps</th><th>Installed</th><th>Flow per pump</th><th>Selection head</th><th>Normal head</th><th>Motor</th><th>Input, normal</th></tr>
+<tr><td>Liquid loop</td><td>3 + 1</td><td>117.3 L/s</td><td>321.7 kPa</td><td>252.9 kPa</td><td>75 kW (100 hp)</td><td>113.2 kW</td></tr>
+<tr><td>Air loop</td><td>2 + 1</td><td>82.4 L/s</td><td>317.3 kPa</td><td>289.5 kPa</td><td>37 kW (50 hp)</td><td>61.2 kW</td></tr>
+<tr><td>Condenser, liquid loop</td><td>3 + 1</td><td>225.4 L/s</td><td>224.9 kPa</td><td>224.9 kPa</td><td>75 kW (100 hp)</td><td>193.3 kW</td></tr>
+<tr><td>Condenser, air loop</td><td>2 + 1</td><td>163.1 L/s</td><td>269.5 kPa</td><td>269.5 kPa</td><td>75 kW (100 hp)</td><td>111.7 kW</td></tr>
+<tr><td>CDU, one per unit</td><td>15</td><td>712 / 1,068 L/min</td><td>168.5 kPa</td><td>113.0 kPa</td><td>5.6 kW (7.5 hp)</td><td>33.1 kW</td></tr>
+</table></div>
+<div class="sp">
+<div class="sp-t"><p>Fig. 5.7A shows how the liquid loop pumps meet both system curves. Each pump is selected at 117.3 L/s and 321.7 kPa at full speed (point A), just left of its best efficiency point (BEP). In normal operation the drives slow the pumps to 90.5 % speed (point B), and the pumps run at 105 % of BEP flow.</p></div>
+<figure class="lfig"><a href="7A.svg"><img src="7A.svg" alt="Head against flow per pump: pump curves at 100 and 90.5 percent speed; system curves 70.1 plus 182.8 times flow ratio squared for normal operation and 139.0 plus 182.8 times flow ratio squared with one CDU isolated; point A selection 117.3 L/s at 321.7 kPa, point B normal at 90.5 percent speed, point C two pumps at full speed at 142 percent of BEP; preferred operating region 70 to 120 percent of BEP" width="871" height="374" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 5.7A</b> — Liquid loop pump curves and operating points</span></figcaption></figure>
+<div class="sp-b">
+<p>Both points lie in the preferred operating region of 70–120 % of BEP flow [<a class="cr" href="#ref-16">16</a>]. If one pump trips, the other two speed up to full speed until the standby pump starts (point C). On this curve shape they deliver 99.7 % of the flow, but at 142 % of BEP and 63.0 kW shaft power. The motors are therefore 75 kW rather than the 56 kW the duty point alone would need.</p>
+</div>
+</div>
+<p>The condenser circuits are open: the water falls through the tower into the basin. The pump must lift it from the basin water level to the tower distribution, and that static lift does not cancel [<a class="cr" href="#ref-14">14</a>]. The dry coolers sit in series ahead of the towers, so their coil loss is in the path every hour (Fig. 5.7B).</p>
+<figure class="lfig fw"><a href="7B.svg"><img src="7B.svg" alt="Elevation of the open condenser circuit: pumps draw from the tower basin through a strainer and check valve, pass the chiller condenser in the plant room, then the dry cooler module with a coil loss of up to 70 kPa, then rise to the tower distribution; static lift 5.0 m, 48.8 kPa; liquid loop circuit head 224.9 kPa at 676 L/s" width="919" height="335" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 5.7B</b> — Open condenser water circuit</span></figcaption></figure>
+<div class="tw"><table class="n">
+<tr><th>Condenser circuit head (kPa)</th><th>Liquid loop, 676.1 L/s</th><th>Air loop, 326.1 L/s</th></tr>
+<tr><td>Pipework and fittings, aged, + 10 %</td><td>33.1</td><td>73.8</td></tr>
+<tr><td>Chiller condenser, 60 kPa at rated flow</td><td>40.0</td><td>43.9</td></tr>
+<tr><td>Dry cooler coil and valves</td><td>80.0</td><td>80.0</td></tr>
+<tr><td>Static lift, 5.0 m</td><td>48.8</td><td>48.8</td></tr>
+<tr><td>Tower inlet valves, strainer</td><td>23.0</td><td>23.0</td></tr>
+<tr class="tot"><td>Pump head</td><td>224.9</td><td>269.5</td></tr>
+</table></div>
+<p class="k k-limit" data-k="Limitation">Step 4 used the ASHRAE 90.1 Appendix G condenser pump allowance of 211 kPa. With the dry cooler coil in series and the open lift, the calculated heads are 7 % and 28 % higher. Pipe the tower bypass to the basin, not to the pump suction, so the static lift stays constant when the towers are off [<a class="cr" href="#ref-14">14</a>].</p>
+
+<h2 id="variable-speed">5.8 Run the pumps at variable speed</h2>
+<p>The liquid loop pumps hold a differential pressure (DP) set point at each zone branch. In normal operation the critical branch needs 70.1 kPa. Everything else in the circuit loses pressure with the square of the flow, so the system curve is:</p>
+<div class="calc">
+<div class="cg">
+<div class="eq" role="math" aria-label="H equals H set plus H d minus H set times Q over Q d squared">
+<div class="eb"><div class="el"><span class="t"><i>H</i> = <i>H</i><sub>set</sub> + (<i>H</i><sub>d</sub> − <i>H</i><sub>set</sub>) · (<span class="fr"><span><i>Q</i></span><span><i>Q</i><sub>d</sub></span></span>)²</span></div></div>
+<span class="no">(5.7)</span></div>
+<div class="eq" role="math" aria-label="Affinity laws: Q is proportional to N, H to N squared, P to N cubed">
+<div class="eb"><div class="el"><span class="t"><i>Q</i> ∝ <i>N</i>, <i>H</i> ∝ <i>N</i>², <i>P</i> ∝ <i>N</i>³</span></div></div>
+<span class="no">(5.8)</span></div>
+<dl class="vars">
+<dt><i>H</i><sub>set</sub>, <i>H</i><sub>d</sub></dt><dd>DP set point at the critical branch (70.1 kPa) and design head (252.9 kPa)</dd>
+<dt><i>N</i></dt><dd>pump speed; the affinity laws move a point along the pump curve, while the operating point is where the pump curve meets equation (5.7)</dd>
+</dl>
+<p class="cl">Substitution, 50 % flow</p>
+<div class="eq" role="math" aria-label="H equals 70.1 plus 182.8 times 0.25 equals 115.8 kPa. Two pumps at 62.5 percent speed draw 26.4 kW, 23.3 percent of design power">
+<div class="eb"><div class="el"><span class="t"><i>H</i> = 70.1 + 182.8 × 0.5² = 115.8 kPa → two pumps at 62.5 % speed, <span class="r">26.4 kW = 23.3 %</span> of 113.4 kW</span></div></div></div>
+</div>
+</div>
+<div class="sp">
+<div class="sp-t"><p>ASHRAE 90.1 requires variable-flow pumping to draw no more than 30 % of design power at 50 % of design flow [<a class="cr" href="#ref-17">17</a>]. A per-zone set point of 70.1 kPa gives 23.3 %. If the set point were held at the 139.0 kPa needed with one CDU isolated, the pumps would draw 36.5 % and fail the requirement (Fig. 5.8A).</p></div>
+<figure class="lfig"><a href="8A.svg"><img src="8A.svg" alt="Pump power as a percentage of 113.4 kW against liquid loop flow from 20 to 100 percent: fixed worst-case set point 139 kPa gives 36.5 percent at 50 percent flow; per-zone set point 70.1 kPa gives 23.3 percent; set point reset on valve position gives 16.0 percent; ASHRAE 90.1 limit 30 percent at 50 percent flow" width="965" height="354" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 5.8A</b> — Pump power at part load <a class="cr" href="#ref-17">[17]</a></span></figcaption></figure>
+<div class="sp-b">
+<p>Raise the set point only for the zone with an isolated CDU, and reset it down on CDU valve position at part load (trim and respond [<a class="cr" href="#ref-20">20</a>]). With reset, 50 % flow needs only 16.0 % of design power.</p>
+</div>
+</div>
+<div class="tw"><table class="n">
+<tr><th>Flow</th><th>Pumps running</th><th>Speed</th><th>Head</th><th>Power</th><th>% of design</th></tr>
+<tr><td>100 %, 352.0 L/s</td><td>3</td><td>90.5 %</td><td>252.9 kPa</td><td>113.4 kW</td><td>100</td></tr>
+<tr><td>80 %</td><td>3</td><td>76.8 %</td><td>187.1 kPa</td><td>67.0 kW</td><td>59.0</td></tr>
+<tr><td>60 %</td><td>3</td><td>64.3 %</td><td>135.9 kPa</td><td>37.0 kW</td><td>32.6</td></tr>
+<tr><td>50 %</td><td>2</td><td>62.5 %</td><td>115.8 kPa</td><td>26.4 kW</td><td>23.3</td></tr>
+<tr><td>40 %</td><td>2</td><td>56.3 %</td><td>99.3 kPa</td><td>17.8 kW</td><td>15.7</td></tr>
+<tr><td>30 %</td><td>2</td><td>50.9 %</td><td>86.5 kPa</td><td>11.9 kW</td><td>10.5</td></tr>
+</table></div>
+<p>The number of running pumps is chosen so that each stays in its preferred region. The power at 100 % flow, 113.4 kW, is read from the pump curve at 84.8 % efficiency; equation (5.6) at a constant 85 % gives 113.2 kW. At the usual 80 % load the pumps draw 67.0 kW. The Cooling Plant Selector, which scales power with the cube of flow, gives 57.9 kW. The difference is about 80 MWh a year, roughly 1 % of the annual cooling energy.</p>
+<p class="noprint">Use the worksheet to run the liquid loop pumps at any flow and set point. It applies equation (5.7) to the pump curve of Fig. 5.7A.</p>
+<p class="printonly">To run the pumps at another flow or set point, use the online calculator: <a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-5-calculations-verification/#calc2">oenergylab.com/learn/data-center-cooling-roadmap/step-5-calculations-verification/#calc2</a></p>
+<form class="ws" id="calc2">
+<div class="wh"><h3>Run the liquid loop pumps at part load</h3><button class="btn" type="reset">Restore 50 % flow</button></div>
+<div class="wg">
+<fieldset><legend class="wl">Inputs</legend>
+<label class="wr"><span>Loop flow, % of 352.0 L/s</span><input type="number" value="50" min="15" max="100" step="any" inputmode="decimal"><span class="u">%</span></label>
+<label class="wr"><span>DP set point at the critical branch</span><input type="number" value="70.1" min="20" max="200" step="any" inputmode="decimal"><span class="u">kPa</span></label>
+<label class="wr"><span>Pumps running</span><select><option value="0" selected>Best</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select><span class="u"></span></label>
+</fieldset>
+<div class="wo"><p class="wl">Results</p><output aria-live="polite"></output></div>
+</div>
+<p class="wt">Try 139 kPa at 50 % flow. The power rises to more than 36 % of design, above the ASHRAE 90.1 limit of 30 %.</p>
+</form>
+<script>
+(()=>{const form=document.getElementById('calc2'),sel=form.querySelector('select'),fields=[...form.querySelectorAll('input')],result=form.querySelector('output');
+fields.forEach(el=>{el.required=true});
+// Dallas liquid loop: design 352.0 L/s at 252.9 kPa, critical branch 70.1 kPa; pump curve H = Hb (1.20 N² − 0.20 (q/Qb)²), eta = 0.85 (2x − x²), x = q / (Qb N)
+const Qd=352.0,Hd=252.85,Hb0=70.1,Qb=123.51,Hb=315.56,em=0.954*0.97,P1=113.44;
+const speed=(q,H)=>Math.sqrt((H+0.20*Hb*(q/Qb)**2)/(1.20*Hb));
+const run=(f,hs,nP)=>{const Q=Qd*f,H=hs+(Hd-Hb0)*f*f,q=Q/nP,N=speed(q,H),x=q/(Qb*N),eta=0.85*Math.max(0.05,2*x-x*x),P=Q/1000*H/eta/em;return {Q,H,nP,q,N,x,eta,P};};
+const best=(f,hs)=>{let o=null;for(const n of [1,2,3]){const r=run(f,hs,n);if(r.N>1.0001) continue;const por=r.x>=0.7&&r.x<=1.2;if(!o||(por&&!o.por)||(por===o.por&&r.P<o.P)) o={...r,por};}return o;};
+const f1=x=>x.toFixed(1);
+const row=(l,v,u,st,cl)=>'<tr'+(cl?' class="'+cl+'"':'')+'><td>'+l+'</td><td class="v">'+v+'</td><td class="u">'+u+'</td><td class="s'+(st?' '+st[0]:'')+'">'+(st?st[1]:'')+'</td></tr>';
+const grp=t=>'<tr class="g"><td colspan="4">'+t+'</td></tr>';
+const msg=(c,b,t)=>'<p class="msg m-'+c+'">'+(b?'<b>'+b+'</b> ':'')+t+'</p>';
+function update(){
+ if(fields.some(el=>!el.validity.valid)){result.innerHTML=msg('bad','','Check the highlighted inputs: values within range.');return}
+ const [fp,hs]=fields.map(el=>el.valueAsNumber),f=fp/100,n=+sel.value;
+ const r=n?run(f,hs,n):best(f,hs);
+ if(!r||r.N>1.0001){result.innerHTML=msg('bad','Beyond the pumps.','At full speed the selected pumps cannot deliver this flow against this head. Run more pumps or lower the set point.');return}
+ const por=r.x>=0.7&&r.x<=1.2,h50=best(0.5,hs),pct=r.P/P1*100,pct50=h50?h50.P/P1*100:NaN,ok50=pct50<=30;
+ result.innerHTML=(por?'':msg('warn','Outside the preferred region.','Each pump runs at '+Math.round(r.x*100)+' % of BEP flow: change the number of pumps running.'))
+  +'<table><tbody>'+grp('System')+row('Loop flow',f1(r.Q),'L/s')+row('Pump head, equation (5.7)',f1(r.H),'kPa')
+  +grp('Pumps')+row('Running',r.nP,'')+row('Speed',f1(r.N*100),'%')+row('Flow at BEP',Math.round(r.x*100),'%',por?['ok','70–120 %']:['warn','Outside'])+row('Pump efficiency',f1(r.eta*100),'%')
+  +grp('Power')+row('Electric input',f1(r.P),'kW')+row('Share of 113.4 kW design',f1(pct),'%','','gov')
+  +'</tbody></table>'
+  +'<p class="sel"><span>At 50 % flow with this set point</span><b>'+f1(pct50)+' % of design</b></p>'
+  +(ok50?msg('ok','Meets ASHRAE 90.1.','No more than 30 % of design power at 50 % flow.'):msg('bad','Fails ASHRAE 90.1.','More than 30 % of design power at 50 % flow: lower or reset the set point.'))
+  +msg('info','','Typical split-case curve shape scaled to the Dallas selection. Use the certified pump curve for the final check.');
+}
+form.oninput=update;form.onchange=update;form.onreset=()=>setTimeout(update);form.onsubmit=e=>e.preventDefault();update();})();
+</script>
+
+<h2 id="failure">5.9 Test redundancy and failure scenarios</h2>
+<div class="sp">
+<div class="sp-t"><p>N+1 equipment covers the loss of a unit. Concurrent maintainability also needs every pipe section, valve, power feed and control to be serviceable without stopping cooling [<a class="cr" href="#ref-21">21</a>]. With Main A closed, all the flow reaches the header from the east, and zone 1 becomes the critical zone at 283.1 kPa (Fig. 5.9A).</p></div>
+<figure class="lfig"><a href="9A.svg"><img src="9A.svg" alt="Plan with Main A closed for maintenance: all flow through Main B to the east end of the header and west along it to the five zones; zone 1 is the critical zone; pump head 283.1 kPa" width="898" height="410" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 5.9A</b> — Main A isolated for maintenance</span></figcaption></figure>
+<div class="sp-b">
+<p>The pumps selected for 321.7 kPa cover every maintenance case in section 5.6 at full flow.</p>
+</div>
+</div>
+<div class="tw"><table class="n">
+<tr><th>Event</th><th>What carries the load</th><th>Result</th></tr>
+<tr><td>One liquid loop pump trips</td><td>Two pumps at full speed until the standby starts</td><td>99.7 % of flow at 142 % of BEP; 75 kW motors do not overload</td></tr>
+<tr><td>One CDU isolated or failed</td><td>Two CDUs in the zone at 1,458 kW and 1,068 L/min (Step 3)</td><td>Branch needs 139.0 kPa; sets the pump head of 321.7 kPa</td></tr>
+<tr><td>Main A or Main B isolated</td><td>The other main</td><td>283.1 / 271.8 kPa; all zones fed</td></tr>
+<tr><td>One header section isolated</td><td>Both mains, each feeding its side</td><td>Worst section 268.9 kPa; all zones fed</td></tr>
+<tr><td>One chiller or one exchanger out</td><td>The standby unit (3 + 1 and 2 + 1)</td><td>Full capacity</td></tr>
+<tr><td>Free cooling lost on the liquid loop</td><td>Three chillers at 90 % load</td><td>15,713 kW rejected; sets the condenser flow of 676.1 L/s</td></tr>
+<tr><td>One tower cell or dry cooler module out</td><td>The spare cell or module</td><td>Full heat rejection at Case B</td></tr>
+<tr><td>One fan wall unit out</td><td>12 units at 453.8 kW net</td><td>Within the 460 kW specified rating</td></tr>
+<tr><td>Utility power lost</td><td>CDU and liquid loop pumps on UPS; chillers restart on generator</td><td>Coolant temperature rises until the chillers recover</td></tr>
+</table></div>
+<p>A failure review also looks for common-mode faults, where one event takes out a unit and its spare:</p>
+<ul class="pts">
+<li>two DP sensors per zone, so the loss of one does not slow the pumps;</li>
+<li>pumps, CDUs and chillers fed from at least two electrical paths, alternating A and B;</li>
+<li>pump control spread across redundant controllers, with drives that hold their last speed on loss of signal;</li>
+<li>check valves on every pump and CDU, so a stopped unit cannot pass reverse flow;</li>
+<li>the ride-through sequence after a power loss sized separately, for the project’s transfer and chiller restart times.</li>
+</ul>
+<p class="k k-note" data-k="Note">Putting the CDU and liquid loop pumps on UPS adds about 146 kW of UPS load and 5.6 kW of UPS losses. That is within the margins of the air loop chillers.</p>
+
+<h2 id="schedules">5.10 Verify the design and issue the schedules</h2>
+<p>The roadmap gate says: when the calculations change a load, a temperature or an equipment size, update the earlier steps. The table compares the Step 5 results with the values they replace.</p>
+<div class="tw"><table class="n">
+<tr><th>Item</th><th>Earlier value</th><th>Step 5</th><th>Action</th></tr>
+<tr><td>Fan wall net load per duty unit</td><td>450 kW (Step 2)</td><td>453.8 kW</td><td>Specify ≥ 460 kW net; keep 13 units</td></tr>
+<tr><td>Fan heat, coil leaving air</td><td>196.7 kW, 23.6 °C (Step 4)</td><td>245.8 kW, 23.5 °C</td><td>Confirm with the certified selection</td></tr>
+<tr><td>CDU external pressure</td><td>95 kPa budget (Step 3)</td><td>68.5 kPa calculated</td><td>Keep 95 kPa in the bid until hoses and couplings are confirmed</td></tr>
+<tr><td>CDU pump head and power</td><td>320 kPa, 81.4 kW (Step 4)</td><td>113.0 kPa, 33.1 kW</td><td>Vendor to state power at the Dallas duty</td></tr>
+<tr><td>Liquid loop pumps</td><td>600 kPa, 299.0 kW</td><td>252.9 kPa, 113.2 kW</td><td>Select for 321.7 kPa</td></tr>
+<tr><td>Air loop pumps</td><td>600 kPa, 110.1 kW</td><td>289.5 kPa, 61.2 kW</td><td>Select for 317.3 kPa</td></tr>
+<tr><td>Condenser pumps</td><td>211 kPa, 279.6 kW</td><td>224.9 / 269.5 kPa, 305.0 kW</td><td>Use the calculated heads</td></tr>
+<tr><td>Liquid loop heat and flow</td><td>14,960 kW, 357.9 L/s</td><td>14,713 kW, 352.0 L/s</td><td>Chillers 3 + 1 × 5,500 kW stay; 89 % at design</td></tr>
+<tr class="tot"><td>Air loop heat and flow</td><td>5,677 kW, 135.8 L/s</td><td>6,888 kW, 164.8 L/s</td><td>Chillers 2 + 1 × 3,000 → 3,800 kW; 91 % at design</td></tr>
+<tr><td>Compressor power at Case B</td><td>918 kW</td><td>1,024 kW</td><td>Carried to the electrical design</td></tr>
+<tr><td>Heat rejected at Case B</td><td>21,555 kW</td><td>22,625 kW</td><td>Towers and dry coolers resized</td></tr>
+</table></div>
+<div class="calc">
+<p class="cl">Case B with the Step 5 loads</p>
+<div class="eq" role="math" aria-label="Liquid loop: P L R equals 5,385 divided by 2 times 5,500 equals 0.490; P L F 0.4224; P equals 2 times 5,500 divided by 14 times 0.4224 equals 331.8 kW. Air loop: P L R equals 6,888 divided by 2 times 3,800 equals 0.906; P L F 0.8678; P equals 2 times 3,800 divided by 9.526 times 0.8678 equals 692.3 kW. Total 1,024 kW">
+<div class="eb"><div class="el"><span class="t">Liquid loop: PLR = <span class="fr"><span>5,385</span><span>2 × 5,500</span></span> = 0.490, PLF = 0.4224, <i>P</i> = <span class="fr"><span>2 × 5,500</span><span>14</span></span> × 0.4224 = <span class="r">331.8 kW</span></span></div>
+<div class="el"><span class="t">Air loop: PLR = <span class="fr"><span>6,888</span><span>2 × 3,800</span></span> = 0.906, PLF = 0.8678, <i>P</i> = <span class="fr"><span>2 × 3,800</span><span>9.526</span></span> × 0.8678 = <span class="r">692.3 kW</span></span></div>
+<div class="el"><span class="t">Compressors: 331.8 + 692.3 = <span class="r">1,024 kW</span></span></div></div></div>
+<p>These use equations (4.5) and (4.6) unchanged, with the COP limit of 14 applied before the part-load correction. The liquid loop is still 63.4 % free cooled at Case B.</p>
+</div>
+<p>Re-running the Cooling Plant Selector model with the Step 5 loads, pump heads and equipment gives the updated annual results [<a class="cr" href="#ref-5">5</a>]. Annual energy falls because the calculated pump heads are lower than the Step 4 allowances, although the load is higher.</p>
+<div class="tw"><table class="n">
+<tr><th>Hybrid plant, Dallas</th><th>Step 4</th><th>Step 5</th></tr>
+<tr><td>Annual cooling energy, 80 % usual load</td><td>7,412 MWh</td><td>6,993 MWh</td></tr>
+<tr><td>MLC, preliminary design assessment</td><td>0.053</td><td>0.050</td></tr>
+<tr><td>Peak cooling plant power, 100 % IT load</td><td>2,266 kW</td><td>2,216 kW</td></tr>
+<tr><td>Annual make-up water</td><td>104,054 m³</td><td>113,936 m³</td></tr>
+<tr><td>WUE, site cooling water</td><td>0.74 L/kWh</td><td>0.81 L/kWh</td></tr>
+</table></div>
+<p class="k k-limit" data-k="Limitation">The MLC remains a preliminary design assessment against the ASHRAE 90.4-2025 limit used in Step 4, until the climate zone, the limit and the method are confirmed against the published standard. The IT energy now uses the full 20.0 MW brief.</p>
+<p class="tcap">Equipment schedule for the bid</p>
+<div class="tw"><table class="db">
+<tr><th>Equipment</th><th>Quantity</th><th>Duty per unit</th><th>Key limits</th></tr>
+<tr class="grp"><td colspan="4">Liquid loop, 30 / 40 °C</td></tr>
+<tr><td>Water-cooled chillers</td><td>3 + 1</td><td>5,500 kW</td><td>Evaporator and condenser ≤ 60 kPa at rated flow; evaporator bypass</td></tr>
+<tr><td>Free-cooling plate exchangers</td><td>3 + 1</td><td>5,000 kW, 117.3 L/s</td><td>1.5 K approach; ≤ 50 kPa each side</td></tr>
+<tr><td>Facility water pumps</td><td>3 + 1</td><td>117.3 L/s at 321.7 kPa</td><td>75 kW motor; VFD; 70–120 % BEP</td></tr>
+<tr><td>CDUs (illustrative offer, Step 3)</td><td>15</td><td>1,600 kW, 1,150 L/min</td><td>95 kPa external; facility side ≤ 100 kPa at 35.2 L/s</td></tr>
+<tr class="grp"><td colspan="4">Air loop, 20 / 30 °C</td></tr>
+<tr><td>Water-cooled chillers</td><td>2 + 1</td><td>3,800 kW</td><td>Evaporator and condenser ≤ 60 kPa at rated flow</td></tr>
+<tr><td>Free-cooling plate exchangers</td><td>2 + 1</td><td>3,500 kW, 82.4 L/s</td><td>1.5 K approach; ≤ 50 kPa each side</td></tr>
+<tr><td>Facility water pumps</td><td>2 + 1</td><td>82.4 L/s at 317.3 kPa</td><td>37 kW motor; VFD</td></tr>
+<tr><td>Fan wall units</td><td>12 + 1</td><td>≥ 460 kW net, 40 m³/s</td><td>Coil ≤ 50 kPa water side; AB-QM DN 100 HF</td></tr>
+<tr><td>Electrical room CRAH units</td><td>8 + 2 (two rooms, 4 + 1 each)</td><td>≥ 150 kW net</td><td>Coil ≤ 40 kPa; AB-QM DN 65</td></tr>
+<tr class="grp"><td colspan="4">Condenser water and heat rejection</td></tr>
+<tr><td>Condenser pumps, liquid / air loop</td><td>3 + 1 / 2 + 1</td><td>225.4 L/s at 224.9 kPa / 163.1 L/s at 269.5 kPa</td><td>75 kW motors; VFD</td></tr>
+<tr><td>Cooling towers, liquid / air loop circuit</td><td>N + 1 cells each</td><td>15.7 MW at 676.1 L/s / 7.6 MW at 326.1 L/s, 26.6 °C wet-bulb</td><td>CTI STD-201 certified; static lift ≤ 5.0 m</td></tr>
+<tr><td>Dry cooler modules</td><td>N + 1 per circuit</td><td>676.1 / 326.1 L/s per circuit</td><td>Coil ≤ 70 kPa; capacity per Step 4</td></tr>
+<tr class="grp"><td colspan="4">Main pipework</td></tr>
+<tr><td>Liquid loop mains and header / air loop mains</td><td>2 mains each</td><td>18 in / 12 in</td><td>≤ 2.4 m/s, ≤ 400 Pa/m</td></tr>
+<tr><td>Condenser mains, liquid / air loop</td><td>1 each</td><td>30 in / 18 in</td><td>≤ 2.4 m/s</td></tr>
+</table></div>
+<p>Fig. 5.10A brings the step together. Issue the calculation package with the schedule: loads by room, flows, pipe sizes, pressure-drop calculations, pump selections, part-load and failure cases, and the assumptions. When the certified submittals arrive, replace every bid limit with the submitted value and repeat sections 5.5 to 5.8.</p>
+<figure class="lfig fw"><a href="10A.svg"><img src="10A.svg" alt="Overview: data hall 20.0 MW IT with 15 CDUs and 13 fan walls; facility water liquid loop 352 L/s on 18 inch mains and air loop 164.8 L/s on 12 inch mains with pumps 3 plus 1 and 2 plus 1; plant with 4 chillers of 5,500 kW and 3 of 3,800 kW; heat rejected at Case B 22,625 kW with condenser water 676 and 326 L/s to dry coolers then towers; annual 6,993 MWh, MLC 0.050; design heat 21,601 kW" width="888" height="302" loading="lazy"></a><figcaption><span class="ct"><b>Fig. 5.10A</b> — Verified system overview</span></figcaption></figure>
+<p class="noprint">Related tools: <a href="../../../data-centers/cooling-plant/">Cooling Plant Selector →</a> · <a href="../../../data-centers/ride-through-tank/">Ride-Through Tank →</a></p>
+<p class="printonly">Related online tools: <a href="https://www.oenergylab.com/data-centers/cooling-plant/">oenergylab.com/data-centers/cooling-plant/</a> · <a href="https://www.oenergylab.com/data-centers/ride-through-tank/">oenergylab.com/data-centers/ride-through-tank/</a></p>
+
+<h3 id="references">References</h3>
+<ol>
+<li id="ref-1"><a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-1-basis-of-design/#bod">Othman Energy Lab · Step 1, Basis of Design sheet</a></li>
+<li id="ref-2"><a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-2-air-distribution-containment/#fan-wall">Othman Energy Lab · Step 2, Air Distribution and Containment · §2.7 fan wall</a></li>
+<li id="ref-3"><a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-3-liquid-cooling-at-the-rack/#pump-duty">Othman Energy Lab · Step 3, Liquid Cooling at the Rack · §3.6 pump duty and §3.7 CDU bank</a></li>
+<li id="ref-4"><a href="https://www.oenergylab.com/learn/data-center-cooling-roadmap/step-4-facility-water-plant/#loads">Othman Energy Lab · Step 4, Facility Water System and Heat Rejection</a></li>
+<li id="ref-5"><a href="https://www.oenergylab.com/data-centers/cooling-plant/">Othman Energy Lab · Cooling Plant Selector · inputs, and Method and assumptions</a></li>
+<li id="ref-6">ASHRAE Handbook — Fundamentals (2021) · Chapter 22, Pipe Design: friction loss limit and velocity guidance</li>
+<li id="ref-7">Carrier System Design Manual, Part 3: Piping Design · maximum water velocity by annual operating hours</li>
+<li id="ref-8">Crane Co. · Technical Paper No. 410, Flow of Fluids Through Valves, Fittings and Pipe · Colebrook equation, roughness, resistance coefficients K = n f<sub>T</sub></li>
+<li id="ref-9">ASME B36.10M (welded and seamless wrought steel pipe) and ASME B36.19M (stainless steel pipe) · dimensions</li>
+<li id="ref-10"><a href="https://webbook.nist.gov/chemistry/fluid/">NIST Chemistry WebBook · Thermophysical properties of fluid systems, water (IAPWS-95)</a></li>
+<li id="ref-11"><a href="https://www.vertiv.com/globalassets/products/critical-power/uninterruptible-power-supplies-ups/liebert-exl-s1-site-planning-data-1000-1200kva-sl-26092.pdf">Vertiv · Liebert EXL S1 site planning data, SL-26092 · efficiency and heat dissipation at 100 % load</a></li>
+<li id="ref-12"><a href="https://www.vertiv.com/49b02f/globalassets/shared/vertiv-coolchip-cdu-2300kw-data-sheet-sl-80005.pdf">Vertiv · CoolChip CDU data sheet, SL-80005 · primary filtration, nominal power</a></li>
+<li id="ref-13"><a href="https://assets.danfoss.com/documents/580884/AI309581732428en-030601.pdf">Danfoss · AB-QM DN 15–250 pressure independent control valve, data sheet · minimum differential pressure</a></li>
+<li id="ref-14"><a href="https://baltimoreaircoil.com/download_api_endpoint/1178/j120_tr_pumpingpiping_20150914.pdf">Baltimore Aircoil Company · Cooling Tower Pumping and Piping (from Xylem Bell &amp; Gossett) · open-circuit pump head, aged pipe, tower bypass</a></li>
+<li id="ref-15"><a href="https://elibrary.tranetechnologies.com/public/commercial-hvac/Literature/Product%20Catalog/CTV-PRC021G-EN_12202024.pdf">Trane · CenTraVac chillers product catalog, CTV-PRC021G-EN · water flow limits; pressure drops from the selection program</a></li>
+<li id="ref-16">ANSI/HI 9.6.3 · Rotodynamic Pumps — Guideline for Operating Regions</li>
+<li id="ref-17">ANSI/ASHRAE/IES Standard 90.1-2025 · §6.5.4.2, hydronic variable flow systems</li>
+<li id="ref-18"><a href="https://www.ecfr.gov/current/title-10/chapter-II/subchapter-D/part-431/subpart-B/section-431.25">U.S. DOE · 10 CFR 431.25, energy conservation standards for electric motors (NEMA Premium)</a></li>
+<li id="ref-19">ASHRAE TC 9.9 · Particulate and Gaseous Contamination in Datacom Environments · recirculated air filtration</li>
+<li id="ref-20">ASHRAE Guideline 36 · High-Performance Sequences of Operation for HVAC Systems · trim and respond set point reset</li>
+<li id="ref-21">Uptime Institute · Tier Standard: Topology · concurrent maintainability</li>
+<li id="ref-22"><a href="https://lenovopress.lenovo.com/lp2357-lenovo-nvidia-gb300-nvl72-rack-scale-ai#table-temperature-lpm-and-psi-values">Lenovo Press LP2357, Lenovo NVIDIA GB300 NVL72 Rack-Scale AI · Table 27 (temperature, LPM and psi values)</a></li>
+</ol>
