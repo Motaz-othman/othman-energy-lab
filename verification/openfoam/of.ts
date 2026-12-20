@@ -13,7 +13,15 @@ import { engineeringAssessment } from '../../src/lib/airflowsim/engineering';
 import { openFoamCase } from '../../src/lib/airflowsim/openfoam';
 
 /** Verification cases (plan, section 3). Synthetic halls; V1 = the default 40-rack hall. */
-const CASES: Record<string, Partial<HallInput>> = { V1: {}, 'V1-low': { leakage: 'low' }, 'V1-open': { containment: 'none' } };
+const CASES: Record<string, Partial<HallInput>> = { V1: {}, 'V1-low': { leakage: 'low' }, 'V1-open': { containment: 'none' },
+  // final batch (2026-12-20), most demanding configuration of each scenario, existing inputs only:
+  // S1 one unit failed at one end of the wall, standby started at the other end (largest supply shift; 30 m³/s kept)
+  S1: { unitsOff: [0] },
+  // S2 two adjacent units failed, the standby replaces one: 2 units running, 20 m³/s against 27.6 m³/s rack demand
+  S2: { unitsOff: [0, 1] },
+  // S3 high-density cluster: the four far-end racks of row 4 at 30 kW (V1's discrepancy zone), units sized for the
+  //    higher load at V1's supply ratio (3 × 12 m³/s for 480 kW)
+  S3: { qUnit: 12, rackKW: { 'R4-07': 30, 'R4-08': 30, 'R4-09': 30, 'R4-10': 30 } } };
 /** Grid of both models: GRID=quick (default), standard or fine (fine: browser only, no OpenFOAM reference). */
 const GRID_MODE = (process.env.GRID ?? 'quick') as 'quick' | 'standard' | 'fine';
 /** Solver binary: FFD_WASM=path (default the production build), e.g. verification/ffd/ffd_chenfix.wasm for the diagnostic. */

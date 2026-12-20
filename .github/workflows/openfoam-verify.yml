@@ -1,4 +1,4 @@
-# Temporary: independent numerical verification of the Airflow Simulation with OpenFOAM (synthetic case V1 only).
+# Temporary: independent numerical verification of the Airflow Simulation with OpenFOAM (synthetic cases V1 and S1-S3).
 # Plan and acceptance criteria: docs/airflow-openfoam-verification-plan.md. Development branch only.
 # V1 diagnosis: baseline and controlled variants, one change each (verification/openfoam/variant.sh);
 # continuation of a saved run (verification/openfoam/continue.sh).
@@ -19,12 +19,23 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # round 4 = panel-diffusion diagnostic (V1 closure section 15; approved 2026-12-20). Rounds 1-3 done; P0-P6
-          # (run 50610842205) and P7 (run 50612675759) done. P8 = the one approved continuation of P7: restart from P7's
-          # saved iteration 7402 (all fields, native fluxes, tracers), residual controls checked at the end instead of
-          # stopping the run (noresstop), finite limits: 16000 iterations and the 290-minute solver budget; averaged
-          # over the last 8000 iterations for documenting any oscillation.
-          - { variant: p8-ke4-open-cont, spec: refine2+parallel+fluxes+panelalpha+noresstop, case: V1, grid: quick, end: 23402, avg_from: '15402', resume_run: '50612675759', resume_artifact: openfoam-p7-ke4-open, resume_time: '7402' }
+          # final consolidated batch (approved 2026-12-20): S1 one unit failed + standby (30 m³/s), S2 two units failed
+          # (20 m³/s against 27.6 m³/s demand), S3 30 kW cluster at row 4's far end (units sized). Each on the 2× mesh with
+          # k-epsilon and SST, as exported and with open-fraction slab diffusion (diagnostic assumption, never the formal
+          # reference). From zero; residual controls checked at the end (noresstop), finite limit 16000 iterations,
+          # fields averaged over the last 4000. V1 rounds 1-4 and P8 done (see docs).
+          - { variant: s1-ke2-exp, spec: refine+fluxes+noresstop, case: S1, grid: quick, end: 16000, avg_from: '12000' }
+          - { variant: s1-ke2-open, spec: refine+fluxes+noresstop+panelalpha, case: S1, grid: quick, end: 16000, avg_from: '12000' }
+          - { variant: s1-sst2-exp, spec: sst+refine+fluxes+noresstop, case: S1, grid: quick, end: 16000, avg_from: '12000' }
+          - { variant: s1-sst2-open, spec: sst+refine+fluxes+noresstop+panelalpha, case: S1, grid: quick, end: 16000, avg_from: '12000' }
+          - { variant: s2-ke2-exp, spec: refine+fluxes+noresstop, case: S2, grid: quick, end: 16000, avg_from: '12000' }
+          - { variant: s2-ke2-open, spec: refine+fluxes+noresstop+panelalpha, case: S2, grid: quick, end: 16000, avg_from: '12000' }
+          - { variant: s2-sst2-exp, spec: sst+refine+fluxes+noresstop, case: S2, grid: quick, end: 16000, avg_from: '12000' }
+          - { variant: s2-sst2-open, spec: sst+refine+fluxes+noresstop+panelalpha, case: S2, grid: quick, end: 16000, avg_from: '12000' }
+          - { variant: s3-ke2-exp, spec: refine+fluxes+noresstop, case: S3, grid: quick, end: 16000, avg_from: '12000' }
+          - { variant: s3-ke2-open, spec: refine+fluxes+noresstop+panelalpha, case: S3, grid: quick, end: 16000, avg_from: '12000' }
+          - { variant: s3-sst2-exp, spec: sst+refine+fluxes+noresstop, case: S3, grid: quick, end: 16000, avg_from: '12000' }
+          - { variant: s3-sst2-open, spec: sst+refine+fluxes+noresstop+panelalpha, case: S3, grid: quick, end: 16000, avg_from: '12000' }
     env:
       RUN: verification/openfoam/run/${{ matrix.variant }}
       VARIANT: ${{ matrix.variant }}
