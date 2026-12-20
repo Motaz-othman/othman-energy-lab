@@ -3,14 +3,8 @@
 // The roadmap text is written into the page (readable without JavaScript); learn/roadmap.js adds the side panel, search and connector lines.
 const fs=require('fs'), path=require('path');
 const ROOT=path.join(__dirname,'..','public'), B='https://www.oenergylab.com/';
-const GA=`<!-- Google tag (gtag.js) -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=GTM-WMV8R23W"></script>
-<script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-  gtag('config', 'G-FSNWF5QMP9');
-</script>`;
+const GA=`<!-- Analytics (GA4 + Vercel): production host only, see /shared/js/analytics.js -->
+<script async src="/shared/js/analytics.js"></script>`;
 const esc=s=>String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
 
 // links to our own tools and articles, used only where a step really uses them (paths from the roadmap page)

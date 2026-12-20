@@ -4,14 +4,8 @@ const fs=require('fs'), path=require('path');
 const ROOT=path.join(__dirname,'..','public'), B='https://www.oenergylab.com/';
 // author as shown on every article ("By Eng. Mutaz Othman"): name and profile URL inline, so each page's markup stands on its own
 const PERSON={'@type':'Person','@id':B+'about/#mutaz-othman',name:'Mutaz Othman',url:B+'about/'}, ORG={'@id':B+'#org'};
-const GA=`<!-- Google tag (gtag.js) -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=GTM-WMV8R23W"></script>
-<script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-  gtag('config', 'G-FSNWF5QMP9');
-</script>`;
+const GA=`<!-- Analytics (GA4 + Vercel): production host only, see /shared/js/analytics.js -->
+<script async src="/shared/js/analytics.js"></script>`;
 const esc=s=>s.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
 const table=(head,rows)=>`<div class="tw"><table><thead><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 

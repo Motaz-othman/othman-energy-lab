@@ -89,17 +89,12 @@ const SITE={name:'Othman Energy Lab', tagline:'Choose the right system.', email:
   }
 })();
 
-// Vercel Web Analytics (visitors and page views; no cookies). Loads only on the live site, not on local files.
-(function(){
-  if(!/(^|\.)oenergylab\.com$|\.vercel\.app$/.test(location.hostname)) return;
-  window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments);};
-  const s=document.createElement('script'); s.defer=true; s.src='/_vercel/insights/script.js'; document.head.appendChild(s);
-})();
+// Vercel Web Analytics and the Google tag load from /shared/js/analytics.js (production host only).
 
-// Google Analytics (GA4) events on tool pages, live site only:
+// Google Analytics (GA4) events on tool pages, production only (gtag exists only where analytics.js defined it):
 // tool_run = the visitor changed an input (once per page view); report_export = the visitor downloaded results.
 (function(){
-  if(!document.querySelector('main.layout')||!/(^|\.)oenergylab\.com$|\.vercel\.app$/.test(location.hostname)) return;
+  if(!document.querySelector('main.layout')) return;
   const tool=location.pathname.split('/').filter(s=>s&&s!=='index.html').pop()?.replace(/\.html$/,'')||'home';
   const send=(ev,p)=>{ if(typeof gtag==='function') gtag('event',ev,{tool,...p}); };
   let ran=false;
