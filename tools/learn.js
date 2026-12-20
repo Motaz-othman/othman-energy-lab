@@ -256,7 +256,7 @@ const LESSONS=[{n:1,slug:'step-1-basis-of-design',file:'step-1.html',title:'Step
   links:{'mt':'','m3-r2':'#rack-flow','m3-r4':'#liquid-racks','m3-r3':'#cdu','m4-r2':'#fluid','mt-r3':'#coolant-path'},
   thumb:'4A.svg',card:'Rack flow from vendor data, cooling zones, pump duty and the CDU count for the 120 AI racks, with one unit isolated.',
   next:'Step 4, facility water system (coming soon)',
-  css:LESSON_CSS('liquid-racks')}];
+  ui:2}];
 const lessonLink=id=>{ for(const s of LESSONS) if(id in s.links) return `<p class="rlesson"><a href="${s.slug}/${s.links[id]}">Read the lesson: ${s.title} →</a></p>`; return ''; };
 const list=a=>`<ul>${a.map(x=>`<li>${x}</li>`).join('')}</ul>`;
 const tags=a=>`<div class="rstd">${a.map(x=>`<span>${x}</span>`).join('')}</div>`;
@@ -381,13 +381,45 @@ const LCSS=`<style>
 .lnav span{color:var(--muted);font-size:14.5px;align-self:center}
 .lnav>div{display:flex;gap:12px;flex-wrap:wrap}
 </style>`;
+// layout 2 (ui:2): compact sticky contents menu, text/figure split blocks, figure viewer; shared/css/lesson.css + shared/js/lesson.js
+const H2=/<h2 id="([^"]+)">(\d+\.\d+)\s+([^<]+)<\/h2>/g;
+// keep a number and its unit together in running text (not inside tags or scripts)
+const nbsp=t=>t.split(/(<script[\s\S]*?<\/script>|<[^>]+>)/).map((x,i)=>i%2?x:x.replace(/(\d) (?=°C|K\b|kW|MW|L\/min|L\/s|kPa|psi|µm|m³\/s|%)/g,'$1\u00a0')).join('');
+// figure captions (title line .ct, source line .cs) plus an Enlarge link to the drawing (lesson.js opens it in the viewer)
+const figs=t=>t.replace(/(<figure class="lfig[^"]*"><a href="([^"]+)">[\s\S]*?<\/a>)<figcaption>([\s\S]*?)<\/figcaption>/g,'$1<figcaption><span class="cw">$3</span><a class="zbtn" href="$2">Enlarge</a></figcaption>');
+const lessonV2=(s,body,url,root,ld)=>{
+  const toc=[...body.matchAll(H2)].map(m=>({id:m[1],n:m[2],t:m[3]}));
+  const list=`<ol>${toc.map(x=>`<li><a href="#${x.id}"><span class="n">${x.n}</span><span>${x.t}</span></a></li>`).join('')}</ol>`;
+  const lk=`<div class="lk"><a href="#references">References</a><a href="Step-${s.n}.pdf">PDF edition (A4)</a><a href="../">Roadmap overview</a></div>`;
+  const short=s.title.replace(/^Step \d+:\s*/,'');
+  const pv=LESSONS.find(x=>x.n===s.n-1), nx=LESSONS.find(x=>x.n===s.n+1);
+  return `${head(s.seoTitle||s.title,s.desc,url,root,`<link rel="stylesheet" href="${root}shared/css/lesson.css?v=2">\n<script type="application/ld+json">${JSON.stringify(ld)}</script>`)}
+<body class="lv2">
+<header class="sitebar" data-root="${root}" data-page="learn"></header>
+<div class="lwrap">
+<main class="art lv" id="main">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="${root}">Home</a> / <a href="../../">Learn</a> / <a href="../">Data Center Cooling Design Roadmap</a> / Step ${s.n}</nav>
+  <h1>${s.title}</h1>
+  <p class="meta">Data Center Cooling Design Roadmap · Step ${s.n} of ${ROADMAP.length} · By <a href="${root}about/#founder">Eng. Mutaz Othman</a></p>
+  <details class="lmtoc"><summary><span class="lb">Contents</span><span class="cur"></span></summary><nav class="pn" aria-label="Lesson contents"><p class="tt">Step ${s.n} of ${ROADMAP.length} · ${short}</p>${list}${lk}</nav></details>
+${figs(nbsp(body)).replace(H2,'<h2 id="$1"><span class="sn">$2</span> $3</h2>')}
+  <div class="lnav"><div><a class="btn" href="../">← Back to the roadmap</a>${pv?`<a class="btn" href="../${pv.slug}/">← ${pv.title}</a>`:''}</div>${nx?`<a class="btn primary" href="../${nx.slug}/">${nx.title} →</a>`:`<span>Next: ${s.next}</span>`}</div>
+</main>
+</div>
+<footer class="sitefoot" data-root="${root}"></footer>
+<script src="${root}shared/js/site.js"></script>
+<script src="${root}shared/js/lesson.js?v=2"></script>
+</body>
+</html>
+`;
+};
 for(const s of LESSONS){
   const url=`${B}learn/data-center-cooling-roadmap/${s.slug}/`, root='../../../';
   const ld={'@context':'https://schema.org','@graph':[{'@type':'TechArticle',headline:s.title,description:s.desc,url,mainEntityOfPage:url,inLanguage:'en',learningResourceType:'Lesson',
     isPartOf:{'@type':'LearningResource',name:'Data Center Cooling Design Roadmap',url:B+'learn/data-center-cooling-roadmap/'},author:{'@type':'Person','@id':B+'about/#mutaz-othman',name:'Mutaz Othman',url:B+'about/'},publisher:{'@id':B+'#org'}},
     {'@type':'BreadcrumbList',itemListElement:[['Home',''],['Learn','learn/'],['Data Center Cooling Design Roadmap','learn/data-center-cooling-roadmap/'],[s.title,`learn/data-center-cooling-roadmap/${s.slug}/`]].map(([n,u],i)=>({'@type':'ListItem',position:i+1,name:n,item:B+u}))}]};
   const body=fs.readFileSync(path.join(__dirname,'lessons',s.file),'utf8');
-  const html=`${head(s.seoTitle||s.title,s.desc,url,root,`${LCSS}${s.css?'\n'+s.css:''}\n<script type="application/ld+json">${JSON.stringify(ld)}</script>`)}
+  const html=s.ui===2?lessonV2(s,body,url,root,ld):`${head(s.seoTitle||s.title,s.desc,url,root,`${LCSS}${s.css?'\n'+s.css:''}\n<script type="application/ld+json">${JSON.stringify(ld)}</script>`)}
 <body>
 <header class="sitebar" data-root="${root}" data-page="learn"></header>
 <main class="wrap">
