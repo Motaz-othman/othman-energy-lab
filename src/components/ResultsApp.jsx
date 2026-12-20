@@ -127,17 +127,21 @@ function Verdict({ st }) {
     const f25 = flipsAt(0.25), f50 = Object.keys(f25).length ? f25 : flipsAt(0.5);
     const lvl = Object.keys(f25).length ? 'close' : Object.keys(f50).length ? 'lead' : 'clear';
     const diff = CRIT.map(([l, k]) => { const x = RES[a][k], y = RES[b][k]; return [l, Math.abs(y) < 1e-9 ? (Math.abs(x) < 1e-9 ? 0 : null) : (x - y) / y * 100]; });
-    return { a, b, gap: RES[a].score - RES[b].score, flips: lvl === 'clear' ? {} : f50, lvl, diff };
+    // the lowest-energy plant is a separate result: the ranking weighs energy with water, peak power, initial cost and CO₂
+    const low = RANK.reduce((m, id) => (RES[id].E < RES[m].E ? id : m), RANK[0]);
+    return { a, b, gap: RES[a].score - RES[b].score, flips: lvl === 'clear' ? {} : f50, lvl, diff, low, lowRank: RANK.indexOf(low) + 1 };
   }, [st.t]);
   if (!v) return null;
-  const { a, b, gap, flips, lvl, diff } = v, nm = (id) => RES[id].o.short;
+  const { a, b, gap, flips, lvl, diff, low, lowRank } = v, nm = (id) => RES[id].o.short;
   const why = Object.entries(flips).map(([id, labs], i) => <span key={id}>{i ? ' ' : ''}<b>{nm(id)}</b> ranks first if {labs.slice(0, 2).join(', or ')}{labs.length > 2 ? ` (+${labs.length - 2} more)` : ''}.</span>);
   return (
     <section className={`rx-verdict ${LVL[lvl][1]}`} aria-label="How firm the ranking is">
       <div className="rx-vh"><span className="rx-vtag">{LVL[lvl][0]}</span>
-        <p>{lvl === 'clear' && <><b>{nm(a)}</b> stays first when any one priority counts 50 % more or less.</>}
+        <p><span className="rx-vw">Top ranked on the weighted score (energy, water, peak power, initial cost, CO₂).</span>{' '}
+          {lvl === 'clear' && <><b>{nm(a)}</b> stays first when any one priority counts 50 % more or less.</>}
           {lvl === 'lead' && <><b>{nm(a)}</b> stays first within ±25 % on each priority. {why}</>}
-          {lvl === 'close' && <><b>{nm(a)}</b> leads by {fmt(gap, 1)} of 100 points. {why}</>}</p></div>
+          {lvl === 'close' && <><b>{nm(a)}</b> leads by {fmt(gap, 1)} of 100 points. {why}</>}
+          <span className="rx-vlow">{low === a ? <>It also has the lowest annual electricity ({fmt(RES[low].E / 1000, 1)} GWh/yr).</> : <>Lowest annual electricity: <b>{nm(low)}</b> ({fmt(RES[low].E / 1000, 1)} GWh/yr), #{lowRank} on the weighted score.</>}</span></p></div>
       <div className="rx-vd"><span className="rx-vl">#1 against #2 ({nm(b)})</span>
         {diff.map(([l, d]) => <span key={l} className={d == null ? 'rx-dn' : d < -0.5 ? 'rx-up' : d > 0.5 ? 'rx-dn' : ''}>{l} <b>{d == null ? 'vs none' : Math.abs(d) < 0.5 ? 'same' : d > 200 ? `×${fmt(1 + d / 100, 0)}` : `${d > 0 ? '+' : '−'}${fmt(Math.abs(d), Math.abs(d) < 10 ? 1 : 0)} %`}</b></span>)}</div>
     </section>);

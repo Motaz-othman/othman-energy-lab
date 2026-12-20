@@ -254,6 +254,8 @@ html .rx-sched thead th{height:52px}
 .rx-vh{display:flex;align-items:flex-start;gap:12px}
 .rx-vh p{margin:0;font-size:13.5px;line-height:1.5;color:var(--text2,#3b4a5e)}
 .rx-vh b{color:var(--text,#0f1b2d);font-weight:600}
+.rx-vh .rx-vw{color:var(--muted,#5d7383)}
+.rx-vh .rx-vlow{display:block;margin-top:4px}
 .rx-vtag{flex:none;font-family:var(--cond,inherit);font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:3px 8px;color:#fff;background:var(--good,#18794e)}
 .rx-close .rx-vtag{background:var(--warn,#a15c00)}
 .rx-vd{display:flex;flex-wrap:wrap;gap:6px}

@@ -18,3 +18,20 @@ html[data-kind=tool] :is(a,button,input,select,summary,textarea):focus-visible{o
 /* the "How it works" panel under each tool: same section labels and links as the content pages */
 html[data-kind=tool] .toolinfo a,html[data-kind=tool] .toolfoot a{color:var(--brand-ink)}
 html[data-kind=tool] .toolinfo .card{border-top:3px solid var(--rule,#17394b)}
+/* touch screens: larger tap areas for small controls, drawn as invisible extensions so nothing moves.
+   Each extension stops short of the neighbouring control (measured at 390 and 768 px). */
+@media (pointer:coarse){
+  /* ⓘ help buttons beside field labels: about 40 × 30 px, ending above the input under the label */
+  html[data-kind=tool] .ihelp{position:relative}
+  html[data-kind=tool] .ihelp::after{content:"";position:absolute;top:-10px;right:-14px;bottom:-4px;left:-10px}
+  /* inline text buttons such as "Show advanced": 44 px tall */
+  html[data-kind=tool] .qlink{padding-top:12px;padding-bottom:12px}
+  /* Duct Sizing "fix" tick boxes: the whole label row is the target */
+  html[data-kind=tool] .dz-fix{position:relative}
+  html[data-kind=tool] .dz-fix::before{content:"";position:absolute;left:0;right:0;top:-5px;bottom:-5px}
+  /* breadcrumb back link in the tool header: 44 px tall */
+  html[data-kind=tool] .oel-crumbs li:nth-last-child(2) a{display:inline-block;padding:13px 0}
+}
+@media (pointer:coarse) and (max-width:560px){
+  html[data-kind=tool] .dz-fix::before{top:-11px;bottom:-11px}
+}

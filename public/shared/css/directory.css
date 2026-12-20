@@ -44,7 +44,9 @@
 .region h3{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--brand-ink);margin:16px 0 0;padding-bottom:6px;border-bottom:1px solid #bccdd0}
 .region h3 span{color:var(--muted);font-weight:600;letter-spacing:0;margin-left:4px}
 .ctab{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px;background:#fff}
-.ctab col.c1{width:40%}.ctab col.c3{width:72px}
+.ctab col.c1{width:31%}.ctab col.c3{width:64px}
+.ctab td.same{color:var(--muted)}.ctab td.diff{color:var(--text);font-weight:700}
+.ctab tbody td:nth-child(3){padding-right:14px}
 html[data-kind] .ctab tbody td{background:none}
 .ctab thead th{font-size:12px;font-weight:600;color:var(--muted);text-align:left;padding:6px 10px;border-bottom:1px solid #d6e0e3;background:none}
 .ctab td,.ctab tbody th{white-space:normal;overflow-wrap:anywhere;padding:4px 10px;height:40px;line-height:1.35;border-bottom:1px solid #e3eaee;text-align:left;font-weight:400;color:#405867;vertical-align:middle}
@@ -86,7 +88,7 @@ html[data-kind] .dir .reading li a:hover{color:#006861;text-decoration:underline
   .resl b{position:absolute;right:12px;top:10px}
   .res .thumb{top:14px;transform:none;width:64px;height:46px;left:10px}
   .res .guide{right:6px;top:auto;bottom:0;transform:none}
-  .ctab col.c1{width:44%}.ctab col.c3{width:60px}
-  .ctab td:nth-child(2){font-size:13px}
+  .ctab col.c1{width:32%}.ctab col.c3{width:56px}
+  .ctab td:nth-child(2),.ctab td:nth-child(4){font-size:13px}
   .reading li{padding:0 12px}
 }

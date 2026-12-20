@@ -29,9 +29,6 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
 <link rel="stylesheet" href="../../shared/css/base.css">
 <link rel="stylesheet" href="../../shared/css/theme-eng.css?v=9">
 <link rel="stylesheet" href="style.css">
-<!-- Chart.js: local copy in shared/lib/ (works offline); CDN fallback -->
-<script is:inline src="../../shared/lib/chart.umd.min.js"></script>
-<script is:inline>window.Chart||document.write('<script is:inline src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"><\/script>')</script>
 <meta name="author" content="Mutaz Othman">
 <script is:inline type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","name":"Cooling Plant Selector","url":"https://www.oenergylab.com/data-centers/cooling-plant/","description":"Compare seven data center cooling plants hour by hour over a city’s measured weather year: energy, pPUE and ASHRAE 90.4 MLC, peak power, water, CO₂ and cost.","applicationCategory":"EngineeringApplication","applicationSubCategory":"Data center cooling plant comparison (hourly energy simulation)","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"creator":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"author":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Data Centers","item":"https://www.oenergylab.com/data-centers/"},{"@type":"ListItem","position":3,"name":"Cooling Plant Selector","item":"https://www.oenergylab.com/data-centers/cooling-plant/"}]}]}</script>
 </head>
@@ -49,8 +46,8 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
 </div>
 <div class="incol">
 <aside class="card" id="inputs">
-  <div class="itabs" role="tablist"><button type="button" role="tab" id="itab-site" aria-controls="ip-site" aria-selected="true">Site & weather</button><button type="button" role="tab" id="itab-hall" aria-controls="ip-hall" aria-selected="false">Data hall</button><button type="button" role="tab" id="itab-loops" aria-controls="ip-loops" aria-selected="false">Loops</button><button type="button" role="tab" id="itab-water" aria-controls="ip-water" aria-selected="false">Water (TSE)</button><button type="button" role="tab" id="itab-equip" aria-controls="ip-equip" aria-selected="false">Equipment</button><button type="button" role="tab" id="itab-env" aria-controls="ip-env" aria-selected="false">Environmental impact</button><button type="button" role="tab" id="itab-cost" aria-controls="ip-cost" aria-selected="false">Costs</button></div>
-  <p class="qnote" id="qnote" hidden></p>
+  <div class="itabs" role="tablist"><button type="button" role="tab" id="itab-site" aria-controls="ip-site" aria-selected="true">Site & weather</button><button type="button" role="tab" id="itab-hall" aria-controls="ip-hall" aria-selected="false">Data hall</button><button type="button" role="tab" id="itab-loops" aria-controls="ip-loops" aria-selected="false">Loops</button><button type="button" role="tab" id="itab-water" aria-controls="ip-water" aria-selected="false">Water (TSE)</button><button type="button" role="tab" id="itab-equip" aria-controls="ip-equip" aria-selected="false" hidden>Equipment</button><button type="button" role="tab" id="itab-env" aria-controls="ip-env" aria-selected="false" hidden>Environmental impact</button><button type="button" role="tab" id="itab-cost" aria-controls="ip-cost" aria-selected="false">Costs</button></div>
+  <p class="qnote" id="qnote">Quick mode · equipment efficiencies, heat rejection, pumps, refrigerant and grid factors use engineering defaults. <button type="button" class="qlink">Show advanced</button></p>
   <p class="ilegend"><span class="lg lg-def">Default</span> engineering value · <span class="lg lg-chg">Changed</span> by you · <span class="lg lg-auto">auto</span> filled from the city’s weather and grid data · <span class="lg lg-i">i</span> meaning, range and source</p>
   <div class="ipanel isite" id="ip-site" role="tabpanel" aria-labelledby="itab-site">
   <div class="tabs"><button id="tabCity" class="on">City</button><button id="tabFile">Weather file</button></div>
@@ -344,6 +341,9 @@ import ResultsApp from '../../../components/ResultsApp.jsx';
 </section>
 <footer class="sitefoot" data-root="../../"></footer>
 
+<!-- Chart.js: local copy in shared/lib/ (works offline); CDN fallback. Loaded here, before the tool scripts that draw charts, so it does not hold up the first paint -->
+<script is:inline src="../../shared/lib/chart.umd.min.js"></script>
+<script is:inline>window.Chart||document.write('<script is:inline src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"><\/script>')</script>
 <script is:inline src="../../shared/js/site.js"></script>
 <script is:inline src="../../shared/js/ui.js"></script>
 <script is:inline src="../../shared/js/units.js"></script>

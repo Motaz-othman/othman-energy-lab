@@ -10,7 +10,7 @@
     "/data-centers/peak-shaving-tank/": { "name": "Peak shaving tank", "type": "Calculator", "group": "Storage", "blurb": "Shift cooling demand away from peak hours.", "tags": "tank thermal storage TES energy" },
     "/data-centers/ride-through-tank/": { "name": "Ride-through tank", "type": "Calculator", "group": "Storage", "blurb": "Size a cooling reserve for power interruptions.", "tags": "water thermal storage TES UPS generator" },
     "/data-centers/low-carbon-cooling/": { "name": "Low-carbon cooling", "type": "Calculator", "group": "Energy", "blurb": "Compare carbon emissions across cooling options.", "tags": "carbon CO2 refrigerant grid" },
-    "/data-centers/benchmarks/": { "name": "Climate benchmarks", "type": "Benchmark", "group": "Energy", "blurb": "Compare cooling performance across {cities} cities.", "tags": "weather climate HVAC pPUE" }
+    "/data-centers/benchmarks/": { "name": "Cooling plant benchmarks", "type": "Benchmark", "group": "Energy", "blurb": "Compare cooling performance across {cities} cities.", "tags": "weather climate HVAC pPUE" }
   },
   "articles": {
     "how-the-airflow-simulation-works": { "title": "How the data hall airflow simulation works", "tags": "CFD FFD" },

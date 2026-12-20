@@ -129,7 +129,7 @@ ${rowsHTML('E')}
       </tbody>
     </table>
   </div>
-  <p class="bkey"><span><i class="k1"></i>Lowest in the row</span><span><i class="k2"></i>Top-ranked plant</span><span>AC = air-cooled chillers · WC = water-cooled chillers · click a city to run it in the Cooling Plant Selector</span></p>
+  <p class="bkey"><span><i class="k1"></i>Lowest value of the shown metric in the row</span><span><i class="k2"></i>Top ranked: weighted score, not only energy</span><span>AC = air-cooled chillers · WC = water-cooled chillers · click a city to run it in the Cooling Plant Selector</span></p>
 
   <section class="bnotes">
     <h2>Basis</h2>
