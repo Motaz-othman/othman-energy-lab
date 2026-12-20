@@ -249,7 +249,12 @@ const LESSONS=[{n:1,slug:'step-1-basis-of-design',file:'step-1.html',title:'Step
   desc:'Direct-to-chip cooling for AI racks: supply temperature and dew point margin, rack flow and pressure drop, cooling zones, pump duty, CDU selection with one unit isolated.',
   links:{'mt':'','m3-r2':'#rack-flow','m3-r4':'#liquid-racks','m3-r3':'#cdu','m4-r2':'#fluid','mt-r3':'#coolant-path'},
   thumb:'4A.svg',card:'Rack flow from vendor data, cooling zones, pump duty and the CDU count for the 120 AI racks, with one unit isolated.',
-  next:'Step 4, facility water system (coming soon)',
+  ui:2},
+ {n:4,slug:'step-4-facility-water-plant',file:'step-4.html',title:'Step 4: Facility Water System and Heat Rejection',
+  desc:'Data center facility water plant: two water loops, plant comparison, hybrid dry coolers and towers, free-cooling hours, N+1 chillers, water use and the ASHRAE 90.4 MLC.',
+  links:{'m3':'','m3-l1':'#plant-options','m3-l2':'#plant-options','m3-l3':'#plant-options','m3-r5':'#loops','m3-r6':'#free-cooling'},
+  thumb:'5A.svg',card:'Two water loops, a plant comparison for Dallas, free-cooling hours, chillers with N+1, cooling towers, water use and the ASHRAE 90.4 check.',
+  next:'Step 5, calculations and verification (coming soon)',
   ui:2}];
 const lessonLink=id=>{ for(const s of LESSONS) if(id in s.links) return `<p class="rlesson"><a href="${s.slug}/${s.links[id]}">Read the lesson: ${s.title} →</a></p>`; return ''; };
 const list=a=>`<ul>${a.map(x=>`<li>${x}</li>`).join('')}</ul>`;
