@@ -1,5 +1,6 @@
 // Step 3 engineering drawings (Figs 3.1A, 3.1B, 3.2A, 3.3A, 3.5B, 3.6A, 3.7A, 3.8A, 3.8B, 3.9B).
 // Plain SVG, one shared symbol set. Run: node tools/figures/step-3.mjs   (writes into the Step 3 lesson folder)
+// Then crop: node --experimental-websocket tools/figures/fit-viewbox.mjs 14 <the regenerated .svg files>, and update the img width/height in tools/lessons/step-3.html.
 // Conventions: TCS = solid line, FWS = dashed line; blue = cooler supply, red = warmer return; air = light arrows.
 // Arrangements follow Lenovo LP2357 (rack, manifolds, QDs, hoses, leak detection) and DOE §5.6 (immersion); the rest is schematic.
 import fs from 'fs';
@@ -71,7 +72,6 @@ const figs={};
 // ---------- 3.1A hybrid rack, two heat paths (side section) ----------
 figs['1A']=()=>{let b='';
   b+=T(28,30,'Cold aisle',{b:1})+T(872,30,'Hot aisle',{b:1,a:'end'});
-  b+=T(380,30,'135 kW hybrid rack · GB300 NVL72 example [3]',{b:1,a:'middle'});
   b+=RACK(170,48,420,250,{});
   for(let y=58;y<110;y+=10) b+=`<rect x="178" y="${y}" width="404" height="7" fill="${C.tray}" stroke="#d3dce3" stroke-width=".8"/>`;
   for(let y=232;y<292;y+=10) b+=`<rect x="178" y="${y}" width="404" height="7" fill="${C.tray}" stroke="#d3dce3" stroke-width=".8"/>`;
@@ -82,7 +82,7 @@ figs['1A']=()=>{let b='';
   ['CPU','GPU','GPU'].forEach((s,i)=>{const x=350+i*70;b+=BOX(x,150,56,30,{f:'plate',w:1.2})+T(x+28,170,s,{size:13,a:'middle',b:1,c:'eq'});});
   b+=L([[406,165],[420,165]],'eq',{w:2})+L([[476,165],[490,165]],'eq',{w:2});
   b+=TCS([[546,165],[566,165],[566,190],[592,190]],'r')+FA(579,190,0,'r');
-  b+=T(448,201,'Cold plates on CPU, GPU, HBM and NICs [3]',{size:12,a:'middle',c:'mu'});
+  b+=T(448,201,'Cold plates on CPU, GPU, HBM and NICs',{size:12,a:'middle',c:'mu'});
   b+=QD(592,140)+QD(592,190);
   // rear manifolds and TCS connection
   b+=TCS([[598,140],[612,140]],'s')+TCS([[598,190],[634,190]],'r');
@@ -102,7 +102,7 @@ figs['1A']=()=>{let b='';
 
 // ---------- 3.1B direct-to-chip versus single-phase immersion ----------
 figs['1B']=()=>{let b='';
-  b+=T(225,30,'Direct-to-chip cold plates · selected for Dallas',{b:1,a:'middle'})+T(675,30,'Single-phase immersion [6]',{b:1,a:'middle'});
+  b+=T(225,30,'Direct-to-chip cold plates · selected for Dallas',{b:1,a:'middle'})+T(675,30,'Single-phase immersion',{b:1,a:'middle'});
   b+=L([[450,16],[450,272]],'#c9d6de',{w:1.2});
   // left: server with cold plate, rack manifold, CDU, FWS
   b+=BOX(24,60,190,150,{w:1.6})+T(34,78,'Air-cooled server chassis',{size:12,c:'mu'});
@@ -136,7 +136,6 @@ figs['1B']=()=>{let b='';
 // ---------- 3.2A rack rear elevation: manifolds, QDs, hoses (top feed) ----------
 figs['2A']=()=>{let b='';
   const X0=270,X1=560,Y0=108,Y1=438,XM=(X0+X1)/2,XS=X0+18,XR=X1-18;
-  b+=T(28,26,'Rear elevation · 48U MGX rack, top-feed manifolds [3]',{b:1});
   b+=BOX(X0,Y0,X1-X0,Y1-Y0,{w:2});
   b+=BOX(XM-6,Y0+6,12,Y1-Y0-12,{f:'#c3ccd4',s:'ln',w:1});
   b+=BOX(X0+40,Y0+8,X1-X0-80,40,{f:'grey',s:'ln',w:1})+BOX(X0+40,Y1-48,X1-X0-80,40,{f:'grey',s:'ln',w:1});
@@ -178,13 +177,12 @@ figs['2A']=()=>{let b='';
   b+=BOX(DX+40,DY+52,22,98,{f:'#f6e1dc',s:'r',w:2})+T(DX+51,DY+166,'manifold',{size:11.5,a:'middle',c:'mu'});
   b+=TCS([[DX+150,DY+100],[DX+62,DY+100]],'r',{w:3})+FA(DX+80,DY+100,180,'r')+QD(DX+108,DY+100)+BOX(DX+150,DY+88,100,24,{f:'tray',w:1.2})+T(DX+200,DY+105,'tray',{size:12,a:'middle'});
   b+=T(DX+108,DY+128,'UQDB04',{size:11.5,a:'middle',c:'mu'});
-  b+=T(RC,420,['Inlet and outlet sides and hose routing per','the manufacturer’s drawing. Bottom feed','is also available [3].'],{size:12,c:'mu'});
+  b+=T(RC,420,['Inlet and outlet sides and hose routing per','the manufacturer’s drawing. Bottom feed','is also available.'],{size:12,c:'mu'});
   b+=NOTE(886,478,'end');
   return svg(900,486,'Fig. 3.2A rack rear elevation with manifolds',b);};
 
 // ---------- 3.3A counterflow plate heat exchanger with temperature profiles ----------
 figs['3A']=()=>{let b='';
-  b+=T(28,30,'Counterflow plate heat exchanger inside the CDU',{b:1});
   // channel pair
   const x0=70,x1=380;
   b+=BOX(x0,96,x1-x0,34,{f:'#f8ecea',s:'r',w:1.4})+BOX(x0,140,x1-x0,34,{f:'#e7f1f7',s:'s',w:1.4});
@@ -216,7 +214,6 @@ figs['3A']=()=>{let b='';
 
 // ---------- 3.5B parallel row distribution, one zone ----------
 figs['5B']=()=>{let b='';
-  b+=T(28,28,'One cooling zone · two parallel rows of 12 hybrid racks',{b:1});
   b+=BOX(24,138,96,64,{w:1.8})+T(72,166,'CDU',{size:13,a:'middle',b:1})+T(72,184,'bank',{size:13,a:'middle',b:1});
   const rows=[{n:'A',ys:62,yr:104},{n:'B',ys:236,yr:278}];
   // headers
@@ -243,7 +240,6 @@ figs['5B']=()=>{let b='';
 
 // ---------- 3.6A hydraulic circuit, critical path ----------
 figs['6A']=()=>{let b='';
-  b+=T(28,28,'Critical path · CDU outlet to the farthest rack and back',{b:1});
   // CDU boundary
   b+=BOX(24,70,190,210,{f:'w',s:'mu',w:1.4,dash:'6 4'})+T(34,90,'CDU',{size:13,b:1});
   b+=T(119,268,'internal losses not in the 95 kPa',{size:11,a:'middle',c:'mu'});
@@ -300,7 +296,6 @@ figs['7A']=()=>{let b='';
 
 // ---------- 3.8A filtration and treatment ----------
 figs['8A']=()=>{let b='';
-  b+=T(28,28,'TCS fill, filtration and sampling · one loop',{b:1});
   b+=BOX(28,90,150,150,{f:'w',s:'mu',w:1.4,dash:'6 4'})+T(38,110,'CDU',{size:13,b:1})+PUMP(80,190,0,13)+HX(118,140,44,60)+TCS([[93,190],[118,190]],'r');
   b+=FWS([[162,152],[200,152]],'s',{w:2.5})+FWS([[200,186],[162,186]],'r',{w:2.5})+T(204,156,'FWS',{size:11,c:'mu'});
   // supply line with filter and bypass
@@ -308,7 +303,7 @@ figs['8A']=()=>{let b='';
   b+=TCS([[140,140],[140,ys],[300,ys]],'s')+VALVE(318,ys)+TCS([[327,ys],[380,ys]],'s')+FILTER(394,ys)+TCS([[407,ys],[460,ys]],'s')+VALVE(478,ys)+TCS([[487,ys],[780,ys]],'s');
   b+=TCS([[300,ys],[300,ys-46],[500,ys-46],[500,ys]],'s',{w:2.5})+VALVE(400,ys-46,{closed:1})+T(400,ys-60,'service bypass, normally closed',{size:11.5,a:'middle',c:'mu'});
   b+=INST(394,ys+44,'PDI')+L([[372,ys],[372,ys+44],[380,ys+44]],'eq',{w:1})+L([[408,ys+44],[416,ys+44],[416,ys]],'eq',{w:1});
-  b+=T(394,ys+76,['filter, rating per approved','rack and CDU requirement [4]'],{size:11.5,a:'middle',c:'mu'});
+  b+=T(394,ys+76,['filter, rating per approved','rack and CDU requirement'],{size:11.5,a:'middle',c:'mu'});
   b+=FA(600,ys,0,'s')+FA(220,ys,0,'s');
   // racks
   b+=BOX(780,96,92,198,{f:'w',w:1.6})+T(826,186,'Rack',{size:13,a:'middle',b:1})+T(826,204,'manifolds',{size:12,a:'middle',c:'mu'});
@@ -325,7 +320,6 @@ figs['8A']=()=>{let b='';
 
 // ---------- 3.8B leak detection plan ----------
 figs['8B']=()=>{let b='';
-  b+=T(28,28,'Plan · one zone, leak sensing and alarm path',{b:1});
   const rx=150,rw=32,gap=4;
   const row=(y,lab,face)=>{let o='';for(let i=0;i<12;i++){const x=rx+i*(rw+gap);o+=RACK(x,y,rw,40,{f:'w'});}
     o+=T(rx-10,y+25,lab,{size:12.5,b:1,a:'end'});return o;};
@@ -345,7 +339,7 @@ figs['8B']=()=>{let b='';
   b+=L([[cx-8,148],[660,148],[660,250],[68,250],[68,194]],'amb',{w:2.5,dash:'2 4',cap:'round'});
   // alarm path
   b+=L([[40,150],[20,150],[20,292],[150,292]],'eq',{w:1.6,end:'ink'});
-  b+=BOX(150,272,170,40,{f:'w',w:1.6})+T(235,290,'OOB switch /',{size:12,a:'middle'})+T(235,304,'rack manager [3]',{size:12,a:'middle'});
+  b+=BOX(150,272,170,40,{f:'w',w:1.6})+T(235,290,'OOB switch /',{size:12,a:'middle'})+T(235,304,'rack manager',{size:12,a:'middle'});
   b+=L([[320,292],[370,292]],'eq',{w:1.6,end:'ink'})+BOX(370,272,180,40,{f:'w',w:1.6})+T(460,290,'Controls workstation',{size:12,a:'middle'})+T(460,304,'alarm and location',{size:12,a:'middle',c:'mu'});
   b+=L([[550,292],[600,292]],'eq',{w:1.6,end:'ink'})+T(606,288,'Identify zone → alarm operator →',{size:12.5,b:1})+T(606,304,'apply approved isolation sequence',{size:12.5,b:1});
   b+=LEG(28,346,[['cable','leak sensing cable'],['tcs-s','—']].slice(0,1),14);
@@ -354,7 +348,6 @@ figs['8B']=()=>{let b='';
 
 // ---------- 3.9B system overview ----------
 figs['9B']=()=>{let b='';
-  b+=T(28,28,'Liquid cooling system overview · Dallas hall',{b:1});
   // racks
   b+=BOX(28,60,190,120,{f:'w',w:1.8})+T(123,82,'120 hybrid racks',{size:13,b:1,a:'middle'});
   for(let z=0;z<5;z++) for(let i=0;i<6;i++) b+=`<rect x="${n(44+i*26)}" y="${n(94+z*15)}" width="20" height="10" fill="#d7e5ea" stroke="${C.teal}" stroke-width=".8"/>`;
