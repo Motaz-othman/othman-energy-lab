@@ -285,7 +285,7 @@ figs['8A']=()=>{let b='';
   const line=(k,c,lab,dy)=>{const pts=F.map((f,i)=>[X(f),Y(S[k][i])]);b+=L(pts,c,{w:2.6});pts.forEach(p=>{b+=`<circle cx="${n(p[0])}" cy="${n(p[1])}" r="3.5" fill="${C[c]}"/>`;});b+=T(X(1)+10,Y(S[k][0])+dy,lab,{size:12.5,c,b:1});};
   line('worst','r',['setpoint fixed at','139 kPa (worst case)'],4);line('fixed','s',['per-zone setpoint','70.1 kPa'],4);line('reset','teal',['setpoint reset on','valve position'],40);
   b+=`<circle cx="${n(X(0.5))}" cy="${n(Y(30))}" r="7" fill="none" stroke="${C.amb}" stroke-width="2.4"/>`+L([[X(0.5)-40,Y(30)],[X(0.5)+40,Y(30)]],'amb',{w:2,dash:'4 3'});
-  b+=L([[X(0.5),Y(30)-7],[X(0.5),Y(56)+6]],'amb',{w:1.2})+T(X(0.5),Y(56),'ASHRAE 90.1 limit: 30 % at 50 % flow',{size:12,c:'amb',b:1,a:'middle'});
+  b+=L([[X(0.5),Y(30)-7],[X(0.5),Y(72)+6]],'amb',{w:1.2})+T(X(0.5),Y(72),'ASHRAE 90.1 criterion as modelled: 30 % at 50 % flow',{size:12,c:'amb',b:1,a:'middle'});
   b+=T((x0+x1)/2,y1+40,'Liquid loop flow, % of design',{size:13,a:'middle',c:'mu'});
   b+=`<text transform="translate(28 ${(y0+y1)/2}) rotate(-90)" font-size="13" text-anchor="middle" fill="${C.mu}">Pump power, % of 113.4 kW</text>`;
   return svg(1010,354,'Liquid loop pump power at part load for three control strategies; per-zone setpoint gives 23.3 % at 50 % flow, a fixed worst-case setpoint 36.5 %',b);};
