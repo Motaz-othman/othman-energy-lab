@@ -443,7 +443,7 @@ const chev = '<svg class="ws-dd" viewBox="0 0 10 10" aria-hidden="true"><path d=
 // PDF reports (report.js) load on demand: when the Export menu is first pointed at or opened, or at the first export. The report
 // window opens inside the click (pop-up blockers allow it) and is filled once the script is in.
 (function(){ var p=null, load=function(){ return p||(p=new Promise(function(ok,no){ var s=document.createElement('script'); s.src='js/report.js'; s.onload=ok; s.onerror=function(){ p=null; no(); }; document.body.appendChild(s); })); };
-  var go=function(kind){ return function(){ if(!window.RES) return; var w=window.open('','_blank'); if(!w){ alert('Allow pop-ups for this site to open the PDF report.'); return; }
+  var go=function(kind){ return function(){ if(typeof RES==='undefined'||!RES) return; var w=window.open('','_blank'); if(!w){ alert('Allow pop-ups for this site to open the PDF report.'); return; }
     load().then(function(){ openDoc(kind==='exec'?buildExec:buildReport,w); },function(){ w.close(); alert('The report could not load. Check the connection and try again.'); }); }; };
   var x=document.getElementById('xpdf'), e=document.getElementById('xexec'), r=document.getElementById('rptBtn');
   if(x) x.onclick=go('det'); if(e) e.onclick=go('exec');
