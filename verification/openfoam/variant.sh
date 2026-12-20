@@ -32,6 +32,10 @@ case "$V" in
     PANEL=open ;;
   panelalpha0)  # diagnostic bracket: no turbulent heat diffusivity in the porous zones (molecular only)
     PANEL=zero ;;
+  noresstop)    # run control only: the residual controls no longer stop the run early; the same thresholds are
+                # checked at the end by of.ts (last iteration) together with the drift requirement
+    sed -i 's|^\( *\)residualControl \(.*\)$|\1// residualControl (verification: checked at the end by of.ts, not used to stop the run): \2|' system/fvSolution
+    grep -q "not used to stop the run" system/fvSolution || { echo "residualControl not found"; exit 1; } ;;
   parallel)  # run control only: 4 processes (large meshes)
     sed -i 's/^runApplication buoyantSimpleFoam$/runApplication decomposePar\nrunParallel buoyantSimpleFoam\nrunApplication reconstructPar -latestTime/' Allrun ;;
   *) echo "unknown variant $V"; exit 1 ;;

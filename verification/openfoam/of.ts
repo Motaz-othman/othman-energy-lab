@@ -87,7 +87,21 @@ function compare() {
   const times = readdirSync(caseDir).filter((t) => /^\d+(\.\d+)?$/.test(t) && t !== '0').sort((a, b) => +a - +b);
   const tLast = times[times.length - 1];
   const log = readFileSync(join(caseDir, 'log.buoyantSimpleFoam'), 'utf8');
-  const residualsMet = /SIMPLE solution converged/.test(log);
+  // residual controls: met when the solver stopped on them, or (variant noresstop, where they do not stop the run)
+  // when the last iteration's initial residuals are all below the same thresholds
+  const fvSol = readFileSync(join(caseDir, 'system', 'fvSolution'), 'utf8');
+  const endCheck = /\/\/ residualControl \(verification: checked at the end[^:]*: *\{([^}]*)\}/.exec(fvSol);
+  let residualsMet = /SIMPLE solution converged/.test(log), residualCheck = 'stop on residual controls', lastResiduals: Record<string, number> | null = null;
+  if (endCheck) {
+    residualCheck = 'last iteration (run not stopped on residuals)';
+    const lim = [...endCheck[1].matchAll(/("?[^\s";]+"?)\s+([\d.eE+-]+);/g)].map((g) => [new RegExp('^' + g[1].replace(/"/g, '') + '$'), +g[2]] as const);
+    const rb = join(caseDir, 'postProcessing', 'residuals'), rt = readdirSync(rb).sort((p, q) => +p - +q);
+    const rf = readFileSync(join(rb, rt[rt.length - 1], 'solverInfo.dat'), 'utf8').trim().split('\n');
+    const head = rf.filter((l) => l.startsWith('#')).pop()!.replace(/^#/, '').trim().split(/\s+/), last = rf[rf.length - 1].trim().split(/\s+/);
+    const res: Record<string, number> = {}; residualsMet = true;
+    head.forEach((h, q) => { if (!h.endsWith('_initial')) return; const fld = h.slice(0, -8), v = +last[q]; res[fld] = v; const l = lim.find(([re]) => re.test(fld)); if (l && !(v <= l[1])) residualsMet = false; });
+    lastResiduals = res;
+  }
   // time-averaged fields (fieldAverage over the last iterations, written by the workflow) when present
   const mean = existsSync(join(caseDir, tLast, 'TMean'));
   const fld = (f: string) => readField(join(caseDir, tLast, mean ? `${f}Mean` : f));
@@ -161,7 +175,7 @@ function compare() {
   const outcome = !converged ? 'not comparable (OpenFOAM convergence requirement not met)'
     : (['A1', 'A2', 'A3', 'A8'] as const).every(pass) ? ((['A4', 'A5', 'A6', 'A7'] as const).every(pass) ? 'agree' : 'partial') : 'disagree';
   const res = { case: id, grid: GRID_MODE, variant: process.env.VARIANT ?? 'base', meanFields: mean, openfoamTime: +tLast, mapping: { openfoamCells: C.length, browserCellsMapped: hit.size, maxCentreOffset_m: +maxOff.toExponential(2) },
-    convergence: { residualControlsMet: residualsMet, rackFrontDriftLast500It_K: Number.isFinite(drift) ? +drift.toFixed(3) : null }, outcome, criticalDisagreement: crit.length > 0, ...A,
+    convergence: { residualControlsMet: residualsMet, residualCheck, lastResiduals, rackFrontDriftLast500It_K: Number.isFinite(drift) ? +drift.toFixed(3) : null }, outcome, criticalDisagreement: crit.length > 0, ...A,
     perRack: sB.racks.map((k, i) => ({ id: k.id, browser: +k.tIn.toFixed(2), openfoam: +sO.racks[i].tIn.toFixed(2), dPbrowser: +sB.dP[i].toFixed(2), dPopenfoam: +sO.dP[i].toFixed(2) })) };
   writeFileSync(join(dir, 'comparison.json'), JSON.stringify(res, null, 1));
   const { perRack, ...short } = res; void perRack;

@@ -19,11 +19,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # round 4 = panel-diffusion diagnostic (V1 closure section 15; approved 2026-12-20). Rounds 1-3 done.
-          # 2x jobs P0-P6 done (run 50610842205). P7: the conditional 4x run (2x peak change 0.86 K > 0.5 K and the
-          # recirculation verdict changed): k-epsilon 4x, open-fraction diffusion, native fluxes and tracers, continued
-          # from the closure fields at iteration 6328 (run 50537114040); averaged from 10328 if it runs that far.
-          - { variant: p7-ke4-open, spec: refine2+parallel+fluxes+panelalpha, case: V1, grid: quick, end: 14328, avg_from: '10328', resume_run: '50537114040', resume_artifact: openfoam-refine2-cont, resume_time: '6328' }
+          # round 4 = panel-diffusion diagnostic (V1 closure section 15; approved 2026-12-20). Rounds 1-3 done; P0-P6
+          # (run 50610842205) and P7 (run 50612675759) done. P8 = the one approved continuation of P7: restart from P7's
+          # saved iteration 7402 (all fields, native fluxes, tracers), residual controls checked at the end instead of
+          # stopping the run (noresstop), finite limits: 16000 iterations and the 290-minute solver budget; averaged
+          # over the last 8000 iterations for documenting any oscillation.
+          - { variant: p8-ke4-open-cont, spec: refine2+parallel+fluxes+panelalpha+noresstop, case: V1, grid: quick, end: 23402, avg_from: '15402', resume_run: '50612675759', resume_artifact: openfoam-p7-ke4-open, resume_time: '7402' }
     env:
       RUN: verification/openfoam/run/${{ matrix.variant }}
       VARIANT: ${{ matrix.variant }}
