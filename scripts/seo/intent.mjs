@@ -34,6 +34,7 @@ const I = [
  ['/learn/data-center-cooling-roadmap/step-2-air-distribution-containment/', 'How to size data hall air distribution and containment.', 'hot and cold aisle containment design; fan wall sizing N+1; data center bypass and recirculation airflow'],
  ['/learn/data-center-cooling-roadmap/step-3-liquid-cooling-at-the-rack/', 'How to size direct-to-chip liquid cooling and CDUs for AI racks.', 'direct-to-chip liquid cooling design; CDU sizing; rack coolant flow and pressure drop'],
  ['/learn/data-center-cooling-roadmap/step-4-facility-water-plant/', 'How to design a data center facility water plant and choose its heat rejection.', 'data center chilled water plant design; hybrid dry cooler cooling tower; free cooling hours data center'],
+ ['/learn/data-center-cooling-roadmap/step-5-calculations-verification/', 'How to calculate data center cooling loads, pipe sizes, pressure drops and pump heads.', 'data center pump head calculation; chilled water pipe sizing Darcy-Weisbach; data center cooling load calculation'],
  ['/about/', 'Who is behind Othman Energy Lab.', 'Othman Energy Lab; Mutaz Othman'],
  ['/contact/', 'How to contact Othman Energy Lab.', 'Othman Energy Lab contact'],
 ];

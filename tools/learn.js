@@ -254,7 +254,12 @@ const LESSONS=[{n:1,slug:'step-1-basis-of-design',file:'step-1.html',title:'Step
   desc:'Data center facility water plant: two water loops, plant comparison, hybrid dry coolers and towers, free-cooling hours, N+1 chillers, water use and the ASHRAE 90.4 MLC.',
   links:{'m3':'','m3-l1':'#plant-options','m3-l2':'#plant-options','m3-l3':'#plant-options','m3-r5':'#loops','m3-r6':'#free-cooling'},
   thumb:'5A.svg',card:'Two water loops, a plant comparison for Dallas, free-cooling hours, chillers with N+1, cooling towers, water use and the ASHRAE 90.4 check.',
-  next:'Step 5, calculations and verification (coming soon)',
+  ui:2},
+ {n:5,slug:'step-5-calculations-verification',file:'step-5.html',title:'Step 5: Calculations and Verification',
+  desc:'Data center cooling calculations: complete heat load, water flows, pipe sizing, Darcy–Weisbach losses, critical circuit, pump selection, part load and failure cases.',
+  links:{'m4':'','m4-l1':'#heat-load','m4-l2':'#flows','m4-l3':'#pipe-sizing','m4-r4':'#failure'},
+  thumb:'6A.svg',card:'The complete heat load, pipe sizes, pressure drops, pump selection, part-load operation and failure cases for the Dallas hall, with the verified equipment schedule.',
+  next:'Step 6, controls and monitoring (coming soon)',
   ui:2}];
 const lessonLink=id=>{ for(const s of LESSONS) if(id in s.links) return `<p class="rlesson"><a href="${s.slug}/${s.links[id]}">Read the lesson: ${s.title} →</a></p>`; return ''; };
 const list=a=>`<ul>${a.map(x=>`<li>${x}</li>`).join('')}</ul>`;

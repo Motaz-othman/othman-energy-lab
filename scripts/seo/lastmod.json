@@ -96,11 +96,11 @@
     "lastmod": "2026-12-19"
   },
   "/learn/": {
-    "hash": "c8001a63f21f8db3",
+    "hash": "28feb68bf78ad870",
     "lastmod": "2026-12-20"
   },
   "/learn/data-center-cooling-roadmap/": {
-    "hash": "8b56d25381f8f87f",
+    "hash": "9014135b8533304e",
     "lastmod": "2026-12-20"
   },
   "/learn/data-center-cooling-roadmap/step-1-basis-of-design/": {
@@ -116,7 +116,11 @@
     "lastmod": "2026-12-20"
   },
   "/learn/data-center-cooling-roadmap/step-4-facility-water-plant/": {
-    "hash": "da33db84abc5ffeb",
+    "hash": "3a0f1b03073f2335",
+    "lastmod": "2026-12-20"
+  },
+  "/learn/data-center-cooling-roadmap/step-5-calculations-verification/": {
+    "hash": "2f91669b40011211",
     "lastmod": "2026-12-20"
   },
   "/tools/": {
