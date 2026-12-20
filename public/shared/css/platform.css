@@ -1,0 +1,200 @@
+/* Platform styling for the general content pages (html[data-kind=content]): one type scale, content width, links,
+   buttons, tables, figures, equations, notes and section labels, following the approved home page (Manrope, navy,
+   turquoise, a copper accent). Linked after chrome.css and platform-tokens.css by scripts/site-chrome.mjs; roadmap lessons (body.lv2) take only the tokens. Engineering tools do not load it.
+   Flat by intent: thin rules instead of shadows and boxes, no hover lifts, no decorative gradients. */
+html[data-kind=content] body{background:var(--bg);color:var(--text);font-size:16px;line-height:1.6}
+html[data-kind=content] main.wrap{max-width:1168px;padding:0 24px 40px;box-sizing:border-box}
+
+/* type scale */
+html[data-kind=content] main:not(.dir) h1{font-size:40px;line-height:1.15;letter-spacing:-.04em;font-weight:700;color:var(--text);margin:12px 0 12px}
+html[data-kind=content] main:not(.dir) h2{font-size:24px;line-height:1.25;letter-spacing:-.03em;font-weight:700;color:var(--text)}
+html[data-kind=content] main:not(.dir) h3{font-size:18px;line-height:1.3;letter-spacing:-.02em;font-weight:700;color:var(--text)}
+html[data-kind=content] main:not(.dir) .lead{font-size:17px;line-height:1.6;color:var(--text2);max-width:72ch}
+html[data-kind=content] main p,html[data-kind=content] main li{color:var(--text2)}
+html[data-kind=content] .crumbs{font-size:13px;color:var(--muted)}
+html[data-kind=content] main .crumbs li{font-size:13px;line-height:1.5;margin:0;color:var(--muted)}
+html[data-kind=content] main .crumbs ol{align-items:baseline}
+html[data-kind=content] main .crumbs li+li{margin:0}
+html[data-kind=content] .crumbs a{color:var(--brand-ink);font-weight:700;text-decoration:none}
+html[data-kind=content] .crumbs a:hover{text-decoration:underline;text-underline-offset:3px}
+
+/* links in running text */
+html[data-kind=content] main :is(p,li,td,figcaption,dd) a:not(.btn){color:var(--brand-ink);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+html[data-kind=content] main :is(p,li,td,figcaption,dd) a:not(.btn):hover{text-decoration-thickness:2px}
+html[data-kind=content] main .crumbs li a{text-decoration:none}
+html[data-kind=content] main .crumbs li a:hover{text-decoration:underline}
+
+/* buttons: one shape everywhere */
+html[data-kind=content] .btn{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 18px;border:1px solid #aabec7;border-radius:3px;background:#fff;color:var(--text);font:700 14px/1.2 Manrope,"Segoe UI",Arial,sans-serif;text-decoration:none;transform:none!important}
+html[data-kind=content] .btn:hover{border-color:var(--brand);color:var(--brand-ink);text-decoration:none}
+html[data-kind=content] .btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+html[data-kind=content] .btn.primary:hover{background:#005c5c;border-color:#005c5c;color:#fff}
+
+/* cards: flat panels, no lift on hover */
+html[data-kind=content] .card{background:var(--panel);border:1px solid var(--line);box-shadow:none!important;transform:none!important}
+html[data-kind=content] a.card:hover{border-color:var(--brand)}
+
+/* section labels: small caps with a copper rule (home page pattern) */
+html[data-kind=content] .eyebrow{display:flex;align-items:center;gap:12px;font:700 12px/1.4 Manrope,"Segoe UI",Arial,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--brand-ink);margin:0 0 6px}
+html[data-kind=content] .eyebrow::before{content:'';width:28px;height:2px;background:var(--copper);flex:none}
+html[data-kind=content] .shead{margin:0 0 14px}
+html[data-kind=content] .shead h2{margin:4px 0 6px}
+html[data-kind=content] .shead>p:not(.eyebrow){margin:0;font-size:15px;color:var(--text2)}
+
+/* tables: a navy header rule, thin row rules, aligned figures */
+html[data-kind=content] main:not(.dir) table{border-collapse:collapse;width:100%;font-size:14.5px;background:#fff}
+html[data-kind=content] main:not(.dir) th{font-weight:700;color:var(--text);background:#fff;border-bottom:2px solid var(--rule);text-align:left;padding:8px 10px;vertical-align:bottom}
+html[data-kind=content] main:not(.dir) td{border-bottom:1px solid var(--line);padding:7px 10px;color:var(--text2);vertical-align:top;font-variant-numeric:tabular-nums}
+html[data-kind=content] main:not(.dir) tbody tr:nth-child(even) td{background:none}
+html[data-kind=content] main:not(.dir) tr.tot td{font-weight:700;color:var(--text);border-top:1px solid var(--rule)}
+html[data-kind=content] .tw{overflow-x:auto;margin:12px 0 16px;-webkit-overflow-scrolling:touch}
+
+/* figures and captions */
+html[data-kind=content] main figure{margin:16px 0}
+html[data-kind=content] main figcaption{font-size:13px;line-height:1.5;color:var(--muted);margin-top:6px}
+html[data-kind=content] main figcaption b{color:var(--text)}
+
+/* equations: one style for articles and lessons */
+html[data-kind=content] main .eq{font-family:"Cambria Math","STIX Two Math","Times New Roman",Georgia,serif;font-size:17px;line-height:1.5;color:var(--text);background:#fff;border:1px solid var(--line);border-left:3px solid var(--brand);border-radius:0;padding:10px 16px;margin:14px 0;text-align:left;overflow-x:auto}
+html[data-kind=content] main .eqi{font-family:"Cambria Math","STIX Two Math","Times New Roman",Georgia,serif;font-size:15.5px;background:#fff;border:1px solid var(--line);padding:1px 6px;color:var(--text)}
+
+/* notes, examples and deliverables in lessons and articles */
+html[data-kind=content] main :is(.lbox,.lex,.lcalc){background:#fff;border:1px solid var(--line);border-left:3px solid var(--brand);border-radius:0}
+html[data-kind=content] main .ldel{background:var(--tint);border-left:3px solid var(--brand);border-radius:0}
+html[data-kind=content] main .note,html[data-kind=content] main .rwarn{border-left:3px solid var(--copper)}
+
+/* ---------- About ---------- */
+html[data-kind=content] main:not(.dir) section{padding-top:40px}
+html[data-kind=content] .intro{padding-top:26px}
+html[data-kind=content] .goals,html[data-kind=content] .steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 32px;border-top:2px solid var(--rule)}
+html[data-kind=content] .steps{grid-template-columns:repeat(4,minmax(0,1fr))}
+html[data-kind=content] .card.goal,html[data-kind=content] .card.step{background:none;border:0;border-bottom:1px solid var(--line);padding:16px 0 14px;display:grid;grid-template-columns:34px 1fr;gap:2px 10px;align-content:start}
+html[data-kind=content] .card.goal::before,html[data-kind=content] .card.goal::after{display:none}
+html[data-kind=content] .card.goal .gn,html[data-kind=content] .card.step .n{grid-row:1/3;font:700 13px/1.6 Manrope,sans-serif;color:var(--copper-ink);background:none;width:auto;height:auto;padding:0;display:block}
+html[data-kind=content] .card.goal h3,html[data-kind=content] .card.step h3{font-size:16px;margin:0}
+html[data-kind=content] .card.goal p,html[data-kind=content] .card.step p{font-size:14.5px;margin:0;line-height:1.5}
+html[data-kind=content] .vm{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+html[data-kind=content] .card.vmc{border:0;border-left:3px solid var(--brand);background:#fff;padding:14px 20px}
+html[data-kind=content] .card.vmc p{font-size:16.5px;line-height:1.6;color:var(--text);margin:4px 0 0}
+html[data-kind=content] .vml{font:700 12px/1.4 Manrope,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--brand-ink)}
+html[data-kind=content] .values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 32px;margin-top:16px}
+html[data-kind=content] .values>div{border-left:2px solid var(--line2);padding:2px 0 2px 14px;display:flex;flex-direction:column}
+html[data-kind=content] .values b{color:var(--text);font-size:15px}
+html[data-kind=content] .values span{font-size:14px;color:var(--text2)}
+html[data-kind=content] .stds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 32px;border-top:2px solid var(--rule)}
+html[data-kind=content] .card.std{background:none;border:0;border-bottom:1px solid var(--line);padding:11px 0;display:block}
+html[data-kind=content] .card.std .h{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+html[data-kind=content] .card.std .h b,html[data-kind=content] .card.std h3{font-size:15px;color:var(--text);margin:0}
+html[data-kind=content] .card.std p{font-size:13.5px;margin:2px 0 0;line-height:1.45}
+html[data-kind=content] .card.std .tag{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;border:0!important;padding:0;background:none!important;color:var(--muted);white-space:nowrap}
+html[data-kind=content] .card.std .tag.ok{color:var(--brand-ink)}
+
+/* ---------- Contact ---------- */
+html[data-kind=content] .mailc{max-width:640px;border:0;border-left:3px solid var(--brand);padding:16px 22px;margin:18px 0 8px}
+html[data-kind=content] .mailc .ml{display:block;font:700 12px/1.4 Manrope,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--brand-ink)}
+html[data-kind=content] .mailc .addr{display:inline-block;font-size:22px;font-weight:700;letter-spacing:-.02em;color:var(--text);margin:4px 0 6px;text-decoration:none}
+html[data-kind=content] .mailc .addr:hover{color:var(--brand-ink);text-decoration:underline;text-underline-offset:4px}
+html[data-kind=content] .mailc p{margin:0;font-size:15px}
+
+/* ---------- 404 ---------- */
+html[data-kind=content] .nf{padding:48px 0 24px;max-width:640px}
+html[data-kind=content] .nf .code{font:700 13px/1.4 Manrope,sans-serif;letter-spacing:.14em;color:var(--copper-ink)}
+html[data-kind=content] .nf .links{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+
+/* ---------- discipline pages (/data-centers/, /hvac/): tool rows share directory.css ---------- */
+html[data-kind=content] .areabm{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 20px;background:#fff;border:1px solid var(--line);border-left:3px solid var(--brand);padding:12px 18px;margin:16px 0 0;color:var(--text2);text-decoration:none;font-size:15px}
+html[data-kind=content] .areabm b{color:var(--text)}
+html[data-kind=content] .areabm .go{font-weight:700;color:var(--brand-ink);white-space:nowrap}
+html[data-kind=content] a.areabm:hover{background:var(--tint)}
+html[data-kind=content] .guides{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 32px;border-top:2px solid var(--rule)}
+html[data-kind=content] main .guides h3{font:700 12px/1.4 Manrope,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--brand-ink);margin:14px 0 4px}
+html[data-kind=content] .guides ul{list-style:none;margin:0;padding:0}
+html[data-kind=content] .dischead+.guides{border-top:0}
+html[data-kind=content] .guides.one{display:block;max-width:820px}
+html[data-kind=content] .guides.one p{font-size:15px;line-height:1.6;color:var(--text2);margin:12px 0 4px}
+html[data-kind=content] .guides li{border-bottom:1px solid var(--line);padding:8px 0;font-size:14.5px;line-height:1.45}
+html[data-kind=content] .guides li a{font-weight:700;text-decoration:none!important;color:var(--text)!important}
+html[data-kind=content] .guides li a:hover{color:var(--brand-ink)!important;text-decoration:underline!important}
+
+/* ---------- articles ---------- */
+html[data-kind=content] .art{max-width:760px;padding:26px 0 8px}
+html[data-kind=content] .art h1{font-size:36px;line-height:1.15;margin:12px 0 8px}
+html[data-kind=content] .art .meta{font-size:13px;color:var(--muted);margin:0 0 16px}
+html[data-kind=content] .art h2{font-size:22px;margin:34px 0 8px;padding-top:0;border:0;color:var(--text)}
+html[data-kind=content] .art h3{font-size:17px;margin:22px 0 4px}
+html[data-kind=content] .art p,html[data-kind=content] .art li{font-size:16.5px;line-height:1.7;color:#2f4a5c}
+html[data-kind=content] .art ul,html[data-kind=content] .art ol{padding-left:22px}
+html[data-kind=content] .art li+li{margin-top:4px}
+html[data-kind=content] .artpic{margin:14px 0 18px}
+html[data-kind=content] .artpic img{display:block;width:100%;max-height:240px;object-fit:cover;border-radius:0;filter:none}
+html[data-kind=content] .artpic figcaption{font-size:11.5px}
+html[data-kind=content] .art .cta{margin:28px 0 8px}
+/* the tool used in the article */
+html[data-kind=content] .atool{display:flex;align-items:center;gap:14px;background:#fff;border:1px solid var(--line);border-left:3px solid var(--brand);padding:10px 14px;margin:4px 0 6px}
+html[data-kind=content] .atool img{width:76px;height:48px;object-fit:contain;background:#e6eef2;flex:none}
+html[data-kind=content] .atool div{display:flex;flex-direction:column;min-width:0;flex:1}
+html[data-kind=content] .atool span{font:700 11px/1.4 Manrope,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+html[data-kind=content] .atool div a{font-size:16px;font-weight:800;color:var(--text);text-decoration:none;letter-spacing:-.01em}
+html[data-kind=content] .atool div a:hover{color:var(--brand-ink);text-decoration:underline}
+html[data-kind=content] .atool .btn{flex:none}
+/* "Related" list after the FAQ: plain rows */
+html[data-kind=content] .art ul.related{list-style:none;padding:0;margin:8px 0 0;border-top:1px solid var(--line)}
+html[data-kind=content] .art ul.related li{margin:0;border-bottom:1px solid var(--line);padding:9px 0;font-size:15px}
+html[data-kind=content] .art ul.related li a{font-weight:700;text-decoration:none}
+html[data-kind=content] .art ul.related li a:hover{text-decoration:underline}
+html[data-kind=content] .art ul.related li::after{content:" →";color:var(--brand-ink)}
+/* article library */
+html[data-kind=content] .ahead{max-width:none;padding-bottom:4px}
+html[data-kind=content] .ahead .lead{margin:0 0 12px}
+html[data-kind=content] .alist2{margin-top:14px;border-top:2px solid var(--rule);background:#fff}
+html[data-kind=content] .arow{position:relative;border-bottom:1px solid var(--line)}
+html[data-kind=content] .arow:hover,html[data-kind=content] .arow:focus-within{background:var(--tint);box-shadow:inset 3px 0 #00827e}
+html[data-kind=content] .arl{display:grid;grid-template-columns:132px 1fr;grid-template-rows:auto auto 1fr;gap:2px 20px;padding:14px 220px 14px 16px;color:var(--text);text-decoration:none!important;min-height:116px}
+html[data-kind=content] .athumb{grid-row:1/4;width:132px;height:88px;object-fit:cover;background:#e6eef2;display:block}
+html[data-kind=content] .ag{font:700 11.5px/1.4 Manrope,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--brand-ink)}
+html[data-kind=content] .arl strong{font-size:17px;font-weight:800;letter-spacing:-.015em;line-height:1.3}
+html[data-kind=content] .arl:hover strong{text-decoration:underline;color:#006861}
+html[data-kind=content] .ad{font-size:14px;line-height:1.5;color:var(--text2);margin-top:2px}
+html[data-kind=content] .atl{position:absolute;right:16px;top:16px;width:190px;text-align:right;font-size:13px;font-weight:700;color:var(--brand-ink)!important;text-decoration:underline;text-underline-offset:3px;line-height:24px}
+html[data-kind=content] .arow[hidden]{display:none}
+
+/* ---------- learning paths ---------- */
+html[data-kind=content] .lhead{padding:26px 0 6px}
+html[data-kind=content] .lhead p{max-width:72ch}
+html[data-kind=content] .lfig img{border-radius:0;border:1px solid var(--line)}
+html[data-kind=content] .lnav{border-top:2px solid var(--rule)}
+
+/* ---------- tablet and phone ---------- */
+@media (max-width:990px){
+  html[data-kind=content] .steps{grid-template-columns:repeat(2,minmax(0,1fr))}
+  html[data-kind=content] .guides{grid-template-columns:1fr 1fr}
+}
+@media (max-width:990px){html[data-kind=content] main input#rq{min-height:44px}}
+@media (max-width:760px){
+  html[data-kind=content] main.wrap{padding:0 16px 32px}
+  html[data-kind=content] main:not(.dir) h1{font-size:29px;letter-spacing:-.035em;margin:9px 0 8px}
+  html[data-kind=content] main:not(.dir) h2{font-size:21px}
+  html[data-kind=content] main:not(.dir) .lead{font-size:16px}
+  html[data-kind=content] main:not(.dir) section{padding-top:28px}
+  html[data-kind=content] .intro{padding-top:16px}
+  html[data-kind=content] .goals,html[data-kind=content] .steps,html[data-kind=content] .stds,html[data-kind=content] .vm,html[data-kind=content] .values,html[data-kind=content] .guides{grid-template-columns:1fr}
+  html[data-kind=content] .values{gap:10px}
+  html[data-kind=content] .mailc .addr{font-size:19px;overflow-wrap:anywhere}
+  html[data-kind=content] .art{padding-top:16px}
+  html[data-kind=content] .art h1{font-size:27px}
+  html[data-kind=content] .art p,html[data-kind=content] .art li{font-size:16px}
+  html[data-kind=content] .atool{flex-wrap:wrap}
+  html[data-kind=content] .atool .btn{width:100%;justify-content:center}
+  html[data-kind=content] .arl{grid-template-columns:88px 1fr;gap:2px 14px;padding:12px 12px 40px;min-height:0}
+  html[data-kind=content] .athumb{width:88px;height:66px;grid-row:1/3}
+  html[data-kind=content] .ad{grid-column:1/-1;font-size:13.5px;margin-top:6px}
+  html[data-kind=content] .arl strong{font-size:16px}
+  html[data-kind=content] .atl{top:auto;bottom:6px;right:12px;width:auto;line-height:28px}
+}
+
+/* Learn landing: lesson figures shown whole in the row thumbnails */
+html[data-kind=content] .lrows .athumb{object-fit:contain;background:#fff;border:1px solid var(--line)}
+html[data-kind=content] .lrows .lsvg{display:block;overflow:hidden;border:1px solid var(--line)}
+html[data-kind=content] .lrows .lsvg svg{display:block;width:100%;height:100%}
+html[data-kind=content] .lrows .lst{color:var(--muted)!important;text-decoration:none;font-weight:600}
+html[data-kind=content] .athumb.wide{object-fit:contain;background:#fff;border:1px solid var(--line)}

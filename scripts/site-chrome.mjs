@@ -6,7 +6,7 @@
 //     content pages are light only (data-theme="light"); tools keep their dark mode
 //   - tool pages: the page's breadcrumb moves into the compact header; other pages keep it in place, same markup
 //   - the breadcrumb always ends with the current page
-//   - head: Manrope (and Barlow for tools), chrome.css, speculation rules (prefetch of internal links on hover/press)
+//   - head: Manrope (and Barlow for tools), chrome.css, platform-tokens.css on content pages and platform.css on all but roadmap lessons (shared content styling), speculation rules (prefetch of internal links on hover/press)
 //   - a "Skip to content" link where the page has none
 // Lives outside tools/ because tools/ is not uploaded to Vercel (.vercelignore).
 import fs from 'node:fs';
@@ -60,6 +60,10 @@ const FONT_TOOL = 'https://fonts.googleapis.com/css2?family=Manrope:wght@400..80
 const VT_OPTIN = '<style>@view-transition{navigation:auto}@media (prefers-reduced-motion:reduce){@view-transition{navigation:none}}</style>';
 const SPECULATION ='<script type="speculationrules">{"prefetch":[{"source":"document","where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":["/*.json","/*.xlsx","/*.pdf","/*.zip","/*.gz","/*.csv","/*.bin"]}}]},"eagerness":"moderate"}]}</script>';
 
+// roadmap lessons keep their approved layout (lesson.css): platform colours only
+const LESSON = /<body class="lv2"/;
+// the Data Hall Airflow Simulation keeps its own styling (its work is managed separately): no tool-platform.css
+const AIRFLOW = /^\/data-centers\/airflow-simulation\//;
 let n = 0;
 function stamp(file) {
   let h = fs.readFileSync(file, 'utf8');
@@ -87,7 +91,7 @@ function stamp(file) {
   // head additions (the home page inlines chrome.css and loads Manrope itself)
   const head = kind === 'home' ? SPECULATION
     : `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>` +
-      `<link rel="stylesheet" href="${kind === 'tool' ? FONT_TOOL : FONT_CONTENT}"><link rel="stylesheet" href="/shared/css/chrome.css">${VT_OPTIN}${SPECULATION}`;
+      `<link rel="stylesheet" href="${kind === 'tool' ? FONT_TOOL : FONT_CONTENT}"><link rel="stylesheet" href="/shared/css/chrome.css">${kind === 'content' ? '<link rel="stylesheet" href="/shared/css/platform-tokens.css">' + (LESSON.test(h) ? '' : '<link rel="stylesheet" href="/shared/css/platform.css">') : kind === 'tool' && !AIRFLOW.test(p) ? '<link rel="stylesheet" href="/shared/css/tool-platform.css">' : ''}${VT_OPTIN}${SPECULATION}`;
   h = h.replace('</head>', head + '\n</head>');
 
   // skip link and its target

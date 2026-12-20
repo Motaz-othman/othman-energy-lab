@@ -1,0 +1,20 @@
+/* Engineering tools: the platform accents (navy, turquoise) on the tools' own workspace. Linked after the tool's styles by
+   scripts/site-chrome.mjs on every tool page except the Data Hall Airflow Simulation, which keeps its own styling.
+   Only colours and shared control shapes change: fonts (Barlow), layouts, dark mode and every calculation stay as they are. */
+html.eng[data-kind=tool]{
+  --brand:#007171; --brand-ink:#006262; --accent:#007171; --navy:#071624; --navy2:#102b3e;
+}
+@media (prefers-color-scheme: dark){
+  html.eng[data-kind=tool]:where(:not([data-theme="light"])){ --brand:#2aa39b; --brand-ink:#79e1db; --accent:#35b8ba; --navy:#071624; --navy2:#0d1e2c; }
+}
+/* one primary action colour: the run / calculate buttons in turquoise, secondary buttons outlined in the dark bar */
+html[data-kind=tool] .runbox .runb,html[data-kind=tool] .casebar .cbact .runb{background:#007171!important;border-color:#007171!important;color:#fff!important}
+html[data-kind=tool] .runbox .runb:hover,html[data-kind=tool] .casebar .cbact .runb:hover{background:#005c5c!important;border-color:#005c5c!important}
+html[data-kind=tool] .casebar .cbact .intog{background:transparent!important;border-color:#4a5b75!important;color:#fff!important}
+html[data-kind=tool] .casebar .cbact .intog:hover{border-color:#79e1db!important}
+html[data-kind=tool] .runbox{border-style:solid;border-color:var(--border);border-left:3px solid var(--brand)}
+/* focus: the site's copper ring */
+html[data-kind=tool] :is(a,button,input,select,summary,textarea):focus-visible{outline:3px solid #bd6221;outline-offset:1px}
+/* the "How it works" panel under each tool: same section labels and links as the content pages */
+html[data-kind=tool] .toolinfo a,html[data-kind=tool] .toolfoot a{color:var(--brand-ink)}
+html[data-kind=tool] .toolinfo .card{border-top:3px solid var(--rule,#17394b)}

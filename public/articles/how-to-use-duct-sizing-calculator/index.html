@@ -1,14 +1,8 @@
 <!DOCTYPE html>
 <html lang="en" class="eng">
 <head>
-<!-- Google tag (gtag.js) -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=GTM-WMV8R23W"></script>
-<script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-  gtag('config', 'G-FSNWF5QMP9');
-</script>
+<!-- Analytics (GA4 + Vercel): production host only, see /shared/js/analytics.js -->
+<script async src="/shared/js/analytics.js"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>How to use the Duct Sizing Calculator · Othman Energy Lab</title>
@@ -64,7 +58,8 @@
   <nav class="crumbs" aria-label="Breadcrumb"><a href="../../">Home</a> / <a href="../">Articles</a></nav>
   <h1>How to use the Duct Sizing Calculator</h1>
   <p class="meta">By <a href="../../about/#founder">Eng. Mutaz Othman</a> · 14 December 2026</p>
-  <figure class="artpic"><img src="../../shared/img/articles/how-to-use-duct-sizing-calculator.jpg" alt="" loading="lazy" decoding="async"><figcaption>Flow rate and head loss ticked; velocity and diameter calculated (I-P units)</figcaption></figure>
+  <aside class="atool" aria-label="Tool used in this article"><img src="/shared/img/tools/duct-sizing.svg" alt="" width="76" height="48"><div><span>Tool used in this article</span><a href="../../hvac/duct-sizing/">Duct Sizing Calculator</a></div><a class="btn" href="../../hvac/duct-sizing/">Open tool →</a></aside>
+  <figure class="artpic"><img src="../../shared/img/articles/how-to-use-duct-sizing-calculator.jpg" alt="" fetchpriority="high" decoding="async"><figcaption>Flow rate and head loss ticked; velocity and diameter calculated (I-P units)</figcaption></figure>
 <p>A duct has four linked values: <b>flow rate</b>, <b>head loss</b> (friction loss per length), <b>velocity</b> and <b>equivalent diameter</b>. In the <a href="../../hvac/duct-sizing/">Duct Sizing Calculator</a> you tick any two boxes, enter their values, and the calculator works out the other two as you type.</p>
 <h2>How to use it</h2>
 <ol><li>Enter the air temperature and the elevation (the defaults, 20 °C / 68 °F at sea level, are standard air) and pick the duct material.</li>
@@ -89,7 +84,7 @@
 <p>Smooth (PVC, aluminium, stainless) 0.03 mm · galvanized steel (GI) 0.09 mm · galvanized steel (GI) with 0.76 m (2.5 ft) joints 0.15 mm · rough galvanized steel (GI) 0.21 mm · fibrous glass liner or duct board 0.9 mm · rough concrete 3.0 mm · flexible duct, fully extended 3.0 mm · or your own value.</p>
 <p><i>Screening-level sizing; confirm with the project specification, the duct construction standard and the fitting data you use.</i></p>
 <h2>Related</h2>
-<ul>
+<ul class="related">
   <li><a href="../../hvac/">HVAC tools</a></li>
   <li><a href="../../articles/how-the-airflow-simulation-works/">How the Data Hall Airflow Simulation works</a></li>
 </ul>

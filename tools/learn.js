@@ -3,14 +3,8 @@
 // The roadmap text is written into the page (readable without JavaScript); learn/roadmap.js adds the side panel, search and connector lines.
 const fs=require('fs'), path=require('path');
 const ROOT=path.join(__dirname,'..','public'), B='https://www.oenergylab.com/';
-const GA=`<!-- Google tag (gtag.js) -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=GTM-WMV8R23W"></script>
-<script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-  gtag('config', 'G-FSNWF5QMP9');
-</script>`;
+const GA=`<!-- Analytics (GA4 + Vercel): production host only, see /shared/js/analytics.js -->
+<script async src="/shared/js/analytics.js"></script>`;
 const esc=s=>String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
 
 // links to our own tools and articles, used only where a step really uses them (paths from the roadmap page)
@@ -466,21 +460,9 @@ ${[70,112,154].map((y,i)=>`<rect x="160" y="${y}" width="80" height="22" rx="6" 
     <h1>Learn</h1>
     <p>Step-by-step roadmaps for designing cooling systems, from the project brief to the construction stage.</p>
   </div>
-  <div class="lgrid">
-    <a class="card tcard" href="data-center-cooling-roadmap/">
-      <div class="thumb" aria-hidden="true">${thumb}</div>
-      <div class="tbody"><div class="tmeta"><span class="tag top">Roadmap</span><span>Data Centers</span></div>
-        <h3>Data Center Cooling Design Roadmap</h3>
-        <p>Seven design steps from the project brief to the construction stage, with the decisions, inputs and deliverables for each.</p>
-        <span class="open">Open roadmap →</span></div>
-    </a>
-${LESSONS.map(s=>`    <a class="card tcard" href="data-center-cooling-roadmap/${s.slug}/">
-      <div class="thumb lthumb" aria-hidden="true"><img src="data-center-cooling-roadmap/${s.slug}/${s.thumb}" alt="" loading="lazy"></div>
-      <div class="tbody"><div class="tmeta"><span class="tag top">Lesson</span><span>Roadmap step ${s.n}</span></div>
-        <h3>${s.title}</h3>
-        <p>${s.card}</p>
-        <span class="open">Read the lesson →</span></div>
-    </a>`).join('\n')}
+  <div class="alist2 lrows">
+    <article class="arow"><a class="arl" href="data-center-cooling-roadmap/"><span class="athumb lsvg thumb" aria-hidden="true">${thumb}</span><span class="ag">Roadmap · Data Centers · ${ROADMAP.length} steps</span><strong>Data Center Cooling Design Roadmap</strong><span class="ad">Seven design steps from the project brief to the construction stage, with the decisions, inputs and deliverables for each.</span></a><span class="atl lst">${LESSONS.length} of ${ROADMAP.length} lessons published</span></article>
+${LESSONS.map(s=>`    <article class="arow"><a class="arl" href="data-center-cooling-roadmap/${s.slug}/"><img class="athumb" src="data-center-cooling-roadmap/${s.slug}/${s.thumb}" alt="" width="132" height="88" loading="lazy" decoding="async"><span class="ag">Lesson · Roadmap step ${s.n}</span><strong>${s.title}</strong><span class="ad">${s.card}</span></a></article>`).join('\n')}
   </div>
 </main>
 <footer class="sitefoot" data-root="${root}"></footer>

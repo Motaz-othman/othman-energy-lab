@@ -1,0 +1,7 @@
+/* Platform colours for every content page (html[data-kind=content]): navy text, turquoise brand, copper focus ring.
+   Roadmap lessons load only this file, so their approved layout (shared/css/lesson.css) keeps its own type and spacing. */
+html[data-kind=content]{
+  --line:#d6e0e3; --line2:#bccdd0; --rule:#17394b; --copper:#c45e29; --copper-ink:#a84c1d; --tint:#eaf7f6; --panel:#ffffff;
+  --text:#0b2539; --text2:#405867; --muted:#5d7383; --brand:#007171; --brand-ink:#006262; --bg:#f5f8f9;
+}
+html[data-kind=content] :focus-visible{outline:3px solid #bd6221;outline-offset:2px}

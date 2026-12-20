@@ -1,14 +1,8 @@
 <!DOCTYPE html>
 <html lang="en" class="eng">
 <head>
-<!-- Google tag (gtag.js) -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=GTM-WMV8R23W"></script>
-<script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-  gtag('config', 'G-FSNWF5QMP9');
-</script>
+<!-- Analytics (GA4 + Vercel): production host only, see /shared/js/analytics.js -->
+<script async src="/shared/js/analytics.js"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Data hall airflow simulation method: FFD, RCI, RTI · Othman Energy Lab</title>
@@ -64,7 +58,8 @@
   <nav class="crumbs" aria-label="Breadcrumb"><a href="../../">Home</a> / <a href="../">Articles</a></nav>
   <h1>How the Data Hall Airflow Simulation works</h1>
   <p class="meta">By <a href="../../about/#founder">Eng. Mutaz Othman</a> · 16 December 2026 · updated 19 December 2026</p>
-  <figure class="artpic"><img src="../../shared/img/articles/how-the-airflow-simulation-works.jpg" alt="" loading="lazy" decoding="async"><figcaption>Default hall after a run: hot-aisle containment, racks coloured by inlet temperature</figcaption></figure>
+  <aside class="atool" aria-label="Tool used in this article"><img src="/shared/img/tools/airflow-simulation.webp" alt="" width="76" height="48"><div><span>Tool used in this article</span><a href="../../data-centers/airflow-simulation/">Data Hall Airflow Simulation</a></div><a class="btn" href="../../data-centers/airflow-simulation/">Open tool →</a></aside>
+  <figure class="artpic"><img src="../../shared/img/articles/how-the-airflow-simulation-works.jpg" alt="" fetchpriority="high" decoding="async"><figcaption>Default hall after a run: hot-aisle containment, racks coloured by inlet temperature</figcaption></figure>
 <p>The <a href="../../data-centers/airflow-simulation/">Data Hall Airflow Simulation</a> builds a 3D model of a fan wall data hall from your inputs and solves the airflow and air temperature with the Fast Fluid Dynamics (FFD) method, an open-source solver for indoor airflow. The C solver is compiled to WebAssembly and runs in a background thread of your browser, so the page stays usable and nothing leaves your computer. This article explains the model, the solver, the results and their limits, with a worked example.</p>
 <h2>The model</h2>
 <p>The fan wall is one wall of the hall, or two opposite walls (units running and standby are then per side, and the cold aisles stay open at both ends; end doors close the hot aisles only). By default the hall sizes itself to the layout: 3 m from the fan wall to the rows and 1.2 m at the other ends, both adjustable under Advanced, and wide enough for the fan wall units. Each unit has its real width and discharge height (the defaults, 2.2 m wide discharging from 0.1 to 3.6 m, are typical of a fan wall unit of about 10 m³/s; larger units are about 3.0 m and 4.0 m wide for up to about 30 and 40 m³/s). The units stand side by side in the middle of the fan wall and the rest of the wall is solid, so the discharge velocity, and with it the air path near the wall, follows the real unit face. Each running unit is a supply opening with uniform velocity (airflow per unit ÷ opening area) at the supply temperature; standby units are closed. Each rack is a solid block: its front face draws the rack airflow, q = P ÷ (ρ · c<sub>p</sub> · ΔT), from the room, and its back face blows the same airflow back at the area-averaged inlet temperature plus ΔT. This rack model follows Han, Tian, VanGilder, Zuo and Faulkner (2021). The air returns through the ceiling above each hot aisle, with or without containment, and never next to the fan wall, so the supply air must pass the racks before it can leave. Containment panels are thin solid walls with a share of their area left open for leakage (2, 5 or 10 %). Leakage through missing blanking panels and cable gaps inside the racks is set by the same level: 2, 5 or 10 % of the rack airflow is exhaust air drawn back to the server intakes, which raises the server intake by about 0.2, 0.6 or 1.3 K above the air in front of the rack. Building columns and overhead cable trays can be added as solid blocks. The unit failure option switches off one running unit on the first fan wall and either starts a standby unit or leaves it off, to check N+1.</p>
@@ -116,7 +111,7 @@
   <li>M. Kuzay et al., “Numerical and experimental dataset for a retrofitted data center”, Data in Brief 45, 108587, 2022.</li>
 </ul>
 <h2>Related</h2>
-<ul>
+<ul class="related">
   <li><a href="../../data-centers/rack-cooling/">Liquid Rack Cooling: the liquid-cooled share of the hall</a></li>
   <li><a href="../../data-centers/cooling-plant/">Cooling Plant Selector: the plant behind the fan walls</a></li>
   <li><a href="../../hvac/duct-sizing/">Duct Sizing Calculator</a></li>

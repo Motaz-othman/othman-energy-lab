@@ -1,14 +1,8 @@
 <!DOCTYPE html>
 <html lang="en" class="eng">
 <head>
-<!-- Google tag (gtag.js) -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=GTM-WMV8R23W"></script>
-<script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-  gtag('config', 'G-FSNWF5QMP9');
-</script>
+<!-- Analytics (GA4 + Vercel): production host only, see /shared/js/analytics.js -->
+<script async src="/shared/js/analytics.js"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>How to use the Cooling Plant Selector · Othman Energy Lab</title>
@@ -62,6 +56,7 @@
   <nav class="crumbs" aria-label="Breadcrumb"><a href="../../">Home</a> / <a href="../">Articles</a></nav>
   <h1>How to use the Cooling Plant Selector</h1>
   <p class="meta">By <a href="../../about/#founder">Eng. Mutaz Othman</a> · 22 November 2026 · updated 13 December 2026</p>
+  <aside class="atool" aria-label="Tool used in this article"><img src="/shared/img/tools/cooling-plant.svg" alt="" width="76" height="48"><div><span>Tool used in this article</span><a href="../../data-centers/cooling-plant/">Cooling Plant Selector</a></div><a class="btn" href="../../data-centers/cooling-plant/">Open tool →</a></aside>
   <figure class="artpic"><img src="../../shared/img/articles/how-to-use-cooling-plant-selector.jpg" alt="" loading="lazy" decoding="async"><figcaption>Photo: <a href="https://commons.wikimedia.org/wiki/File:Chiller_in_a_large_commercial_building,_Brisbane.jpg" rel="noopener">Kgbo</a>, CC BY-SA 4.0, via Wikimedia Commons</figcaption></figure>
 <p>The <a href="../../data-centers/cooling-plant/">Cooling Plant Selector</a> compares seven cooling plants for a data hall with a liquid cooling loop and an air cooling loop, hour by hour over a full weather year (8,760 hours): air-cooled chillers, alone, with free-cooling dry coolers, or with dry coolers and adiabatic pre-cooling; and water-cooled chillers with cooling towers, adiabatic coolers, hybrid dry coolers and towers, or dry coolers only (no water), each with plate heat exchanger free cooling. It reports cooling electricity, peak power, water, carbon, cooling pPUE and WUE for every plant, and lets you watch each plant run hour by hour. This guide walks through the inputs, the simulation and how to read the results.</p>
 <h2>1. Site &amp; weather</h2>
@@ -109,7 +104,7 @@
 <h3>How are the carbon emissions calculated?</h3>
 <p>Annual cooling electricity × the local grid emission factor, plus water × the energy to supply it (3.5 kWh/m³ for Gulf desalination) × the grid factor, plus refrigerant leakage × its GWP.</p>
 <h2>Related</h2>
-<ul>
+<ul class="related">
   <li><a href="../../data-centers/benchmarks/">Cooling Plant Benchmarks: 33 cities</a></li>
   <li><a href="../../data-centers/low-carbon-cooling/">Low-Carbon Cooling Selector: the carbon footprint of the same plants</a></li>
   <li><a href="../../articles/cooling-towers-vs-adiabatic-vs-dry-coolers/">Cooling towers vs adiabatic vs dry coolers</a></li>

@@ -1,14 +1,8 @@
 <!DOCTYPE html>
 <html lang="en" class="eng">
 <head>
-<!-- Google tag (gtag.js) -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=GTM-WMV8R23W"></script>
-<script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-  gtag('config', 'G-FSNWF5QMP9');
-</script>
+<!-- Analytics (GA4 + Vercel): production host only, see /shared/js/analytics.js -->
+<script async src="/shared/js/analytics.js"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NVIDIA GB300 NVL72 liquid cooling requirements · Othman Energy Lab</title>
@@ -64,7 +58,8 @@
   <nav class="crumbs" aria-label="Breadcrumb"><a href="../../">Home</a> / <a href="../">Articles</a></nav>
   <h1>NVIDIA GB300 NVL72 liquid cooling: coolant flow, supply temperature and minimum flow</h1>
   <p class="meta">By <a href="../../about/#founder">Eng. Mutaz Othman</a> · 22 November 2026</p>
-  <figure class="artpic"><img src="../../shared/img/articles/gb300-nvl72-liquid-cooling.jpg" alt="" loading="lazy" decoding="async"><figcaption>Photo: <a href="https://commons.wikimedia.org/wiki/File:U.S._Department_of_Energy_-_Science_-_477_021_010_(9444538061).jpg" rel="noopener">U.S. Department of Energy</a>, Public domain, via Wikimedia Commons</figcaption></figure>
+  <aside class="atool" aria-label="Tool used in this article"><img src="/shared/img/tools/rack-cooling.svg" alt="" width="76" height="48"><div><span>Tool used in this article</span><a href="../../data-centers/rack-cooling/">Liquid Rack Cooling</a></div><a class="btn" href="../../data-centers/rack-cooling/">Open tool →</a></aside>
+  <figure class="artpic"><img src="../../shared/img/articles/gb300-nvl72-liquid-cooling.jpg" alt="" fetchpriority="high" decoding="async"><figcaption>Photo: <a href="https://commons.wikimedia.org/wiki/File:U.S._Department_of_Energy_-_Science_-_477_021_010_(9444538061).jpg" rel="noopener">U.S. Department of Energy</a>, Public domain, via Wikimedia Commons</figcaption></figure>
 <p>The NVIDIA GB300 NVL72 is a rack-scale system of 72 GPUs cooled directly by liquid. Designing the facility water and the CDU loop starts from what one rack needs.</p>
 <h2>Key figures per rack</h2>
 <div class="tw"><table><thead><tr><th>Item</th><th>Value</th></tr></thead><tbody><tr><td>Thermal design power</td><td>135 kW, up to about 155 kW peak</td></tr><tr><td>Heat to liquid</td><td>about 90%; the rest to air</td></tr><tr><td>Coolant supply temperature</td><td>25–45 °C (ASHRAE W45 class)</td></tr><tr><td>Coolant flow</td><td>about 59 L/min at 25 °C supply up to 177 L/min at 45 °C supply</td></tr><tr><td>Coolant return</td><td>held at about 55 °C</td></tr></tbody></table></div>
@@ -86,7 +81,7 @@
 <h3>What happens if the CDU pump trips?</h3>
 <p>The racks hold very little heat: the coolant reaches its limit within seconds, so the standby CDU pump should run in parallel with automatic changeover.</p>
 <h2>Related</h2>
-<ul>
+<ul class="related">
   <li><a href="../../articles/ride-through-tank-sizing/">How to size a chilled-water ride-through tank</a></li>
   <li><a href="../../data-centers/cooling-plant/">Cooling Plant Selector: a 30 / 40 °C liquid loop plant</a></li>
   <li><a href="../../data-centers/airflow-simulation/">Data Hall Airflow Simulation: the air-cooled share</a></li>

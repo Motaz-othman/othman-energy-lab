@@ -1,14 +1,8 @@
 <!DOCTYPE html>
 <html lang="en" class="eng">
 <head>
-<!-- Google tag (gtag.js) -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=GTM-WMV8R23W"></script>
-<script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-  gtag('config', 'G-FSNWF5QMP9');
-</script>
+<!-- Analytics (GA4 + Vercel): production host only, see /shared/js/analytics.js -->
+<script async src="/shared/js/analytics.js"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cooling towers vs adiabatic vs dry coolers · Othman Energy Lab</title>
@@ -64,7 +58,8 @@
   <nav class="crumbs" aria-label="Breadcrumb"><a href="../../">Home</a> / <a href="../">Articles</a></nav>
   <h1>Cooling towers vs adiabatic coolers vs dry coolers for data centers in hot climates</h1>
   <p class="meta">By <a href="../../about/#founder">Eng. Mutaz Othman</a> · 22 November 2026</p>
-  <figure class="artpic"><img src="../../shared/img/articles/cooling-towers-vs-adiabatic-vs-dry-coolers.jpg" alt="" loading="lazy" decoding="async"><figcaption>Photo: <a href="https://commons.wikimedia.org/wiki/File:Induced_Draft_Cooling_Tower_for_HVAC.jpg" rel="noopener">Aloofmanish</a>, CC BY-SA 4.0, via Wikimedia Commons</figcaption></figure>
+  <aside class="atool" aria-label="Tool used in this article"><img src="/shared/img/tools/cooling-plant.svg" alt="" width="76" height="48"><div><span>Tool used in this article</span><a href="../../data-centers/cooling-plant/">Cooling Plant Selector</a></div><a class="btn" href="../../data-centers/cooling-plant/">Open tool →</a></aside>
+  <figure class="artpic"><img src="../../shared/img/articles/cooling-towers-vs-adiabatic-vs-dry-coolers.jpg" alt="" fetchpriority="high" decoding="async"><figcaption>Photo: <a href="https://commons.wikimedia.org/wiki/File:Induced_Draft_Cooling_Tower_for_HVAC.jpg" rel="noopener">Aloofmanish</a>, CC BY-SA 4.0, via Wikimedia Commons</figcaption></figure>
 <p>The heat-rejection equipment sets the condenser water temperature, and with it the chiller efficiency, the free-cooling hours and the electrical peak. In hot climates the choice is mainly between energy and water.</p>
 <h2>How close each one gets</h2>
 <div class="tw"><table><thead><tr><th>Equipment</th><th>Water out at the ASHRAE 90.1-2025 rating point</th><th>Depends on</th></tr></thead><tbody><tr><td>Cooling towers</td><td>wet-bulb + 5.56 K</td><td>wet-bulb</td></tr><tr><td>Adiabatic coolers (pads on)</td><td>wet-bulb + 11.1 K</td><td>wet-bulb, pads above about 24 °C</td></tr><tr><td>Dry coolers</td><td>dry-bulb + 5.56 K</td><td>dry-bulb</td></tr><tr><td>Hybrid (dry coolers then towers in series)</td><td>dry coolers alone in cool weather, towers above</td><td>both</td></tr></tbody></table></div>
@@ -78,7 +73,7 @@
 <h2>Humidity matters more than heat</h2>
 <p>Towers and adiabatic coolers follow the wet-bulb. A humid city such as Mumbai, though cooler than Dubai, gets fewer free-cooling hours because its wet-bulb stays high all year. Compare any city in the <a href="../../data-centers/cooling-plant/">Cooling Plant Selector</a>.</p>
 <h2>Related</h2>
-<ul>
+<ul class="related">
   <li><a href="../../articles/ashrae-90-4-mlc/">ASHRAE 90.4 MLC: limits by climate zone</a></li>
   <li><a href="../../data-centers/benchmarks/">Cooling Plant Benchmarks: 33 cities</a></li>
   <li><a href="../../data-centers/low-carbon-cooling/">Low-Carbon Cooling Selector</a></li>
