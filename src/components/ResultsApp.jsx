@@ -116,7 +116,10 @@ export default function ResultsApp() {
   const [st, setSt] = useState(() => (G('RES') ? readState() : null));
   const [pick, setPickS] = useState(null);
   const userPick = useRef(false);
-  const [vtab, setVtab] = useKept('vtab', 'sch');
+  // views: Simulation | Comparison | Analysis (Energy, Water, Cost, Carbon); earlier saved view names open the matching view
+  const [vt0, setVtab] = useKept('vtab', 'sim'), OLD = { sch: 'sim', energy: 'ana', water: 'ana', cost: 'ana', carbon: 'ana' };
+  const vtab = OLD[vt0] || (VTABS.some(([k]) => k === vt0) ? vt0 : 'sim');
+  const [atab, setAtab] = useKept('atab', ATABS.some(([k]) => k === vt0) ? vt0 : 'energy');
   const [smode, setSmode] = useKept('smode', 'op');
   const [ctab, setCtab] = useKept('ctab', 'table');
   const [con, setCon] = useKept('con', 'collapsed');
@@ -137,58 +140,95 @@ export default function ResultsApp() {
   const props = { st, M, pick: id, setPick };
   return (
     <div className={`cpw-main con-${narrow ? 'mobile' : con}`}>
-      {(!narrow || seen.compare) && <Viewport {...props} vtab={vtab} setVtab={setVtab} smode={smode} setSmode={setSmode} narrow={narrow} />}
-      {(!narrow || seen.results) && <ResultsPanel {...props} narrow={narrow} />}
+      {(!narrow || seen.compare) && <Viewport {...props} vtab={vtab} setVtab={setVtab} atab={atab} setAtab={setAtab} smode={smode} setSmode={setSmode} narrow={narrow} />}
+      {(!narrow || seen.results) && <ResultsPanel {...props} narrow={narrow} goCmp={() => { setVtab('cmp'); if (narrow) window.CPW?.tab?.('compare'); }} />}
       {(!narrow || seen.results) && <Console {...props} tab={ctab} setTab={(t) => { setCtab(t); if (con === 'collapsed') setCon('compact'); }} state={narrow ? 'mobile' : con} setState={setCon} />}
     </div>);
 }
 
 // =====================================================================================================================
-// 4 · viewport
-const VTABS = [['sch', 'Schematic'], ['energy', 'Energy'], ['water', 'Water'], ['cost', 'Cost'], ['carbon', 'Carbon'], ['cmp', 'Comparison']];
-function Viewport({ st, M, pick, setPick, vtab, setVtab, smode, setSmode, narrow }) {
-  const r = st.RES[pick], tabs = useRef(null), [fade, setFade] = useState('');
-  // narrow screens: the view tabs scroll; edge fades show that more tabs are there, the open tab is kept in view
-  const edges = () => { const el = tabs.current; if (!el) return; const l = el.scrollLeft > 2, rr = el.scrollLeft + el.clientWidth < el.scrollWidth - 2; setFade(`${l ? ' fl' : ''}${rr ? ' fr' : ''}`); };
-  useEffect(() => { const el = tabs.current; const b = el?.querySelector('[aria-selected=true]'); if (b) { const l = b.offsetLeft - el.offsetLeft, rr = l + b.offsetWidth; if (l < el.scrollLeft) el.scrollLeft = l - 24; else if (rr > el.scrollLeft + el.clientWidth) el.scrollLeft = rr - el.clientWidth + 24; } edges(); }, [vtab, narrow]);
-  useEffect(() => { addEventListener('resize', edges); return () => removeEventListener('resize', edges); }, []);
+// 4 · viewport: three views (Simulation | Comparison | Analysis) under one system selector
+const VTABS = [['sim', 'Simulation'], ['cmp', 'Comparison'], ['ana', 'Analysis']];
+const ATABS = [['energy', 'Energy'], ['water', 'Water'], ['cost', 'Cost'], ['carbon', 'Carbon']];
+function Viewport({ st, M, pick, setPick, vtab, setVtab, atab, setAtab, smode, setSmode, narrow }) {
+  const r = st.RES[pick];
   return (
-    <section className="ws-vp" aria-label="Plant visualisation and comparison">
+    <section className="ws-vp" aria-label="Simulation, comparison and analysis">
       <div className="ws-vtb">
-        <div className={`ws-vtabs${fade}`} ref={tabs} onScroll={edges} role="tablist" aria-label="View">{VTABS.map(([k, t]) => <button key={k} type="button" role="tab" aria-selected={vtab === k} onClick={() => setVtab(k)}>{t}</button>)}</div>
+        <div className="ws-vtabs" role="tablist" aria-label="View">{VTABS.map(([k, t]) => <button key={k} type="button" role="tab" aria-selected={vtab === k} onClick={() => setVtab(k)}>{t}</button>)}</div>
         <span className="ws-sp" />
-        {vtab === 'sch' && <span className="ws-seg cp-smode" role="group" aria-label="Schematic type">
+        {vtab === 'sim' && <span className="ws-seg cp-smode" role="group" aria-label="Schematic type">
           <button type="button" aria-pressed={smode === 'op'} onClick={() => setSmode('op')}>Operating</button>
           <button type="button" aria-pressed={smode === 'concept'} onClick={() => setSmode('concept')}>Concept</button></span>}
+        {vtab === 'ana' && <span className="ws-seg cp-smode cp-atabs" role="group" aria-label="Analysis">
+          {ATABS.map(([k, t]) => <button key={k} type="button" aria-pressed={atab === k} onClick={() => setAtab(k)}>{t}</button>)}</span>}
         <button type="button" className="ws-ib cp-max" onClick={() => window.CPW?.toggle('max')} title="Maximize the viewport (Esc restores)" aria-label="Maximize the viewport">
           <svg viewBox="0 0 16 16"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" /></svg></button>
       </div>
-      <PlantStrip st={st} M={M} pick={pick} setPick={setPick} />
-      <div className={`cp-vbody cp-v-${vtab}${vtab === 'sch' ? ` cp-s-${smode}` : ''}`}>
-        {vtab === 'sch' && (smode === 'op'
-          ? <><div className="cp-stamp s-calc"><b>Calculated</b> hourly simulation<span className="cp-stn"> of {r.o.name}</span> <Tip label="About the operating schematic" t="Operating conditions from the hourly simulation: equipment status, temperatures, flows, power and water for the year, a month, a day or one hour. Usual operating load for the period views; peak and design values in the console. Hover or tap a line for details; Ctrl + wheel or pinch to zoom; double-click to fit." /></div>
+      <div className="cp-ssbar"><SysSel st={st} M={M} pick={pick} setPick={setPick} /></div>
+      <div className={`cp-vbody cp-v-${vtab}${vtab === 'sim' ? ` cp-s-${smode}` : ''}`}>
+        {vtab === 'sim' && (smode === 'op'
+          ? <><div className="cp-stamp s-calc"><b>Calculated</b> hourly simulation<span className="cp-stn"> of {r.o.name}</span> <Tip label="About the operating schematic" t="Operating conditions from the hourly simulation for the year, a month, a day or one hour. Year and month views show period totals, hours and averages; the day and hour views show hourly values. Select a piece of equipment for its details; Technical details lists every value. Fluid flow animates the running pipes; Time playback steps through the period. Ctrl + wheel or pinch to zoom; double-click or Fit for the whole drawing." /></div>
+            {r.excluded && <div className="cp-alert a-bad cp-vx"><b>Not applicable</b>{r.excluded}</div>}
             <Live st={st} id={pick} /></>
           : <Concept st={st} id={pick} />)}
-        {vtab === 'energy' && <EnergyTab st={st} M={M} pick={pick} setPick={setPick} />}
-        {vtab === 'water' && <WaterTab st={st} M={M} pick={pick} setPick={setPick} />}
-        {vtab === 'cost' && <CostTab st={st} M={M} pick={pick} setPick={setPick} />}
-        {vtab === 'carbon' && <CarbonTab st={st} M={M} pick={pick} setPick={setPick} />}
-        {vtab === 'cmp' && <CompareTab st={st} M={M} pick={pick} setPick={setPick} narrow={narrow} />}
+        {vtab === 'cmp' && <CompareView st={st} M={M} pick={pick} setPick={setPick} narrow={narrow} />}
+        {vtab === 'ana' && atab === 'energy' && <EnergyTab st={st} M={M} pick={pick} setPick={setPick} />}
+        {vtab === 'ana' && atab === 'water' && <WaterTab st={st} M={M} pick={pick} setPick={setPick} />}
+        {vtab === 'ana' && atab === 'cost' && <CostTab st={st} M={M} pick={pick} setPick={setPick} />}
+        {vtab === 'ana' && atab === 'carbon' && <CarbonTab st={st} M={M} pick={pick} setPick={setPick} />}
       </div>
     </section>);
 }
 
-// the seven plants, in the ranking order of the results table: select one to inspect it in every view
-function PlantStrip({ st, M, pick, setPick }) {
-  const ref = useRef(null);
-  useEffect(() => { const b = ref.current?.querySelector('[aria-pressed=true]'); b?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }, [pick]);
-  const key = (e) => { const k = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!k) return; e.preventDefault(); const i = M.order.indexOf(pick), n = M.order[(i + k + M.order.length) % M.order.length]; setPick(n); };
+// one compact selector for the cooling system shown in every view: ‹ P4 name #1 Recommended ▾ ›; the list shows the seven
+// systems in rank order with their annual electricity and water, rank, recommended / lowest-energy marks and restrictions.
+// Selecting only changes which calculated result is shown: nothing is recalculated.
+function SysSel({ st, M, pick, setPick }) {
+  useUnits();
+  const [open, setOpen] = useState(false), ref = useRef(null), list = useRef(null), wu = UF('k m³/yr');
+  const r = st.RES[pick], i = M.order.indexOf(pick), n = M.order.length, nR = st.RANK.length;
+  const step = (d) => setPick(M.order[(i + d + n) % n]);
+  const main = () => ref.current?.querySelector('.ss-main');
+  useEffect(() => {
+    if (!open) return undefined;
+    const off = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); };
+    const k = (e) => { if (e.key === 'Escape') { setOpen(false); main()?.focus(); } };
+    document.addEventListener('pointerdown', off); addEventListener('keydown', k);
+    requestAnimationFrame(() => list.current?.querySelector('[aria-selected=true]')?.focus({ preventScroll: true }));
+    return () => { document.removeEventListener('pointerdown', off); removeEventListener('keydown', k); };
+  }, [open]);
+  const choose = (id) => { setPick(id); setOpen(false); main()?.focus(); };
+  const lkey = (e) => {
+    const o = [...list.current.querySelectorAll('[role=option]')], j = o.indexOf(document.activeElement);
+    const d = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (d) { e.preventDefault(); o[(j + d + o.length) % o.length].focus(); } else if (e.key === 'Home') { e.preventDefault(); o[0].focus(); } else if (e.key === 'End') { e.preventDefault(); o[o.length - 1].focus(); } else if (e.key === 'Tab') setOpen(false);
+  };
+  const tags = (id, short) => <>{id === M.rec && <span className="ss-tag t-rec">{short ? 'Rec' : 'Recommended'}</span>}{id === M.low && id !== M.rec && <span className="ss-tag t-low">{short ? 'Min E' : 'Lowest energy'}</span>}{st.RES[id].excluded && <span className="ss-tag t-x">Not applicable</span>}</>;
   return (
-    <div className="cp-strip" ref={ref} role="group" aria-label="Cooling plant" onKeyDown={key}>
-      {M.order.map((id) => { const r = st.RES[id], rec = id === M.rec, low = id === M.low;
-        return <button key={id} type="button" aria-pressed={pick === id} className={`${r.excluded ? 'x' : ''}${rec ? ' rec' : ''}`} title={`${r.o.name}${r.excluded ? ` · not applicable: ${r.excluded}` : ''}`} onClick={() => setPick(id)}>
-          <Pid M={M} id={id} /><span className="cp-snm">{SH[id]}</span><Rk M={M} id={id} />
-          {rec && <span className="cp-tag t-rec">Rec</span>}{low && !rec && <span className="cp-tag t-low">Min E</span>}{r.excluded && <span className="cp-tag t-x">n/a</span>}</button>; })}
+    <div className="ss" ref={ref}>
+      <button type="button" className="ss-nav" aria-label="Previous system" title="Previous system" onClick={() => step(-1)}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg></button>
+      <button type="button" className="ss-main" aria-haspopup="listbox" aria-expanded={open} title={`${r.o.name}: change system`}
+        onClick={() => setOpen(!open)} onKeyDown={(e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setOpen(true); } }}>
+        <span className="cp-vh">Cooling system: </span><Pid M={M} id={pick} /><span className="ss-name"><span className="ss-lg">{r.o.short}</span><span className="ss-sh">{SH[pick]}</span></span>
+        <span className="ss-sp" />
+        {M.rank[pick] ? <span className="ss-rk">#{M.rank[pick]}<small> of {nR}</small></span> : <span className="ss-rk n">not ranked</span>}
+        <span className="ss-tags">{tags(pick)}</span>
+        <svg className="ss-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
+      </button>
+      <button type="button" className="ss-nav" aria-label="Next system" title="Next system" onClick={() => step(1)}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" /></svg></button>
+      {open && <div className="ss-pop" role="listbox" aria-label="Cooling system" ref={list} onKeyDown={lkey} data-nounits>
+        <div className="ss-hd" aria-hidden="true"><span>System</span><span>Electricity<small>GWh/yr</small></span><span>Water<small>{wu.u}</small></span><span>Rank</span></div>
+        {M.order.map((id) => { const x = st.RES[id], w = (x.W / 1000) * wu.f;
+          return <div key={id} role="option" tabIndex={-1} aria-selected={id === pick} className={`ss-opt${x.excluded ? ' x' : ''}`} onClick={() => choose(id)}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(id); } }}>
+            <span className="ss-sys"><Pid M={M} id={id} /><span className="ss-on" title={x.o.name}>{x.o.short}</span></span>
+            <span className="ss-n">{fmt(x.E / 1000, 1)}</span>
+            <span className="ss-n">{x.W < 1 ? '0' : fmt(w, dec(w))}</span>
+            <span className="ss-r">{M.rank[id] ? `#${M.rank[id]}` : '–'}</span>
+            {(id === M.rec || id === M.low || x.excluded) && <span className="ss-ot">{tags(id)}{x.excluded && <span className="ss-why">{x.excluded}</span>}</span>}
+          </div>; })}
+      </div>}
     </div>);
 }
 
@@ -325,43 +365,71 @@ function CarbonTab({ st, M, pick, setPick }) {
   </div>);
 }
 
-// comparison: the ranked results table (sortable, best value per column marked, notes) and the electricity / water trade-off
-const COLS = [
-  ['Electricity', 'GWh/yr', (r) => r.E, (r) => fmt(r.E / 1000, 1)],
-  ['Peak power', 'MW', (r) => r.peak, (r) => fmt(r.peak / 1000, 1)],
-  ['Water', 'k m³/yr', (r) => r.W, (r) => (r.W < 1 ? '0' : fmt(r.W / 1000))],
-  ['Peak day water', 'm³/day', (r) => r.Wday, (r) => (r.Wday < 1 ? '0' : fmt(r.Wday))],
-  ['CO₂', 'kt/yr', (r) => r.co2, (r) => fmt(r.co2 / 1000, 1)],
-  ['Running cost', 'M$/yr', (r) => r.run, (r) => fmt(r.run / 1e6, 2)],
-  ['pPUE', 'cooling', (r) => r.ppue, (r) => r.ppue.toFixed(3)],
-  ['WUE', 'L/kWh', (r) => r.wue, (r) => (r.W < 1 ? '0' : r.wue.toFixed(2))]];
-function CompareTab({ st, M, pick, setPick }) {
-  const { RES, RANK, WX, P } = st;
+// comparison: one sortable engineering table of all systems, two or three of them side by side against a chosen baseline,
+// and the electricity / water trade-off. Lower is better for every quantity compared; the best applicable value in each
+// column is marked with ✓ (not by colour alone). Percentages are left out where the baseline is zero.
+const CMP = [
+  { k: 'E', l: 'Electricity', u: 'GWh/yr', v: (r) => r.E / 1000, d: 1 },
+  { k: 'ppue', l: 'pPUE', u: 'cooling', v: (r) => r.ppue, d: 3, fix: true },
+  { k: 'W', l: 'Water', u: 'k m³/yr', v: (r) => r.W / 1000, wat: true },
+  { k: 'run', l: 'Operating cost', u: 'M$/yr', v: (r) => r.run / 1e6, d: 2 },
+  { k: 'cap', l: 'Initial cost', u: 'M$', v: (r) => r.capMid / 1e6, d: 1, rng: (r) => `${fmt(r.capLo / 1e6, 1)}–${fmt(r.capHi / 1e6, 1)}` },
+  { k: 'co2', l: 'CO₂', u: 'kt/yr', v: (r) => r.co2 / 1000, d: 1 }];
+const SBS = [...CMP.slice(0, 1), { k: 'peak', l: 'Peak power', u: 'MW', v: (r) => r.peak / 1000, d: 2 }, ...CMP.slice(1, 3),
+  { k: 'Wday', l: 'Peak-day water', u: 'm³/day', v: (r) => r.Wday, d: 0, watd: true }, { k: 'wue', l: 'WUE', u: 'L/kWh', v: (r) => (r.W < 1 ? 0 : r.wue), d: 2, fix: true }, ...CMP.slice(3)];
+function useCmpUnits() { useUnits(); const wu = UF('k m³/yr'), wd = UF('m³/day'), wl = UF('L/kWh'); return (c) => (c.wat ? wu : c.watd ? wd : c.k === 'wue' ? wl : { f: 1, u: c.u }); }
+const show = (c, x, f) => (c.wat && x < 0.001 ? '0' : c.fix ? (x * f).toFixed(c.d) : fmt(x * f, c.d ?? dec(x * f)));
+function CompareView({ st, M, pick, setPick, narrow }) {
+  const { RES, RANK, WX, P } = st, U = useCmpUnits();
   const [sort, setSort] = useState(null);
+  const [sel0, setSel] = useKept('cmpSel', null), [base0, setBase] = useKept('cmpBase', null);
+  const valid = (a) => (Array.isArray(a) ? a.filter((id) => RES[id]).slice(0, 3) : []);
+  const sel = valid(sel0).length >= 2 ? valid(sel0) : [...new Set([M.rec, RANK[1], M.low].filter(Boolean))].slice(0, 2);
+  const base = sel.includes(base0) ? base0 : sel.includes(M.rec) ? M.rec : sel[0];
+  const toggle = (id) => { const on = sel.includes(id); if (on && sel.length <= 2) return; setSel(on ? sel.filter((x) => x !== id) : [...sel.slice(-2), id]); };
   let rows = M.order;
-  if (sort) rows = [...rows].sort((a, b) => (COLS[sort[0]][2](RES[a]) - COLS[sort[0]][2](RES[b])) * sort[1]);
-  const best = COLS.map((c) => (RANK.length ? Math.min(...RANK.map((i) => c[2](RES[i]))) : null));
-  const sortBy = (j) => setSort(sort && sort[0] === j ? (sort[1] === 1 ? [j, -1] : null) : [j, 1]);
+  if (sort) { const c = CMP.find((x) => x.k === sort[0]); rows = [...rows].sort((a, b) => (sort[0] === 'rank' ? ((M.rank[a] || 99) - (M.rank[b] || 99)) : c.v(RES[a]) - c.v(RES[b])) * sort[1]); }
+  const best = Object.fromEntries(CMP.map((c) => [c.k, RANK.length ? Math.min(...RANK.map((i) => c.v(RES[i]))) : null]));
+  const isBest = (c, r) => !r.excluded && best[c.k] != null && c.v(r) <= best[c.k] * (1 + 1e-6) + 1e-9;
+  const sortBy = (k) => setSort(sort && sort[0] === k ? (sort[1] === 1 ? [k, -1] : null) : [k, 1]);
+  const ar = (k) => (sort && sort[0] === k ? (sort[1] === 1 ? '▲' : '▼') : '');
   const fns = [], fnOf = {};
   M.order.forEach((id) => { const r = RES[id]; [r.excluded ? `Not applicable: ${r.excluded}.` : '', ...notesOf(st, id)].filter(Boolean).forEach((n) => { const k = fns.length + 1; fns.push([id, n, k]); (fnOf[id] = fnOf[id] || []).push(k); }); });
   const s = WX.station;
-  return (<div className="cp-grid">
-    <Pane wide t="Results of all plants" sub={`ranked · ${WX.name} · usual operating load ${fmt(P.lf * 100)} %`} tip="Sort by any column. The best value among the applicable plants is marked in each column. Select a row to inspect that plant.">
-      <div className="cp-tscroll"><table className="cp-sched">
-        <thead><tr><th className="c-rk" title="Rank on the weighted score">Rank</th><th className="c-sys">Plant</th><th className="c-sc">Score</th>
-          {COLS.map((c, j) => <th key={c[0]} aria-sort={sort && sort[0] === j ? (sort[1] === 1 ? 'ascending' : 'descending') : 'none'}>
-            <button type="button" onClick={() => sortBy(j)}>{c[0]}<small>{c[1]}</small><span className="c-ar">{sort && sort[0] === j ? (sort[1] === 1 ? '▲' : '▼') : ''}</span></button></th>)}</tr></thead>
-        <tbody>{rows.map((id) => { const r = RES[id];
-          return <tr key={id} className={`${pick === id ? 'on' : ''}${r.excluded ? ' x' : ''}${id === M.rec ? ' rec' : ''}`} tabIndex={0} onClick={() => setPick(id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPick(id); } }}>
+  return (<div className="cp-grid" data-nounits>
+    <Pane wide t="All cooling systems" sub={`${WX.name} · usual operating load ${fmt(P.lf * 100)} % · lower is better in every column`} tip="Sort by any column. ✓ marks the best value among the applicable systems. Tick two or three systems for the side-by-side comparison; select a row to show that system in every view.">
+      <div className="cp-tscroll" tabIndex={0} role="region" aria-label="All cooling systems"><table className="cp-sched cp-cmpt">
+        <thead><tr><th className="c-ck"><span className="cp-vh">Side by side</span></th>
+          <th className="c-rk" aria-sort={sort && sort[0] === 'rank' ? (sort[1] === 1 ? 'ascending' : 'descending') : 'none'}><button type="button" onClick={() => sortBy('rank')}>Rank<span className="c-ar">{ar('rank')}</span></button></th>
+          <th className="c-sys">System</th>
+          {CMP.map((c) => { const uu = U(c); return <th key={c.k} aria-sort={sort && sort[0] === c.k ? (sort[1] === 1 ? 'ascending' : 'descending') : 'none'}>
+            <button type="button" onClick={() => sortBy(c.k)}>{c.l}<small>{uu.u}</small><span className="c-ar">{ar(c.k)}</span></button></th>; })}
+          <th className="c-lim">Design limitations</th></tr></thead>
+        <tbody>{rows.map((id) => { const r = RES[id], on = sel.includes(id);
+          return <tr key={id} className={`${pick === id ? 'on' : ''}${r.excluded ? ' x' : ''}`} onClick={() => setPick(id)}>
+            <td className="c-ck"><button type="button" className="cp-ck" aria-pressed={on} disabled={on && sel.length <= 2} onClick={(e) => { e.stopPropagation(); toggle(id); }} aria-label={`${on ? 'Remove' : 'Add'} ${M.pid[id]} ${r.o.short} ${on ? 'from' : 'to'} the side-by-side comparison`} title={on && sel.length <= 2 ? 'At least two systems are compared' : on ? 'Remove from side by side' : sel.length >= 3 ? 'Add (replaces the oldest of three)' : 'Add to side by side'}>{on ? '✓' : ''}</button></td>
             <td className="c-rk"><Rk M={M} id={id} plain /></td>
-            <td className="c-sys" title={r.o.name}><Pid M={M} id={id} />{r.o.short}{(fnOf[id] || []).map((k) => <sup key={k}>{k}</sup>)}</td>
-            <td className="c-sc">{r.excluded ? '–' : fmt(r.score, 1)}</td>
-            {COLS.map((c, j) => { const hi = !r.excluded && best[j] != null && c[2](r) <= best[j] * (1 + 1e-6) + 1e-9; return <td key={c[0]} className={hi ? 'best' : undefined}>{c[3](r)}</td>; })}</tr>; })}
+            <td className="c-sys" title={r.o.name}><Pid M={M} id={id} /><span className="c-snm">{SH[id]}</span>{id === M.rec && <span className="ss-tag t-rec">Rec</span>}{id === M.low && <span className="ss-tag t-low">Min E</span>}</td>
+            {CMP.map((c) => { const uu = U(c), b = isBest(c, r); return <td key={c.k} className={b ? 'best' : undefined}>{c.rng ? c.rng(r) : show(c, c.v(r), uu.f)}{b && <span className="c-best" title="Best among the applicable systems">✓</span>}</td>; })}
+            <td className={`c-lim${r.excluded ? ' bad' : ''}`}>{r.excluded ? r.excluded : fnOf[id] ? <>see note{fnOf[id].length > 1 ? 's' : ''} {fnOf[id].join(', ')}</> : '–'}</td></tr>; })}
         </tbody></table></div>
-      <ol className="cp-fn">{fns.map(([id, n, k]) => <li key={k} value={k} className={RES[id].excluded ? 'x' : ''}><b><Pid M={M} id={id} />{SH[id]}:</b> {n}</li>)}</ol>
-      <p className="cp-basis">Weather: {WX.name}{s ? `, ${s.station} (WMO ${s.wmo}), TMYx ${s.period}` : WX.synthetic ? ', approximate year from monthly normals' : ', uploaded weather file'} · {fmt(WX.T.length)} h · peak power and peak-day water at 100 % IT load · ASHRAE 90.1-2025, 90.4, AHRI 551/591 · model v2026.12</p>
+      {fns.length > 0 && <ol className="cp-fn">{fns.map(([id, n, k]) => <li key={k} value={k} className={RES[id].excluded ? 'x' : ''}><b><Pid M={M} id={id} />{SH[id]}:</b> {n}</li>)}</ol>}
+      <p className="cp-basis">Weather: {WX.name}{s ? `, ${s.station} (WMO ${s.wmo}), TMYx ${s.period}` : WX.synthetic ? ', approximate year from monthly normals' : ', uploaded weather file'} · {fmt(WX.T.length)} h · initial cost sorted and compared at the middle of its range · peak power and peak-day water at 100 % IT load · model v2026.12</p>
     </Pane>
-    <Pane wide t="Electricity against water" sub="annual · lower left uses less of both" tip="Each point is one plant, labelled with its plant ID (P1–P7). Plants that are not applicable are drawn hollow.">
+    <Pane wide t="Side by side" sub={`${sel.length} systems · differences against the baseline`} tip="Absolute and percentage differences against the baseline system. ▼ lower (better) and ▲ higher than the baseline; percentages are not shown where the baseline value is zero.">
+      <div className="cp-sbsb"><span className="cp-sbl">Baseline</span><span className="ws-seg cp-base" role="group" aria-label="Baseline system">{sel.map((id) => <button key={id} type="button" aria-pressed={base === id} onClick={() => setBase(id)}>{M.pid[id]}<span className="cp-bn"> {SH[id]}</span></button>)}</span></div>
+      <div className="cp-tscroll" tabIndex={0} role="region" aria-label="Side by side"><table className="cp-sbs">
+        <thead><tr><th className="c-m">Quantity</th>{sel.map((id) => <th key={id} className={id === base ? 'bl' : undefined}><span className="cp-sbh"><Pid M={M} id={id} /><span>{SH[id]}</span></span>
+          <small>{M.rank[id] ? `rank #${M.rank[id]}` : 'not applicable'}{id === M.rec ? ' · recommended' : ''}{id === M.low ? ' · lowest energy' : ''}{id === base ? ' · baseline' : ''}</small></th>)}</tr></thead>
+        <tbody>{SBS.map((c) => { const uu = U(c), bv = c.v(RES[base]);
+          return <tr key={c.k}><th className="c-m">{c.l}<small>{uu.u}</small></th>{sel.map((id) => { const r = RES[id], x = c.v(r), dx = x - bv, rel = Math.abs(bv) < 1e-9 ? null : (dx / bv) * 100, same = Math.abs(dx) <= Math.max(1e-9, Math.abs(bv) * 0.0005);
+            return <td key={id} className={id === base ? 'bl' : undefined}><b>{c.rng ? c.rng(r) : show(c, x, uu.f)}</b>
+              {id === base ? <small className="d">baseline</small> : same ? <small className="d">same</small>
+                : <small className={`d ${dx < 0 ? 'lo' : 'hi'}`}>{dx < 0 ? '▼' : '▲'} {dx > 0 ? '+' : '−'}{show(c, Math.abs(dx), uu.f)}{rel != null ? ` (${dx > 0 ? '+' : '−'}${fmt(Math.abs(rel), Math.abs(rel) < 10 ? 1 : 0)} %)` : ''}</small>}</td>; })}</tr>; })}
+          <tr><th className="c-m">Applicability</th>{sel.map((id) => { const r = RES[id], nn2 = notesOf(st, id).length; return <td key={id} className={`${id === base ? 'bl ' : ''}${r.excluded ? 's-bad' : ''}`}>{r.excluded ? r.excluded : nn2 ? `${nn2} engineering note${nn2 > 1 ? 's' : ''}` : 'no restrictions'}</td>; })}</tr>
+        </tbody></table></div>
+    </Pane>
+    <Pane wide t="Electricity against water" sub="annual · lower left uses less of both" tip="Each point is one system, labelled with its plant ID (P1–P7). Systems that are not applicable are drawn hollow.">
       <Scatter st={st} M={M} pick={pick} setPick={setPick} /></Pane>
   </div>);
 }
@@ -373,7 +441,7 @@ function Scatter({ st, M, pick, setPick }) {
   const sx0 = niceStep((x1 - x0) / 4 || 1), xa = Math.floor(x0 / sx0) * sx0, xb = Math.ceil(x1 / sx0) * sx0 + (x1 === x0 ? sx0 : 0), sy = niceStep(y1 / 3), yb = Math.ceil(y1 / sy) * sy;
   const H = 240, L = 58, R = 16, T = 24, B = 34, X = (v) => L + ((v - xa) / (xb - xa || 1)) * (w - L - R), Y = (v) => T + (1 - v / yb) * (H - T - B);
   const xt = []; for (let t = xa; t <= xb + 1e-9; t += sx0) xt.push(t); const yt = []; for (let t = 0; t <= yb + 1e-9; t += sy) yt.push(t);
-  return (<div className="cc" ref={ref} data-nounits>{w > 0 && <svg width={w} height={H} role="img" aria-label="Annual electricity against annual water, one point per plant">
+  return (<div className="cc" ref={ref} data-nounits>{w > 0 && <svg width={w} height={H} role="group" aria-label="Annual electricity against annual water, one point per plant">
     {xt.map((t) => <g key={'x' + t}><line x1={X(t)} x2={X(t)} y1={T} y2={H - B} className="cc-g" /><text x={X(t)} y={H - B + 15} textAnchor="middle" className="cc-t">{fmt(t, sx0 < 1 ? 1 : 0)}</text></g>)}
     {yt.map((t) => <g key={'y' + t}><line x1={L} x2={w - R} y1={Y(t)} y2={Y(t)} className="cc-g" /><text x={L - 6} y={Y(t) + 4} textAnchor="end" className="cc-t">{fmt(t, sy < 1 ? 1 : 0)}</text></g>)}
     <text x={(L + w - R) / 2} y={H - 4} textAnchor="middle" className="cc-t cc-u">Electricity, GWh/yr</text>
@@ -385,13 +453,22 @@ function Scatter({ st, M, pick, setPick }) {
 }
 
 // =====================================================================================================================
-// 5 · results panel: recommendation, ranking firmness, lowest energy, the selected plant's figures, ranking, trade-offs, warnings
-function ResultsPanel({ st, M, pick, setPick, narrow }) {
-  const { P, RES, RANK, SCEN, WX } = st, v = useVerdict(st), rec = M.rec ? RES[M.rec] : null, r = RES[pick], mlc = G('mlcLim')?.();
+// 5 · results panel: recommended system, the selected system's annual performance (against the recommendation when it is
+// another system), warnings and limits; scoring, sensitivity, alternatives, ranking and secondary figures in Technical details
+const dPct = (x, b) => (Math.abs(b) < 1e-9 ? (Math.abs(x) < 1e-9 ? 0 : null) : ((x - b) / b) * 100);
+function ResultsPanel({ st, M, pick, setPick, narrow, goCmp }) {
+  const { P, RES, RANK, SCEN, WX } = st, v = useVerdict(st), rec = M.rec ? RES[M.rec] : null, r = RES[pick], mlc = G('mlcLim')?.(), det = useRef(null);
+  useUnits(); const wu = UF('k m³/yr');
   const W = G('WEIGHTS') || [], wtxt = W.map((w) => `${w.l.replace(/ \(.*\)/, '')} ${w.v}`).join(' · ');
-  const tot = P.lcp + P.acp, pc = (x) => fmt(x * 100), notes = notesOf(st, pick), nm = (id) => SH[id];
-  const why = v ? Object.entries(v.flips).map(([id, labs]) => `${nm(id)} ranks first if ${labs.slice(0, 2).join(', or ')}${labs.length > 2 ? ` (+${labs.length - 2} more)` : ''}.`) : [];
+  const tot = P.lcp + P.acp, pc = (x) => fmt(x * 100), notes = notesOf(st, pick), nm = (id) => SH[id], same = !rec || pick === M.rec;
+  const why = v ? Object.entries(v.flips).map(([id, labs]) => `${M.pid[id]} ${nm(id)} ranks first if ${labs.slice(0, 2).join(', or ')}${labs.length > 2 ? ` (+${labs.length - 2} more)` : ''}.`) : [];
   const exp = (bid) => { const b = document.getElementById(bid); if (b && !b.disabled) b.click(); };
+  const openDet = () => { const d = det.current; if (!d) return; d.open = true; const sc = d.closest('.ws-resb'), m = narrow ? d.closest('.cpw-main') : sc;
+    requestAnimationFrame(() => { if (m) m.scrollTop += d.getBoundingClientRect().top - m.getBoundingClientRect().top - 8; d.querySelector('summary')?.focus({ preventScroll: true }); }); };
+  // difference against the recommended system (energy, water, cost, carbon), as text: never colour alone
+  const dv = (k, f, u, d) => { if (same || !rec) return null; const x = r[k], b = rec[k], p = dPct(x, b), dx = (x - b) * f;
+    if (Math.abs(x - b) <= Math.max(1e-9, Math.abs(b) * 0.0005)) return <small className="rp-d">same as {M.pid[M.rec]}</small>;
+    return <small className={`rp-d ${x < b ? 'lo' : 'hi'}`}>{x < b ? '▼' : '▲'} {p != null ? `${p > 0 ? '+' : '−'}${fmt(Math.abs(p), Math.abs(p) < 10 ? 1 : 0)} %` : `${dx > 0 ? '+' : '−'}${fmt(Math.abs(dx), d)} ${u}`} vs {M.pid[M.rec]}</small>; };
   return (
     <aside className="ws-res" aria-label="Engineering results">
       <div className="ws-ph"><h2>Results</h2><span className="ws-phs">{WX.name} · {fmt(P.Qd / 1000, P.Qd < 10000 ? 1 : 0)} MW</span>
@@ -404,46 +481,66 @@ function ResultsPanel({ st, M, pick, setPick, narrow }) {
         {tot <= 1.0001 && P.acp > P.acpIn + 1e-6 && <div className="cp-alert">Air loop raised to {pc(P.acp)} % so the two loops cover 100 % of the IT load.</div>}
 
         {rec && <>
-          <h3 className="ws-rh ws-rh0">Recommended plant<Tip label="About the recommendation" t={`Weighted score out of 100 over the applicable plants: ${wtxt}. Water counts double when TSE is limited. The lowest-energy plant is reported separately.`} /></h3>
-          <button type="button" className={`cp-rec${pick === M.rec ? ' on' : ''}`} onClick={() => setPick(M.rec)}>
-            {v && <span className={`cp-vst ${LVL[v.lvl][1]}`}>{LVL[v.lvl][0]}</span>}
-            <b>{rec.o.name}</b><span>Score {fmt(rec.score, 1)} / 100{v ? ` · ${fmt(v.gap, 1)} points ahead of ${nm(v.b)}` : ''}</span></button>
-          {v && <p className="cp-vtxt">{v.lvl === 'clear' ? `Stays first when any one priority counts 50 % more or less.` : v.lvl === 'lead' ? `Stays first within ±25 % on each priority. ${why.join(' ')}` : why.join(' ')}</p>}
-          <table className="ws-kv"><tbody>
-            <tr><th>Lowest annual electricity</th><td><button type="button" className="cp-lnk" onClick={() => setPick(M.low)}>{nm(M.low)}</button><small>{fmt(RES[M.low].E / 1000, 1)} GWh/yr{M.low === M.rec ? ' · also recommended' : ` · rank #${M.rank[M.low]}`}</small></td></tr>
-            {['limited', 'none'].map((w) => <tr key={w}><th>{M.WL[w]}</th><td>{SCEN[w] ? <button type="button" className="cp-lnk" onClick={() => setPick(SCEN[w])}>{nm(SCEN[w])}</button> : '–'}</td></tr>)}
-          </tbody></table></>}
+          <h3 className="ws-rh ws-rh0">Recommended system<Tip label="About the recommendation" t={`Weighted score out of 100 over the applicable systems: ${wtxt}. Water counts double when TSE is limited. The lowest-energy system is reported separately. Scoring, sensitivity and alternatives: Technical details.`} /></h3>
+          <button type="button" className={`cp-rec${same ? ' on' : ''}`} onClick={() => setPick(M.rec)} >
+            <span className="rp-l1"><span className="cp-vh">Recommended system: </span><Pid M={M} id={M.rec} /><b>{nm(M.rec)}</b>{v && <span className={`cp-vst ${LVL[v.lvl][1]}`}>{LVL[v.lvl][0]}</span>}</span>
+            <span className="rp-l2">Rank #1 of {RANK.length} · score {fmt(rec.score, 1)} / 100{v ? ` · ${fmt(v.gap, 1)} points ahead of ${M.pid[v.b]}` : ''}</span></button>
+          {v && v.lvl === 'close' && <p className="cp-vtxt"><b>Close ranking.</b> {why.join(' ')}</p>}
+          {M.low && M.low !== M.rec && <p className="rp-low">Lowest energy: <button type="button" className="cp-lnk" onClick={() => setPick(M.low)}>{M.pid[M.low]} {nm(M.low)}</button> · {fmt(RES[M.low].E / 1000, 1)} GWh/yr · rank #{M.rank[M.low]}</p>}
+        </>}
 
-        <h3 className="ws-rh">Selected plant<span><Pid M={M} id={pick} />{r.excluded ? 'not applicable' : `rank #${M.rank[pick]} of ${RANK.length}`}{pick === M.rec ? ' · recommended' : pick === M.low ? ' · lowest energy' : ''}</span></h3>
-        <p className="cp-selnm">{r.o.name}</p>
+        <h3 className="ws-rh">{same ? 'Annual performance' : 'Selected system'}{same && rec ? <span>{M.pid[M.rec]} · recommended</span> : null}</h3>
+        {!same && <p className="cp-selnm"><Pid M={M} id={pick} /><b>{r.o.short}</b><span>{r.excluded ? 'not applicable' : `rank #${M.rank[pick]} of ${RANK.length}`}{pick === M.low ? ' · lowest energy' : ''}</span></p>}
         {r.excluded && <div className="cp-alert a-bad"><b>Not applicable</b>{r.excluded}</div>}
         <table className="ws-kv cp-kpi"><tbody>
-          <tr><th>Annual cooling electricity</th><td>{fmt(r.E / 1000, 1)} GWh/yr</td></tr>
-          <tr><th>Annual pPUE (cooling)</th><td>{r.ppue.toFixed(3)}</td></tr>
-          <tr><th>Peak electrical power<small>100 % IT load</small></th><td>{fmt(r.peak / 1000, 2)} MW</td></tr>
-          <tr><th>Water<small>WUE {r.W < 1 ? '0' : r.wue.toFixed(2)} L/kWh</small></th><td>{r.W < 1 ? '0' : `${fmt(r.W / 1000)} k m³/yr`}</td></tr>
-          <tr><th>Peak-day water</th><td>{r.Wday < 1 ? '0' : `${fmt(r.Wday)} m³/day`}</td></tr>
-          <tr><th>Running cost</th><td>{fmt(r.run / 1e6, 2)} M$/yr</td></tr>
-          <tr><th>Initial cost<small>estimate</small></th><td>{fmt(r.capLo / 1e6, 1)}–{fmt(r.capHi / 1e6, 1)} M$</td></tr>
-          <tr><th>CO₂ emissions</th><td>{fmt(r.co2 / 1000, 1)} kt/yr</td></tr>
-          <tr><th>ASHRAE 90.4 MLC<small>{mlc != null ? `max ${mlc.toFixed(2)}` : 'no climate zone: not checked'}</small></th><td className={mlc != null && r.mlc > mlc ? 's-bad' : undefined}>{r.mlc.toFixed(3)}{mlc != null ? (r.mlc <= mlc ? ' ✓' : ' ✕') : ''}</td></tr>
+          <tr><th>Electricity</th><td>{fmt(r.E / 1000, 1)} GWh/yr{dv('E', 1 / 1000, 'GWh/yr', 1)}</td></tr>
+          <tr><th>pPUE<small>cooling, annual</small></th><td>{r.ppue.toFixed(3)}</td></tr>
+          <tr><th>Water</th><td data-nounits>{r.W < 1 ? '0' : `${fmt((r.W / 1000) * wu.f, dec((r.W / 1000) * wu.f))} ${wu.u}`}{dv('W', 1 / 1000, 'k m³/yr', 0)}</td></tr>
+          <tr><th>Operating cost</th><td>{fmt(r.run / 1e6, 2)} M$/yr{dv('run', 1 / 1e6, 'M$/yr', 2)}</td></tr>
+          <tr><th>CO₂ emissions</th><td>{fmt(r.co2 / 1000, 1)} kt/yr{dv('co2', 1 / 1000, 'kt/yr', 1)}</td></tr>
+          <tr className="rp-gap"><th>Peak power<small>100 % IT load</small></th><td>{fmt(r.peak / 1000, 2)} MW</td></tr>
+          <tr><th>Estimated CAPEX</th><td>{fmt(r.capLo / 1e6, 1)}–{fmt(r.capHi / 1e6, 1)} M$</td></tr>
         </tbody></table>
+        {notes.length > 0 && <><h3 className="ws-rh">Warnings and limits<span>{notes.length}</span></h3><ul className="cp-warns">{notes.map((n) => <li key={n}>{n}</li>)}</ul></>}
 
-        <h3 className="ws-rh">Weighted ranking<span>rank · plant ID · score / 100</span></h3>
-        <ol className="cp-rank">{M.order.map((id) => { const x = RES[id];
-          return <li key={id}><button type="button" aria-pressed={pick === id} className={x.excluded ? 'x' : ''} onClick={() => setPick(id)} title={x.o.name}>
-            <Rk M={M} id={id} plain /><Pid M={M} id={id} /><span className="cp-rn">{SH[id]}</span>
-            {x.excluded ? <span className="cp-rx">{x.excluded}</span> : <><span className="cp-rb"><i style={{ width: `${Math.max(2, x.score)}%` }} /></span><span className="cp-rv">{fmt(x.score, 1)}</span></>}</button></li>; })}</ol>
+        <div className="rp-links">
+          <button type="button" onClick={goCmp}>Compare all systems<span aria-hidden="true">→</span></button>
+          <button type="button" onClick={openDet}>Technical details<span aria-hidden="true">→</span></button>
+        </div>
 
-        {v && <><h3 className="ws-rh">Trade-offs<span>rank #1 {nm(v.a)} against rank #2 {nm(v.b)}</span></h3>
-          <table className="ws-kv cp-trade"><tbody>{v.diff.map(([l, d]) => <tr key={l}><th>{l}</th><td className={d == null ? 's-warn' : d < -0.5 ? 's-good' : d > 0.5 ? 's-warn' : undefined}>{pctTxt(d)}</td></tr>)}</tbody></table></>}
-
-        <h3 className="ws-rh">Warnings<span>{notes.length ? `${notes.length} for ${nm(pick)}` : `none for ${nm(pick)}`}</span></h3>
-        {notes.length > 0 ? <ul className="cp-warns">{notes.map((n) => <li key={n}>{n}</li>)}</ul> : <p className="cp-ok">No warnings for the selected plant.</p>}
+        <details className="rp-det" ref={det}>
+          <summary>Technical details<small>scoring, sensitivity, alternatives, ranking</small></summary>
+          <h4>Scoring</h4>
+          <p className="rp-p">Weighted score out of 100 over the applicable systems. Weights: {wtxt}; water counts double when TSE is limited.</p>
+          {v && <><h4>Recommendation sensitivity</h4>
+            <p className="rp-p"><span className={`cp-vst ${LVL[v.lvl][1]}`}>{LVL[v.lvl][0]}</span> {v.lvl === 'clear' ? `${M.pid[v.a]} stays first when any one priority counts 50 % more or less.` : v.lvl === 'lead' ? `${M.pid[v.a]} stays first within ±25 % on each priority. ${why.join(' ')}` : why.join(' ')}</p></>}
+          {rec && <><h4>Alternative recommendations</h4>
+            <table className="ws-kv"><tbody>
+              <tr><th>{M.WL.plenty}</th><td>{SCEN.plenty ? <button type="button" className="cp-lnk" onClick={() => setPick(SCEN.plenty)}>{M.pid[SCEN.plenty]} {nm(SCEN.plenty)}</button> : '–'}</td></tr>
+              {['limited', 'none'].map((w) => <tr key={w}><th>{M.WL[w]}</th><td>{SCEN[w] ? <button type="button" className="cp-lnk" onClick={() => setPick(SCEN[w])}>{M.pid[SCEN[w]]} {nm(SCEN[w])}</button> : '–'}</td></tr>)}
+              <tr><th>Lowest annual electricity</th><td><button type="button" className="cp-lnk" onClick={() => setPick(M.low)}>{M.pid[M.low]} {nm(M.low)}</button><small>{fmt(RES[M.low].E / 1000, 1)} GWh/yr{M.low === M.rec ? ' · also recommended' : ` · rank #${M.rank[M.low]}`}</small></td></tr>
+            </tbody></table></>}
+          <h4>Weighted ranking<span>rank · plant ID · score / 100</span></h4>
+          <ol className="cp-rank">{M.order.map((id) => { const x = RES[id];
+            return <li key={id}><button type="button" aria-pressed={pick === id} className={x.excluded ? 'x' : ''} onClick={() => setPick(id)} title={x.o.name}>
+              <Rk M={M} id={id} plain /><Pid M={M} id={id} /><span className="cp-rn">{SH[id]}</span>
+              {x.excluded ? <span className="cp-rx">{x.excluded}</span> : <><span className="cp-rb"><i style={{ width: `${Math.max(2, x.score)}%` }} /></span><span className="cp-rv">{fmt(x.score, 1)}</span></>}</button></li>; })}</ol>
+          {v && <><h4>Trade-offs<span>rank #1 {M.pid[v.a]} against rank #2 {M.pid[v.b]}</span></h4>
+            <table className="ws-kv cp-trade"><tbody>{v.diff.map(([l, d]) => <tr key={l}><th>{l}</th><td className={d == null ? 's-warn' : d < -0.5 ? 's-good' : d > 0.5 ? 's-warn' : undefined}>{pctTxt(d)}</td></tr>)}</tbody></table></>}
+          <h4>Selected system: secondary figures<span>{M.pid[pick]}</span></h4>
+          <table className="ws-kv"><tbody>
+            <tr><th>Peak-day water<small>100 % IT load</small></th><td>{r.Wday < 1 ? '0' : `${fmt(r.Wday)} m³/day`}</td></tr>
+            <tr><th>WUE</th><td>{r.W < 1 ? '0' : r.wue.toFixed(2)} L/kWh</td></tr>
+            <tr><th>ASHRAE 90.4 MLC<small>{mlc != null ? `max ${mlc.toFixed(2)}` : 'no climate zone: not checked'}</small></th><td className={mlc != null && r.mlc > mlc ? 's-bad' : undefined}>{r.mlc.toFixed(3)}{mlc != null ? (r.mlc <= mlc ? ' ✓ meets' : ' ✕ exceeds') : ''}</td></tr>
+            <tr><th>Score</th><td>{r.excluded ? 'not ranked' : `${fmt(r.score, 1)} / 100`}</td></tr>
+          </tbody></table>
+          <p className="rp-p">Monthly and hourly figures, equipment, the design basis and diagnostics: the console below the viewport and the detailed engineering report.</p>
+        </details>
       </div>
       <div className="ws-resf">
-        <button type="button" className="ws-expb" onClick={() => exp('xpdf')}>PDF report</button>
-        <button type="button" className="ws-expb s" onClick={() => exp('xport')}>Excel tables</button>
+        <button type="button" className="ws-expb" onClick={() => exp('xexec')} title="Executive summary PDF, 2 pages">Summary PDF</button>
+        <button type="button" className="ws-expb s" onClick={() => exp('xpdf')} title="Detailed engineering report PDF">Report PDF</button>
+        <button type="button" className="ws-expb s" onClick={() => exp('xport')} title="Excel workbook .xlsx">Excel</button>
       </div>
     </aside>);
 }
@@ -481,7 +578,7 @@ function FullTable({ st, M, pick }) {
     ['Water', 'm³/yr', (r) => fmt(r.W)], ['Peak day water', 'm³/day', (r) => fmt(r.Wday)], ['CO₂', 't/yr', (r) => fmt(r.co2)], ['Running cost', 'k$/yr', (r) => fmt(r.run / 1e3)], ['Initial cost', 'M$', (r) => `${fmt(r.capLo / 1e6, 1)}–${fmt(r.capHi / 1e6, 1)}`],
     ['Payback', 'vs air-cooled', (r) => (pay ? pay(r).txt : '–')], ['Chillers', 'MWh/yr', (r) => fmt(r.Ec)], ['Heat-rejection fans', 'MWh/yr', (r) => fmt(r.Ef)], ['Pumps', 'MWh/yr', (r) => fmt(r.Ep)], ['CDU pumps + fan walls', 'MWh/yr', (r) => fmt(r.Et)],
     ['CO₂ electricity', 't/yr', (r) => fmt(r.co2E)], ['CO₂ water', 't/yr', (r) => fmt(r.co2W)], ['CO₂ refrigerant', 't/yr', (r) => fmt(r.co2R)]];
-  return (<div className="cp-tscroll"><table className="ws-tab cp-full"><thead><tr><th>Rank</th><th>ID</th><th>Plant</th>{cols.map((c) => <th key={c[0]}>{c[0]}<small>{c[1]}</small></th>)}<th>Status</th></tr></thead>
+  return (<div className="cp-tscroll" tabIndex={0} role="region" aria-label="Results table"><table className="ws-tab cp-full"><thead><tr><th>Rank</th><th>ID</th><th>Plant</th>{cols.map((c) => <th key={c[0]}>{c[0]}<small>{c[1]}</small></th>)}<th>Status</th></tr></thead>
     <tbody>{M.order.map((id) => { const r = RES[id]; return <tr key={id} className={pick === id ? 'on' : undefined}><td>{M.rank[id] ? `#${M.rank[id]}` : '–'}</td><td>{M.pid[id]}</td><td className="c-sys">{r.o.name}</td>{cols.map((c) => <td key={c[0]}>{c[2](r)}</td>)}<td>{r.excluded || 'applicable'}</td></tr>; })}</tbody></table></div>);
 }
 

@@ -55,11 +55,12 @@ const chev = '<svg class="ws-dd" viewBox="0 0 10 10" aria-hidden="true"><path d=
     <div class="ws-brand"><a href="/" class="cp-bfull">Othman Energy Lab</a><a href="/" class="cp-bshort" aria-label="Othman Energy Lab home">OEL</a><i aria-hidden="true"></i><span>Cooling Plant Selector</span></div>
     <nav class="ws-hnav" aria-label="Application">
       <span class="ws-menu" id="cpHelp">
-        <button type="button" class="ws-mb cp-help" aria-haspopup="menu" aria-expanded="false"><span class="cp-mtxt">Help</span><svg class="cp-burger" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+        <button type="button" class="ws-mb cp-help" aria-label="Help" aria-haspopup="menu" aria-expanded="false"><span class="cp-mtxt">Help</span><svg class="cp-burger" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
         <span class="ws-pop r" role="menu" hidden>
           <span class="ws-mh cp-monly">Export</span>
-          <button type="button" role="menuitem" class="cp-monly" data-click="xpdf">PDF report <em>print-ready</em></button>
-          <button type="button" role="menuitem" class="cp-monly" data-click="xport">Excel tables <em>.xlsx</em></button>
+          <button type="button" role="menuitem" class="cp-monly" data-click="xexec">Executive summary <em>PDF · 2 pages</em></button>
+          <button type="button" role="menuitem" class="cp-monly" data-click="xpdf">Detailed engineering report <em>PDF</em></button>
+          <button type="button" role="menuitem" class="cp-monly" data-click="xport">Excel workbook <em>.xlsx</em></button>
           <hr class="cp-monly">
           <a role="menuitem" href="../../articles/how-to-use-cooling-plant-selector/">How to use the Cooling Plant Selector <em>article</em></a>
           <a role="menuitem" href="#doc" data-doc>Method and documentation</a>
@@ -80,11 +81,11 @@ const chev = '<svg class="ws-dd" viewBox="0 0 10 10" aria-hidden="true"><path d=
 
   <!-- 2 · toolbar: location, input level, units, status, export, run -->
   <div class="ws-tb" id="cptb">
-    <span class="cp-loc"><label class="ws-tl cp-loclbl" for="city">City</label><select id="city" class="ws-sel cp-city"></select><button type="button" class="ws-mb cp-wxf" id="cpWxf" hidden title="Uploaded weather file: change it in Site and weather"><span class="ws-tl">Weather file</span><b></b></button></span>
+    <span class="cp-loc"><label class="ws-tl cp-loclbl" for="city">City</label><select id="city" class="ws-sel cp-city" aria-label="City"></select><button type="button" class="ws-mb cp-wxf" id="cpWxf" hidden title="Uploaded weather file: change it in Site and weather"><span class="ws-tl">Weather file</span><b></b></button></span>
     <span class="cp-modes" id="cpModes"><span class="ws-seg imode" role="group" aria-label="Input detail"><button type="button" id="modeQ" aria-pressed="true">Quick</button><button type="button" id="modeA" aria-pressed="false">Advanced</button></span><span data-units-here></span></span>
     <button type="button" class="ws-status s-run" id="cpStatus" disabled aria-live="polite"><i aria-hidden="true"></i><b>Loading weather year</b><span></span></button>
     <span class="ws-sp"></span>
-    <span class="rptwrap ws-menu"><button type="button" class="ws-mb rptbtn" id="rptBtn" aria-haspopup="menu" aria-expanded="false">Export<Fragment set:html={chev} /></button><span class="rptmenu ws-pop r" id="rptMenu" role="menu" hidden><span class="ws-mh">Engineering report</span><button type="button" role="menuitem" id="xpdf" title="Open a print-ready report and save it as PDF">PDF report <em>print-ready</em></button><button type="button" role="menuitem" id="xport" title="Download every results table as an Excel workbook">Excel tables <em>.xlsx</em></button></span></span>
+    <span class="rptwrap ws-menu"><button type="button" class="ws-mb rptbtn" id="rptBtn" aria-haspopup="menu" aria-expanded="false">Export<Fragment set:html={chev} /></button><span class="rptmenu ws-pop r" id="rptMenu" role="menu" hidden><span class="ws-mh">Reports</span><button type="button" role="menuitem" id="xexec" data-export="pdf-summary" title="Two-page summary for clients and design teams, print-ready (save as PDF)">Executive summary <em>PDF · 2 pages</em></button><button type="button" role="menuitem" id="xpdf" title="Full engineering report, print-ready (save as PDF)">Detailed engineering report <em>PDF</em></button><button type="button" role="menuitem" id="xport" title="Download every input and results table as an Excel workbook">Excel workbook <em>.xlsx</em></button></span></span>
     <button type="button" class="ws-run runb" id="runSim"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2v12l10-6z"/></svg>Run</button>
   </div>
 
@@ -321,7 +322,7 @@ const chev = '<svg class="ws-dd" viewBox="0 0 10 10" aria-hidden="true"><path d=
   <!-- phones and tablets: workspaces -->
   <nav class="m-nav" aria-label="Workspaces">
     <button type="button" data-mtab="setup"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M21.2 12h-2.6M5.4 12H2.8M18.5 5.5l-1.8 1.8M7.3 16.7l-1.8 1.8M18.5 18.5l-1.8-1.8M7.3 7.3 5.5 5.5"/><circle cx="12" cy="12" r="6.4"/></svg><span>Setup</span></button>
-    <button type="button" data-mtab="compare" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12.5"/><path d="M9 20.5h6M12 16.5v4M6.5 12.5l3-3 3 2 5-4.5"/></svg><span>Compare</span></button>
+    <button type="button" data-mtab="compare" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12.5"/><path d="M9 20.5h6M12 16.5v4M6.5 12.5l3-3 3 2 5-4.5"/></svg><span>View</span></button>
     <button type="button" data-mtab="results"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V13M10 20V8M15 20v-9M20 20V4M3 20.5h18"/></svg><span>Results</span></button>
   </nav>
 </div>
@@ -438,7 +439,17 @@ const chev = '<svg class="ws-dd" viewBox="0 0 10 10" aria-hidden="true"><path d=
 <script is:inline src="js/systems.js"></script>
 <script is:inline src="../../shared/js/export.js"></script>
 <script is:inline src="js/app.js"></script>
-<script is:inline src="js/report.js"></script>
+<script is:inline>
+// PDF reports (report.js) load on demand: when the Export menu is first pointed at or opened, or at the first export. The report
+// window opens inside the click (pop-up blockers allow it) and is filled once the script is in.
+(function(){ var p=null, load=function(){ return p||(p=new Promise(function(ok,no){ var s=document.createElement('script'); s.src='js/report.js'; s.onload=ok; s.onerror=function(){ p=null; no(); }; document.body.appendChild(s); })); };
+  var go=function(kind){ return function(){ if(!window.RES) return; var w=window.open('','_blank'); if(!w){ alert('Allow pop-ups for this site to open the PDF report.'); return; }
+    load().then(function(){ openDoc(kind==='exec'?buildExec:buildReport,w); },function(){ w.close(); alert('The report could not load. Check the connection and try again.'); }); }; };
+  var x=document.getElementById('xpdf'), e=document.getElementById('xexec'), r=document.getElementById('rptBtn');
+  if(x) x.onclick=go('det'); if(e) e.onclick=go('exec');
+  if(r){ r.addEventListener('pointerenter',load,{once:true}); r.addEventListener('focus',load,{once:true}); r.addEventListener('click',load,{once:true}); }
+})();
+</script>
 <script is:inline src="js/workspace.js"></script>
 </body>
 </html>

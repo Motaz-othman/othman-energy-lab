@@ -48,3 +48,58 @@ html .bm-box td:first-child{white-space:normal}
 .bm-tip b{display:block;color:#6fc3ff}
 @media (prefers-reduced-motion:reduce){.bm-mv,.bm-blades,.bm-imp,.bm-spray,.bm-vap path{animation:none}}
 @media (max-width:900px){.bm-graphic svg{min-width:0}.bm-graphic{order:-1}.bm{grid-template-columns:1fr}.bm-side{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}}
+/* ---------- workspace mode (Cooling Plant Selector): drawing only, values on it, details on demand ---------- */
+.bm.bm-ws{display:block;padding:0;background:transparent}
+.bm-ws .bm-graphic{border:1px solid #1d2126;overflow:hidden}
+.bm-ws .bm-graphic svg{min-width:0;max-width:none}
+/* flow: segments a fixed size on screen (widths set per zoom), white on a dark casing, moving along the running pipes only */
+.bm-ws .bm-mvc{fill:none;stroke:#0b0f14;stroke-opacity:.55;stroke-linecap:round;stroke-dasharray:var(--fd);animation:bm-mv2 .62s linear infinite;pointer-events:none}
+.bm-ws .bm-mv2{fill:none;stroke:#fff;stroke-linecap:round;stroke-dasharray:var(--fd);animation:bm-mv2 .62s linear infinite;pointer-events:none}
+@keyframes bm-mv2{to{stroke-dashoffset:var(--fo)}}
+.bm-ws .bm-idle .bm-p{opacity:.5}
+.bm-ws .bm-chv{stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.bm-ws.bm-still .bm-blades,.bm-ws.bm-still .bm-imp,.bm-ws.bm-still .bm-spray,.bm-ws.bm-still .bm-vap path{animation:none}
+/* text keeps a minimum size on screen when the drawing is fitted small (scaled with the zoom factor, capped) */
+.bm-ws svg{--ts:clamp(1,calc(var(--k) / 1.7),1.12)}
+.bm-ws .bm-lbl{font-size:calc(13px * var(--ts))}
+.bm-ws .bm-tmp{font-size:calc(13px * var(--ts))}
+.bm-ws .bm-sm{font-size:calc(12px * var(--ts))}
+.bm-ws .bm-val{font-size:calc(12.5px * var(--ts));font-weight:600;paint-order:stroke;stroke:#14181c;stroke-width:3.4px;stroke-linejoin:round}
+.bm-ws .bm-val.e{font-weight:500}
+.bm-ws .bm-mode{fill:#bfe7ff;font-size:12px;font-weight:700;letter-spacing:.06em}
+.bm-ws .bm-zone{font-size:calc(11px * var(--ts))}
+.bm-ws .bm-hot{fill:transparent;cursor:pointer;outline:none}
+.bm-ws .bm-hot:hover,.bm-ws .bm-hot:focus-visible{fill:rgba(111,195,255,.08);stroke:#6fc3ff;stroke-width:calc(1.4px * var(--k));stroke-dasharray:calc(5px * var(--k)) calc(4px * var(--k))}
+/* legend and zoom: one bar under the drawing (nothing covers the values) */
+.bm-ws .bm-bar{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding-top:6px}
+.bm-ws .bm-bar .bm-key{flex:1;padding:0}
+.bm-ws .bm-zbr{display:inline-flex;margin-left:auto;background:#1b2027;border:1px solid #4a5560}
+.bm-ws .bm-zbr button{min-width:34px;height:32px;padding:0 9px;border:0;border-left:1px solid #4a5560;background:#262d35;color:#fff;font:inherit;font-weight:600;cursor:pointer}
+.bm-ws .bm-zbr button:first-child{border-left:0}
+.bm-ws .bm-zbr button:disabled{opacity:.38;cursor:default}
+.bm-ws .bm-zbr output{min-width:50px;padding:0 4px;border:0;background:#1b2027;display:inline-flex;align-items:center;justify-content:center;font-size:12px}
+.bm-ws .bm-key{display:flex;flex-wrap:wrap;gap:4px 14px;padding:6px 2px 0;font-size:11.5px;color:#aab4c0}
+.bm-ws .bm-key i{display:inline-block;margin-right:5px;vertical-align:middle}
+.bm-ws .bm-key .k-on,.bm-ws .bm-key .k-off{width:9px;height:9px;border-radius:50%;border:1.5px solid #d0d5db}
+.bm-ws .bm-key .k-on{background:#2ecc57}.bm-ws .bm-key .k-off{background:#9aa3ad}
+.bm-ws .bm-key .k-flow{width:18px;height:4px;background:repeating-linear-gradient(90deg,#fff 0 5px,transparent 5px 9px),#2f7bd8}
+.bm-ws .bm-key .k-idle{width:18px;height:3px;background:#6b737c;opacity:.6}
+/* equipment details: a compact card at the item */
+.bm-ws .bm-pop{position:absolute;z-index:6;background:#0f1b2d;border:1px solid #6fc3ff;box-shadow:0 6px 18px rgba(0,0,0,.45);color:#fff;font-size:12px}
+.bm-ws .bm-poph{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 4px 5px 9px;border-bottom:1px solid #2c4561}
+.bm-ws .bm-poph b{color:#9fd6ff;font-size:12px}
+.bm-ws .bm-poph button{width:28px;height:28px;border:0;background:transparent;color:#cfe3f5;font-size:18px;line-height:1;cursor:pointer}
+.bm-ws .bm-pop table{width:100%;border-collapse:collapse}
+html .bm-ws .bm-pop td{background:transparent!important;color:#e8eef5!important;padding:3px 9px;border-top:1px solid #1f3149;white-space:nowrap}
+html .bm-ws .bm-pop td:last-child{text-align:right;font-weight:600}
+html .bm-ws .bm-pop td:first-child{white-space:normal}
+/* technical details: every operating value, collapsed under the drawing */
+.bm-ws .bm-det{margin-top:8px;border:1px solid #344051;background:#1f2731}
+.bm-ws .bm-det>summary{display:flex;align-items:baseline;gap:10px;min-height:38px;padding:9px 12px;cursor:pointer;color:#e6ebf1;font-size:12.5px;font-weight:600;list-style:none}
+.bm-ws .bm-det>summary::-webkit-details-marker{display:none}
+.bm-ws .bm-det>summary::before{content:"";width:7px;height:7px;border-right:1.6px solid #9fb0c3;border-bottom:1.6px solid #9fb0c3;transform:rotate(-45deg);margin-right:2px;align-self:center;transition:transform .15s}
+.bm-ws .bm-det[open]>summary::before{transform:rotate(45deg)}
+.bm-ws .bm-det>summary small{font-weight:400;color:#98a5b5;font-size:11.5px}
+.bm-ws .bm-det .bm-side{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;padding:0 10px 10px}
+/* reduced motion: the workspace never starts the flow by itself; the user may still start it (Fluid flow) */
+@media (prefers-reduced-motion:reduce){.bm-ws .bm-mv2,.bm-ws .bm-mvc{animation:bm-mv2 .62s linear infinite!important}}   /* only after the user pressed Fluid flow: the moving lines exist only then */
