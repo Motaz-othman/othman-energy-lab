@@ -143,7 +143,7 @@ function secOfProblem(p) {
 }
 /** Calculated (read-only) value row. */
 function CalcR({ label, value, unit, tip }) {
-  return <div className="af-r af-calc"><span className="af-lbl">{label}{tip ? <Tip k={label} t={tip} /> : <Tip k={label} />}</span><b>{value}</b><span className="af-u">{unit}</span></div>;
+  return <div className="af-r af-calc"><span className="af-lbl"><span className="af-lt" title={label}>{label}</span>{tip ? <Tip k={label} t={tip} /> : <Tip k={label} />}</span><b>{value}</b><span className="af-u">{unit}</span></div>;
 }
 function wasmUrl() { return new URL('../../airflow/ffd.wasm', location.href).href; }
 let wasmP = null;   // one download of the solver: warms the cache the worker loads from and gives the build hash
@@ -286,7 +286,7 @@ export default function AirflowSim() {
   }, [scen, act, mode, sys, lvl, mTab, runs, view, fld, zCut, meta, exportsLog, cmp, allowFine, flowBasis, level, gridChosen, margins]);
   const resetExample = () => {   // explicit reset: example inputs and its precomputed results (asks before replacing own inputs)
     if (JSON.stringify(inp) !== JSON.stringify(DEFAULT_INPUT) && !window.confirm(`Replace the inputs of S${scen.indexOf(cur) + 1} ${cur.name} with the worked example?`)) return false;
-    setInp(DEFAULT_INPUT); setMode('quick'); showExample(); return true;
+    setInp(DEFAULT_INPUT); setMode('quick'); setCancelled(false); showExample(); return true;   // a cancelled run is not the state shown any more
   };
   useEffect(() => { const f = () => { if (!document.fullscreenElement) setVmax(false); }; document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f); }, []);
   const [lay, setLay] = useState(LAY0), layLoaded = useRef(false);
@@ -1737,7 +1737,7 @@ function ReportMeta({ meta, setMeta, startOpen }) {
     </div></details>;
 }
 function MultiInt({ label, sep, items }) {
-  return <div className="af-r af-multi"><span className="af-lbl">{label}<Tip k={label} /></span>
+  return <div className="af-r af-multi"><span className="af-lbl"><span className="af-lt" title={label}>{label}</span><Tip k={label} /></span>
     <span className="af-boxes n2">{items.map(([id, v, on, aria, min], n) => <Fragment key={id}>{n > 0 && <i>{sep}</i>}<IntIn id={id} v={v} on={on} min={min} aria={aria} /></Fragment>)}</span>
     <span className="af-u" /></div>;
 }

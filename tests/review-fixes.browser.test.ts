@@ -391,6 +391,8 @@ describe.skipIf(!READY)('review corrections in the browser', () => {
     // ---- export menu
     await step('Export menu', 'Executive summary (PDF)', 'report opens', async () => { expect(await pop(() => item('Export', 'Executive summary'), 'Summary of findings')).toContain('Summary of findings'); });
     await step('Export menu', 'Full technical report (PDF)', 'report opens with the appendices', async () => { expect(await pop(() => item('Export', 'Full technical report'), 'Appendix')).toContain('Appendix A'); });
+    await step('Export menu', 'Inputs and boundary conditions (CSV)', 'downloads .csv', async () => { expect(await down(() => page.click('.ws-tb .ws-mb:has-text("Export")').then(() => page.click('.ws-pop button[data-export="csv"]')))).toMatch(/\.csv$/); });
+    await step('Export menu', 'Results workbook (Excel)', 'downloads .xlsx', async () => { expect(await down(() => page.click('.ws-tb .ws-mb:has-text("Export")').then(() => page.click('.ws-pop button#xport')))).toMatch(/\.xlsx$/); });
     await step('Export menu', 'Geometry (STL)', 'downloads .stl', async () => { expect(await down(() => item('Export', 'Geometry'))).toMatch(/\.stl$/); });
     await step('Export menu', 'Project (JSON)', 'downloads .json', async () => { expect(await down(() => page.click('.ws-tb .ws-mb:has-text("Export")').then(() => page.click('.ws-pop button[data-export="json"]')))).toMatch(/\.json$/); });
     await step('Export menu', 'OpenFOAM case', 'downloads the case .zip after the consistency check', async () => { expect(await down(() => page.click('.ws-tb .ws-mb:has-text("Export")').then(() => page.click('.ws-pop button[data-export="openfoam"]')))).toMatch(/\.zip$/); });

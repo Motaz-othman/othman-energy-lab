@@ -333,3 +333,7 @@
 .af-m .m-lvb .m-gw { display: none; }
 .af-m .m-res .ws-englh { font-size: 15px; }
 .af-m .m-res .ws-engl { font-size: 14.5px; }
+
+/* phone full screen: the bars are hidden (display: none, out of the grid), so the body is placed in its own row explicitly;
+   auto-placement would put it in the first, zero-height row and clip the visualization and the Exit button */
+.af-ws.af-m.vmax > .m-body { grid-row: 4; }
