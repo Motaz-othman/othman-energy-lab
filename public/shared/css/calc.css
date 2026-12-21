@@ -1,14 +1,15 @@
 /* Simple calculators (body.calc): the home page's light look (Manrope, white cards, navy text, turquoise accent) in two columns,
    inputs on the left and a few results on the right; one column on phones (inputs above results).
    Used by the straightforward sizing tools; the engineering workspaces (airflow, cooling plant) keep their own styling.
-   Light only: scripts/site-chrome.mjs marks these pages data-theme="light" and loads Manrope. */
-body.calc{
+   Light only: scripts/site-chrome.mjs marks these pages data-theme="light" and loads Manrope.
+   body.oel-light takes only the colours and type (the Duct Sizing Calculator keeps its own classic calculator window). */
+body.calc,body.oel-light{
   --font:Manrope,"Manrope Fallback","Manrope Fallback R","Segoe UI",Arial,sans-serif; --cond:var(--font); --mono:var(--font);
   --bg:#f4f8f9; --surface:#fff; --border:#d5dfe4; --line2:#bccdd0; --text:#0b2539; --text2:#445e71; --muted:#5d7383;
   --brand:#007171; --brand-ink:#006262; --tint:#eaf7f6; --accent:#007171; --navy:#071624; --navy2:#102b3e;
   --good:#18794e; --warn:#8a5300; --bad:#b42318; color-scheme:light;
 }
-body.calc{background:var(--bg);color:var(--text);font-family:var(--font)}
+body.calc,body.oel-light{background:var(--bg);color:var(--text);font-family:var(--font)}
 .calc-main{width:min(1120px,100% - 40px);margin:0 auto;padding:32px 0 40px}
 
 /* head: title, one line, units */

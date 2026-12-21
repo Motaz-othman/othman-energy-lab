@@ -33,24 +33,29 @@ const ld = {"@context":"https://schema.org","@graph":[
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="../../shared/css/base.css">
 <link rel="stylesheet" href="../../shared/css/theme-eng.css?v=9">
-<link rel="stylesheet" href="../../shared/css/tool-shell.css">
+<link rel="stylesheet" href="../../shared/css/calc.css">
 <meta name="author" content="Mutaz Othman">
 <script is:inline type="application/ld+json" set:html={JSON.stringify(ld)}></script>
 <style>
-  .dmain{padding:0 28px 28px}
-  /* the calculator window carries the title on desktop; the h1 stays for screen readers and search */
-  @media (min-width:901px){.pagehead{padding:10px 28px 8px}.pagehead h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;margin:0}}
-  @media (max-width:900px){.dmain{padding:0 16px}}
+  /* the home page's light colours and type (shared/css/calc.css, body.oel-light) around the classic calculator window */
+  .dmain{width:min(1120px,100% - 40px);margin:0 auto;padding:28px 0 32px}
+  .dmain .calc-head{margin-bottom:18px}
+  body.oel-light .toolinfo{max-width:1120px;padding:0;width:calc(100% - 40px)}
+  body.oel-light .toolinfo .card{border:1px solid var(--border);background:var(--surface)}
+  body.oel-light .toolinfo a{color:var(--brand-ink)}
+  @media (max-width:520px){.dmain{width:calc(100% - 24px);padding-top:20px}body.oel-light .toolinfo{width:calc(100% - 24px)}body.oel-light .toolinfo .card{padding:18px 16px}}
 </style>
 </head>
-<body class="wide">
+<body class="wide oel-light">
 <header class="sitebar" data-root="../../" data-page="hvac"></header>
-<div class="pagehead">
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="../../">Home</a> / <a href="../">HVAC</a> / Duct Sizing Calculator</nav>
-  <h1>Duct Sizing Calculator</h1>
-</div>
-
 <main class="dmain">
+<div class="calc-head">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../../">Home</a> / <a href="../">HVAC</a> / Duct Sizing Calculator</nav>
+  <div>
+    <h1>Duct Sizing Calculator</h1>
+    <p class="calc-sub">Round and rectangular ducts from any two of airflow, friction rate, velocity and diameter. Results update as you type.</p>
+  </div>
+</div>
   <DuctCalc client:load />
 </main>
 
