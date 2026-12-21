@@ -79,17 +79,85 @@ function rptMonthly(r,i){
 const rptLegend=items=>`<div class="legend">${items.map(([l,c])=>`<span><i style="background:${c}"></i>${l}</span>`).join('')}</div>`;
 const rptTable=id=>{ const h=$(id)?$(id).innerHTML:''; return h.replace(/class="click( best)?"/g,(m,b)=>b?'class="best"':'').replace(/ data-sys="[^"]*"/g,''); };
 
-function buildReport(){
-  const ids=order(), rec=RANK[0]?RES[RANK[0]]:null, st=WX.station, now=new Date();
-  const date=now.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
-  const loopTxt2=i=>`${i?'Air':'Liquid'} loop: ${fmt(P.loops[i].Qs/1000,1)} MW sized, supply ${P.loops[i].Ts} °C / return ${P.loops[i].Tr} °C`;
-  const desSrc=isNaN(P.dbIn)||isNaN(P.wbIn)?(ashrae()?'ASHRAE 2025 extreme annual values':'hottest hours in the weather data'):'entered design values';
-  const waterTxt='Compared for three cases: TSE available, TSE limited, no water';
-  // ---- page 1: basis and results
-  let h=`<header class="top"><div class="logo">${RPT_LOGO}<span>Othman Energy <b>Lab</b></span></div><div class="meta">Cooling plant selection report<br>${date}</div></header>
-  <h1>Cooling plant selection: ${esc(WX.name)}</h1>
-  <p class="lead">Hour-by-hour comparison of ${OPTIONS.length} cooling plants for a ${fmt(P.Qd/1000,1)} MW data hall with liquid and air cooling loops, over a full weather year (8,760 h).</p>
-  <div class="grid2">
+
+// ---------- shared model for both reports: plant IDs, ranks, recommendation, sensitivity, notes (same rules as the workspace) ----------
+const RPT_SH={acc:'Air-cooled',accfc:'AC + dry coolers',acad:'AC + adiabatic',adia:'WC + adiabatic',wcc:'WC + towers',hyb:'WC + hybrid',wcdc:'WC + dry coolers'};
+const RPT_CRIT=[['Electricity','E'],['Water','W'],['Peak power','peak'],['Initial cost','capMid'],['CO₂','co2']];
+function rptModel(){
+  const ids=order(), pid=Object.fromEntries(OPTIONS.map((o,i)=>[o.id,'P'+(i+1)])), rank=Object.fromEntries(RANK.map((id,i)=>[id,i+1]));
+  const rec=SCEN.plenty||RANK[0]||null, low=RANK.length?RANK.reduce((m,id)=>RES[id].E<RES[m].E?id:m,RANK[0]):null;
+  let v=null;
+  if(RANK.length>=2){ const a=RANK[0], b=RANK[1], clone=()=>Object.fromEntries(Object.entries(RES).map(([k,r])=>[k,{...r}]));
+    const flipsAt=f=>{ const fl={}; WEIGHTS.forEach(w=>{ if(!P[w.id]) return; const l=w.l.replace(/ \(.*\)/,'').toLowerCase();
+      [[1+f,'more'],[1-f,'less']].forEach(([m,t])=>{ const r=score(clone(),{...P,[w.id]:P[w.id]*m},DES); if(r[0]&&r[0]!==a) (fl[r[0]]=fl[r[0]]||[]).push(`${l} counts ${f*100} % ${t}`); }); }); return fl; };
+    const f25=flipsAt(.25), f50=Object.keys(f25).length?f25:flipsAt(.5), lvl=Object.keys(f25).length?'close':Object.keys(f50).length?'lead':'clear';
+    const diff=RPT_CRIT.map(([l,k])=>{ const x=RES[a][k], y=RES[b][k]; return [l,Math.abs(y)<1e-9?(Math.abs(x)<1e-9?0:null):(x-y)/y*100]; });
+    v={a,b,gap:RES[a].score-RES[b].score,flips:lvl==='clear'?{}:f50,lvl,diff}; }
+  const mlc=mlcLim();
+  const notes=id=>{ const r=RES[id], d=DES[id];
+    return [...r.warns,...(d.warns||[]).map(w=>typeof w==='string'?w:'').filter(Boolean),
+      mlc!=null&&r.mlc>mlc?`Exceeds the ASHRAE 90.4 maximum MLC (${r.mlc.toFixed(3)} > ${mlc.toFixed(2)}).`:'',
+      r.dryH>0&&!r.excluded?`Held to the TSE allocation: less water for ${fmt(r.dryH)} h/yr.`:'',
+      r.shortH>0&&!r.excluded?`Chillers short of capacity when dry: ${fmt(r.shortH)} h/yr (up to ${fmt((r.shortX-1)*100)} % over); size them for dry operation.`:''].filter(Boolean)
+      .filter((x,i,a)=>a.indexOf(x)===i).map(x=>x.endsWith('.')?x:x+'.'); };
+  const lvlTxt={clear:'Clear winner',lead:'Leads',close:'Close call'};
+  const why=v?Object.entries(v.flips).map(([id,l])=>`${pid[id]} ${RPT_SH[id]} ranks first if ${l.slice(0,2).join(', or ')}${l.length>2?` (+${l.length-2} more)`:''}.`):[];
+  const sens=v?(v.lvl==='clear'?`${pid[v.a]} stays first when any one priority counts 50 % more or less.`:v.lvl==='lead'?`${pid[v.a]} stays first within ±25 % on each priority. ${why.join(' ')}`:`Close ranking: ${why.join(' ')}`):'Fewer than two applicable systems: no sensitivity.';
+  const sel=PICK&&RES[PICK]?PICK:rec;
+  return {ids,pid,rank,rec,low,v,mlc,notes,lvlTxt,sens,sel,nR:RANK.length};
+}
+const rptPct=d=>d==null?'vs none':Math.abs(d)<.5?'same':d>200?`×${fmt(1+d/100,0)}`:`${d>0?'+':'−'}${fmt(Math.abs(d),Math.abs(d)<10?1:0)} %`;
+const rptPid=(M,id)=>`<span class="pid">${M.pid[id]}</span>`;
+const rptCase=(M,id)=>id?`${M.pid[id]} ${RPT_SH[id]}`:'–';
+// the KPI tiles of one system; with a reference system, each tile also gives the difference (as text, never colour alone)
+function rptKpis(r,ref){
+  const d=k=>{ if(!ref||ref===r) return ''; const x=r[k], b=ref[k]; if(Math.abs(x-b)<=Math.max(1e-9,Math.abs(b)*5e-4)) return '<div class="d">same</div>';
+    const p=Math.abs(b)<1e-9?null:(x-b)/b*100; return `<div class="d">${x<b?'▼':'▲'} ${p!=null?`${p>0?'+':'−'}${fmt(Math.abs(p),Math.abs(p)<10?1:0)} %`:'against zero'}</div>`; };
+  const k=(v,l,key)=>`<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div>${key?d(key):''}</div>`;
+  return `<div class="kpis">${k(fmt(r.E/1000,1)+' GWh/yr','Cooling electricity','E')}${k(r.ppue.toFixed(3),'pPUE (cooling, annual)','ppue')}${k((r.W<1?'0':fmt(r.W/1000))+' k m³/yr','Water','W')}${k(fmt(r.run/1e6,2)+' M$/yr','Operating cost','run')}${k(fmt(r.co2/1000,1)+' kt/yr','CO₂ emissions','co2')}${k(fmt(r.peak/1000,2)+' MW','Peak power, 100 % IT','peak')}${k(fmt(r.capLo/1e6,1)+'–'+fmt(r.capHi/1e6,1)+' M$','Estimated CAPEX','capMid')}${k(r.W<1?'0':r.wue.toFixed(2),'WUE, L/kWh','')}</div>`;
+}
+// advantages and limitations of one system against another: differences on the scored criteria, then its engineering notes
+function rptProsCons(M,a,b){
+  if(!b) return {pros:[],cons:M.notes(a)};
+  const ra=RES[a], rb=RES[b], pros=[], cons=[];
+  RPT_CRIT.forEach(([l,k])=>{ const x=ra[k], y=rb[k]; if(Math.abs(x-y)<=Math.max(1e-9,Math.abs(y)*.005)) return;
+    const p=Math.abs(y)<1e-9?null:Math.abs(x-y)/y*100;
+    const t=p==null?`${l}: uses some, against none for ${M.pid[b]} ${RPT_SH[b]}`:`${l}: ${fmt(p,p<10?1:0)} % ${x<y?'lower':'higher'} than ${M.pid[b]} ${RPT_SH[b]}`;
+    (x<y?pros:cons).push(t); });
+  return {pros,cons:[...cons,...M.notes(a)]};
+}
+const rptHead=(kind,date)=>`<header class="top"><div class="logo">${RPT_LOGO}<span>Othman Energy <b>Lab</b></span></div><div class="meta">${kind}<br>${date}</div></header>`;
+const rptDoc=(title,h,cls)=>`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><style>${RPT_CSS}${RPT_CSS2}</style></head>
+<body class="${cls}"><div class="bar"><button onclick="print()">Save as PDF / Print</button><span>In the print dialog choose “Save as PDF”.</span></div><div class="doc">${window.UNITS?UNITS.html(h):h}</div>
+<script>addEventListener('load',()=>setTimeout(()=>print(),400));<\/script></body></html>`;
+const rptDisc=`<div class="disc">Screening-level study made with the Othman Energy Lab Cooling Plant Selector (oenergylab.com). Results depend on the inputs listed and on typical equipment performance; confirm with vendor selections and a detailed design before procurement.</div>`;
+const RPT_CSS2=`
+.pid{display:inline-block;min-width:22px;padding:0 3px;margin-right:4px;border:1px solid currentColor;font:600 8pt ui-monospace,Consolas,monospace;text-align:center;vertical-align:1px}
+.rec .sub{margin:0 0 8px;color:var(--text2);font-size:8.6pt}
+.rec{background:#f2f7fd}
+.rec.bad{border-color:var(--bad);background:#fdf2f2}
+.kpi .d{font-size:7.5pt;color:var(--text2);margin-top:1px}
+.selb{border:1px solid var(--grey);border-radius:8px;padding:10px 12px;margin:0 0 12px;break-inside:avoid}
+.selb .tl{font-size:8pt;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text2)}
+.selb .nm2{font-size:11.5pt;font-weight:700;margin:2px 0 8px}.selb .nm2 span{font-size:8.6pt;font-weight:400;color:var(--text2)}
+table.cmp td,table.cmp th{white-space:nowrap}table.cmp td.l:nth-child(2){white-space:normal}
+td:not(.l){white-space:nowrap}
+table.tr{width:auto;min-width:60%}
+table.chk td{white-space:nowrap}table.chk td:last-child{white-space:normal}
+h2 .sn{display:inline-block;min-width:20px;margin-right:6px;color:var(--brand)}
+ol.toc{list-style:none;margin:6px 0 14px;padding:0;columns:2;column-gap:20px;font-size:9pt}ol.toc li{margin:2px 0}ol.toc span{display:inline-block;width:20px;color:var(--brand);font-weight:700}
+.sch{border:1px solid var(--border);border-radius:6px;padding:6px;break-inside:avoid}
+body.exec{font-size:9pt}
+body.exec h1{font-size:17pt}
+body.exec h2{margin:12px 0 6px}
+body.exec .grid2.sm .box{padding:7px 10px}
+body.exec .rec{margin:10px 0}
+body.exec ul{margin:2px 0}
+body.exec .disc{margin-top:10px}
+`;
+function rptBasis(){
+  const st=WX.station, desSrc=isNaN(P.dbIn)||isNaN(P.wbIn)?(ashrae()?'ASHRAE 2025 extreme annual values':'hottest hours in the weather data'):'entered design values';
+  return `<div class="grid2">
     <div class="box"><h3>Site and climate</h3><dl class="kv">
       <dt>Location</dt><dd>${esc(WX.name)}</dd>
       ${st?`<dt>Weather station</dt><dd>${esc(st.station)} (WMO ${esc(st.wmo)})</dd><dt>Weather year</dt><dd>TMYx ${esc(st.period)}</dd><dt>ASHRAE climate zone</dt><dd>${esc((typeof cityId==='function'&&cityId()&&countyZone(cityId()))?`${countyZone(cityId())[0]} county (90.4 check), ${st.zone} station`:st.zone)}</dd>`:`<dt>Weather</dt><dd>${WX.synthetic?'Generated from monthly normals':'Uploaded weather file'}</dd>`}
@@ -98,38 +166,136 @@ function buildReport(){
       <dt>Cooling load</dt><dd>${fmt(P.Qd/1000,1)} MW at full IT load</dd><dt>Frequent load</dt><dd>${fmt(P.lf*100)}%</dd>
       <dt>Liquid loop</dt><dd>${fmt(P.loops[0].Qs/1000,1)} MW sized (${fmt(P.lcp*100)}% of IT) · ${P.loops[0].Ts}/${P.loops[0].Tr} °C</dd>
       <dt>Air loop</dt><dd>${fmt(P.loops[1].Qs/1000,1)} MW sized (${fmt(P.acp*100)}% of IT) · ${P.loops[1].Ts}/${P.loops[1].Tr} °C</dd>
-      <dt>Water</dt><dd>${esc(waterTxt)}</dd><dt>Tariffs</dt><dd>${P.tE} $/kWh · ${P.tW} $/m³ · ${P.tD} $/kW-month</dd><dt>ASHRAE 90.4 max MLC</dt><dd>${esc(mlcLimTxt())}</dd></dl></div>
+      <dt>Water</dt><dd>Compared for three cases: TSE available, TSE limited, no water</dd><dt>Tariffs</dt><dd>${P.tE} $/kWh · ${P.tW} $/m³ · ${P.tD} $/kW-month</dd><dt>ASHRAE 90.4 max MLC</dt><dd>${esc(mlcLimTxt())}</dd></dl></div>
   </div>`;
-  h+=`<h2>Results</h2><table><thead><tr><th class="l">System</th><th>Electricity GWh/yr</th><th>Peak MW</th><th>pPUE</th><th>WUE L/kWh</th><th>Water m³/yr</th><th>CO₂ t/yr</th><th>Running k$/yr</th><th>Initial M$</th></tr></thead><tbody>${ids.map(id=>{ const r=RES[id]; return `<tr><td class="l">${r.o.name}${r.excluded?`<span class="tag x">${r.excluded}</span>`:''}</td><td>${fmt(r.E/1000,1)}</td><td>${fmt(r.peak/1000,2)}</td><td>${r.ppue.toFixed(3)}</td><td>${r.W<1?'0':r.wue.toFixed(2)}</td><td>${fmt(r.W)}</td><td>${fmt(r.co2)}</td><td>${fmt(r.run/1e3)}</td><td>${fmt(r.capLo/1e6,1)}–${fmt(r.capHi/1e6,1)}</td></tr>`; }).join('')}</tbody></table>`;
-  // ---- page 2: comparison charts
-  const lab=id=>({label:RES[id].o.short});
-  h+=`<section class="sec"><h2>Comparison</h2>
-   <div class="chart"><div class="ct">Annual cooling electricity, MWh/yr</div>${rptLegend([['Chiller compressors',RPT_C.s1],['Heat-rejection fans',RPT_C.s4],['Pumps',RPT_C.grey2],['CRAH / FWU fans + CDU pumps',RPT_C.s2]])}
-    ${rptBars(ids.map(id=>({...lab(id),segs:[[RES[id].Ec,RPT_C.s1],[RES[id].Ef,RPT_C.s4],[RES[id].Ep,RPT_C.grey2],[RES[id].Et,RPT_C.s2]]})),'MWh',0)}</div>
-   <div class="chart"><div class="ct">Annual running cost of cooling, k$/yr</div>${rptLegend([['Electricity',RPT_C.s1],['Water',RPT_C.s3],['Demand charge',RPT_C.s4]])}
-    ${rptBars(ids.map(id=>({...lab(id),segs:[[RES[id].costE/1e3,RPT_C.s1],[RES[id].costW/1e3,RPT_C.s3],[RES[id].costD/1e3,RPT_C.s4]]})),'k$',0)}</div>
-  </section>`;
-  // ---- the system opened in the results table (Run), if any: schematic and operation by month
-  const shown=[PICK].filter(i=>RES[i]);
-  shown.forEach(id=>{ const r=RES[id];
-    h+=`<section class="sec"><h2>${r.o.name}</h2>${r.warns.map(w=>`<p><b>${w}</b></p>`).join('')}${schematic(id)}
-     <h3>Operation by month</h3>${rptLegend([['Free cooling',RPT_C.s3],['Partial',RPT_C.s1],['Chiller only',RPT_C.s2]])}
-     ${P.loops.map((L,i)=>L.Q>0?`<div class="chart"><div class="ct">${i?'Air':'Liquid'} loop</div>${rptMonthly(r,i)}</div>`:'').join('')}
-    </section>`; });
-  // ---- inputs and method
+}
+function rptRecBox(M){
+  if(!M.rec) return `<div class="rec bad"><div class="tl">No recommendation</div><div class="nm">No plant meets every constraint</div><p class="why">Allow water, raise the loop supply temperatures, or check the design conditions and chiller limits.</p></div>`;
+  const r=RES[M.rec], v=M.v;
+  return `<div class="rec"><div class="tl">Recommended system</div><div class="nm">${rptPid(M,M.rec)}${esc(r.o.name)}</div>
+    <p class="sub">Rank #1 of ${M.nR} on the weighted score · score ${fmt(r.score,1)} / 100${v?` · ${fmt(v.gap,1)} points ahead of ${M.pid[v.b]} ${RPT_SH[v.b]} · ${M.lvlTxt[v.lvl]}`:''}${M.low===M.rec?' · also the lowest annual electricity':''}</p>${rptKpis(r)}</div>`;
+}
+function rptSelBox(M){
+  const rec=M.rec?RES[M.rec]:null; if(!M.sel||!rec||M.sel===M.rec) return '';
+  const r=RES[M.sel];
+  return `<div class="selb"><div class="tl">Selected system</div><div class="nm2">${rptPid(M,M.sel)}${esc(r.o.name)} <span>${r.excluded?'not applicable: '+esc(r.excluded):`rank #${M.rank[M.sel]} of ${M.nR}`}</span></div>${rptKpis(r,rec)}<p class="note">▼ lower / ▲ higher than the recommended system ${M.pid[M.rec]}.</p></div>`;
+}
+function rptCmpTable(M,full){
+  return `<table class="cmp"><thead><tr><th class="l">ID</th><th class="l">System</th><th>Rank</th><th>Score</th><th>Electricity GWh/yr</th><th>pPUE</th><th>Water k m³/yr</th><th>Operating cost M$/yr</th><th>CAPEX M$</th><th>CO₂ kt/yr</th>${full?'<th>Peak MW</th>':''}<th class="l">Status</th></tr></thead><tbody>${M.ids.map(id=>{ const r=RES[id], n=M.notes(id).length;
+    const tags=`${id===M.rec?'<span class="tag">Rec</span>':''}${id===M.low?'<span class="tag">Min E</span>':''}`;
+    return `<tr class="${id===M.rec?'best':''}"><td class="l">${M.pid[id]}</td><td class="l">${esc(full?r.o.name:RPT_SH[id])}${tags}</td><td>${M.rank[id]?'#'+M.rank[id]:'–'}</td><td>${r.excluded?'–':fmt(r.score,1)}</td><td>${fmt(r.E/1000,1)}</td><td>${r.ppue.toFixed(3)}</td><td>${r.W<1?'0':fmt(r.W/1000,r.W<10000?1:0)}</td><td>${fmt(r.run/1e6,2)}</td><td>${fmt(r.capLo/1e6,1)}–${fmt(r.capHi/1e6,1)}</td><td>${fmt(r.co2/1000,1)}</td>${full?`<td>${fmt(r.peak/1000,2)}</td>`:''}<td class="l">${r.excluded?`<span class="tag x">${esc(r.excluded)}</span>`:n?`${n} note${n>1?'s':''}`:'applicable'}</td></tr>`; }).join('')}</tbody></table>`;
+}
+const rptList=(a,none)=>a.length?`<ul>${a.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:`<p class="note">${none}</p>`;
+const rptWeights=()=>WEIGHTS.map(w=>`${w.l.replace(/ \(.*\)/,'')} ${P[w.id]!=null?P[w.id]:w.v}`).join(' · ');
+const rptAlt=M=>`<table class="tr"><tbody><tr><td class="l">If TSE is available</td><td class="l">${rptCase(M,SCEN.plenty)}</td></tr><tr><td class="l">If TSE is limited</td><td class="l">${rptCase(M,SCEN.limited)}</td></tr><tr><td class="l">If there is no water</td><td class="l">${rptCase(M,SCEN.none)}</td></tr><tr><td class="l">Lowest annual electricity</td><td class="l">${M.low?`${rptCase(M,M.low)} · ${fmt(RES[M.low].E/1000,1)} GWh/yr`:'–'}</td></tr></tbody></table>`;
+const rptDate=()=>{ const now=new Date(); return [now,now.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})]; };
+
+// ---------- A · executive summary (two pages) ----------
+function buildExec(){
+  const M=rptModel(), [now,date]=rptDate(), st=WX.station, rec=M.rec?RES[M.rec]:null, pc=M.rec?rptProsCons(M,M.rec,M.v?M.v.b:null):{pros:[],cons:[]};
+  let h=rptHead('Executive summary · cooling plant selection',date)+`<h1>Cooling plant for ${esc(WX.name)}</h1>
+  <p class="lead">${fmt(P.Qd/1000,1)} MW data hall, liquid loop ${fmt(P.lcp*100)} % and air loop ${fmt(P.acp*100)} % of IT load; ${OPTIONS.length} cooling plants simulated hour by hour over a full weather year (${fmt(WX.T.length)} h${st?`, ${esc(st.station)}, TMYx ${esc(st.period)}`:''}).</p>
+  <div class="grid2 sm"><div class="box"><h3>Project and location</h3><dl class="kv"><dt>Location</dt><dd>${esc(WX.name)}</dd>${st?`<dt>Weather</dt><dd>${esc(st.station)} (WMO ${esc(st.wmo)})</dd><dt>Climate zone</dt><dd>${esc(st.zone)}</dd>`:`<dt>Weather</dt><dd>${WX.synthetic?'Generated from monthly normals':'Uploaded weather file'}</dd>`}<dt>Cooling load</dt><dd>${fmt(P.Qd/1000,1)} MW · usual load ${fmt(P.lf*100)} %</dd></dl></div>
+   <div class="box"><h3>Design conditions</h3><dl class="kv"><dt>Case A</dt><dd>db ${fmt(P.cases.A.db,1)} °C / wb ${fmt(P.cases.A.wb,1)} °C</dd><dt>Case B</dt><dd>wb ${fmt(P.cases.B.wb,1)} °C / db ${fmt(P.cases.B.db,1)} °C</dd><dt>Liquid loop</dt><dd>${P.loops[0].Ts} / ${P.loops[0].Tr} °C</dd><dt>Air loop</dt><dd>${P.loops[1].Ts} / ${P.loops[1].Tr} °C</dd></dl></div></div>
+  ${rptRecBox(M)}${rptSelBox(M)}`;
+  if(rec) h+=`<div class="cols2"><div><h3>Advantages${M.v?` against #2 ${M.pid[M.v.b]}`:''}</h3>${rptList(pc.pros,'No scored criterion is lower than the second-ranked system.')}</div><div><h3>Limitations</h3>${rptList(pc.cons,'No limitation or engineering note for this system.')}</div></div>`;
+  h+=`<section class="sec"><h2>Comparison of all systems</h2>${rptCmpTable(M,false)}
+   <p class="note">Rec: recommended system; Min E: lowest annual electricity. Lower is better in every column. CAPEX: indicative equipment range; the score uses the middle of the range.</p>`;
+  if(M.v){ const v=M.v, lo=M.low&&M.low!==v.a?M.low:null;
+    h+=`<h2>Trade-offs</h2><table class="tr"><thead><tr><th class="l">Criterion</th><th>#1 ${M.pid[v.a]} against #2 ${M.pid[v.b]}</th>${lo?`<th>#1 ${M.pid[v.a]} against lowest energy ${M.pid[lo]}</th>`:''}</tr></thead><tbody>${v.diff.map(([l,d],i)=>{ const k=RPT_CRIT[i][1], x=RES[v.a][k], y=lo?RES[lo][k]:null;
+      return `<tr><td class="l">${l}</td><td>${rptPct(d)}</td>${lo?`<td>${rptPct(Math.abs(y)<1e-9?(Math.abs(x)<1e-9?0:null):(x-y)/y*100)}</td>`:''}</tr>`; }).join('')}</tbody></table>`; }
+  h+=`<h2>Justification</h2><p>The recommendation is the highest weighted score over the applicable systems (score out of 100; weights ${esc(rptWeights())}; water counts double when TSE is limited).${rec?` ${M.pid[M.rec]} ${esc(rec.o.name)} scores ${fmt(rec.score,1)}.`:''} ${esc(M.sens)}</p>${rptAlt(M)}
+   <h2>Constraints</h2>${rptList([...M.ids.filter(id=>RES[id].excluded).map(id=>`${M.pid[id]} ${RPT_SH[id]}: not applicable (${RES[id].excluded}).`),`ASHRAE 90.4 maximum MLC: ${mlcLimTxt()}.`,...(WX.synthetic?['Approximate weather generated from monthly normals: upload an EPW file for design-grade results.']:[]),...(P.warnIn||[])],'No constraint excludes a system.')}
+   ${rptDisc}</section>`;
+  return rptDoc(`Cooling plant executive summary – ${WX.name} – ${now.toISOString().slice(0,10)}`,h,'exec');
+}
+
+// ---------- B · detailed engineering report (ten sections) ----------
+function buildReport(){
+  const M=rptModel(), ids=M.ids, [now,date]=rptDate(), st=WX.station, lab=id=>({label:`${M.pid[id]} ${RES[id].o.short}`,bold:id===M.sel});
+  const S=['Executive summary','Design basis and inputs','Comparison and ranking','Selected system schematic','Energy','Water','Costs','Carbon','Checks and limitations','Appendices and assumptions'];
+  const H=n=>`<h2><span class="sn">${n}</span>${S[n-1]}</h2>`, nm=i=>`${M.pid[i]} ${RPT_SH[i]}`;
+  // 1 · executive summary
+  let h=rptHead('Detailed engineering report · cooling plant selection',date)+`<h1>Cooling plant selection: ${esc(WX.name)}</h1>
+  <p class="lead">Hour-by-hour comparison of ${OPTIONS.length} cooling plants for a ${fmt(P.Qd/1000,1)} MW data hall with liquid and air cooling loops, over a full weather year (8,760 h).</p>
+  <ol class="toc">${S.map((t,i)=>`<li><span>${i+1}</span>${t}</li>`).join('')}</ol>
+  ${H(1)}${rptRecBox(M)}${rptSelBox(M)}<p><b>Recommendation sensitivity.</b> ${esc(M.sens)}</p>`;
+  // 2 · design basis and inputs
   const inp=inputRows(document.querySelector('aside.inputs')||document,INPUT_NAMES,typeof AUTO_IN!=="undefined"?AUTO_IN:{}), half=Math.ceil(inp.length/2);
   const it=a=>`<table><thead><tr><th class="l">Input</th><th>Value</th></tr></thead><tbody>${a.map(([l,v])=>`<tr><td class="l">${esc(l)}</td><td>${esc(v)}</td></tr>`).join('')}</tbody></table>`;
-  h+=`<section class="sec"><h2>Inputs</h2><div class="cols2"><div>${it(inp.slice(0,half))}</div><div>${it(inp.slice(half))}</div></div>
-   <div class="disc">Screening-level study made with the Othman Energy Lab Cooling Plant Selector (oenergylab.com). Results depend on the inputs listed and on typical equipment performance; confirm with vendor selections and a detailed design before procurement.</div></section>`;
-  const title=`Cooling plant report – ${WX.name} – ${now.toISOString().slice(0,10)}`;
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><style>${RPT_CSS}</style></head>
-<body><div class="bar"><button onclick="print()">Save as PDF / Print</button><span>In the print dialog choose “Save as PDF”.</span></div><div class="doc">${window.UNITS?UNITS.html(h):h}</div>
-<script>addEventListener('load',()=>setTimeout(()=>print(),400));<\/script></body></html>`;
+  h+=`<section class="sec">${H(2)}${rptBasis()}<h3>Inputs</h3><div class="cols2"><div>${it(inp.slice(0,half))}</div><div>${it(inp.slice(half))}</div></div></section>`;
+  // 3 · comparison and ranking: the results table of every system, the weighted ranking, alternatives, trade-offs
+  h+=`<section class="sec">${H(3)}<h3>Results</h3><table><thead><tr><th class="l">System</th><th>Electricity GWh/yr</th><th>Peak MW</th><th>pPUE</th><th>WUE L/kWh</th><th>Water m³/yr</th><th>CO₂ t/yr</th><th>Running k$/yr</th><th>Initial M$</th></tr></thead><tbody>${ids.map(id=>{ const r=RES[id]; return `<tr><td class="l">${r.o.name}${r.excluded?`<span class="tag x">${r.excluded}</span>`:''}</td><td>${fmt(r.E/1000,1)}</td><td>${fmt(r.peak/1000,2)}</td><td>${r.ppue.toFixed(3)}</td><td>${r.W<1?'0':r.wue.toFixed(2)}</td><td>${fmt(r.W)}</td><td>${fmt(r.co2)}</td><td>${fmt(r.run/1e3)}</td><td>${fmt(r.capLo/1e6,1)}–${fmt(r.capHi/1e6,1)}</td></tr>`; }).join('')}</tbody></table>
+   <h3>Weighted ranking</h3>${rptCmpTable(M,true)}
+   <p class="note">Rec: recommended system; Min E: lowest annual electricity. Score out of 100 over the applicable systems; weights ${esc(rptWeights())}; water counts double when TSE is limited. Lower is better for every quantity scored.</p>
+   <div class="cols2"><div><h3>Alternative recommendations</h3>${rptAlt(M)}</div><div>${M.v?`<h3>Trade-offs: #1 ${M.pid[M.v.a]} against #2 ${M.pid[M.v.b]}</h3><table class="tr"><tbody>${M.v.diff.map(([l,d])=>`<tr><td class="l">${l}</td><td>${rptPct(d)}</td></tr>`).join('')}</tbody></table>`:''}</div></div>
+   <div class="chart"><div class="ct">Annual electricity against annual water</div>${rptScatter(M)}</div></section>`;
+  // 4 · selected system: conceptual schematic and operation by month
+  const sid=M.sel;
+  if(sid){ const r=RES[sid];
+    h+=`<section class="sec">${H(4)}<h3>${M.pid[sid]} ${r.o.name}${sid===M.rec?' · recommended':''}</h3>${r.warns.map(w=>`<p><b>${w}</b></p>`).join('')}<div class="sch">${schematic(sid)}</div>
+     <p class="note">Conceptual arrangement of the plant; operating values come from the hourly simulation (sections 5 to 8).</p>
+     <h3>Operation by month</h3>${rptLegend([['Free cooling',RPT_C.s3],['Partial',RPT_C.s1],['Chiller only',RPT_C.s2]])}
+     ${P.loops.map((L,i)=>L.Q>0?`<div class="chart"><div class="ct">${i?'Air':'Liquid'} loop, hours per month</div>${rptMonthly(r,i)}</div>`:'').join('')}</section>`; }
+  // 5 · energy
+  h+=`<section class="sec">${H(5)}
+   <div class="chart"><div class="ct">Annual cooling electricity, MWh/yr</div>${rptLegend([['Chiller compressors',RPT_C.s1],['Heat-rejection fans',RPT_C.s4],['Pumps',RPT_C.grey2],['CRAH / FWU fans + CDU pumps',RPT_C.s2]])}
+    ${rptBars(ids.map(i=>({...lab(i),segs:[[RES[i].Ec,RPT_C.s1],[RES[i].Ef,RPT_C.s4],[RES[i].Ep,RPT_C.grey2],[RES[i].Et,RPT_C.s2]]})),'MWh',0)}</div>
+   <table><thead><tr><th class="l">System</th><th>Chillers MWh/yr</th><th>Heat-rejection fans MWh/yr</th><th>Pumps MWh/yr</th><th>CDU pumps + fan walls MWh/yr</th><th>Total MWh/yr</th><th>Peak MW</th><th>pPUE</th><th>MLC</th></tr></thead><tbody>${ids.map(i=>{ const r=RES[i]; return `<tr><td class="l">${nm(i)}</td><td>${fmt(r.Ec)}</td><td>${fmt(r.Ef)}</td><td>${fmt(r.Ep)}</td><td>${fmt(r.Et)}</td><td>${fmt(r.E)}</td><td>${fmt(r.peak/1000,2)}</td><td>${r.ppue.toFixed(3)}</td><td>${r.mlc.toFixed(3)}${M.mlc!=null?(r.mlc<=M.mlc?' ✓':' ✕'):''}</td></tr>`; }).join('')}</tbody></table>
+   <p class="note">Annual values at the usual operating load (${fmt(P.lf*100)} %); peak power at 100 % IT load on the design conditions. ASHRAE 90.4 maximum MLC: ${esc(mlcLimTxt())}${M.mlc!=null?'; ✓ meets, ✕ exceeds':''}.</p></section>`;
+  // 6 · water
+  const wet=ids.some(i=>RES[i].W>=1);
+  h+=`<section class="sec">${H(6)}
+   ${wet?`<div class="chart"><div class="ct">Annual water, m³/yr</div>${rptBars(ids.map(i=>({...lab(i),segs:[[RES[i].W,RPT_C.s1]]})),'m³',0)}</div>`:'<p>No system uses water in this case.</p>'}
+   <table><thead><tr><th class="l">System</th><th>Water m³/yr</th><th>Evaporation band m³/yr</th><th>Peak-day water m³/day</th><th>WUE L/kWh</th></tr></thead><tbody>${ids.map(i=>{ const r=RES[i]; return `<tr><td class="l">${nm(i)}</td><td>${r.W<1?'0':fmt(r.W)}</td><td>${r.W<1||Math.abs(r.Whi-r.Wlo)<1?'–':`${fmt(r.Wlo)}–${fmt(r.Whi)}`}</td><td>${r.Wday<1?'0':fmt(r.Wday)}</td><td>${r.W<1?'0':r.wue.toFixed(2)}</td></tr>`; }).join('')}</tbody></table>
+   <p class="note">Make-up water of the cooling towers (evaporation and blowdown) or the adiabatic pads; the band on tower plants is the evaporation factor range. Peak-day water at 100 % IT load.${P.tseDay>0||P.tseYr>0?` TSE allocation: ${[P.tseDay>0?fmt(P.tseDay)+' m³/day':'',P.tseYr>0?fmt(P.tseYr)+' m³/yr':''].filter(Boolean).join(', ')}.`:''}</p></section>`;
+  // 7 · costs
+  h+=`<section class="sec">${H(7)}
+   <div class="chart"><div class="ct">Annual running cost of cooling, k$/yr</div>${rptLegend([['Electricity',RPT_C.s1],['Water',RPT_C.s3],['Demand charge',RPT_C.s4]])}
+    ${rptBars(ids.map(i=>({...lab(i),segs:[[RES[i].costE/1e3,RPT_C.s1],[RES[i].costW/1e3,RPT_C.s3],[RES[i].costD/1e3,RPT_C.s4]]})),'k$',0)}</div>
+   <div class="chart"><div class="ct">Initial cost, indicative equipment range, M$</div>${rptBars(ids.map(i=>({...lab(i),lo:RES[i].capLo/1e6,hi:RES[i].capHi/1e6})),'M$',1,true)}</div>
+   <table><thead><tr><th class="l">System</th><th>Electricity k$/yr</th><th>Water k$/yr</th><th>Demand k$/yr</th><th>Running k$/yr</th><th>Initial M$</th><th>Payback vs air-cooled</th></tr></thead><tbody>${ids.map(i=>{ const r=RES[i]; return `<tr><td class="l">${nm(i)}</td><td>${fmt(r.costE/1e3)}</td><td>${fmt(r.costW/1e3)}</td><td>${fmt(r.costD/1e3)}</td><td>${fmt(r.run/1e3)}</td><td>${fmt(r.capLo/1e6,1)}–${fmt(r.capHi/1e6,1)}</td><td>${esc(payback(r).txt)}</td></tr>`; }).join('')}</tbody></table>
+   <p class="note">Tariffs: ${P.tE} $/kWh · ${P.tW} $/m³ · ${P.tD} $/kW-month. Initial cost from the rates per kW (inputs), redundancy ${fmt(P.red*100)} %; excludes building works, electrical and controls.</p></section>`;
+  // 8 · carbon
+  const ref=(typeof REFRIGERANTS!=='undefined'?REFRIGERANTS:{})[P.refr];
+  h+=`<section class="sec">${H(8)}
+   <div class="chart"><div class="ct">Annual CO₂ emissions, t CO₂e/yr</div>${rptLegend([['Electricity',RPT_C.s1],['Water supply',RPT_C.s3],['Refrigerant',RPT_C.s2]])}
+    ${rptBars(ids.map(i=>({...lab(i),segs:[[RES[i].co2E,RPT_C.s1],[RES[i].co2W,RPT_C.s3],[RES[i].co2R,RPT_C.s2]]})),'t',0)}</div>
+   <table><thead><tr><th class="l">System</th><th>Electricity t/yr</th><th>Water supply t/yr</th><th>Refrigerant t/yr</th><th>Total t/yr</th><th>Intensity kg/MWh IT</th></tr></thead><tbody>${ids.map(i=>{ const r=RES[i]; return `<tr><td class="l">${nm(i)}</td><td>${fmt(r.co2E)}</td><td>${fmt(r.co2W)}</td><td>${fmt(r.co2R)}</td><td>${fmt(r.co2)}</td><td>${fmt(r.co2IT,1)}</td></tr>`; }).join('')}</tbody></table>
+   <p class="note">Electricity × grid emission factor (${(+P.ef).toFixed(3)} kg CO₂/kWh), plus water × the energy to supply it × the grid factor, plus refrigerant leakage × GWP${ref?` (${esc(ref.name)}, leak ${fmt(P.leak*100,1)} %/yr)`:''}.</p></section>`;
+  // 9 · checks and limitations
+  h+=`<section class="sec">${H(9)}<table class="chk"><thead><tr><th class="l">System</th><th class="l">Status</th><th class="l">Design day</th><th class="l">ASHRAE 90.4 MLC</th><th class="l">Engineering notes</th></tr></thead><tbody>${ids.map(i=>{ const r=RES[i], n=M.notes(i);
+    return `<tr><td class="l">${nm(i)}</td><td class="l">${r.excluded?`<span class="tag x">${esc(r.excluded)}</span>`:`rank #${M.rank[i]}`}</td><td class="l">${DES[i]&&DES[i].ok?'meets':'fails'}</td><td class="l">${r.mlc.toFixed(3)}${M.mlc!=null?(r.mlc<=M.mlc?' meets':' exceeds'):' not checked'}</td><td class="l">${n.length?n.map(esc).join('<br>'):'none'}</td></tr>`; }).join('')}</tbody></table>
+   ${WX.synthetic?'<p><b>Approximate weather.</b> Generated from monthly normals: station data could not load. Upload an EPW file for design-grade results.</p>':''}${P.warnIn&&P.warnIn.length?`<p><b>Input corrected.</b> ${esc(P.warnIn.join(' '))}</p>`:''}</section>`;
+  // 10 · appendices and assumptions
+  h+=`<section class="sec">${H(10)}<ul class="method">
+    <li>Hourly simulation of each plant over the weather year (${fmt(WX.T.length)} h${st?`, ${esc(st.station)} (WMO ${esc(st.wmo)}), TMYx ${esc(st.period)}`:WX.synthetic?', approximate year from monthly normals':', uploaded weather file'}) at the usual operating load of ${fmt(P.lf*100)} %; peak power and peak-day water at 100 % IT load on the design conditions.</li>
+    <li>Each hour, each loop runs on free cooling, partial free cooling or chillers, from the outdoor dry-bulb or wet-bulb temperature and the loop temperatures.</li>
+    <li>Recommendation: weighted score out of 100 over the applicable systems (${esc(rptWeights())}); a system is not applicable when it needs water that is not available, fails the design day or exceeds the TSE allocation.</li>
+    <li>Water: make-up of cooling towers (evaporation and blowdown) or adiabatic pads. Carbon: electricity, water supply and refrigerant leakage.</li>
+    <li>Initial cost: indicative equipment rates per kW from the inputs; excludes building works, electrical and controls.</li>
+    <li>Plant identifiers P1–P7 are fixed for each plant; ranks follow the weighted score. Model version v2026.12.</li></ul>${rptDisc}</section>`;
+  return rptDoc(`Cooling plant report – ${WX.name} – ${now.toISOString().slice(0,10)}`,h,'det');
 }
-function openReport(){
+// electricity against water, one point per plant labelled with its plant ID; not applicable: hollow
+function rptScatter(M){
+  const W=680, H=220, L=56, R=20, T=14, B=34, pts=M.ids.map(id=>({id,x:RES[id].E/1000,y:RES[id].W/1000}));
+  const x0=Math.min(...pts.map(p=>p.x)), x1=Math.max(...pts.map(p=>p.x)), y1=Math.max(1e-9,...pts.map(p=>p.y));
+  const sx0=rptStep((x1-x0)/4||1), xa=Math.floor(x0/sx0)*sx0, xb=Math.ceil(x1/sx0)*sx0+(x1===x0?sx0:0), sy=rptStep(y1/3), yb=Math.ceil(y1/sy)*sy;
+  const X=v=>L+(v-xa)/(xb-xa||1)*(W-L-R), Y=v=>T+(1-v/yb)*(H-T-B); let g='';
+  for(let t=xa;t<=xb+1e-9;t+=sx0) g+=`<line x1="${X(t)}" x2="${X(t)}" y1="${T}" y2="${H-B}" stroke="${RPT_C.border}"/><text x="${X(t)}" y="${H-B+13}" font-size="9" fill="${RPT_C.text2}" text-anchor="middle">${fmt(t,sx0<1?1:0)}</text>`;
+  for(let t=0;t<=yb+1e-9;t+=sy) g+=`<line x1="${L}" x2="${W-R}" y1="${Y(t)}" y2="${Y(t)}" stroke="${RPT_C.border}"/><text x="${L-5}" y="${Y(t)+3}" font-size="9" fill="${RPT_C.text2}" text-anchor="end">${fmt(t,sy<1?1:0)}</text>`;
+  g+=`<text x="${(L+W-R)/2}" y="${H-4}" font-size="9" fill="${RPT_C.text2}" text-anchor="middle">Electricity, GWh/yr</text><text x="4" y="9" font-size="9" fill="${RPT_C.text2}">Water, k m³/yr</text>`;
+  pts.forEach(p=>{ const x=RES[p.id].excluded; g+=`<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="${p.id===M.rec?6:4.5}" fill="${x?'none':p.id===M.rec?RPT_C.s3:RPT_C.s1}" stroke="${x?RPT_C.grey2:'#fff'}" stroke-width="1.2"/><text x="${X(p.x)+8}" y="${Y(p.y)-6}" font-size="9.5" font-weight="700" fill="${RPT_C.text}">${M.pid[p.id]}</text>`; });
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img">${g}</svg>`;
+}
+function openDoc(build,win){
   if(!RES) return;
-  const w=window.open('','_blank');
+  const w=win||window.open('','_blank');
   if(!w){ alert('Allow pop-ups for this site to open the PDF report.'); return; }
-  w.document.open(); w.document.write(buildReport()); w.document.close();
+  w.document.open(); w.document.write(build()); w.document.close();
 }
+function openReport(){ openDoc(buildReport); }
+// loaded on demand (index.astro): from now on the export buttons open the reports directly
 $('xpdf').onclick=openReport;
+if($('xexec')) $('xexec').onclick=()=>openDoc(buildExec);

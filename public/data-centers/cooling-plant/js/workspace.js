@@ -1,4 +1,4 @@
-// ---------- Cooling Plant Selector: workspace shell (loads after app.js and report.js) ----------
+// ---------- Cooling Plant Selector: workspace shell (loads after app.js; report.js loads on demand) ----------
 // Layout only: toolbar status, section numbers and summaries, panel collapse, viewport maximize, phone workspaces
 // (Setup / Compare / Results), header menu and ⓘ tooltips. The inputs, the model run, the results gate (Run) and the
 // exports stay in app.js / report.js; this file reads their state and never changes a value.
@@ -103,6 +103,7 @@
   const navB=[...root.querySelectorAll('.m-nav [data-mtab]')];
   function tab(t){ root.dataset.mtab=t; navB.forEach(b=>{ if(b.dataset.mtab===t) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); }); closeMenus(); }
   navB.forEach(b=>b.onclick=()=>tab(b.dataset.mtab));
+  window.CPW.tab=tab;   // phones: the results panel opens Comparison in the View workspace
   const modes=$('cpModes'), home=modes.parentNode, homeNext=modes.nextSibling;
   function place(){ if(mq.matches){ if(modes.parentNode!==$('cpMset')) $('cpMset').append(modes); }
     else if(modes.parentNode!==home) home.insertBefore(modes,homeNext);
