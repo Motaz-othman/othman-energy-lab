@@ -93,50 +93,45 @@ $('gReset').onclick=()=>{
   calculate();
 };
 
-// ---------- report: a clean page to print or save as PDF, in the chosen units ----------
-function report(){
-  if(!C||!ST) return;
+// ---------- PDF report (shared/js/pdf-report.js, loaded on request), in the chosen units ----------
+const pdfReady=()=>window.OEL_PDF?Promise.resolve():new Promise((ok,no)=>{ const s=document.createElement('script'); s.src='/shared/js/pdf-report.js';
+  s.onload=ok; s.onerror=()=>no(new Error('The report writer could not be loaded. Check the connection and try again.')); document.head.appendChild(s); });
+function reportSpec(){
   const c=C, b=ST.base, yc=YC, hh=h=>String(h).padStart(2,'0')+':00';
   const rideMin=c.V*I.reserve*RHO_CP*(I.Tr-I.Ts)*I.eff/3600/I.Q*60;
   const site=FILEWX?`${FILEWX.name} (weather file)`:city().name, sys=(ST.sys||{}).name||I.sys;
-  const row=(k,v)=>`<tr><th>${k}</th><td>${v}</td></tr>`;
-  const ins=[['Location',esc(site)],['Cooling system',esc(sys)],['Cooling load at full IT',`${fmt(I.Q/1000,1)} MW`],['Average IT load at night',`${fmt(I.night*100)} %`],
-    ['Night hours',`${hh(I.night0)}–${hh(I.day0)}`],['Chilled-water supply / return',`${fmt(I.Ts,1)} °C / ${fmt(I.Tr,1)} °C`],
-    ['Plant design temperature',`${fmt(c.Td,1)} °C${userTd==null?' (recommended)':' (entered)'}`],['Extra temperature margin',`${fmt(I.safety,1)} K`],['Safe recharge time',`${fmt(I.rechMax,1)} h`],
-    ['Reserve kept full',`${fmt(I.reserve*100)} %`],['Tank sizing margin',`${fmt(I.margin*100)} %`],['Heatwave',`${I.days} days in a row`],['Max tank height',`${fmt(I.Hmax,1)} m`],
-    ['Capacity loss, air-cooled / water-cooled',`${fmt(num('gKa',1.35),2)} / ${fmt(num('gKw',0),2)} %/K`],['Tank efficiency',`${fmt(I.eff*100)} %`],['White Paper 1 settings',I.wp1?'On':'Off']];
-  const out=[['Rated plant power without tank',`${MW(c.Prated0)} MW`],['Rated plant power with tank',`${MW(c.Prated)} MW`],
-    ['Peak power reduction',`${MW(c.cut)} MW (${fmt(c.Prated0>0?100*c.cut/c.Prated0:0,1)} %)`],
-    ['Design temperature / extreme dry-bulb',`${fmt(c.Td,1)} °C / ${fmt(b.extDB,1)} °C (${b.src})`],
-    ['Required tank volume',`${fmt(c.V)} m³`],['Tank size',`${tankText(c)} high`],
-    ['Stored cooling energy (hottest days)',`${fmt(c.E/1000,1)} MWh`],
-    ['Recharge time',isFinite(c.rechH)?`${fmt(c.rechH)} h at ${fmt(I.night*100)} % IT load (safe limit ${fmt(I.rechMax,1)} h)`:'No full recharge before morning'],
-    ['Hours a year the tank works',`about ${fmt(c.above)} h/yr (above ${fmt(c.Td,1)} °C at full IT load)`],
-    ['Reserve kept full',c.cut>0?`${fmt(c.V*I.reserve)} m³, about ${fmt(rideMin)} min of full cooling`:'–'],
-    ['Typical-year check',c.cut>0?(yc.ok?`Covered: ${fmt(yc.hours)} h/yr, deepest draw ${fmt(yc.share*100)} % of the storage`:`Not covered: deepest draw ${fmt(yc.share*100)} % of the storage`):'–']];
-  const warns=[...document.querySelectorAll('#gRes .warn')].map(p=>`<li>${p.innerHTML}</li>`).join('');
   const date=new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
-  let body=`<header><p class="k">Othman Energy Lab · Peak Shaving Tank</p><h1>Peak shaving tank sizing</h1><p class="m">${esc(site)} · ${date}</p></header>
-    <h2>Results</h2><table>${out.map(r=>row(...r)).join('')}</table>
-    ${warns?`<h2>Warnings</h2><ul class="w">${warns}</ul>`:''}
-    <h2>Inputs</h2><table>${ins.map(r=>row(...r)).join('')}</table>
-    <h2>Basis</h2><ul>
-      <li>Hottest day built from the ASHRAE extreme dry-bulb and wet-bulb and the site’s typical hot-day range; full IT load by day, the night IT load at night.</li>
-      <li>The plant is rated for the design temperature; the tank supplies the cooling it cannot cover, and recharges at night. Volume from the stored-water equation with the tank efficiency, the sizing margin and the reserve kept full.</li>
-      <li>Plant power from the same hourly plant model as the Cooling Plant Selector. Method: oenergylab.com/articles/how-to-use-peak-shaving-tank/</li>
-    </ul>
-    <p class="f">Screening-level results; confirm with vendor selections and a detailed design.</p>`;
-  if(window.UNITS) body=UNITS.html(body);
-  const w=window.open('','_blank'); if(!w){ alert('Allow pop-ups for this site to open the report.'); return; }
-  w.document.write(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Peak Shaving Tank report · ${esc(site)}</title><style>
-    @page{size:A4;margin:16mm}body{font:13px/1.5 "Segoe UI",Arial,sans-serif;color:#0b2539;max-width:760px;margin:24px auto;padding:0 16px}
-    header{border-bottom:2px solid #0b2539;padding-bottom:10px;margin-bottom:8px}.k{margin:0;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#006262}
-    h1{margin:4px 0 2px;font-size:22px}.m{margin:0;color:#445e71}h2{font-size:14px;margin:20px 0 6px;text-transform:uppercase;letter-spacing:.06em;color:#006262}
-    table{width:100%;border-collapse:collapse}th,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid #d5dfe4}th{width:44%;font-weight:600;color:#445e71}
-    ul{padding-left:18px;margin:6px 0}li{margin:3px 0}ul.w li{color:#8a5300}.f{margin-top:18px;font-size:12px;color:#445e71}
-  </style></head><body>${body}<script>addEventListener('load',()=>setTimeout(()=>print(),150))<\/script></body></html>`);
-  w.document.close();
+  return {kicker:'Othman Energy Lab · Peak Shaving Tank',title:'Peak shaving tank sizing',docTitle:'Peak Shaving Tank report',sub:`${esc(site)} · ${date}`,
+    blocks:[
+      {h:'Results',rows:[['Rated plant power without tank',`${MW(c.Prated0)} MW`],['Rated plant power with tank',`${MW(c.Prated)} MW`],
+        ['Peak power reduction',`${MW(c.cut)} MW (${fmt(c.Prated0>0?100*c.cut/c.Prated0:0,1)} %)`],
+        ['Design temperature / extreme dry-bulb',`${fmt(c.Td,1)} °C / ${fmt(b.extDB,1)} °C (${b.src})`],
+        ['Required tank volume',`${fmt(c.V)} m³`],['Tank size',`${tankText(c)} high`],
+        ['Stored cooling energy (hottest days)',`${fmt(c.E/1000,1)} MWh`],
+        ['Recharge time',isFinite(c.rechH)?`${fmt(c.rechH)} h at ${fmt(I.night*100)} % IT load (safe limit ${fmt(I.rechMax,1)} h)`:'No full recharge before morning'],
+        ['Hours a year the tank works',`about ${fmt(c.above)} h/yr (above ${fmt(c.Td,1)} °C at full IT load)`],
+        ['Reserve kept full',c.cut>0?`${fmt(c.V*I.reserve)} m³, about ${fmt(rideMin)} min of full cooling`:'–'],
+        ['Typical-year check',c.cut>0?(yc.ok?`Covered: ${fmt(yc.hours)} h/yr, deepest draw ${fmt(yc.share*100)} % of the storage`:`Not covered: deepest draw ${fmt(yc.share*100)} % of the storage`):'–']]},
+      {h:'Warnings',warn:true,list:[...document.querySelectorAll('#gRes .warn')].map(p=>p.innerHTML)},
+      {h:'Project inputs',bold:false,rows:[['Location',esc(site)],['Cooling system',esc(sys)],['Cooling load at full IT',`${fmt(I.Q/1000,1)} MW`],['Average IT load at night',`${fmt(I.night*100)} %`],
+        ['Night hours',`${hh(I.night0)}–${hh(I.day0)}`],['Chilled-water supply / return',`${fmt(I.Ts,1)} °C / ${fmt(I.Tr,1)} °C`],
+        ['Plant design temperature',`${fmt(c.Td,1)} °C${userTd==null?' (recommended)':' (entered)'}`],['Extra temperature margin',`${fmt(I.safety,1)} K`],['Safe recharge time',`${fmt(I.rechMax,1)} h`],
+        ['Reserve kept full',`${fmt(I.reserve*100)} %`],['Tank sizing margin',`${fmt(I.margin*100)} %`],['Heatwave',`${I.days} days in a row`],['Max tank height',`${fmt(I.Hmax,1)} m`],
+        ['Capacity loss, air-cooled / water-cooled',`${fmt(num('gKa',1.35),2)} / ${fmt(num('gKw',0),2)} %/K`],['Tank efficiency',`${fmt(I.eff*100)} %`],['White Paper 1 settings',I.wp1?'On':'Off']]},
+      {h:'Assumptions',list:[`Hottest day: a 24-hour profile built from the ${b.src} extreme dry-bulb and wet-bulb and the site's typical hot-day range (the mean daily range of the 10 hottest days of the weather year), peaking at 15:00 and lowest at 05:00, repeated for ${I.days} days in a row.`,
+        'Full IT load by day; the night IT load between the night and day start hours, when the tank recharges.',
+        'Chiller capacity falls linearly as the outdoor dry-bulb rises above the 35 °C rating point, at the capacity loss entered.',
+        `Plant power each hour from the hourly plant model shared with the Cooling Plant Selector (White Paper 1 settings ${I.wp1?'on':'off'}).`,
+        'Tank (stratification) efficiency is an input, not modelled. The reserve is kept full and never used for peak shaving.']},
+      {h:'Calculation basis (SI units)',si:true,list:[`Plant rated for the design temperature ${fmt(c.Td,1)} °C; the tank supplies the cooling the plant cannot cover. Stored cooling E = the deepest draw over the heatwave = ${fmt(c.E)} kWh.`,
+        `Volume = E × 3,600 ÷ (4,180 × ${fmt(I.Tr-I.Ts,1)} K × ${fmt(I.eff,2)}) × (1 + ${fmt(I.margin,2)}) ÷ (1 − ${fmt(I.reserve,2)}) = ${fmt(c.V)} m³.`,
+        `Recommended design temperature: the lowest whose tank recharges within ${fmt(I.rechMax,1)} h after each hottest afternoon, plus the ${fmt(I.safety,1)} K extra margin.`,
+        'Typical-year check: the whole measured year at the same day and night load, with the usable tank and the new power limit.',
+        'Method: oenergylab.com/articles/how-to-use-peak-shaving-tank/']}],
+    foot:'Screening-level results; confirm with vendor selections and a detailed design.'};
 }
-$('gReport').onclick=report;
+$('gReport').onclick=()=>{ if(!C||!ST) return; const bt=$('gReport'); bt.disabled=true; status('Preparing the report…');
+  pdfReady().then(()=>{ OEL_PDF.download(reportSpec(),`peak-shaving-tank-report-${(FILEWX?'weather-file':city().id)}.pdf`); status(''); })
+    .catch(err=>{ status(err.message); }).finally(()=>{ bt.disabled=false; }); };
 
 calculate();
