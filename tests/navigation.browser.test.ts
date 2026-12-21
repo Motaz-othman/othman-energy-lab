@@ -80,8 +80,8 @@ describe.skipIf(!READY)('Tools directory filters', () => {
   const total = (p: Page) => p.locator('#total').textContent();
 
   it('expected counts match the published tools', () => {
-    expect(expected).toEqual({ All: 8, Calculator: 5, Simulation: 2, Benchmark: 1 });
-    expect(inArea('hvac') + inArea('data-centers')).toBe(8);
+    expect(expected).toEqual({ All: 7, Calculator: 4, Simulation: 2, Benchmark: 1 });
+    expect(inArea('hvac') + inArea('data-centers')).toBe(7);
   });
 
   it('HVAC and Data Centers are both on the first screen at 1366 and 390 px', async () => {

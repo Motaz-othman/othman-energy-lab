@@ -9,9 +9,11 @@ export const PROD_HOST = 'www.oenergylab.com';
 // Only these exact hosts are redirected: preview deployments (other *.vercel.app hosts) are left alone.
 export const ALIAS_HOSTS = ['othman-energy-lab1.vercel.app'];
 
-// Pages that moved. [old path, new path], both without a trailing slash.
+// Pages that moved. [old path, new path, options], both without a trailing slash. { retired: true } marks a tool
+// that was removed and folded into another page: files under its old folder go to the new page, not a matching path.
 export const LEGACY = [
-  ['/data-centers/cooling-co2', '/data-centers/low-carbon-cooling'],
+  ['/data-centers/cooling-co2', '/data-centers/cooling-plant', { retired: true }],
+  ['/data-centers/low-carbon-cooling', '/data-centers/cooling-plant', { retired: true }],
   ['/lab/cooling-plant', '/data-centers/cooling-plant'],
   ['/data-centers/duct-sizing', '/hvac/duct-sizing'],
 ];
@@ -50,7 +52,7 @@ export const SECTIONS = [
 ];
 export const isToolPage = (u) => SECTIONS.some((s) => s.tool && s.test(u));
 // tool pages whose engineering documentation is a separate article (the airflow tool runs full-screen)
-export const DOC_ELSEWHERE = { '/data-centers/airflow-simulation/': '/articles/how-the-airflow-simulation-works/', '/data-centers/peak-shaving-tank/': '/articles/how-to-use-peak-shaving-tank/' };
+export const DOC_ELSEWHERE = { '/data-centers/airflow-simulation/': '/articles/how-the-airflow-simulation-works/', '/data-centers/peak-shaving-tank/': '/articles/how-to-use-peak-shaving-tank/', '/data-centers/ride-through-tank/': '/articles/ride-through-tank-sizing/', '/hvac/duct-sizing/': '/articles/how-to-use-duct-sizing-calculator/' };
 
 export const LLMS_HEADER = `# Othman Energy Lab
 

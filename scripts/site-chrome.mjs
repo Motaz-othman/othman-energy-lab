@@ -76,8 +76,8 @@ const AIRFLOW = /^\/data-centers\/airflow-simulation\//;
 // the Cooling Plant Selector has its own engineering workspace (workspace.css, same suite as the airflow tool): no tool-platform.css,
 // and no font preloads (the workspace uses IBM Plex Sans; the site fonts are only needed below it, in the documentation and footer)
 const OWN_WS = /^\/data-centers\/cooling-plant\//;
-// simple calculators (shared/css/calc.css): the home page look, light only, Manrope; no engineering workspace styling (tool-platform.css)
-const SIMPLE = /^\/data-centers\/peak-shaving-tank\//;
+// simple calculators and the duct sizer (shared/css/calc.css): the home page look, light only, Manrope; no engineering workspace styling (tool-platform.css)
+const SIMPLE = /^\/(data-centers\/(peak-shaving-tank|ride-through-tank)|hvac\/duct-sizing)\//;
 let n = 0;
 function stamp(file) {
   let h = fs.readFileSync(file, 'utf8');

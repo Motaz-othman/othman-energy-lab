@@ -1,7 +1,7 @@
 ---
-// Ride-Through Tank: the checked plain-JavaScript tool (public/data-centers/ride-through-tank/js) with the Cooling Plant Selector
-// layout (shared tool shell) and a tank simulation of the power changeover (React island). Scripts kept as they are (is:inline).
-import TankSim from '../../../components/TankSim.jsx';
+// Ride-Through Tank: a simple calculator (shared/css/calc.css). The checked sizing (js/app.js rideThroughTank with the shared
+// tank.js) is unchanged; app.js reads the inputs, shows four results and the warnings, and writes the PDF report (shared/js/pdf-report.js,
+// loaded on request). Explanations live in the article ride-through-tank-sizing.
 ---
 <!DOCTYPE html>
 <html lang="en" class="eng">
@@ -27,117 +27,73 @@ import TankSim from '../../../components/TankSim.jsx';
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="../../shared/css/base.css">
 <link rel="stylesheet" href="../../shared/css/theme-eng.css?v=9">
-<link rel="stylesheet" href="../../shared/css/results.css">
-<link rel="stylesheet" href="../../shared/css/tool-shell.css">
+<link rel="stylesheet" href="../../shared/css/calc.css">
 <meta name="author" content="Mutaz Othman">
 <script is:inline type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","name":"Ride-Through Tank","url":"https://www.oenergylab.com/data-centers/ride-through-tank/","description":"Size the chilled-water tank that keeps a data center cooled from power loss until the generators and chillers are back: volume, number and size of tanks, indicative cost.","applicationCategory":"EngineeringApplication","applicationSubCategory":"Chilled-water thermal storage sizing (ride-through)","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"creator":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"author":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Data Centers","item":"https://www.oenergylab.com/data-centers/"},{"@type":"ListItem","position":3,"name":"Ride-Through Tank","item":"https://www.oenergylab.com/data-centers/ride-through-tank/"}]}]}</script>
 </head>
-<body class="wide" data-shell="Run simulation">
+<body class="calc">
 <header class="sitebar" data-root="../../" data-page="data-centers"></header>
-<div class="pagehead">
+<main class="calc-main">
+<div class="calc-head">
   <nav class="crumbs" aria-label="Breadcrumb"><a href="../../">Home</a> / <a href="../">Data Centers</a> / Ride-Through Tank</nav>
-  <h1>Ride-Through Tank</h1>
-</div>
-
-<main class="layout">
-<div class="incol">
-<div class="colhead"><b>Inputs</b></div>
-<aside class="card inputs" id="inEmg">
-  <h2 class="ih"><span class="n">1</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h.01M6 17.5h.01"/></svg>Load and time</h2>
-  <label for="eQ">Cooling load (MW)</label><input type="number" id="eQ" value="20" min="0.1" step="0.5">
-  <label for="eMin">Ride-through time (minutes)</label><input type="number" id="eMin" value="10" min="0.5" step="0.5">
-  <div class="note">Typically 5–15 minutes.</div>
-  <h2 class="ih" style="margin-top:22px"><span class="n">2</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.7s-6 6.4-6 11.3a6 6 0 0 0 12 0c0-4.9-6-11.3-6-11.3z"/></svg>Chilled water</h2>
-  <div class="row">
-    <div><label for="eTs">Supply (°C)</label><input type="number" id="eTs" value="30" step="1"></div>
-    <div><label for="eTr">Return (°C)</label><input type="number" id="eTr" value="40" step="1"></div>
+  <div>
+    <h1>Ride-Through Tank</h1>
+    <p class="calc-sub">Size the chilled-water tank that keeps cooling running from power loss until the generators and chillers are back.</p>
   </div>
-  <details>
-    <summary>Tank and cost</summary>
-    <div class="row">
-      <div><label for="eEff">Tank efficiency (%)</label><input type="number" id="eEff" value="85" min="50" max="100" step="1"></div>
-      <div><label for="eMar">Safety margin (%)</label><input type="number" id="eMar" value="20" min="0" step="5"></div>
+  <div data-units-here></div>
+</div>
+
+<div class="calc-grid">
+<form class="calc-card calc-in" id="inEmg" novalidate>
+  <h2 class="calc-k">Inputs</h2>
+  <div class="f">
+    <div class="lb"><label for="eQ">Cooling load (MW)</label><button type="button" class="qi" aria-label="About cooling load" data-tip="The cooling load the tank must carry during the changeover, normally the full IT cooling load.">i</button></div>
+    <input type="number" id="eQ" value="20" min="0.1" step="0.5">
+  </div>
+  <div class="f">
+    <div class="lb"><label for="eMin">Ride-through time (minutes)</label><button type="button" class="qi" aria-label="About ride-through time" data-tip="Time from power loss until the chillers are back at full capacity. Typically 5–15 minutes: about 10 with quick-restart chillers, 15–20 with standard chillers, 15 for Tier IV or liquid cooling with little thermal mass.">i</button></div>
+    <input type="number" id="eMin" value="10" min="0.5" step="0.5">
+  </div>
+  <div class="two">
+    <div class="f"><div class="lb"><label for="eTs">Supply (°C)</label></div><input type="number" id="eTs" value="30" step="1"></div>
+    <div class="f"><div class="lb"><label for="eTr">Return (°C)</label><button type="button" class="qi" aria-label="About supply and return" data-tip="Chilled-water supply and return temperatures. Their difference sets how much cooling each cubic metre of water stores.">i</button></div><input type="number" id="eTr" value="40" step="1"></div>
+  </div>
+
+  <details class="adv" id="eAdv">
+    <summary>Advanced settings</summary>
+    <div class="two">
+      <div class="f"><div class="lb"><label for="eEff">Tank efficiency (%)</label><button type="button" class="qi" aria-label="About tank efficiency" data-tip="Share of the stored water volume that is usable: about 85 % for a well-stratified tank, to allow for mixing at the thermocline.">i</button></div><input type="number" id="eEff" value="85" min="50" max="100" step="1"></div>
+      <div class="f"><div class="lb"><label for="eMar">Safety margin (%)</label></div><input type="number" id="eMar" value="20" min="0" step="5"></div>
     </div>
-    <div class="row">
-      <div><label for="eH">Max tank height (m)</label><input type="number" id="eH" value="15" min="3" step="1"></div>
-      <div><label for="eCost">Tank cost ($/m³)</label><input type="number" id="eCost" value="500" min="0" step="50"></div>
+    <div class="two">
+      <div class="f"><div class="lb"><label for="eH">Max tank height (m)</label><button type="button" class="qi" aria-label="About max tank height" data-tip="Tanks are vertical, with a height of 1 to 4 times the diameter, up to this height; larger volumes are split into equal tanks.">i</button></div><input type="number" id="eH" value="15" min="3" step="1"></div>
+      <div class="f"><div class="lb"><label for="eCost">Tank cost ($/m³)</label><button type="button" class="qi" aria-label="About tank cost" data-tip="Indicative rate for the report's cost estimate; use local quotes.">i</button></div><input type="number" id="eCost" value="500" min="0" step="50"></div>
     </div>
-    <div class="note">Cost is indicative; use local quotes.</div>
   </details>
-</aside>
-</div>
-<section class="results">
-  <div class="colhead"><b>Results</b></div>
-  <div class="card hero" id="eRes"></div>
-  <div class="card simcard" id="simCard"><TankSim kind="ride" client:only="react" /></div>
+
+  <div class="acts">
+    <button type="button" class="btn2" id="eReset">Reset</button>
+    <button type="button" class="btn1" id="eRun">Calculate</button>
+  </div>
+</form>
+
+<section class="calc-card calc-out" aria-labelledby="eResK">
+  <h2 class="calc-k" id="eResK">Results <span id="eStatus" role="status"></span></h2>
+  <div id="eRes"></div>
+  <div class="acts out">
+    <button type="button" class="btn2" id="eReport" disabled>Download report (PDF)</button>
+  </div>
+  <p class="learn"><a href="../../articles/ride-through-tank-sizing/">Learn how ride-through tank sizing works →</a></p>
 </section>
+</div>
+<p class="calc-foot">Screening-level results; confirm with vendor selections and a detailed design.</p>
 </main>
-
-<p class="toolfoot">How it works and how to read the results: <a href="../../articles/ride-through-tank-sizing/">How to size a chilled-water ride-through tank</a>. Screening-level results; confirm with vendor selections and a detailed design.</p>
-
-<!-- engineering documentation: static HTML, visible below the tool (purpose, method, inputs, outputs, example, validation, limits, references) -->
-<section class="toolinfo" aria-labelledby="doc">
-<div class="card">
-  <h2 id="doc">How the Ride-Through Tank works</h2>
-  <h3>Purpose</h3>
-  <p>When the grid fails, the generators start within seconds, but the chillers need minutes to restart and reach full capacity. A chilled-water ride-through tank carries the cooling load through that gap. This tool sizes the tank for a given cooling load and ride-through time, and simulates the changeover minute by minute.</p>
-  <h3>When to use it</h3>
-  <p>Data centers with chilled-water cooling that must keep cooling through a transfer to generator power and a chiller restart. Typical design times are about 10 minutes with quick-restart chillers, 15–20 minutes with standard chillers, and 15 minutes for Tier IV or liquid cooling with little thermal mass. For tanks that cover the hottest hours of the year so the plant can be rated lower, use the <a href="../peak-shaving-tank/">Peak Shaving Tank</a> instead.</p>
-  <h3>Method and assumptions</h3>
-  <p>The tank stores cooling as the temperature difference between the chilled-water supply and return:</p>
-  <p><b>Volume (m³) = Load (kW) × time (h) × 3,600 ÷ (4,180 × ΔT × η) × (1 + margin)</b></p>
-  <ul>
-    <li>4,180 kJ/m³·K: the volumetric heat capacity of water.</li>
-    <li>ΔT: the supply / return difference, for example 10 K for a 30 / 40 °C loop.</li>
-    <li>η: tank (stratification) efficiency, about 85 % for a well-stratified tank, to allow for mixing at the thermocline.</li>
-    <li>Tanks are vertical, with a height of 1 to 4 times the diameter, up to the maximum height; larger volumes are split into equal tanks.</li>
-    <li>Cost = volume × cost per m³ (an indicative rate you enter).</li>
-  </ul>
-  <h3>Inputs</h3>
-  <ul>
-    <li>Cooling load (MW) and ride-through time (minutes).</li>
-    <li>Chilled-water supply and return temperatures (°C).</li>
-    <li>Tank efficiency (%), safety margin (%), maximum tank height (m) and tank cost ($/m³).</li>
-  </ul>
-  <h3>Outputs</h3>
-  <ul>
-    <li>Tank volume including the margin.</li>
-    <li>Number of tanks, diameter × height and footprint.</li>
-    <li>Ride-through time at 75 % load.</li>
-    <li>Indicative tank cost.</li>
-    <li>A minute-by-minute simulation of the power changeover on a plant screen: grid loss, generator start, chiller restart, and the tank level and cooling left at each step.</li>
-  </ul>
-  <h3>Worked example</h3>
-  <p>20 MW for 10 minutes with a 30 / 40 °C loop (ΔT 10 K) and 85 % tank efficiency: cooling to store = 20,000 kW × 10 ÷ 60 h = 3,333 kWh; net volume = 3,333 × 3,600 ÷ (4,180 × 10 × 0.85) = 338 m³; with a 20 % margin, about 405 m³. These are the tool's default inputs, so the result can be checked directly on this page.</p>
-  <h3>Validation and accuracy</h3>
-  <p>The calculation is a direct energy balance. The worked example above is reproduced by the tool's defaults. There is no comparison with measured tank performance; stratification efficiency is an input, not a modelled result.</p>
-  <h3>Limitations</h3>
-  <ul>
-    <li>Screening level. Confirm the volume, tank arrangement and diffuser design with the tank supplier.</li>
-    <li>The chilled-water pumps and the CDUs or air handlers must run on UPS, or the tank cannot deliver its cooling. With liquid cooling, even 30–60 seconds without flow can trip the IT.</li>
-    <li>Cost is indicative; use local quotes.</li>
-  </ul>
-  <h3>References</h3>
-  <ul>
-    <li>NFPA 110, Standard for Emergency and Standby Power Systems: Level 1 systems restore power within 10 seconds (generator start and transfer time).</li>
-    <li><a href="../../articles/ride-through-tank-sizing/">How to size a chilled-water ride-through tank for a data center</a>: the equation, restart times and tank shape in detail.</li>
-  </ul>
-  <h3>Related engineering resources</h3>
-  <ul>
-    <li><a href="../peak-shaving-tank/">Peak Shaving Tank</a>: chilled-water storage that lowers the plant rating for the hottest hours.</li>
-    <li><a href="../cooling-plant/">Cooling Plant Selector</a>: the chiller plant the tank supports.</li>
-    <li><a href="../rack-cooling/">Liquid Rack Cooling</a>: how long liquid-cooled racks survive a pump trip.</li>
-    <li><a href="../../learn/data-center-cooling-roadmap/#m4">Data center cooling roadmap, step 4: calculations and verification</a>.</li>
-  </ul>
-</div>
-</section>
 
 <footer class="sitefoot" data-root="../../"></footer>
 <script is:inline src="../../shared/js/site.js"></script>
 <script is:inline src="../../shared/js/ui.js"></script>
 <script is:inline src="../../shared/js/units.js"></script>
 <script is:inline src="../../shared/js/tank.js"></script>
-<script is:inline src="../../shared/js/tool-shell.js"></script>
 <script is:inline src="js/app.js"></script>
 </body>
 </html>

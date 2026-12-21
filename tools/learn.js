@@ -14,7 +14,7 @@ const L={
   rack:['Liquid Rack Cooling','../../data-centers/rack-cooling/'],
   hr:['Cooling towers vs adiabatic vs dry coolers','../../articles/cooling-towers-vs-adiabatic-vs-dry-coolers/'],
   peak:['Peak Shaving Tank','../../data-centers/peak-shaving-tank/'],
-  co2:['Low-Carbon Cooling Selector','../../data-centers/low-carbon-cooling/'],
+  co2:['Cooling Plant Selector','../../data-centers/cooling-plant/'],
   mlc:['ASHRAE 90.4 MLC explained','../../articles/ashrae-90-4-mlc/'],
 };
 
