@@ -76,6 +76,8 @@ const AIRFLOW = /^\/data-centers\/airflow-simulation\//;
 // the Cooling Plant Selector has its own engineering workspace (workspace.css, same suite as the airflow tool): no tool-platform.css,
 // and no font preloads (the workspace uses IBM Plex Sans; the site fonts are only needed below it, in the documentation and footer)
 const OWN_WS = /^\/data-centers\/cooling-plant\//;
+// simple calculators (shared/css/calc.css): the home page look, light only, Manrope; no engineering workspace styling (tool-platform.css)
+const SIMPLE = /^\/data-centers\/peak-shaving-tank\//;
 let n = 0;
 function stamp(file) {
   let h = fs.readFileSync(file, 'utf8');
@@ -97,13 +99,13 @@ function stamp(file) {
        .replace(/<footer class="sitefoot"[^>]*>\s*<\/footer>/, C.footer(o));
 
   // <html>: page kind; content pages light only
-  h = h.replace(/<html([^>]*)>/, (m, a) => `<html${a.replace(/\sdata-(kind|theme)="[^"]*"/g, '')} data-kind="${kind}"${kind === 'content' ? ' data-theme="light"' : ''}>`);
+  h = h.replace(/<html([^>]*)>/, (m, a) => `<html${a.replace(/\sdata-(kind|theme)="[^"]*"/g, '')} data-kind="${kind}"${kind === 'content' || SIMPLE.test(p) ? ' data-theme="light"' : ''}>`);
   h = h.replace(/<meta name="theme-color" content="[^"]*">/, '<meta name="theme-color" content="#071624">');
 
   // head additions (the home page inlines chrome.css and loads Manrope itself)
   const head = kind === 'home' ? SPECULATION
-    : (AIRFLOW.test(p) ? `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="${FONT_TOOL}">` : OWN_WS.test(p) ? '<link rel="stylesheet" href="/shared/css/fonts.css">' : SELF_FONTS[kind]) +
-      `<link rel="stylesheet" href="/shared/css/chrome.css">${kind === 'content' ? '<link rel="stylesheet" href="/shared/css/platform-tokens.css">' + (LESSON.test(h) ? '' : '<link rel="stylesheet" href="/shared/css/platform.css">') : kind === 'tool' && !AIRFLOW.test(p) && !OWN_WS.test(p) ? '<link rel="stylesheet" href="/shared/css/tool-platform.css">' : ''}${VT_OPTIN}${SPECULATION}`;
+    : (AIRFLOW.test(p) ? `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="${FONT_TOOL}">` : OWN_WS.test(p) ? '<link rel="stylesheet" href="/shared/css/fonts.css">' : SIMPLE.test(p) ? SELF_FONTS.content : SELF_FONTS[kind]) +
+      `<link rel="stylesheet" href="/shared/css/chrome.css">${kind === 'content' ? '<link rel="stylesheet" href="/shared/css/platform-tokens.css">' + (LESSON.test(h) ? '' : '<link rel="stylesheet" href="/shared/css/platform.css">') : kind === 'tool' && !AIRFLOW.test(p) && !OWN_WS.test(p) && !SIMPLE.test(p) ? '<link rel="stylesheet" href="/shared/css/tool-platform.css">' : ''}${VT_OPTIN}${SPECULATION}`;
   h = h.replace('</head>', head + '\n</head>');
 
   // skip link and its target

@@ -50,7 +50,7 @@ export const SECTIONS = [
 ];
 export const isToolPage = (u) => SECTIONS.some((s) => s.tool && s.test(u));
 // tool pages whose engineering documentation is a separate article (the airflow tool runs full-screen)
-export const DOC_ELSEWHERE = { '/data-centers/airflow-simulation/': '/articles/how-the-airflow-simulation-works/' };
+export const DOC_ELSEWHERE = { '/data-centers/airflow-simulation/': '/articles/how-the-airflow-simulation-works/', '/data-centers/peak-shaving-tank/': '/articles/how-to-use-peak-shaving-tank/' };
 
 export const LLMS_HEADER = `# Othman Energy Lab
 

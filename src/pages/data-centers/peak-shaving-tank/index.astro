@@ -1,7 +1,7 @@
 ---
-// Peak Shaving Tank: the checked plain-JavaScript tool (public/data-centers/peak-shaving-tank/js) with the Cooling Plant Selector
-// layout (shared tool shell) and a tank simulation of the hottest design day (React island). Scripts kept as they are (is:inline).
-import TankSim from '../../../components/TankSim.jsx';
+// Peak Shaving Tank: a simple calculator (shared/css/calc.css). The checked plain-JavaScript model stays as it is
+// (public/data-centers/peak-shaving-tank/js/peak.js, shared tank.js and cooling-model.js); js/app.js reads the inputs,
+// shows four results with the warnings and writes the report. Explanations live in the article how-to-use-peak-shaving-tank.
 ---
 <!DOCTYPE html>
 <html lang="en" class="eng">
@@ -27,151 +27,99 @@ import TankSim from '../../../components/TankSim.jsx';
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="../../shared/css/base.css">
 <link rel="stylesheet" href="../../shared/css/theme-eng.css?v=9">
-<link rel="stylesheet" href="../../shared/css/results.css">
-<link rel="stylesheet" href="../../shared/css/tool-shell.css">
-<!-- Chart.js: local copy in shared/lib/ (works offline); CDN fallback -->
-<script is:inline src="../../shared/lib/chart.umd.min.js"></script>
-<script is:inline>window.Chart||document.write('<script is:inline src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"><\/script>')</script>
+<link rel="stylesheet" href="../../shared/css/calc.css">
 <meta name="author" content="Mutaz Othman">
 <script is:inline type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","name":"Peak Shaving Tank","url":"https://www.oenergylab.com/data-centers/peak-shaving-tank/","description":"Size a chilled-water tank that covers a data center’s rare hottest hours, so the chillers and their electrical supply can be rated for a lower design temperature.","applicationCategory":"EngineeringApplication","applicationSubCategory":"Chilled-water thermal storage sizing (peak shaving)","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"creator":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"author":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Data Centers","item":"https://www.oenergylab.com/data-centers/"},{"@type":"ListItem","position":3,"name":"Peak Shaving Tank","item":"https://www.oenergylab.com/data-centers/peak-shaving-tank/"}]}]}</script>
 </head>
-<body class="wide" data-shell="Run simulation">
+<body class="calc">
 <header class="sitebar" data-root="../../" data-page="data-centers"></header>
-<div class="pagehead">
+<main class="calc-main">
+<div class="calc-head">
   <nav class="crumbs" aria-label="Breadcrumb"><a href="../../">Home</a> / <a href="../">Data Centers</a> / Peak Shaving Tank</nav>
-  <h1>Peak Shaving Tank</h1>
+  <div>
+    <h1>Peak Shaving Tank</h1>
+    <p class="calc-sub">Size a chilled-water tank that covers the hottest hours, so the cooling plant can be rated lower.</p>
+  </div>
+  <div data-units-here></div>
 </div>
 
-<main class="layout">
-<div class="incol">
-<div class="colhead"><b>Inputs</b></div>
-<aside class="card inputs" id="inGrid">
-  <h2 class="ih"><span class="n">1</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>Weather</h2>
-  <div class="tabs"><button id="gTabCity" class="on">City</button><button id="gTabFile">Weather file</button></div>
-  <div id="gCityPane"><label for="gCity">City</label><select id="gCity"></select></div>
-  <div id="gFilePane" hidden>
-    <label for="gFile">EPW or CSV weather file (8,760 hours)</label><input type="file" id="gFile" accept=".epw,.csv,.txt">
-    <div class="note" id="gFileInfo"></div>
+<div class="calc-grid">
+<form class="calc-card calc-in" id="inGrid" novalidate>
+  <h2 class="calc-k">Inputs</h2>
+  <div class="f" id="gCityPane">
+    <div class="lb"><label for="gCity">Location</label><button type="button" class="qi" aria-label="About location" data-tip="Measured hourly weather year and ASHRAE design conditions of the city’s main airport station. To use your own EPW or CSV weather file, open Advanced settings.">i</button></div>
+    <select id="gCity"></select>
   </div>
-  <h2 class="ih" style="margin-top:22px"><span class="n">2</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h.01M6 17.5h.01"/></svg>Load and plant</h2>
-  <label for="gQ">Cooling load / chiller capacity at full IT (MW)</label><input type="number" id="gQ" value="20" min="0.1" step="1">
-  <label for="gNight">Average IT load at night (%)</label><input type="number" id="gNight" value="80" min="10" max="100" step="5">
-  <div class="row">
-    <div><label for="gNight0">Night starts (hour)</label><input type="number" id="gNight0" value="19" min="0" max="23" step="1"></div>
-    <div><label for="gDay0">Day starts (hour)</label><input type="number" id="gDay0" value="7" min="0" max="23" step="1"></div>
+  <div class="f">
+    <div class="lb"><label for="gQ">Cooling load at full IT (MW)</label><button type="button" class="qi" aria-label="About cooling load" data-tip="Chiller capacity needed at full IT load. Full IT load by day; the night IT load below at night.">i</button></div>
+    <input type="number" id="gQ" value="20" min="0.1" step="1">
   </div>
-  <div class="note">Full IT load by day; the tank recharges at night.</div>
-  <label for="gSys">Cooling system</label><select id="gSys"></select>
-  <div class="note">Air-cooled systems only.</div>
-  <div class="row">
-    <div><label for="gTs">Supply (°C)</label><input type="number" id="gTs" value="30" step="1"></div>
-    <div><label for="gTr">Return (°C)</label><input type="number" id="gTr" value="40" step="1"></div>
+  <div class="f">
+    <div class="lb"><label for="gNight">Average IT load at night (%)</label><button type="button" class="qi" aria-label="About night IT load" data-tip="The tank recharges at night (19:00 to 07:00 by default, set under Advanced settings). The lower the night load, the faster it recharges.">i</button></div>
+    <input type="number" id="gNight" value="80" min="10" max="100" step="5">
   </div>
-  <h2 class="ih" style="margin-top:22px"><span class="n">3</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0Z"/></svg>Design temperature</h2>
-  <label for="gTd">Size the plant for (°C)</label><input type="number" id="gTd" step="0.5">
-  <div class="note" id="gTdNote">The recommended temperature is filled in. Type your own to test it.</div>
-  <label class="chk" for="gWp1"><input type="checkbox" id="gWp1" checked><span><b>White Paper 1 settings</b><small>On: the basis of the published white paper. Off: the improved model (least-power chiller staging, pump efficiency falling at low speed, whole chiller units, CDU pump and fan-wall power).</small></span></label>
-  <details>
-    <summary>Safety margins</summary>
-    <div class="row">
-      <div><label for="gSafe">Extra temperature margin (K)</label><input type="number" id="gSafe" value="0" min="0" step="0.5"></div>
-      <div><label for="gRechMax">Safe recharge time (h)</label><input type="number" id="gRechMax" value="4" min="1" max="12" step="0.5"></div>
+  <div class="f">
+    <div class="lb"><label for="gSys">Cooling system</label><button type="button" class="qi" aria-label="About cooling system" data-tip="Air-cooled systems only: their power peaks hardest in the hottest hours.">i</button></div>
+    <select id="gSys"></select>
+  </div>
+  <div class="two">
+    <div class="f"><div class="lb"><label for="gTs">Supply (°C)</label></div><input type="number" id="gTs" value="30" step="1"></div>
+    <div class="f"><div class="lb"><label for="gTr">Return (°C)</label><button type="button" class="qi" aria-label="About supply and return" data-tip="Chilled-water supply and return temperatures. Their difference sets how much cooling each cubic metre of water stores.">i</button></div><input type="number" id="gTr" value="40" step="1"></div>
+  </div>
+
+  <details class="adv" id="gAdv">
+    <summary>Advanced settings</summary>
+    <div class="f">
+      <div class="lb"><label for="gTd">Plant design temperature (°C)</label><button type="button" class="qi" aria-label="About design temperature" data-tip="The outdoor temperature the chillers are rated for. The recommended value is the lowest one whose tank still recharges safely after the hottest afternoon. Type your own value to test it.">i</button></div>
+      <input type="number" id="gTd" step="0.5">
+      <p class="fnote" id="gTdNote"></p>
     </div>
-    <div class="note">Adds a margin to the recommended temperature.</div>
-    <div class="row">
-      <div><label for="gReserve">Reserve kept full (%)</label><input type="number" id="gReserve" value="20" min="0" max="80" step="5"></div>
-      <div><label for="gMar">Tank sizing margin (%)</label><input type="number" id="gMar" value="20" min="0" step="5"></div>
+    <div class="two">
+      <div class="f"><div class="lb"><label for="gNight0">Night starts (hour)</label></div><input type="number" id="gNight0" value="19" min="0" max="23" step="1"></div>
+      <div class="f"><div class="lb"><label for="gDay0">Day starts (hour)</label></div><input type="number" id="gDay0" value="7" min="0" max="23" step="1"></div>
     </div>
-    <div class="row">
-      <div><label for="gDays">Heatwave (days in a row)</label><input type="number" id="gDays" value="3" min="1" max="7" step="1"></div>
-      <div><label for="gH">Max tank height (m)</label><input type="number" id="gH" value="15" min="3" step="1"></div>
+    <div class="two">
+      <div class="f"><div class="lb"><label for="gSafe">Extra temperature margin (K)</label><button type="button" class="qi" aria-label="About extra temperature margin" data-tip="Added to the recommended design temperature.">i</button></div><input type="number" id="gSafe" value="0" min="0" step="0.5"></div>
+      <div class="f"><div class="lb"><label for="gRechMax">Safe recharge time (h)</label></div><input type="number" id="gRechMax" value="4" min="1" max="12" step="0.5"></div>
     </div>
-    <div class="row">
-      <div><label for="gKa">Capacity loss, air-cooled (%/K)</label><input type="number" id="gKa" value="1.35" min="0" step="0.1"></div>
-      <div><label for="gKw">Capacity loss, water-cooled (%/K)</label><input type="number" id="gKw" value="0" min="0" step="0.1"></div>
+    <div class="two">
+      <div class="f"><div class="lb"><label for="gReserve">Reserve kept full (%)</label><button type="button" class="qi" aria-label="About reserve" data-tip="Never used for peak shaving: it covers a power changeover or weather hotter than the design.">i</button></div><input type="number" id="gReserve" value="20" min="0" max="80" step="5"></div>
+      <div class="f"><div class="lb"><label for="gMar">Tank sizing margin (%)</label></div><input type="number" id="gMar" value="20" min="0" step="5"></div>
     </div>
-    <label for="gEff">Tank efficiency (%)</label><input type="number" id="gEff" value="85" min="50" max="100" step="1">
+    <div class="two">
+      <div class="f"><div class="lb"><label for="gDays">Heatwave (days in a row)</label></div><input type="number" id="gDays" value="3" min="1" max="7" step="1"></div>
+      <div class="f"><div class="lb"><label for="gH">Max tank height (m)</label></div><input type="number" id="gH" value="15" min="3" step="1"></div>
+    </div>
+    <div class="two">
+      <div class="f"><div class="lb"><label for="gKa">Capacity loss, air-cooled (%/K)</label><button type="button" class="qi" aria-label="About capacity loss" data-tip="Chiller capacity lost per kelvin of outdoor dry-bulb above the 35 °C rating point. Use the chiller’s published data where available.">i</button></div><input type="number" id="gKa" value="1.35" min="0" step="0.1"></div>
+      <div class="f"><div class="lb"><label for="gKw">Capacity loss, water-cooled (%/K)</label></div><input type="number" id="gKw" value="0" min="0" step="0.1"></div>
+    </div>
+    <div class="f"><div class="lb"><label for="gEff">Tank efficiency (%)</label><button type="button" class="qi" aria-label="About tank efficiency" data-tip="Share of the stored water volume that is usable, given the thermal stratification.">i</button></div><input type="number" id="gEff" value="85" min="50" max="100" step="1"></div>
+    <div class="chk"><input type="checkbox" id="gWp1" checked><label for="gWp1">White Paper 1 settings</label> <button type="button" class="qi" aria-label="About White Paper 1 settings" data-tip="On: the basis of the published white paper. Off: the improved model (least-power chiller staging, pump efficiency falling at low speed, whole chiller units, CDU pump and fan-wall power).">i</button></div>
+    <div class="f wfile">
+      <label for="gFile">Weather file, EPW or CSV (8,760 hours)</label>
+      <input type="file" id="gFile" accept=".epw,.csv,.txt">
+      <p class="fnote" id="gFileInfo"></p>
+    </div>
   </details>
-</aside>
-</div>
-<section class="results">
-  <div class="colhead"><b>Results</b><span id="gStatus"></span></div>
-  <div class="card hero" id="gRes"><div class="note">Calculating…</div></div>
-  <div class="card simcard" id="simCard"><TankSim kind="peak" client:only="react" /></div>
-  <div class="card" id="gCurves">
-    <div class="ctitle" id="gChartTitle">Hottest day: cooling plant power</div>
-    <div class="legend"><span><i style="background:var(--grey2)"></i>Without tank</span><span><i style="background:var(--brand)"></i>With tank</span><span><i class="sw shave"></i>Covered by the tank</span><span><i class="sw rech"></i>Night recharge</span></div>
-    <div class="chartbox" style="height:300px"><canvas id="gChart"></canvas></div>
-    <div class="ctitle" style="margin-top:14px">Tank level</div>
-    <div class="chartbox" style="height:140px"><canvas id="gSoc"></canvas></div>
+
+  <div class="acts">
+    <button type="button" class="btn2" id="gReset">Reset</button>
+    <button type="button" class="btn1" id="gRun">Calculate</button>
   </div>
+</form>
+
+<section class="calc-card calc-out" aria-labelledby="gResK">
+  <h2 class="calc-k" id="gResK">Results <span id="gStatus" role="status"></span></h2>
+  <div id="gRes"><p class="fnote">Calculating…</p></div>
+  <div class="acts out">
+    <button type="button" class="btn2" id="gReport" disabled>Download report</button>
+  </div>
+  <p class="learn"><a href="../../articles/how-to-use-peak-shaving-tank/">Learn how peak shaving tank sizing works →</a></p>
 </section>
-</main>
-
-<p class="toolfoot">How it works and how to read the results: <a href="../../articles/how-to-use-peak-shaving-tank/">How to use the Peak Shaving Tank</a>. Screening-level results; confirm with vendor selections and a detailed design.</p>
-
-<!-- engineering documentation: static HTML, visible below the tool (purpose, method, inputs, outputs, example, validation, limits, references) -->
-<section class="toolinfo" aria-labelledby="doc">
-<div class="card">
-  <h2 id="doc">How the Peak Shaving Tank works</h2>
-  <h3>Purpose</h3>
-  <p>A data center cooling plant is rated for the extreme hottest hour at full IT load, a condition that rarely happens. This tool sizes a chilled-water storage tank that covers those few hours, so the chillers and their electrical supply can be rated for a lower design temperature. The tank recharges at night, when the IT load and the outdoor temperature are lower.</p>
-  <h3>When to use it</h3>
-  <p>Concept and schematic design of air-cooled chiller plants, to test how far the plant's rated power can be cut and whether the tank recharges safely after the hottest afternoon. It is not a ride-through tank: for minutes of cooling during a power changeover, use the <a href="../ride-through-tank/">Ride-Through Tank</a>.</p>
-  <h3>Method and assumptions</h3>
-  <ul>
-    <li>Weather: the measured hourly year and the ASHRAE design conditions of the city's main airport station, or an uploaded EPW or CSV file (design values are then taken from the file).</li>
-    <li>Hottest day: a 24-hour profile built from the ASHRAE extreme dry-bulb and wet-bulb and the site's typical hot-day range (the mean daily range of the 10 hottest days of the weather year), peaking at 15:00 and lowest at 05:00.</li>
-    <li>Chiller capacity falls as the outdoor dry-bulb rises above the 35 °C rating point, at the capacity loss per kelvin you enter.</li>
-    <li>Plant power each hour comes from the same hourly plant model as the <a href="../cooling-plant/">Cooling Plant Selector</a>.</li>
-    <li>With the plant rated for the chosen design temperature, the tank supplies the cooling the plant cannot cover in the hottest hours. The volume uses the same water-storage equation as the ride-through tank, with the tank efficiency and a sizing margin; a reserve is kept full and never used for peak shaving.</li>
-    <li>Full IT load by day; the tank recharges at night at the night IT load, between the night and day start hours you enter.</li>
-    <li>The recommended design temperature is the lowest one whose tank still recharges within the safe recharge time after the hottest afternoon, over the number of hot days in a row you set.</li>
-    <li>A typical-year check confirms that the tank covers every hour of the measured year.</li>
-    <li>“White Paper 1 settings” on reproduces the basis of the published white paper; off uses the improved model (least-power chiller staging, pump efficiency falling at low speed, whole chiller units, CDU pump and fan-wall power).</li>
-  </ul>
-  <h3>Inputs</h3>
-  <ul>
-    <li>City or weather file (8,760 hours).</li>
-    <li>Cooling load at full IT (MW), average night IT load (%), night and day start hours.</li>
-    <li>Cooling system and chilled-water supply and return (°C).</li>
-    <li>Design temperature the plant is sized for (°C).</li>
-    <li>Safety margins: extra temperature margin (K), safe recharge time (h), reserve kept full (%), tank sizing margin (%), heatwave length (days), maximum tank height (m), chiller capacity loss (%/K) and tank efficiency (%).</li>
-  </ul>
-  <h3>Outputs</h3>
-  <ul>
-    <li>Rated power cut: the reduction in the cooling plant's electrical rating against a plant rated for the extreme.</li>
-    <li>Tank volume and tank size.</li>
-    <li>Recharge time at the night load, and the hours per year the tank works.</li>
-    <li>Hottest-day chart: plant power with and without the tank, and the tank level through the day and night.</li>
-    <li>Typical-year check.</li>
-  </ul>
-  <h3>Typical results</h3>
-  <p>Across the 33 built-in cities, the tank typically cuts 10–17 % of the cooling plant's rated power for air-cooled chillers, depending on how short and sharp the hottest hours are. If recharging needs more than about 4 hours at the night load, it may not be safe during a heatwave: raise the design temperature or add a standby chiller.</p>
-  <h3>Validation and accuracy</h3>
-  <p>There are no automated tests and no comparison with measured plant data for this tool. The plant power comes from the shared hourly plant model, which has not been validated against metered plants.</p>
-  <h3>Limitations</h3>
-  <ul>
-    <li>Screening level, air-cooled systems only.</li>
-    <li>The hottest day is a profile built from design extremes, not a measured day.</li>
-    <li>Chiller capacity loss with temperature is linear; use the chiller's published data where available.</li>
-    <li>Tank stratification efficiency is an input, not modelled.</li>
-  </ul>
-  <h3>References</h3>
-  <ul>
-    <li>ASHRAE climatic design conditions (2025) for the extreme dry-bulb and wet-bulb of each station.</li>
-    <li>Typical meteorological year (TMYx) station weather; EPW files for most locations are free at climate.onebuilding.org.</li>
-    <li><a href="../../articles/how-to-use-peak-shaving-tank/">How to use the Peak Shaving Tank</a>: inputs, results and frequently asked questions.</li>
-  </ul>
-  <h3>Related engineering resources</h3>
-  <ul>
-    <li><a href="../ride-through-tank/">Ride-Through Tank</a>: chilled-water storage for a power changeover.</li>
-    <li><a href="../cooling-plant/">Cooling Plant Selector</a> and <a href="../benchmarks/">Cooling Plant Benchmarks</a>: plant energy and peak power by city.</li>
-    <li><a href="../../articles/cooling-towers-vs-adiabatic-vs-dry-coolers/">Cooling towers vs adiabatic vs dry coolers for hot-climate data centers</a>.</li>
-    <li><a href="../../learn/data-center-cooling-roadmap/#m3">Data center cooling roadmap, step 3: heat rejection plant</a>.</li>
-  </ul>
 </div>
-</section>
+<p class="calc-foot">Screening-level results; confirm with vendor selections and a detailed design.</p>
+</main>
 
 <footer class="sitefoot" data-root="../../"></footer>
 <script is:inline src="../../shared/js/site.js"></script>
@@ -182,7 +130,6 @@ import TankSim from '../../../components/TankSim.jsx';
 <script is:inline src="../../shared/js/weather.js"></script>
 <script is:inline src="../../shared/js/cooling-model.js"></script>
 <script is:inline src="../../shared/js/tank.js"></script>
-<script is:inline src="../../shared/js/tool-shell.js"></script>
 <script is:inline src="js/peak.js"></script>
 <script is:inline src="js/app.js"></script>
 </body>

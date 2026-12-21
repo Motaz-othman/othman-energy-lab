@@ -20,7 +20,7 @@ h1{font-size:19pt;line-height:1.15;margin:0 0 4px;letter-spacing:-.01em}
 .lead{color:var(--text2);margin:0 0 12px}
 h2{font-size:12.5pt;margin:18px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--border);break-after:avoid}
 h3{font-size:10pt;margin:12px 0 6px;break-after:avoid}
-.sec{break-before:page}
+.sec{break-before:auto}.sec>h2{margin-top:22px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
 .box{border:1px solid var(--border);border-radius:8px;padding:10px 12px;break-inside:avoid}
 .box h3{margin-top:0}
@@ -140,9 +140,12 @@ const RPT_CSS2=`
 .selb{border:1px solid var(--grey);border-radius:8px;padding:10px 12px;margin:0 0 12px;break-inside:avoid}
 .selb .tl{font-size:8pt;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text2)}
 .selb .nm2{font-size:11.5pt;font-weight:700;margin:2px 0 8px}.selb .nm2 span{font-size:8.6pt;font-weight:400;color:var(--text2)}
-table.cmp td,table.cmp th{white-space:nowrap}table.cmp td.l:nth-child(2){white-space:normal}
+table.cmp td{white-space:nowrap}table.cmp th{white-space:normal;line-height:1.2}table.cmp th small{display:block;font-weight:400;color:var(--text2);white-space:nowrap}table.cmp td.l:nth-child(2){white-space:nowrap}table.cmp td.st{white-space:normal;min-width:62px;text-align:left}table.cmp td.st .tag{white-space:normal;margin-left:0}
 td:not(.l){white-space:nowrap}
-table.tr{width:auto;min-width:60%}
+table.tr{width:auto;min-width:60%;break-inside:avoid}
+td.l:first-child{white-space:nowrap}table.res td.l:first-child,table.inp td.l{white-space:normal}
+table.inp td{padding:2.6px 5px}h3.inph{break-before:page;margin-top:0}
+.disc{break-before:avoid;break-inside:avoid}
 table.chk td{white-space:nowrap}table.chk td:last-child{white-space:normal}
 h2 .sn{display:inline-block;min-width:20px;margin-right:6px;color:var(--brand)}
 ol.toc{list-style:none;margin:6px 0 14px;padding:0;columns:2;column-gap:20px;font-size:9pt}ol.toc li{margin:2px 0}ol.toc span{display:inline-block;width:20px;color:var(--brand);font-weight:700}
@@ -181,9 +184,9 @@ function rptSelBox(M){
   return `<div class="selb"><div class="tl">Selected system</div><div class="nm2">${rptPid(M,M.sel)}${esc(r.o.name)} <span>${r.excluded?'not applicable: '+esc(r.excluded):`rank #${M.rank[M.sel]} of ${M.nR}`}</span></div>${rptKpis(r,rec)}<p class="note">▼ lower / ▲ higher than the recommended system ${M.pid[M.rec]}.</p></div>`;
 }
 function rptCmpTable(M,full){
-  return `<table class="cmp"><thead><tr><th class="l">ID</th><th class="l">System</th><th>Rank</th><th>Score</th><th>Electricity GWh/yr</th><th>pPUE</th><th>Water k m³/yr</th><th>Operating cost M$/yr</th><th>CAPEX M$</th><th>CO₂ kt/yr</th>${full?'<th>Peak MW</th>':''}<th class="l">Status</th></tr></thead><tbody>${M.ids.map(id=>{ const r=RES[id], n=M.notes(id).length;
+  return `<table class="cmp"><thead><tr><th class="l">ID</th><th class="l">System</th><th>Rank</th><th>Score</th><th>Electricity<small>GWh/yr</small></th><th>pPUE<small>cooling</small></th><th>Water<small>k m³/yr</small></th><th>Operating cost<small>M$/yr</small></th><th>CAPEX<small>M$</small></th><th>CO₂<small>kt/yr</small></th>${full?'<th>Peak<small>MW</small></th>':''}<th class="l">Status</th></tr></thead><tbody>${M.ids.map(id=>{ const r=RES[id], n=M.notes(id).length;
     const tags=`${id===M.rec?'<span class="tag">Rec</span>':''}${id===M.low?'<span class="tag">Min E</span>':''}`;
-    return `<tr class="${id===M.rec?'best':''}"><td class="l">${M.pid[id]}</td><td class="l">${esc(full?r.o.name:RPT_SH[id])}${tags}</td><td>${M.rank[id]?'#'+M.rank[id]:'–'}</td><td>${r.excluded?'–':fmt(r.score,1)}</td><td>${fmt(r.E/1000,1)}</td><td>${r.ppue.toFixed(3)}</td><td>${r.W<1?'0':fmt(r.W/1000,r.W<10000?1:0)}</td><td>${fmt(r.run/1e6,2)}</td><td>${fmt(r.capLo/1e6,1)}–${fmt(r.capHi/1e6,1)}</td><td>${fmt(r.co2/1000,1)}</td>${full?`<td>${fmt(r.peak/1000,2)}</td>`:''}<td class="l">${r.excluded?`<span class="tag x">${esc(r.excluded)}</span>`:n?`${n} note${n>1?'s':''}`:'applicable'}</td></tr>`; }).join('')}</tbody></table>`;
+    return `<tr class="${id===M.rec?'best':''}"><td class="l">${M.pid[id]}</td><td class="l">${esc(RPT_SH[id])}${tags}</td><td>${M.rank[id]?'#'+M.rank[id]:'–'}</td><td>${r.excluded?'–':fmt(r.score,1)}</td><td>${fmt(r.E/1000,1)}</td><td>${r.ppue.toFixed(3)}</td><td>${r.W<1?'0':fmt(r.W/1000,r.W<10000?1:0)}</td><td>${fmt(r.run/1e6,2)}</td><td>${fmt(r.capLo/1e6,1)}–${fmt(r.capHi/1e6,1)}</td><td>${fmt(r.co2/1000,1)}</td>${full?`<td>${fmt(r.peak/1000,2)}</td>`:''}<td class="l st">${r.excluded?`<span class="tag x">${esc(r.excluded)}</span>`:n?`${n} note${n>1?'s':''}`:'applicable'}</td></tr>`; }).join('')}</tbody></table>`;
 }
 const rptList=(a,none)=>a.length?`<ul>${a.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:`<p class="note">${none}</p>`;
 const rptWeights=()=>WEIGHTS.map(w=>`${w.l.replace(/ \(.*\)/,'')} ${P[w.id]!=null?P[w.id]:w.v}`).join(' · ');
@@ -222,10 +225,10 @@ function buildReport(){
   ${H(1)}${rptRecBox(M)}${rptSelBox(M)}<p><b>Recommendation sensitivity.</b> ${esc(M.sens)}</p>`;
   // 2 · design basis and inputs
   const inp=inputRows(document.querySelector('aside.inputs')||document,INPUT_NAMES,typeof AUTO_IN!=="undefined"?AUTO_IN:{}), half=Math.ceil(inp.length/2);
-  const it=a=>`<table><thead><tr><th class="l">Input</th><th>Value</th></tr></thead><tbody>${a.map(([l,v])=>`<tr><td class="l">${esc(l)}</td><td>${esc(v)}</td></tr>`).join('')}</tbody></table>`;
-  h+=`<section class="sec">${H(2)}${rptBasis()}<h3>Inputs</h3><div class="cols2"><div>${it(inp.slice(0,half))}</div><div>${it(inp.slice(half))}</div></div></section>`;
+  const it=a=>`<table class="inp"><thead><tr><th class="l">Input</th><th>Value</th></tr></thead><tbody>${a.map(([l,v])=>`<tr><td class="l">${esc(l)}</td><td>${esc(v)}</td></tr>`).join('')}</tbody></table>`;
+  h+=`<section class="sec">${H(2)}${rptBasis()}<h3 class="inph">Inputs</h3><div class="cols2"><div>${it(inp.slice(0,half))}</div><div>${it(inp.slice(half))}</div></div></section>`;
   // 3 · comparison and ranking: the results table of every system, the weighted ranking, alternatives, trade-offs
-  h+=`<section class="sec">${H(3)}<h3>Results</h3><table><thead><tr><th class="l">System</th><th>Electricity GWh/yr</th><th>Peak MW</th><th>pPUE</th><th>WUE L/kWh</th><th>Water m³/yr</th><th>CO₂ t/yr</th><th>Running k$/yr</th><th>Initial M$</th></tr></thead><tbody>${ids.map(id=>{ const r=RES[id]; return `<tr><td class="l">${r.o.name}${r.excluded?`<span class="tag x">${r.excluded}</span>`:''}</td><td>${fmt(r.E/1000,1)}</td><td>${fmt(r.peak/1000,2)}</td><td>${r.ppue.toFixed(3)}</td><td>${r.W<1?'0':r.wue.toFixed(2)}</td><td>${fmt(r.W)}</td><td>${fmt(r.co2)}</td><td>${fmt(r.run/1e3)}</td><td>${fmt(r.capLo/1e6,1)}–${fmt(r.capHi/1e6,1)}</td></tr>`; }).join('')}</tbody></table>
+  h+=`<section class="sec">${H(3)}<h3>Results</h3><table class="res"><thead><tr><th class="l">System</th><th>Electricity GWh/yr</th><th>Peak MW</th><th>pPUE</th><th>WUE L/kWh</th><th>Water m³/yr</th><th>CO₂ t/yr</th><th>Running k$/yr</th><th>Initial M$</th></tr></thead><tbody>${ids.map(id=>{ const r=RES[id]; return `<tr><td class="l">${r.o.name}${r.excluded?`<span class="tag x">${r.excluded}</span>`:''}</td><td>${fmt(r.E/1000,1)}</td><td>${fmt(r.peak/1000,2)}</td><td>${r.ppue.toFixed(3)}</td><td>${r.W<1?'0':r.wue.toFixed(2)}</td><td>${fmt(r.W)}</td><td>${fmt(r.co2)}</td><td>${fmt(r.run/1e3)}</td><td>${fmt(r.capLo/1e6,1)}–${fmt(r.capHi/1e6,1)}</td></tr>`; }).join('')}</tbody></table>
    <h3>Weighted ranking</h3>${rptCmpTable(M,true)}
    <p class="note">Rec: recommended system; Min E: lowest annual electricity. Score out of 100 over the applicable systems; weights ${esc(rptWeights())}; water counts double when TSE is limited. Lower is better for every quantity scored.</p>
    <div class="cols2"><div><h3>Alternative recommendations</h3>${rptAlt(M)}</div><div>${M.v?`<h3>Trade-offs: #1 ${M.pid[M.v.a]} against #2 ${M.pid[M.v.b]}</h3><table class="tr"><tbody>${M.v.diff.map(([l,d])=>`<tr><td class="l">${l}</td><td>${rptPct(d)}</td></tr>`).join('')}</tbody></table>`:''}</div></div>

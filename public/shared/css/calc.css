@@ -1,0 +1,105 @@
+/* Simple calculators (body.calc): the home page's light look (Manrope, white cards, navy text, turquoise accent) in two columns,
+   inputs on the left and a few results on the right; one column on phones (inputs above results).
+   Used by the straightforward sizing tools; the engineering workspaces (airflow, cooling plant) keep their own styling.
+   Light only: scripts/site-chrome.mjs marks these pages data-theme="light" and loads Manrope. */
+body.calc{
+  --font:Manrope,"Manrope Fallback","Manrope Fallback R","Segoe UI",Arial,sans-serif; --cond:var(--font); --mono:var(--font);
+  --bg:#f4f8f9; --surface:#fff; --border:#d5dfe4; --line2:#bccdd0; --text:#0b2539; --text2:#445e71; --muted:#5d7383;
+  --brand:#007171; --brand-ink:#006262; --tint:#eaf7f6; --accent:#007171; --navy:#071624; --navy2:#102b3e;
+  --good:#18794e; --warn:#8a5300; --bad:#b42318; color-scheme:light;
+}
+body.calc{background:var(--bg);color:var(--text);font-family:var(--font)}
+.calc-main{width:min(1120px,100% - 40px);margin:0 auto;padding:32px 0 40px}
+
+/* head: title, one line, units */
+.calc-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px;margin-bottom:22px}
+.calc-head>.crumbs{flex-basis:100%;margin:0}
+.calc-head h1{margin:0;font-size:clamp(28px,3.6vw,40px);line-height:1.08;letter-spacing:-.02em;font-weight:800}
+.calc-sub{margin:8px 0 0;font-size:16px;line-height:1.5;color:var(--text2);max-width:60ch}
+body.calc .unitsw{position:static;display:inline-flex;align-items:center;gap:0;margin:0;border:1px solid var(--line2);background:var(--surface)}
+body.calc .unitsw span{padding:0 10px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text2)}
+html body.calc .unitsw button{min-width:44px;padding:7px 12px;font:inherit;font-size:14px;font-weight:700;border:0;border-left:1px solid var(--line2);background:var(--surface);color:var(--text);cursor:pointer}
+html body.calc .unitsw button[aria-pressed=true]{background:var(--brand);color:#fff}
+
+/* two columns */
+.calc-grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:24px;align-items:start}
+.calc-card{background:var(--surface);border:1px solid var(--border);padding:22px 24px 24px;min-width:0}
+.calc-k{display:flex;align-items:baseline;gap:12px;margin:0 0 16px;padding-bottom:10px;border-bottom:2px solid var(--text);font-size:13px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--text)}
+.calc-k span{font-size:13px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--text2)}
+
+/* fields */
+.calc .f{position:relative;margin:0 0 14px}
+.calc .lb{display:flex;align-items:center;gap:6px;margin:0 0 6px}
+.calc .f>label{display:block;margin:0 0 6px!important}
+.calc .lb label,.calc .chk label,.calc .f>label{margin:0;font-size:14px;font-weight:600;color:var(--text)}
+.calc input[type=number],.calc select{width:100%;height:42px;margin:0;padding:0 12px;font:inherit;font-size:15px;color:var(--text);background:var(--surface);border:1px solid var(--line2);border-radius:0}
+.calc .ubox input{padding-right:58px}
+.calc .ubox .u{right:12px;font-size:13px;color:var(--text2)}
+.calc input:focus,.calc select:focus{outline:2px solid var(--brand);outline-offset:-1px;border-color:var(--brand)}
+.calc .two{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+.calc .fnote{margin:6px 0 0;font-size:13.5px;line-height:1.45;color:var(--text2)}
+.calc .fnote a{color:var(--brand-ink)}
+.calc .chk{display:flex;align-items:center;gap:8px;margin:2px 0 14px}
+.calc .chk input{width:18px;height:18px;margin:0;accent-color:var(--brand)}
+.calc input[type=file]{width:100%;font:inherit;font-size:14px}
+
+/* ⓘ help: the text shows below the label on hover, focus or tap */
+.calc .qi{position:static;display:inline-grid;place-items:center;width:18px;height:18px;padding:0;border:1px solid var(--line2);background:var(--surface);color:var(--text2);font:italic 700 11px/1 Georgia,serif;cursor:help;flex:none}
+.calc .qi:hover,.calc .qi:focus-visible{border-color:var(--brand);color:var(--brand-ink)}
+.calc .qi::after{content:attr(data-tip);position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:20;display:none;padding:10px 12px;background:var(--navy);color:#e9f1f5;font:400 13px/1.5 var(--font);font-style:normal;text-align:left}
+.calc .lb{position:relative}
+.calc .chk{position:relative}
+.calc .qi:hover::after,.calc .qi:focus::after{display:block}
+
+/* advanced settings */
+.calc .adv{margin:4px 0 0;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+.calc .adv summary{display:flex;align-items:center;gap:8px;padding:12px 0;font-size:14.5px;font-weight:700;color:var(--text);cursor:pointer;list-style:none}
+.calc .adv summary::-webkit-details-marker{display:none}
+.calc .adv summary::before{content:none}
+.calc .adv summary::after{content:"▸";color:var(--brand);transition:transform .15s}
+.calc .adv[open] summary::after{transform:rotate(90deg)}
+.calc .adv[open]{padding-bottom:6px}
+
+/* buttons */
+.calc .acts{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
+html .calc .btn1,html .calc .btn2{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 22px;font:inherit;font-size:15px;font-weight:700;border-radius:0;cursor:pointer;transform:none}
+html .calc .btn1{background:var(--brand);border:1px solid var(--brand);color:#fff}
+html .calc .btn1:hover{background:#005c5c;border-color:#005c5c}
+html .calc .btn2{background:var(--surface);border:1px solid var(--line2);color:var(--text)}
+html .calc .btn2:hover:not(:disabled){border-color:var(--brand);color:var(--brand-ink)}
+.calc button:disabled{opacity:.5;cursor:default}
+.calc .acts.out{justify-content:flex-start;margin-top:20px}
+
+/* results */
+.calc .kp{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.calc .kp>div{padding:14px 16px;background:var(--bg);border:1px solid var(--border);min-width:0}
+.calc .kp b{display:block;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text2)}
+.calc .kp .v{display:block;margin:6px 0 4px;font-size:30px;font-weight:800;line-height:1.1;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--text)}
+.calc .kp .v small{font-size:15px;font-weight:700;letter-spacing:0;color:var(--text2)}
+.calc .kp .v.good{color:var(--brand-ink)}
+.calc .kp .v.bad{color:var(--bad)}
+.calc .kp .l{display:block;font-size:13.5px;line-height:1.4;color:var(--text2)}
+.calc .basis{margin:14px 0 0;padding:12px 14px;background:var(--tint);border-left:3px solid var(--brand);font-size:15px;line-height:1.5;color:var(--text)}
+.calc .warn{margin:10px 0 0;padding:12px 14px;background:#fff6e5;border-left:3px solid #c47a00;font-size:14.5px;line-height:1.5;color:var(--text)}
+.calc .stale{margin:0 0 12px;padding:10px 14px;background:#fff6e5;border-left:3px solid #c47a00;font-size:14px;color:var(--text)}
+.calc #gRes.old .kp,.calc #gRes.old .basis,.calc #gRes.old .warn{opacity:.45}
+.calc .learn{margin:16px 0 0;font-size:14.5px}
+.calc .learn a{font-weight:700;color:var(--brand-ink);text-decoration:none}
+.calc .learn a:hover{text-decoration:underline;text-underline-offset:3px}
+.calc-foot{margin:18px 0 0;font-size:13.5px;color:var(--text2)}
+
+/* phones and narrow windows: inputs above results */
+@media (max-width:860px){
+  .calc-grid{grid-template-columns:minmax(0,1fr);gap:16px}
+}
+@media (max-width:520px){
+  .calc-main{width:calc(100% - 24px);padding-top:20px}
+  .calc-card{padding:18px 16px 20px}
+  .calc .kp{gap:8px}.calc .kp>div{padding:12px}
+  .calc .kp .v{font-size:24px}.calc .kp .v small{font-size:13px}
+  .calc .acts .btn1,.calc .acts .btn2{flex:1}
+}
+@media print{.calc .acts,.calc .learn,.sitebar,.sitefoot{display:none}}
+/* the engineering theme squares every corner and drops shadows (theme-eng.css): the help button stays round, its text keeps a soft shadow */
+html.eng body.calc .qi{border-radius:50%!important}
+html.eng body.calc .qi::after{box-shadow:0 8px 24px rgba(7,22,36,.18)!important;border-radius:0!important}
