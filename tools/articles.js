@@ -42,11 +42,11 @@ const ARTICLES=[
   [`Why does a humid city use more cooling energy than a hotter dry one?`,`Cooling towers and their free cooling depend on the wet-bulb temperature, not the dry-bulb. A humid city such as Mumbai keeps a high wet-bulb all year, so it gets fewer free-cooling hours than Dubai with its dry winters.`],
   [`How are the carbon emissions calculated?`,`Annual cooling electricity × the local grid emission factor, plus water × the energy to supply it (3.5 kWh/m³ for Gulf desalination) × the grid factor, plus refrigerant leakage × its GWP.`]]},
 
-{slug:'how-to-use-low-carbon-cooling-selector', date:'2026-11-24', tool:['Low-Carbon Cooling Selector','data-centers/low-carbon-cooling/'],
+{slug:'how-to-use-low-carbon-cooling-selector', date:'2026-11-24', tool:['Cooling Plant Selector','data-centers/cooling-plant/'],
  related:[['Cooling Plant Selector: energy, water, peak power and cost of the same plants','data-centers/cooling-plant/'],['Cooling Plant Benchmarks: 33 cities','data-centers/benchmarks/'],['ASHRAE 90.4 MLC: limits by climate zone','articles/ashrae-90-4-mlc/'],['Roadmap step 1: energy and water targets','learn/data-center-cooling-roadmap/step-1-basis-of-design/#targets']],
  title:'How to use the Low-Carbon Cooling Selector',
  desc:'Guide to the free Low-Carbon Cooling Selector: yearly CO₂e of data center cooling from electricity, water and refrigerant leakage, for seven plants or your own data.',
- body:`<p>The <a href="../../data-centers/low-carbon-cooling/">Low-Carbon Cooling Selector</a> finds the data center cooling system with the lowest carbon and gives its yearly emissions in tonnes of CO₂ equivalent. It adds three sources: the electricity the cooling plant uses, the energy needed to supply its water, and the refrigerant that leaks from the chillers.</p>
+ body:`<p>The <a href="../../data-centers/cooling-plant/">Cooling Plant Selector</a> finds the data center cooling system with the lowest carbon and gives its yearly emissions in tonnes of CO₂ equivalent. It adds three sources: the electricity the cooling plant uses, the energy needed to supply its water, and the refrigerant that leaks from the chillers.</p>
 <h2>1. Choose the location</h2>
 <p>Pick the city. Its grid emission factor and water supply energy fill in automatically: US cities use the EPA eGRID subregion rates, Sydney the Australian National Greenhouse Accounts factors, other countries Our World in Data / Ember. Type your own values to replace them, for example a green-power contract.</p>
 <h2>2. Compare systems or enter your own numbers</h2>
@@ -203,7 +203,7 @@ ${table(['Step','Typical time'],[['Generator start and transfer (NFPA 110 Level 
 
 {slug:'ashrae-90-4-mlc', date:'2026-11-22', tool:['Cooling Plant Selector','data-centers/cooling-plant/'],
  seoTitle:'ASHRAE 90.4 MLC limits by climate zone',
- related:[['Cooling towers vs adiabatic vs dry coolers','articles/cooling-towers-vs-adiabatic-vs-dry-coolers/'],['Cooling Plant Benchmarks: 33 cities','data-centers/benchmarks/'],['Low-Carbon Cooling Selector','data-centers/low-carbon-cooling/'],['Roadmap step 1: energy and water targets','learn/data-center-cooling-roadmap/step-1-basis-of-design/#targets']],
+ related:[['Cooling towers vs adiabatic vs dry coolers','articles/cooling-towers-vs-adiabatic-vs-dry-coolers/'],['Cooling Plant Benchmarks: 33 cities','data-centers/benchmarks/'],['Carbon footprint of data center cooling','articles/how-to-use-low-carbon-cooling-selector/'],['Roadmap step 1: energy and water targets','learn/data-center-cooling-roadmap/step-1-basis-of-design/#targets']],
  title:'ASHRAE 90.4 MLC explained, with the limits by climate zone',
  desc:'What the ASHRAE 90.4 mechanical load component (MLC) is, how to calculate it, and the maximum annualized MLC by climate zone from ASHRAE 90.4-2025 Table 6.5.',
  body:`<p>ASHRAE Standard 90.4, the energy standard for data centers, limits how much energy the cooling plant may use per unit of IT energy. That ratio is the <b>mechanical load component (MLC)</b>.</p>
@@ -220,7 +220,7 @@ ${table(['Climate zone','ITE > 300 kW','ITE ≤ 300 kW'],[['0A','0.29','0.37'],[
 
 {slug:'cooling-towers-vs-adiabatic-vs-dry-coolers', date:'2026-11-22', tool:['Cooling Plant Selector','data-centers/cooling-plant/'],
  seoTitle:'Cooling towers vs adiabatic vs dry coolers',
- related:[['ASHRAE 90.4 MLC: limits by climate zone','articles/ashrae-90-4-mlc/'],['Cooling Plant Benchmarks: 33 cities','data-centers/benchmarks/'],['Low-Carbon Cooling Selector','data-centers/low-carbon-cooling/'],['Roadmap step 3: heat rejection plant','learn/data-center-cooling-roadmap/#m3']],
+ related:[['ASHRAE 90.4 MLC: limits by climate zone','articles/ashrae-90-4-mlc/'],['Cooling Plant Benchmarks: 33 cities','data-centers/benchmarks/'],['Carbon footprint of data center cooling','articles/how-to-use-low-carbon-cooling-selector/'],['Roadmap step 3: heat rejection plant','learn/data-center-cooling-roadmap/#m3']],
  title:'Cooling towers vs adiabatic coolers vs dry coolers for data centers in hot climates',
  desc:'Cooling towers, adiabatic coolers, dry coolers and hybrid plants for hot-climate data centers: free cooling, peak power, energy, water and carbon, with a Dubai example.',
  body:`<p>The heat-rejection equipment sets the condenser water temperature, and with it the chiller efficiency, the free-cooling hours and the electrical peak. In hot climates the choice is mainly between energy and water.</p>

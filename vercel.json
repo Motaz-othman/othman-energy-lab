@@ -6,7 +6,7 @@
   "redirects": [
     {
       "source": "/data-centers/cooling-co2",
-      "destination": "https://www.oenergylab.com/data-centers/low-carbon-cooling/",
+      "destination": "https://www.oenergylab.com/data-centers/cooling-plant/",
       "permanent": true,
       "has": [
         {
@@ -17,7 +17,7 @@
     },
     {
       "source": "/data-centers/cooling-co2/",
-      "destination": "https://www.oenergylab.com/data-centers/low-carbon-cooling/",
+      "destination": "https://www.oenergylab.com/data-centers/cooling-plant/",
       "permanent": true,
       "has": [
         {
@@ -28,7 +28,7 @@
     },
     {
       "source": "/data-centers/cooling-co2/index.html",
-      "destination": "https://www.oenergylab.com/data-centers/low-carbon-cooling/",
+      "destination": "https://www.oenergylab.com/data-centers/cooling-plant/",
       "permanent": true,
       "has": [
         {
@@ -39,7 +39,51 @@
     },
     {
       "source": "/data-centers/cooling-co2/:path+",
-      "destination": "https://www.oenergylab.com/data-centers/low-carbon-cooling/:path+",
+      "destination": "https://www.oenergylab.com/data-centers/cooling-plant/",
+      "permanent": true,
+      "has": [
+        {
+          "type": "host",
+          "value": "othman-energy-lab1.vercel.app"
+        }
+      ]
+    },
+    {
+      "source": "/data-centers/low-carbon-cooling",
+      "destination": "https://www.oenergylab.com/data-centers/cooling-plant/",
+      "permanent": true,
+      "has": [
+        {
+          "type": "host",
+          "value": "othman-energy-lab1.vercel.app"
+        }
+      ]
+    },
+    {
+      "source": "/data-centers/low-carbon-cooling/",
+      "destination": "https://www.oenergylab.com/data-centers/cooling-plant/",
+      "permanent": true,
+      "has": [
+        {
+          "type": "host",
+          "value": "othman-energy-lab1.vercel.app"
+        }
+      ]
+    },
+    {
+      "source": "/data-centers/low-carbon-cooling/index.html",
+      "destination": "https://www.oenergylab.com/data-centers/cooling-plant/",
+      "permanent": true,
+      "has": [
+        {
+          "type": "host",
+          "value": "othman-energy-lab1.vercel.app"
+        }
+      ]
+    },
+    {
+      "source": "/data-centers/low-carbon-cooling/:path+",
+      "destination": "https://www.oenergylab.com/data-centers/cooling-plant/",
       "permanent": true,
       "has": [
         {
@@ -182,22 +226,42 @@
     },
     {
       "source": "/data-centers/cooling-co2",
-      "destination": "/data-centers/low-carbon-cooling/",
+      "destination": "/data-centers/cooling-plant/",
       "permanent": true
     },
     {
       "source": "/data-centers/cooling-co2/",
-      "destination": "/data-centers/low-carbon-cooling/",
+      "destination": "/data-centers/cooling-plant/",
       "permanent": true
     },
     {
       "source": "/data-centers/cooling-co2/index.html",
-      "destination": "/data-centers/low-carbon-cooling/",
+      "destination": "/data-centers/cooling-plant/",
       "permanent": true
     },
     {
       "source": "/data-centers/cooling-co2/:path+",
-      "destination": "/data-centers/low-carbon-cooling/:path+",
+      "destination": "/data-centers/cooling-plant/",
+      "permanent": true
+    },
+    {
+      "source": "/data-centers/low-carbon-cooling",
+      "destination": "/data-centers/cooling-plant/",
+      "permanent": true
+    },
+    {
+      "source": "/data-centers/low-carbon-cooling/",
+      "destination": "/data-centers/cooling-plant/",
+      "permanent": true
+    },
+    {
+      "source": "/data-centers/low-carbon-cooling/index.html",
+      "destination": "/data-centers/cooling-plant/",
+      "permanent": true
+    },
+    {
+      "source": "/data-centers/low-carbon-cooling/:path+",
+      "destination": "/data-centers/cooling-plant/",
       "permanent": true
     },
     {

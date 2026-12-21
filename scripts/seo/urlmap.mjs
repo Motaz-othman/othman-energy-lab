@@ -35,7 +35,9 @@ export function buildCases(indexableUrls) {
     add('legacy', www + from + '/' + Q, www + to + '/' + Q);
   }
   // a file that lived under a moved folder keeps working
-  add('legacy-file', www + '/data-centers/cooling-co2/js/app.js', www + '/data-centers/low-carbon-cooling/js/app.js');
+  add('legacy-file', www + '/lab/cooling-plant/js/app.js', www + '/data-centers/cooling-plant/js/app.js');
+  // a file of a retired tool goes to the page that replaced it
+  for (const [from, to, opt] of LEGACY) if (opt?.retired) add('legacy-file', www + from + '/js/app.js', www + to + '/');
   return cases;
 }
 

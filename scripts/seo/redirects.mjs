@@ -22,11 +22,11 @@ const NO_SLASH = '/:path((?!_)(?:[^/]+/)*[^/.]+)';
 
 function rulesTo(dest) {
   const r = [];
-  for (const [from, to] of LEGACY) {
+  for (const [from, to, opt] of LEGACY) {
     r.push({ source: from, destination: `${dest}${to}/` });
     r.push({ source: `${from}/`, destination: `${dest}${to}/` });
     r.push({ source: `${from}/index.html`, destination: `${dest}${to}/` });
-    r.push({ source: `${from}/:path+`, destination: `${dest}${to}/:path+` });   // files that lived under the old folder
+    r.push({ source: `${from}/:path+`, destination: opt?.retired ? `${dest}${to}/` : `${dest}${to}/:path+` });   // files that lived under the old folder
   }
   r.push({ source: '/index.html', destination: `${dest}/` });
   r.push({ source: '/:path+/index.html', destination: `${dest}/:path+/` });

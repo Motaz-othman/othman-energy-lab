@@ -9,7 +9,6 @@
     "/data-centers/rack-cooling/": { "name": "Liquid rack cooling", "type": "Calculator", "group": "Data centers", "blurb": "Check coolant flow and supply temperature.", "tags": "GPU liquid CDU direct-to-chip GB300" },
     "/data-centers/peak-shaving-tank/": { "name": "Peak shaving tank", "type": "Calculator", "group": "Storage", "blurb": "Shift cooling demand away from peak hours.", "tags": "tank thermal storage TES energy" },
     "/data-centers/ride-through-tank/": { "name": "Ride-through tank", "type": "Calculator", "group": "Storage", "blurb": "Size a cooling reserve for power interruptions.", "tags": "water thermal storage TES UPS generator" },
-    "/data-centers/low-carbon-cooling/": { "name": "Low-carbon cooling", "type": "Calculator", "group": "Energy", "blurb": "Compare carbon emissions across cooling options.", "tags": "carbon CO2 refrigerant grid" },
     "/data-centers/benchmarks/": { "name": "Cooling plant benchmarks", "type": "Benchmark", "group": "Energy", "blurb": "Compare cooling performance across {cities} cities.", "tags": "weather climate HVAC pPUE" }
   },
   "articles": {
@@ -20,7 +19,7 @@
     "ashrae-90-4-mlc": { "title": "ASHRAE 90.4 mechanical load limits by climate zone", "group": "Energy", "tags": "MLC code compliance" },
     "ride-through-tank-sizing": { "title": "How to size a chilled-water ride-through tank", "tags": "thermal storage" },
     "how-to-use-cooling-plant-selector": { "title": "Using the cooling plant selector", "tags": "chiller HVAC" },
-    "how-to-use-low-carbon-cooling-selector": { "title": "Comparing low-carbon cooling options", "tags": "carbon" },
+    "how-to-use-low-carbon-cooling-selector": { "title": "Carbon footprint of data center cooling", "tags": "carbon" },
     "how-to-use-peak-shaving-tank": { "title": "Using the peak shaving tank calculator", "tags": "thermal storage" }
   },
   "articleOrder": ["how-the-airflow-simulation-works", "how-to-use-duct-sizing-calculator", "cooling-towers-vs-adiabatic-vs-dry-coolers", "gb300-nvl72-liquid-cooling", "ashrae-90-4-mlc", "ride-through-tank-sizing", "how-to-use-cooling-plant-selector", "how-to-use-low-carbon-cooling-selector", "how-to-use-peak-shaving-tank"],

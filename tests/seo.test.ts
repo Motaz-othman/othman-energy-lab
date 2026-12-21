@@ -19,7 +19,7 @@ const PAGES: Record<string, { title: string; h1: string; extra?: string; ld?: ob
   '/': { title: 'Home · Othman Energy Lab', h1: 'Energy tools' },
   '/about/': { title: 'About · Othman Energy Lab', h1: 'About' },
   '/data-centers/cooling-plant/': { title: 'Cooling Plant Selector · Othman Energy Lab', h1: 'Cooling Plant Selector' },
-  '/data-centers/low-carbon-cooling/': { title: 'Low-Carbon Cooling Selector · Othman Energy Lab', h1: 'Low-Carbon Cooling Selector' },
+  '/data-centers/ride-through-tank/': { title: 'Ride-Through Tank · Othman Energy Lab', h1: 'Ride-Through Tank' },
   '/hvac/duct-sizing/': { title: 'Duct Sizing Calculator · Othman Energy Lab', h1: 'Duct Sizing Calculator' },
 };
 
@@ -35,8 +35,8 @@ function page(u: string, o: { title: string; h1: string; extra?: string; ld?: ob
 }
 function writeSite() {
   for (const [u, o] of Object.entries(PAGES)) { fs.mkdirSync(path.join(out, u), { recursive: true }); fs.writeFileSync(fileFor(u), page(u, o)); }
-  fs.mkdirSync(path.join(out, 'data-centers/low-carbon-cooling/js'), { recursive: true });
-  fs.writeFileSync(path.join(out, 'data-centers/low-carbon-cooling/js/app.js'), '//');
+  fs.mkdirSync(path.join(out, 'data-centers/cooling-plant/js'), { recursive: true });
+  fs.writeFileSync(path.join(out, 'data-centers/cooling-plant/js/app.js'), '//');
   fs.mkdirSync(path.join(out, '_assets'), { recursive: true });
   fs.writeFileSync(path.join(out, '_assets/index.AbCd1234.js'), '//');
   fs.writeFileSync(path.join(out, 'robots.txt'), `User-agent: *\nAllow: /\n\nSitemap: ${O}/sitemap.xml\n`);
@@ -186,7 +186,7 @@ describe('URL policy (vercel.json simulated)', () => {
 
   it('platform paths, files and hashed assets are not redirected; only /_assets is immutable', () => {
     expect(go(`${O}/_vercel/insights/view`).hops.length).toBe(0);
-    expect(go(`${O}/data-centers/low-carbon-cooling/js/app.js`).headers['cache-control']).toBeUndefined();
+    expect(go(`${O}/data-centers/cooling-plant/js/app.js`).headers['cache-control']).toBeUndefined();
     expect(go(`${O}/_assets/index.AbCd1234.js`).headers['cache-control']).toBe('public, max-age=31536000, immutable');
   });
 });
@@ -214,11 +214,11 @@ describe('static menus and documentation (2026-12-19)', () => {
   });
   it('warns when a tool page has no documentation section; llms.txt points to it when it has one', () => {
     let r = check();
-    expect(r.warnings.some((w: any) => w.code === 'tool-doc-missing' && w.url === '/hvac/duct-sizing/')).toBe(true);
-    edit('/hvac/duct-sizing/', (h) => h.replace('</body>', '<section class="toolinfo" aria-labelledby="doc"><div class="card"><h2 id="doc">How it works</h2></div></section></body>'));
+    expect(r.warnings.some((w: any) => w.code === 'tool-doc-missing' && w.url === '/data-centers/cooling-plant/')).toBe(true);
+    edit('/data-centers/cooling-plant/', (h) => h.replace('</body>', '<section class="toolinfo" aria-labelledby="doc"><div class="card"><h2 id="doc">How it works</h2></div></section></body>'));
     regenerate(); r = check();
-    expect(r.warnings.some((w: any) => w.code === 'tool-doc-missing' && w.url === '/hvac/duct-sizing/')).toBe(false);
-    expect(fs.readFileSync(path.join(out, 'llms.txt'), 'utf8')).toContain(`  - Engineering documentation (purpose, method, inputs, outputs, worked example, validation, limitations, references): ${O}/hvac/duct-sizing/#doc`);
+    expect(r.warnings.some((w: any) => w.code === 'tool-doc-missing' && w.url === '/data-centers/cooling-plant/')).toBe(false);
+    expect(fs.readFileSync(path.join(out, 'llms.txt'), 'utf8')).toContain(`  - Engineering documentation (purpose, method, inputs, outputs, worked example, validation, limitations, references): ${O}/data-centers/cooling-plant/#doc`);
     expect(r.errors).toEqual([]);                        // the indented line is not read as an llms.txt entry
   });
 });

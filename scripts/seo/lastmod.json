@@ -8,16 +8,16 @@
     "lastmod": "2026-12-19"
   },
   "/articles/": {
-    "hash": "65bc8ad070a7c3af",
-    "lastmod": "2026-12-20"
+    "hash": "febff342173c9b32",
+    "lastmod": "2026-12-21"
   },
   "/articles/ashrae-90-4-mlc/": {
-    "hash": "4e87d312a5780ea5",
-    "lastmod": "2026-12-20"
+    "hash": "929298219821c446",
+    "lastmod": "2026-12-21"
   },
   "/articles/cooling-towers-vs-adiabatic-vs-dry-coolers/": {
-    "hash": "2d23c89bae5f286d",
-    "lastmod": "2026-12-20"
+    "hash": "96c4951e9095bdd8",
+    "lastmod": "2026-12-21"
   },
   "/articles/gb300-nvl72-liquid-cooling/": {
     "hash": "12f7aef9d0193312",
@@ -28,16 +28,16 @@
     "lastmod": "2026-12-20"
   },
   "/articles/how-to-use-cooling-plant-selector/": {
-    "hash": "4d6d0aa38d87695f",
-    "lastmod": "2026-12-20"
+    "hash": "841252a21f2bceca",
+    "lastmod": "2026-12-21"
   },
   "/articles/how-to-use-duct-sizing-calculator/": {
     "hash": "07b4af767bf59368",
     "lastmod": "2026-12-21"
   },
   "/articles/how-to-use-low-carbon-cooling-selector/": {
-    "hash": "8c0a05fb57710694",
-    "lastmod": "2026-12-20"
+    "hash": "bc7ce903a6ea2806",
+    "lastmod": "2026-12-21"
   },
   "/articles/how-to-use-peak-shaving-tank/": {
     "hash": "d0b1a0d4c2504b75",
@@ -48,16 +48,16 @@
     "lastmod": "2026-12-21"
   },
   "/benchmarks/": {
-    "hash": "dce05251f9a73080",
-    "lastmod": "2026-12-20"
+    "hash": "9cdf8f427345b76e",
+    "lastmod": "2026-12-21"
   },
   "/contact/": {
     "hash": "cbbf528ecd528e10",
     "lastmod": "2026-12-13"
   },
   "/data-centers/": {
-    "hash": "b28732ef4c115e3c",
-    "lastmod": "2026-12-20"
+    "hash": "57620dedff5ba93e",
+    "lastmod": "2026-12-21"
   },
   "/data-centers/airflow-simulation/": {
     "hash": "288a40bec7c82800",
@@ -68,12 +68,8 @@
     "lastmod": "2026-12-20"
   },
   "/data-centers/cooling-plant/": {
-    "hash": "53c07c16ef068c82",
+    "hash": "4df857cf4897a8ca",
     "lastmod": "2026-12-21"
-  },
-  "/data-centers/low-carbon-cooling/": {
-    "hash": "109d49f85aa9c36e",
-    "lastmod": "2026-12-19"
   },
   "/data-centers/peak-shaving-tank/": {
     "hash": "59daedac619a5ff0",
@@ -132,7 +128,7 @@
     "lastmod": "2026-12-20"
   },
   "/tools/": {
-    "hash": "0bfd005328849c4f",
-    "lastmod": "2026-12-20"
+    "hash": "f0d0174a242973f6",
+    "lastmod": "2026-12-21"
   }
 }
