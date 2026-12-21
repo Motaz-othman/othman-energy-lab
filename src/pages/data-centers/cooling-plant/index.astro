@@ -6,6 +6,13 @@
 // (oel:run event): System comparison (default) and System details (simulation, performance, equipment, technical data).
 // public/data-centers/cooling-plant/js/workspace.js runs the shell: status, section summaries, panels, phone workspaces.
 import ResultsApp from '../../../components/ResultsApp.jsx';
+import { SH, CMP } from '../../../components/cpShared.jsx';
+import fs from 'node:fs';
+// placeholder of the comparison in the page itself (the seven systems, values pending), shown until the island has loaded:
+// plant names and IDs from the model's plant list (P1–P7, the model's order)
+const SYS = [...fs.readFileSync(process.cwd() + '/public/shared/js/cooling-model.js', 'utf8').matchAll(/\{id:'(\w+)',\s*name:'([^']+)',\s*short:'([^']+)'/g)].map((m) => ({ id: m[1], name: m[2], short: m[3] }));
+// built-in weather years: the one the page opens with (?city=, else the first city) is fetched from the start
+const WXIDS = fs.readdirSync(process.cwd() + '/public/shared/data/weather').filter((n) => n.endsWith('.js')).map((n) => n.slice(0, -3));
 const chev = '<svg class="ws-dd" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg>';
 ---
 <!DOCTYPE html>
@@ -39,6 +46,8 @@ const chev = '<svg class="ws-dd" viewBox="0 0 10 10" aria-hidden="true"><path d=
 <link rel="stylesheet" href="../../shared/css/base.css">
 <link rel="stylesheet" href="../../shared/css/theme-eng.css?v=9">
 <link rel="stylesheet" href="workspace.css?v=2">
+<!-- the weather year the page opens with, fetched with the styles (the simulation starts as soon as the page script runs) -->
+<script is:inline define:vars={{ WXIDS }}>(function(){ var q=new URLSearchParams(location.search).get('city'), id=WXIDS.indexOf(q)>=0?q:'dubai'; if(WXIDS.indexOf(id)<0) return; var l=document.createElement('link'); l.rel='preload'; l.as='script'; l.href='/shared/data/weather/'+id+'.js'; l.fetchPriority='low'; document.head.appendChild(l); })();</script>
 <meta name="author" content="Mutaz Othman">
 <script is:inline type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","name":"Cooling Plant Selector","url":"https://www.oenergylab.com/data-centers/cooling-plant/","description":"Compare seven data center cooling plants hour by hour over a city’s measured weather year: energy, pPUE and ASHRAE 90.4 MLC, peak power, water, CO₂ and cost.","applicationCategory":"EngineeringApplication","applicationSubCategory":"Data center cooling plant comparison (hourly energy simulation)","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"creator":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"author":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Data Centers","item":"https://www.oenergylab.com/data-centers/"},{"@type":"ListItem","position":3,"name":"Cooling Plant Selector","item":"https://www.oenergylab.com/data-centers/cooling-plant/"}]}]}</script>
 </head>
@@ -307,7 +316,14 @@ const chev = '<svg class="ws-dd" viewBox="0 0 10 10" aria-hidden="true"><path d=
   <!-- 3 · system comparison and system details (React island) -->
   <section id="results" class="pending cpw-res" aria-label="System comparison">
     <div class="runbox" id="runbox"><p><b>Set the project inputs, then compare the systems.</b><br>8,760 hours for every cooling system. After any change to the inputs, update the comparison.</p><button type="button" class="link runb ws-run" id="runSim2">Compare systems</button></div>
-    <ResultsApp client:only="react" />
+    <ResultsApp client:only="react">
+      <section slot="fallback" class="cw cw-skel" aria-label="System comparison" aria-busy="true">
+        <div class="cw-head"><h2>System comparison</h2><p class="cw-proj"><span class="cw-pl">&nbsp;</span><span class="cw-calc"><i aria-hidden="true"></i>Calculating 8,760 hours for {SYS.length} cooling systems</span></p></div>
+        <div class="cw-tw"><table class="cw-t">
+          <thead><tr><th class="c-ck"></th><th class="c-sys">System</th>{CMP.map((c) => <th><span class="cw-sh">{c.l}<small>{c.u}</small></span></th>)}<th class="c-rk"><span class="cw-sh">Rank<small>weighted</small></span></th><th class="c-go"></th></tr></thead>
+          <tbody>{SYS.map((o, i) => <tr><td class="c-ck"></td><td class="c-sys"><span class="cw-sys"><span class="cp-pid">P{i + 1}</span><span class="nm-l">{o.name}</span><span class="nm-s">{SH[o.id] || o.short}</span></span></td>{CMP.map(() => <td><i class="cw-sk" aria-hidden="true"></i></td>)}<td class="c-rk"><i class="cw-sk" aria-hidden="true"></i></td><td class="c-go"></td></tr>)}</tbody></table></div>
+      </section>
+    </ResultsApp>
   </section>
   </div>
 

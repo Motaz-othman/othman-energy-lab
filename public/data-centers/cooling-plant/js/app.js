@@ -53,6 +53,9 @@ const mlcTxt=r=>{ const m=mlcLim(); return m==null?(WX&&!WX.station?`MLC ${r.mlc
 // the page stays responsive while it loads; later runs (input changes) run here as before. Without worker support, or if
 // the worker fails, the startup run also runs here. SIMPEND: the startup run still in the worker ("Run simulation" waits for it).
 let RUNSEQ=0, SIMPEND=null;
+// the worker is started as the page script loads, so it reads the model files while the weather year is still arriving
+// (an error before it is used is remembered: the first run then starts a new worker, or runs here)
+let SIMW=null, SIMWBAD=false; try{ if(window.Worker){ SIMW=new Worker('js/sim-worker.js'); SIMW.addEventListener('error',e=>{ e.preventDefault(); SIMWBAD=true; }); } }catch(e){ SIMW=null; }
 function run(){
   if(!WX) return;
   // two coincident design cases: A = extreme dry-bulb + wet-bulb of the hottest hour; B = extreme wet-bulb + dry-bulb of the most humid hour
@@ -64,7 +67,7 @@ function run(){
     const p=P, des=DES, wx=WX;
     SIMPEND=new Promise(done=>{
       const here=()=>{ if(seq===RUNSEQ) finish(simulate(wx,p,des)); done(); };
-      let w; try{ w=new Worker('js/sim-worker.js'); }catch(e){ here(); return; }
+      let w=SIMWBAD?null:SIMW; if(SIMWBAD&&SIMW) SIMW.terminate(); SIMW=null; try{ if(!w) w=new Worker('js/sim-worker.js'); }catch(e){ here(); return; }
       w.onmessage=e=>{ w.terminate(); const d=e.data;
         if(d.err||!d.r){ here(); return; }
         if(seq===RUNSEQ){ for(const k in d.r) if(d.r[k]&&typeof d.r[k].o==='string') d.r[k].o=OPTIONS.find(o=>o.id===d.r[k].o); finish(d.r); }
