@@ -51,7 +51,7 @@ export function runChecks(outDir = 'out', { vercelPath = 'vercel.json', siteJs =
     if (p.title && p.title.length > LIMITS.titleMax) W('title-long', u, `title ${p.title.length} characters (guideline ${LIMITS.titleMax})`);
     if (p.desc && (p.desc.length > LIMITS.descMax || p.desc.length < LIMITS.descMin)) W('desc-length', u, `description ${p.desc.length} characters (guideline ${LIMITS.descMin}–${LIMITS.descMax})`);
     for (const k of ['title', 'desc', 'url', 'image']) if (!p.og[k]) W('og-missing', u, `og:${k === 'desc' ? 'description' : k} missing`);
-    if (isToolPage(u) && p.words < LIMITS.toolMinWords) W('thin-static-text', u, `${p.words} words of static text on a tool page (guideline ${LIMITS.toolMinWords})`);
+    if (isToolPage(u) && !DOC_ELSEWHERE[u] && p.words < LIMITS.toolMinWords) W('thin-static-text', u, `${p.words} words of static text on a tool page (guideline ${LIMITS.toolMinWords})`);
     // tool pages document purpose, method, inputs, outputs, validation and limits in a visible section (id="doc");
     // the airflow tool is full-screen, so its documentation is the linked methodology article instead
     if (isToolPage(u) && !p.doc && !DOC_ELSEWHERE[u]) W('tool-doc-missing', u, 'no engineering documentation section (section.toolinfo, h2#doc)');
