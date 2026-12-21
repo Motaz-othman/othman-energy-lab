@@ -324,7 +324,7 @@ const INPUT_NAMES={lcp:'Liquid loop share (%)',acp:'Air loop share (%)',lcs:'Liq
   const sec=$('results'), rbx=$('runbox'), msg0=rbx&&rbx.querySelector('p').innerHTML;
   const stale=()=>{ if(!sec||sec.classList.contains('pending')) return; sec.classList.add('pending'); $('runSim').hidden=false;
     ['xpdf','xexec','xport','rptBtn'].forEach(id=>$(id)&&($(id).disabled=true));
-    if(rbx) rbx.querySelector('p').innerHTML='<b>Inputs changed.</b><br>Run the simulation again to see the results for the new inputs.'; };
+    if(rbx) rbx.querySelector('p').innerHTML='<b>Inputs changed: the comparison needs updating.</b><br>Results for the previous inputs are hidden and cannot be exported. Compare the systems again for the new inputs.'; };
   addEventListener('oel:run',stale);
   const go=()=>{ if(SIMPEND){ SIMPEND.then(go); return; } if(rbx) rbx.querySelector('p').innerHTML=msg0; sec.classList.remove('pending'); $('runSim').hidden=true; ['xpdf','xexec','xport','rptBtn'].forEach(id=>$(id)&&($(id).disabled=false)); window.dispatchEvent(new CustomEvent('oel:shown')); };
   if(sec&&$('runSim')){ ['xpdf','xexec','xport','rptBtn'].forEach(id=>$(id)&&($(id).disabled=true)); $('runSim').onclick=go; $('runSim2').onclick=go; }
