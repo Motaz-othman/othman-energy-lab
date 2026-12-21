@@ -7,7 +7,7 @@ import { gunzipSync } from 'node:zlib';
 import { buildModel, DEFAULT_INPUT, GRID, type HallInput } from '../src/lib/airflowsim/ffdmodel';
 import { summarise } from '../src/lib/airflowsim/field';
 import { EXAMPLE_FILE, decodeExample } from '../src/lib/airflowsim/example';
-import { engineeringAssessment, limitations, marginsOf, DEFAULT_MARGINS, ENG_LABEL } from '../src/lib/airflowsim/engineering';
+import { engineeringAssessment, limitations, marginsOf, dutyObservation, DUTY_NOTE, DEFAULT_MARGINS, ENG_LABEL } from '../src/lib/airflowsim/engineering';
 import { RECOMMENDED_GRID, belowRecommendation, gridForLevel, runForLevel, foamExports, readiness, screening, screeningText, LEVEL_NAME } from '../src/lib/airflowsim/levels';
 import { writeProject, readProjectFile, inputKey, emptyInfo, projectSignature, type WriteState } from '../src/lib/airflowsim/project';
 
@@ -170,5 +170,43 @@ describe('Level 2 limitations for the engineering decision', () => {
     expect(l.some((t) => t.startsWith('Equipment failure not assessed'))).toBe(true);
     expect(limitations(e, true).some((t) => /coarser than recommended/.test(t))).toBe(true);
     expect(limitations({ ...e, reliable: false }).some((t) => /criteria not met/.test(t))).toBe(true);
+  });
+});
+
+describe('fan wall duty observation: unit failure in Match demand without a unit maximum (text only)', () => {
+  const demand = { ...DEFAULT_INPUT, fanControl: 'demand' as const, unitFail: 'none' as const, unitsOff: [0, 1] };
+  it('given only when Match demand raises the remaining units and no unit maximum is entered', () => {
+    expect(dutyObservation(buildModel(demand, 'quick'))).toBe(DUTY_NOTE);
+    expect(DUTY_NOTE).toBe('Required airflow assumes the remaining fan wall units can deliver the calculated duty. Confirm against the equipment selection and operating limits.');
+    expect(dutyObservation(buildModel({ ...demand, qMax: 20 }, 'quick'))).toBeNull();                  // maximum entered
+    expect(dutyObservation(buildModel({ ...demand, fanControl: 'fixed' }, 'quick'))).toBeNull();      // fixed airflow per unit
+    expect(dutyObservation(buildModel({ ...demand, unitsOff: [] }, 'quick'))).toBeNull();             // no failure
+  });
+  it('attached to Equipment failure without changing any status, finding or threshold', () => {
+    const m1 = buildModel(demand, 'quick'), m2 = buildModel({ ...demand, qMax: 1000 }, 'quick');      // a maximum that never applies
+    expect(m1.qEach).toBe(m2.qEach);
+    const s1 = summarise(m1, result), e1 = engineeringAssessment(m1, result, s1), e2 = engineeringAssessment(m2, result, summarise(m2, result));
+    expect(e1.items.find((x) => x.key === 'failure')!.observation).toBe(DUTY_NOTE);
+    expect(e2.items.find((x) => x.key === 'failure')!.observation).toBeUndefined();
+    expect(e1.items.map(({ observation: _o, ...x }) => x)).toEqual(e2.items);
+    expect(e1.overall).toBe(e2.overall);
+  });
+});
+
+describe('interface source: tooltip keys and input identifiers', () => {
+  const src = readFileSync('src/components/AirflowSim.jsx', 'utf8');
+  it('no duplicate tooltip key (a later key silently replaced the first); the two airflow margins have their own', () => {
+    const t = src.slice(src.indexOf('const TIPS = {'), src.indexOf('\n};', src.indexOf('const TIPS = {')));
+    const keys = [...t.matchAll(/^\s*'([^']+)':/gm)].map((m) => m[1]);
+    expect(keys.length).toBeGreaterThan(40);
+    expect(keys.filter((k, i) => keys.indexOf(k) !== i)).toEqual([]);
+    expect(keys).toContain('Demand airflow margin');
+    expect(keys).toContain('Assessment airflow margin');
+    expect(keys).not.toContain('Airflow margin');
+  });
+  it('no duplicate literal input identifier; Relative humidity is not aRh', () => {
+    const ids = [...src.matchAll(/\bid="([^"]+)"/g), ...src.matchAll(/\['(a[A-Z][\w-]*)', /g)].map((m) => m[1]);
+    expect(ids.filter((k, i) => ids.indexOf(k) !== i)).toEqual([]);
+    expect(src).toMatch(/<PlainR id="aHum" label="Relative humidity"/);
   });
 });

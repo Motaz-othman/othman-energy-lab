@@ -12,7 +12,7 @@ import { UNITS } from '../lib/airflowsim/units';
 import { VALIDATION } from '../lib/airflowsim/validation';
 import { stl, csv } from '../lib/airflowsim/exports';
 import { writeProject, readProjectFile, resultStatus, decodeRun, inputKey, emptyInfo, projectSignature } from '../lib/airflowsim/project';
-import { engineeringAssessment, limitations, marginsOf, marginsToSave, DEFAULT_MARGINS, STATUS_TEXT, MARGIN_RANGE } from '../lib/airflowsim/engineering';
+import { engineeringAssessment, limitations, dutyObservation, marginsOf, marginsToSave, DEFAULT_MARGINS, STATUS_TEXT, MARGIN_RANGE } from '../lib/airflowsim/engineering';
 import { LEVEL_NAME, LEVEL_SHORT, RECOMMENDED_GRID, belowRecommendation, gridForLevel, runForLevel, foamExports, readiness, screening, screeningText } from '../lib/airflowsim/levels';
 import { openFoamCase, foamExportRestriction } from '../lib/airflowsim/openfoam';
 import { EXAMPLE_FILE, fetchExample, modelHash, sha256 } from '../lib/airflowsim/example';
@@ -74,7 +74,7 @@ const TIPS = {
   'Running / standby': 'Units running and on standby. Standby units are closed (wall) in fixed control.',
   'Run / standby per side': 'Units running and on standby on each fan wall.',
   'Unit airflow': 'Supply airflow of each running unit (fixed control).',
-  'Airflow margin': 'Supply / rack airflow in Match demand control; 1.0 = supply equals the rack demand.',
+  'Demand airflow margin': 'Match demand control: supply as a multiplier of the rack airflow demand; 1.05 = 105 % of the rack demand, 1.0 = supply equals the demand. Sets the airflow the units deliver.',
   'Position': 'Fan wall on the end wall or on the side wall of the hall.',
   'Airflow control': 'Fixed: each running unit at the airflow entered. Match demand: every unit that is on shares the rack airflow × margin.',
   'Unit max airflow': 'Upper limit of one unit; a warning shows when the demand needs more.',
@@ -97,19 +97,19 @@ const TIPS = {
   'Density temperature': 'Temperature for the air density (default: the supply air).',
   'Turbulence model': 'Chen zero-equation (default) or constant eddy viscosity, for comparison.',
   'Thermal margin': 'Level 2: PASS needs every inlet at least this far inside the recommended range. A screening policy, not a numerical uncertainty. Default 2 K.',
-  'Airflow margin': 'Level 2: PASS needs running supply / required airflow of at least 1 + this. Default 5 %.',
+  'Assessment airflow margin': 'Level 2 assessment: PASS needs running supply / required airflow of at least 100 % + this percentage; 5 % = at least 105 %. Does not change the airflow delivered. Default 5 %.',
   'Capacity margin': 'Level 2: PASS needs the load at or below (1 − this) × the running capacity. Default 10 %.',
   'Recirculation threshold': 'Level 2: CHECK when the worst rack draws more than this share of exhaust air. Default 10 %.',
   'Bypass threshold': 'Level 2: CHECK when more than this share of the supply returns without passing a rack. Default 20 %.',
   'Fine grid': 'Adds the 0.2 m Fine grid and a Quick vs Fine comparison of the rack inlets. Fine runs take minutes.',
 };
 /** ⓘ: shows on hover or keyboard focus (desktop) and on tap (focus) on touch screens. */
-function Tip({ k, t }) {
+function Tip({ k, t, a }) {
   const text = t ?? TIPS[k], [on, setOn] = useState(false);
   const ref = useRef(null);
   useEffect(() => { if (!on) return; const off = (e) => { if (!ref.current?.contains(e.target)) setOn(false); }; document.addEventListener('pointerdown', off); return () => document.removeEventListener('pointerdown', off); }, [on]);
   if (!text) return null;
-  return <span ref={ref} className={`af-tip${on ? ' on' : ''}`}><button type="button" aria-label={`About ${k}`} aria-expanded={on} onClick={(e) => { e.preventDefault(); setOn(!on); }} onBlur={() => setOn(false)}>ⓘ</button><span role="tooltip" className="af-tipb">{text}</span></span>;
+  return <span ref={ref} className={`af-tip${on ? ' on' : ''}`}><button type="button" aria-label={`About ${a ?? k}`} aria-expanded={on} onClick={(e) => { e.preventDefault(); setOn(!on); }} onBlur={() => setOn(false)}>ⓘ</button><span role="tooltip" className="af-tipb">{text}</span></span>;
 }
 const FAIL = { none: 'None', standby: 'One unit failed, standby starts', nostandby: 'One unit failed, no standby' };
 const DEC = { SI: { L: 2, T: 1, dT: 1, Q: 2, V: 2, P: 1 }, IP: { L: 1, T: 1, dT: 1, Q: 0, V: 0, P: 1 } };
@@ -117,6 +117,9 @@ const keyOf = (inp, mode) => JSON.stringify(inp) + '|' + mode;
 /** Saved result of a scenario that has no run in this session: its summary and status (outdated once the inputs change). */
 const SYNC = '\u0000sync';   // saved-state marker: take the next rendered project as the saved one
 const savedOf = (x) => (!x.saved ? null : JSON.stringify(x.saved.input) === JSON.stringify(x.inp) ? x.saved : { ...x.saved, status: { state: 'outdated', reason: 'The inputs changed after this result was computed.', fields: false } });
+/** Engineering observations of a run for the reports: the fan wall duty observation (failure in Match demand without a
+ *  unit maximum), then the solver hints. */
+const obsTexts = (r, sys) => { const d = dutyObservation(r.model); return [...(d ? [`${d} Calculated duty: ${fmtN(UNITS[sys].Q.fromSI(r.model.qEach), DEC[sys].Q)} ${UNITS[sys].Q.label} per running unit.`] : []), ...r.sum.hints.map((h) => h.text)]; };
 const fmtN = (v, d) => (Number.isFinite(v) ? v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
 const pct = (v, d = 0) => (Number.isFinite(v) ? `${fmtN(v * 100, d)} %` : '–');
 /** Pressure: Pa (SI) or in. w.g. (I-P). */
@@ -543,7 +546,7 @@ The case was not exported, because it would not represent this model.`); return 
         <MultiInt label={inp.fanWalls === 2 ? 'Run / standby per side' : 'Running / standby'} sep="/" items={[['aUr', inp.unitsRun, set('unitsRun'), 'Running units', 1], ['aUs', inp.unitsStandby, set('unitsStandby'), 'Standby units', 0]]} />
         {(inp.fanControl ?? 'fixed') === 'fixed'
           ? <NumR sys={sys} id="aQu" label="Unit airflow" q="Q" v={inp.qUnit} on={set('qUnit')} />
-          : <PlainR id="aMg" label="Airflow margin" unit="×" v={inp.margin ?? null} on={(v) => set('margin')(v)} empty="1.0" />}
+          : <PlainR id="aMg" label="Airflow margin" tip="Demand airflow margin" unit="×" v={inp.margin ?? null} on={(v) => set('margin')(v)} empty="1.0" />}
         {at('detailed') && <>
           <SegR label="Position" v={inp.fanWall} on={set('fanWall')} opts={[['x0', 'End wall'], ['y0', 'Side wall']]} />
           <SegR label="Airflow control" v={inp.fanControl ?? 'fixed'} on={set('fanControl')} opts={[['fixed', 'Fixed per unit'], ['demand', 'Match demand']]} />
@@ -583,7 +586,7 @@ The case was not exported, because it would not represent this model.`); return 
         {(inp.unitsOff ?? []).length > 0 && <p className="af-check">Units off: <b>{(preview?.units ?? []).filter((u) => u.failed).map((u) => u.name).join(', ')}</b> <button type="button" className="af-link" onClick={() => set('unitsOff')([])}>Clear</button></p>}
         {at('detailed') && <NumR sys={sys} id="aAlt" label="Site altitude" q="L" v={inp.altitude} on={set('altitude')} />}
         {at('advanced') && <>
-          <PlainR id="aRh" label="Relative humidity" unit="%" v={inp.rh ?? null} on={(v) => set('rh')(v)} empty="50" />
+          <PlainR id="aHum" label="Relative humidity" unit="%" v={inp.rh ?? null} on={(v) => set('rh')(v)} empty="50" />
           <NumR sys={sys} id="aTrho" label="Density temperature" q="T" v={inp.tRho ?? null} on={(v) => set('tRho')(v)} empty="supply" />
         </>}
         {at('detailed') && flow && <p className="af-check">ρ = {fmtN(flow.rho, 3)} kg/m³ (moist air, {fmtN(inp.rh ?? 50, 0)} % RH, {fT(inp.tRho ?? inp.tSup)}, {fL(inp.altitude, 0)})</p>}
@@ -604,7 +607,7 @@ The case was not exported, because it would not represent this model.`); return 
       {level >= 2 && at('advanced') && <Sec n={7} title="Assessment margins" sum={marginsToSave(mg) ? 'project values' : 'defaults'}>
         {[['thermal', 'Thermal margin', U('dT').label, sys === 'SI' ? 1 : 1.8], ['airflow', 'Airflow margin', '%', 100], ['capacity', 'Capacity margin', '%', 100], ['recirc', 'Recirculation threshold', '%', 100], ['bypass', 'Bypass threshold', '%', 100]].map(([k, l, u, f]) => {
           const raw = margins?.[k], [lo, hi] = MARGIN_RANGE[k], bad = raw != null && !(raw >= lo && raw <= hi);
-          return <Fragment key={k}><PlainR id={`aMg-${k}`} label={l} unit={u} v={raw == null ? null : +(raw * f).toFixed(4)} empty={String(+(DEFAULT_MARGINS[k] * f).toFixed(2))}
+          return <Fragment key={k}><PlainR id={`aMg-${k}`} label={l} tip={k === 'airflow' ? 'Assessment airflow margin' : undefined} unit={u} v={raw == null ? null : +(raw * f).toFixed(4)} empty={String(+(DEFAULT_MARGINS[k] * f).toFixed(2))}
             on={(v) => setMargins((o) => { const n = { ...DEFAULT_MARGINS, ...(o ?? {}), [k]: v == null ? DEFAULT_MARGINS[k] : v / f }; return Object.keys(DEFAULT_MARGINS).every((q) => n[q] === DEFAULT_MARGINS[q]) ? null : n; })} />
             {bad && <p className="af-check bad">▲ {l}: {lo * f}–{hi * f} {u}; the default {+(DEFAULT_MARGINS[k] * f).toFixed(2)} {u} is used</p>}</Fragment>;
         })}
@@ -788,7 +791,8 @@ The case was not exported, because it would not represent this model.`); return 
               </ScenarioBar>
             </div>
           </WsMenu>
-          <WsMenu id="grid" label={<><span className="ws-tl">Grid</span><b>{MODES.find(([m]) => m === mode)[1]} · {GRID[mode].h} m</b>{belowRecommendation(level, mode) && <i className="ws-recn" title={`${gridName(RECOMMENDED_GRID[level])} grid recommended for Level ${level}`}>{gridName(RECOMMENDED_GRID[level])} rec.</i>}</>} menu={menu} setMenu={setMenu} disabled={!!busy}>
+          <WsMenu id="grid" label={<><span className="ws-tl">Next run</span><b>{MODES.find(([m]) => m === mode)[1]} · {GRID[mode].h} m</b>{rec && rec.mode !== mode && <i className="ws-recn ws-resg">result {gridName(rec.mode)}</i>}{belowRecommendation(level, mode) && <i className="ws-recn" title={`${gridName(RECOMMENDED_GRID[level])} grid recommended for Level ${level}`}>{gridName(RECOMMENDED_GRID[level])} rec.</i>}</>} menu={menu} setMenu={setMenu} disabled={!!busy}>
+            <span className="ws-mh">Grid for the next calculation{rec && <em className="ws-mhn">displayed result: {gridName(rec.mode)}</em>}</span>
             {MODES.filter(([m]) => m !== 'fine' || allowFine).map(([m, n]) => <button key={m} type="button" role="menuitemradio" aria-checked={mode === m} onClick={act2(() => pickGrid(m))}>
               {n} · {GRID[m].h} m{m === RECOMMENDED_GRID[level] && <b className="ws-recg">Recommended for Level {level}</b>} <em>{counts[m] ? counts[m].toLocaleString('en-US') : '–'} cells{est(m) ? ` · ≈ ${fmtDur(est(m).typical)}` : ''}</em></button>)}
             {!allowFine && <button type="button" role="menuitem" onClick={act2(() => setAllowFine(true))}>Enable Fine grid <em>0.2 m · minutes</em></button>}
@@ -945,7 +949,7 @@ The case was not exported, because it would not represent this model.`); return 
         <div className="m-tb">
           {busy ? <span className="m-tbrun" title={`${cur.name} · Level ${level} · ${MODES.find(([m]) => m === mode)[1]} grid`}>S{scen.indexOf(cur) + 1} · L{level} · {MODES.find(([m]) => m === mode)[1]}</span> : <>
             <button type="button" className="m-tbb m-tbs" onClick={() => setSheet('scen')} aria-haspopup="dialog" aria-label={`Scenario S${scen.indexOf(cur) + 1} ${cur.name}`}><span className="m-tbn"><small className="m-appn">Airflow Simulation</small><span className="m-sn"><b>S{scen.indexOf(cur) + 1}</b><span>{cur.name}</span></span></span><svg className="ws-dd" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" /></svg></button>
-            <button type="button" className="m-tbb m-lvb" onClick={() => setSheet('level')} aria-haspopup="dialog" aria-label={`Analysis level ${level} ${LEVEL_NAME[level]}, ${MODES.find(([m]) => m === mode)[1]} grid`}><span className="m-tbn"><small className="m-lvl">Level {level}</small><span>{MODES.find(([m]) => m === mode)[1]}<span className="m-gw"> grid</span></span></span><svg className="ws-dd" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" /></svg></button></>}
+            <button type="button" className="m-tbb m-lvb" onClick={() => setSheet('level')} aria-haspopup="dialog" aria-label={`Analysis level ${level} ${LEVEL_NAME[level]}, ${MODES.find(([m]) => m === mode)[1]} grid for the next run${rec && rec.mode !== mode ? `, displayed result on ${gridName(rec.mode)}` : ''}`}><span className="m-tbn"><small className="m-lvl">Level {level}</small><span>{MODES.find(([m]) => m === mode)[1]}<span className="m-gw"> grid</span></span></span><svg className="ws-dd" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" /></svg></button></>}
           <button type="button" className="m-ib m-menu2" onClick={() => setSheet('menu')} aria-label="Application menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></svg></button>
           {!busy && level === 3 ? <button type="button" className="ws-run m-run ws-xcfd" onClick={() => openHandover(true)}>Export CFD Case</button>
             : !busy ? <button type="button" className="ws-run m-run" onClick={() => { if (!boot) mRun(); }} disabled={problems.length > 0 || boot} aria-busy={boot}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2v12l10-6z" /></svg>{boot ? 'Initializing' : 'Run'}</button>
@@ -1053,7 +1057,7 @@ The case was not exported, because it would not represent this model.`); return 
               {(sheet === 'level' || sheet === 'grid') && <div className="m-list">
                 <span className="m-lh">Level · S{scen.indexOf(cur) + 1} {cur.name}</span>
                 {[1, 2, 3].map((n) => <button key={n} type="button" aria-pressed={level === n} onClick={mItem(() => setLevel(n))}>{n} {LEVEL_NAME[n]} <em><span className={`s-${record[n].cls}`}>{record[n].st}</span> · {record[n].d}</em></button>)}
-                <span className="m-lh">Grid</span>
+                <span className="m-lh">Grid for the next calculation{rec ? ` · displayed result: ${gridName(rec.mode)}` : ''}</span>
                 {MODES.filter(([m]) => m !== 'fine' || allowFine).map(([m, n]) => <button key={m} type="button" aria-pressed={mode === m} onClick={mItem(() => pickGrid(m))}>{n} · {GRID[m].h} m{m === RECOMMENDED_GRID[level] ? ` · recommended for Level ${level}` : ''} <em>{counts[m] ? counts[m].toLocaleString('en-US') : '–'} cells{est(m) ? ` · ≈ ${fmtDur(est(m).typical)}` : ''}</em></button>)}
                 {!allowFine && <button type="button" onClick={() => setAllowFine(true)}>Enable Fine grid <em>0.2 m · minutes</em></button>}
               </div>}
@@ -1343,8 +1347,8 @@ function WsLegend({ kind, conv, lo, hi, bands, auto, rng, setRng, lock, setLock,
 /** Level 2: the seven-item engineering assessment (engineering.ts) of the run shown. Items other than PASS open to the
  *  deficiency, location, consequence, recommended investigation and uncertainty. Values come from the production solver. */
 function EngBlock({ eng, narrow, below, mode, level, stale, margins: m, fdT, locate, thermGo, thermGl, onShowDp, worstDp }) {
-  const D = [['deficiency', 'Deficiency'], ['location', 'Location'], ['consequence', 'Consequence'], ['action', 'Recommended investigation'], ['uncertainty', 'Uncertainty']];
-  const open = eng.items.filter((x) => x.status !== 'pass' || x.key === 'numerical');
+  const D = [['observation', 'Observation'], ['deficiency', 'Deficiency'], ['location', 'Location'], ['consequence', 'Consequence'], ['action', 'Recommended investigation'], ['uncertainty', 'Uncertainty']];
+  const open = eng.items.filter((x) => x.status !== 'pass' || x.key === 'numerical' || x.observation);
   const mtxt = `Margins: thermal ${fdT(m.thermal)}, airflow ${Math.round(m.airflow * 100)} %, capacity ${Math.round(m.capacity * 100)} %, recirculation ${Math.round(m.recirc * 100)} %, bypass ${Math.round(m.bypass * 100)} % (preliminary screening policies, not numerical uncertainty).`;
   return <>
     <h3 className="ws-rh ws-rh0">Engineering assessment<Tip k="Engineering assessment" t={`Seven items, each assessed on its own, from the production solver result. ${mtxt} Overall: the worst item; at least CHECK while the cooling capacity is not assessed.`} /></h3>
@@ -1365,6 +1369,7 @@ function EngBlock({ eng, narrow, below, mode, level, stale, margins: m, fdT, loc
 }
 
 function WsResults({ pre, rec, stale, saved, busy, fT, fdT, fP, fQ, locate, sel, onExport, est, mode, problems, onShowDp, narrow = false, level = 1, eng, below, record, recOpen, setRecOpen, setLevel, rdy, lastExport, onHandover, margins, recTxt }) {
+  const gridNote = rec && rec.mode !== mode && <p className="ws-gridn" role="note">Displayed result: <b>{gridName(rec.mode)}</b> grid · next calculation: <b>{gridName(mode)}</b> grid</p>;
   const lvTop = record && <>
     <LevelRecord record={record} level={level} open={recOpen} setOpen={setRecOpen} setLevel={setLevel} />
     {level === 3 && <><h3 className="ws-rh">OpenFOAM Handover<Tip k="OpenFOAM Handover" t="Model preparation for external detailed CFD: the OpenFOAM case is generated from the scenario inputs and checked against this model before it is written. The handover records exports; it does not run, track or report detailed CFD." /></h3>
@@ -1432,7 +1437,8 @@ function WsResults({ pre, rec, stale, saved, busy, fT, fdT, fP, fQ, locate, sel,
   const hl = result.history[result.history.length - 1], ck = checks(hl), ckOk = ck.every((x) => x.ok);
   const lowList = inp.containment === 'none' ? [] : sum.lowDP.map((id) => ({ id, dp: sum.dP[model.racks.findIndex((k) => k.id === id)] })).sort((a, b) => a.dp - b.dp);
   const lowN = lowList.length, worstDp = lowList[0]?.id, dpHint = sum.hints.find((x) => x.id === 'reach');
-  const obsList = sum.hints.filter((x) => x.id !== 'reach');
+  const duty = dutyObservation(model);
+  const obsList = [...(duty ? [{ id: 'duty', cat: 'airflow', obs: `${duty} Calculated duty: ${fQ(model.qEach)} per running unit.` }] : []), ...sum.hints.filter((x) => x.id !== 'reach')];
   const CAT = { thermal: 'Thermal', pressure: 'Pressure', airflow: 'Airflow', model: 'Model' };
   const minDP = sum.dP?.length ? Math.min(...sum.dP) : NaN, maxDP = sum.dP?.length ? Math.max(...sum.dP) : NaN;
   const na = numericalAssessment(model, result);
@@ -1451,6 +1457,7 @@ function WsResults({ pre, rec, stale, saved, busy, fT, fdT, fP, fQ, locate, sel,
   const flag = (bad, warn, txt) => (bad ? <td className="ws-st s-bad">{txt}</td> : warn ? <td className="ws-st s-warn">{txt}</td> : <td className="ws-st" />);
   return <><div className={`ws-resb${stale ? ' stale' : ''}`}>
     {stale && <div className="ws-outd" role="status"><b>Results outdated — rerun required</b><span>Inputs changed after this run.</span></div>}
+    {gridNote}
     {lvTop}
     {level >= 2 && eng ? <EngBlock eng={eng} narrow={narrow} below={below} mode={rec.mode} level={level} stale={stale} margins={margins} fdT={fdT} locate={locate} thermGo={find.go} thermGl={find.gl} onShowDp={onShowDp} worstDp={worstDp} />
     : level >= 2 && stale ? <p className="ws-lim">Engineering assessment: run again for the current inputs.</p> : <>
@@ -1648,19 +1655,19 @@ function IntIn({ id, v, on, min = 1, max, aria }) {
     onChange={(e) => { setTxt(e.target.value); const x = parseInt(e.target.value, 10); if (Number.isFinite(x)) on(x); }} onBlur={() => setTxt(null)} />;
 }
 function NumR({ sys, id, label, q, v, on, ro, empty }) {
-  return <div className="af-r"><label htmlFor={id}>{label}<Tip k={label} />{ro && <i className="af-auto">auto</i>}</label><NumIn sys={sys} id={id} q={q} v={v} on={on} ro={ro} empty={empty} /><span className="af-u">{UNITS[sys][q].label}</span></div>;
+  return <div className="af-r"><label htmlFor={id}><span className="af-lt" title={label}>{label}</span><Tip k={label} />{ro && <i className="af-auto">auto</i>}</label><NumIn sys={sys} id={id} q={q} v={v} on={on} ro={ro} empty={empty} /><span className="af-u">{UNITS[sys][q].label}</span></div>;
 }
 /** Plain number in its own unit (no SI / I-P conversion), e.g. %. */
-function PlainR({ id, label, unit, v, on, empty }) {
+function PlainR({ id, label, unit, v, on, empty, tip }) {
   const [txt, setTxt] = useState(null);
-  return <div className="af-r"><label htmlFor={id}>{label}<Tip k={label} /></label><input id={id} type="number" inputMode="decimal" step="any" placeholder={empty} value={txt ?? (v == null ? '' : String(v))}
+  return <div className="af-r"><label htmlFor={id}><span className="af-lt" title={label}>{label}</span><Tip k={tip ?? label} a={label} /></label><input id={id} type="number" inputMode="decimal" step="any" placeholder={empty} value={txt ?? (v == null ? '' : String(v))}
     onChange={(e) => { setTxt(e.target.value); const x = parseFloat(e.target.value); if (e.target.value.trim() === '') on(null); else if (Number.isFinite(x)) on(x); }} onBlur={() => setTxt(null)} /><span className="af-u">{unit}</span></div>;
 }
 function IntR({ id, label, v, on, max }) {
-  return <div className="af-r"><label htmlFor={id}>{label}<Tip k={label} /></label><IntIn id={id} v={v} on={on} max={max} /><span className="af-u">{max ? `≤ ${max}` : ''}</span></div>;
+  return <div className="af-r"><label htmlFor={id}><span className="af-lt" title={label}>{label}</span><Tip k={label} /></label><IntIn id={id} v={v} on={on} max={max} /><span className="af-u">{max ? `≤ ${max}` : ''}</span></div>;
 }
 function MultiR({ sys, label, q, sep, items }) {
-  return <div className="af-r af-multi"><span className="af-lbl">{label}<Tip k={label} /></span>
+  return <div className="af-r af-multi"><span className="af-lbl"><span className="af-lt" title={label}>{label}</span><Tip k={label} /></span>
     <span className={`af-boxes n${items.length}`}>{items.map(([id, v, on, aria, empty], n) => <Fragment key={id}>{n > 0 && <i>{sep}</i>}<NumIn sys={sys} id={id} q={q} v={v} on={on} empty={empty} aria={`${aria} (${UNITS[sys][q].label})`} /></Fragment>)}</span>
     <span className="af-u">{UNITS[sys][q].label}</span></div>;
 }
@@ -1713,7 +1720,7 @@ function EquipList({ sys, inp, setInp, placing, setPlacing }) {
   </div>;
 }
 function MultiR2({ label, items, unit }) {
-  return <div className="af-r af-multi"><span className="af-lbl">{label}<Tip k={label} /></span><span className="af-boxes n2">{items[0]}<i>/</i>{items[1]}</span><span className="af-u">{unit}</span></div>;
+  return <div className="af-r af-multi"><span className="af-lbl"><span className="af-lt" title={label}>{label}</span><Tip k={label} /></span><span className="af-boxes n2">{items[0]}<i>/</i>{items[1]}</span><span className="af-u">{unit}</span></div>;
 }
 /** Report cover details: project, document number, revision, date, prepared by and the revision history. */
 function ReportMeta({ meta, setMeta, startOpen }) {
@@ -1735,11 +1742,11 @@ function MultiInt({ label, sep, items }) {
     <span className="af-u" /></div>;
 }
 function SegR({ label, v, on, opts }) {
-  return <div className="af-r af-segr"><span className="af-lbl">{label}<Tip k={label} /></span>
+  return <div className="af-r af-segr"><span className="af-lbl"><span className="af-lt" title={label}>{label}</span><Tip k={label} /></span>
     <span className="af-tog" role="group" aria-label={label}>{opts.map(([k, t]) => <button key={k} type="button" aria-pressed={v === k} onClick={() => on(k)}>{t}</button>)}</span></div>;
 }
 function SelR({ id, label, v, on, opts }) {
-  return <div className="af-r af-segr"><label htmlFor={id}>{label}<Tip k={label} /></label>
+  return <div className="af-r af-segr"><label htmlFor={id}><span className="af-lt" title={label}>{label}</span><Tip k={label} /></label>
     <select id={id} value={v} onChange={(e) => on(e.target.value)}>{opts.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></div>;
 }
 /** Rack airflow per kW of IT load (L/s or cfm per kW), converted to the equivalent server ΔT = 1 / (ρ · cp · q). */
@@ -2163,7 +2170,7 @@ function sheets(list, active, sys, meta, kind = 'full', assess = null) {
       ...(assess ? (() => { const e = assess(r); return [[], [{ v: `Engineering assessment (Level 2): ${STATUS_TEXT[e.overall]}`, b: true }], [{ v: 'Item', b: true }, { v: 'Status', b: true }, { v: 'Finding', b: true }, { v: 'Recommended investigation', b: true }],
         ...e.items.map((it) => [it.label, STATUS_TEXT[it.status], it.finding, it.action ?? '']), [{ v: 'Limitations for this decision', b: true }], ...limitations(e, belowRecommendation(2, r.mode)).map((t) => [t]), ['Margins are preliminary screening policies, not numerical uncertainty.']]; })() : []),
       ...(diff.length ? [[], [{ v: `Inputs changed vs ${ref.s.name}`, b: true }, { v: ref.s.name, b: true }, { v: x.s.name, b: true }, { v: 'Unit', b: true }], ...diff] : []),
-      ...(r.sum.hints.length ? [[], [{ v: 'Engineering observations', b: true }], ...r.sum.hints.map((h, i) => [`${i + 1}. ${h.text}`])] : []),
+      ...(obsTexts(r, sys).length ? [[], [{ v: 'Engineering observations', b: true }], ...obsTexts(r, sys).map((h, i) => [`${i + 1}. ${h}`])] : []),
       [], [{ v: 'Hottest servers', b: true }], [{ v: 'No.', b: true }, { v: 'Rack', b: true }, { v: 'Server', b: true }, { v: 'Height', b: true }, { v: `Inlet (${uT.label})`, b: true }, { v: 'Load (kW)', b: true }], ...hottestServers(r, sys, full ? 10 : 5),
       ...(full ? [[], [{ v: 'Rack', b: true }, { v: 'Row', b: true }, { v: 'Position', b: true }, { v: `Inlet (${uT.label})`, b: true }, { v: `Cold-to-hot Δp, indicative (${paU})`, b: true }],
       ...r.sum.racks.map((k, i) => [k.id, k.row + 1, k.pos + 1, +uT.fromSI(k.tIn).toFixed(2), sys === 'SI' ? +r.sum.dP[i].toFixed(2) : +(r.sum.dP[i] / 249.089).toFixed(4)]),
@@ -2302,11 +2309,11 @@ ${same ? `<h3>Rack inlet temperature, all racks</h3>${inletChartSvg(cmpL.map((y)
 ${cmpL.slice(1).map((y) => fig(++fn, `ΔT = ${y.s.name} − ${ref.s.name}, plan at 1.2 m (blue cooler, red warmer, ±4 K)`, mapImage(y.rec, 'plan', 1.2, sys, 0, null, { kind: 'dT', at: (a, b2, c) => sampleT(y.rec.field, a, b2, c) - sampleT(ref.rec.field, a, b2, c), lo: -4, hi: 4, bands: 16 }))).join('')}`; })() : '';
   const contHtml = opts.compare ? `<h2>${sn++}. Containment comparison</h2><p class="sub">${esc(opts.compare.mode)} grid; same hall, loads and airflow.</p>${tbv(opts.compare.rows.map(({ cont, rec: c }) => [CONT_SHORT[cont], tF(c.sum.res.maxInlet), `${fmtN(Math.max(0, c.sum.res.rciHi), 0)} %`, `${fmtN(c.sum.res.rti, 0)} %`, `${fmtN(c.sum.res.recircAvg * 100, 0)} %`, VERDICT[c.sum.res.verdict], c.result.converged ? 'yes' : 'no']), ['Containment', 'Max inlet', 'RCI HI', 'RTI', 'Recirculation', 'Verdict', 'Converged'])}` : '';
   const findings = list.map((x, n) => { const r = x.rec, k = kpis(r), lim = limitsOf(r.inp), low = r.sum.lowDP?.length ?? 0;
-    return `<li><b>S${n + 1} ${esc(x.s.name)}: thermal ${VERDICT[r.sum.res.verdict]} · screening ${screening(r).overall.s}${opts.assess ? ` · engineering assessment ${STATUS_TEXT[opts.assess(r).overall]}` : ''}</b> · max server inlet ${tF(k.maxServer)} (limit ${tF(lim.recMax)} recommended, ${tF(lim.allMax)} allowable) · hottest rack ${esc(r.sum.res.worst?.id ?? '–')} · RCI HI ${fmtN(Math.max(0, k.rciHi), 0)} % · airflow ratio ${fmtN(k.ar, 2)}${low ? ` · ${low} rack${low > 1 ? 's' : ''} with the hot side above the cold side` : ''}${r.result.converged ? '' : ` · <b>not converged</b>${numericalAssessment(r.model, r.result).failed.length ? ` (${numericalAssessment(r.model, r.result).failed.join(', ').toLowerCase()})` : ''}`}${r.inp.containment !== 'none' && !numericalAssessment(r.model, r.result).pressureOk ? ` · rack pressure: trend only (${numericalAssessment(r.model, r.result).resolved ? 'not converged' : 'aisle under-resolved'})` : ''}</li>`; }).join('');
+    return `<li><b>S${n + 1} ${esc(x.s.name)}: thermal ${VERDICT[r.sum.res.verdict]} · screening ${screening(r).overall.s}${opts.assess ? ` · engineering assessment ${STATUS_TEXT[opts.assess(r).overall]}` : ''}</b> · max server inlet ${tF(k.maxServer)} (limit ${tF(lim.recMax)} recommended, ${tF(lim.allMax)} allowable) · hottest rack ${esc(r.sum.res.worst?.id ?? '–')} · RCI HI ${fmtN(Math.max(0, k.rciHi), 0)} % · airflow ratio ${fmtN(k.ar, 2)}${low ? ` · ${low} rack${low > 1 ? 's' : ''} with the hot side above the cold side` : ''}${r.result.converged ? '' : ` · <b>not converged</b>${numericalAssessment(r.model, r.result).failed.length ? ` (${numericalAssessment(r.model, r.result).failed.join(', ').toLowerCase()})` : ''}`}${r.inp.containment !== 'none' && !numericalAssessment(r.model, r.result).pressureOk ? ` · rack pressure: trend only (${numericalAssessment(r.model, r.result).resolved ? 'not converged' : 'aisle under-resolved'})` : ''}${dutyObservation(r.model) ? `<br>Engineering observation: ${esc(obsTexts(r, sys)[0])}` : ''}</li>`; }).join('');
   const findHtml = `<div class="disc find"><h3>Summary of findings</h3><ul>${findings}</ul></div>`;
   const bodyHtml0 = `<h2>1. Design basis and assumptions</h2>${tb(basisRows(rec, sys), ['Item', 'Basis'])}<p class="sub">Detailed model assumptions in Appendix B; every input of each scenario in its section and in Appendix A.</p>
 <h2>2. Scenarios</h2>${list.length > 1 ? tbv(kpiRows(list, sys), ['Parameter', ...list.map((x, n) => `S${n + 1} ${x.s.name}`)]) : `<p>One scenario: ${esc(list[0].s.name)}.</p>`}
-${rec.sum.hints.length ? `<h3>Engineering observations and recommended actions (${esc(active.s.name)})</h3><ol>${rec.sum.hints.map((h) => `<li>${esc(h.text)}</li>`).join('')}</ol>` : ''}
+${obsTexts(rec, sys).length ? `<h3>Engineering observations and recommended actions (${esc(active.s.name)})</h3><ol>${obsTexts(rec, sys).map((h) => `<li>${esc(h)}</li>`).join('')}</ol>` : ''}
 ${scenHtml}${full ? cmpHtml + contHtml : ''}`;
   const toc = full ? `<h3>Contents</h3><ol class="toc" style="list-style:none">${[...bodyHtml0.matchAll(/<h2[^>]*>([^<]*)<\/h2>/g)].map((mm) => `<li>${mm[1]}</li>`).join('')}<li>Appendix A. CFD case details</li><li>Appendix B. Model assumptions</li></ol>` : '';
   const bodyHtml = findHtml + toc + bodyHtml0;

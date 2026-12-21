@@ -68,6 +68,8 @@ export const STATUS_TEXT: Record<EngStatus, string> = { pass: 'PASS', check: 'CH
 export interface EngItem {
   key: EngKey; label: string; status: EngStatus; finding: string;
   deficiency?: string; location?: string; consequence?: string; action?: string; uncertainty?: string;
+  /** conditional engineering observation (text only; does not change the status) */
+  observation?: string;
 }
 export interface EngAssessment { items: EngItem[]; overall: EngStatus; reliable: boolean; numerical: NumericalAssessment; margins: Margins }
 
@@ -86,6 +88,14 @@ export function rackGroups(ids: string[], max = 3): string {
 
 type Sum = { racks: RackResult[]; servers?: Array<{ rack: string; n: number; tIn: number }>; dP: number[]; lowDP: string[]; res: HallResults; farEndHot: boolean };
 type Model = Pick<FfdModel, 'flow' | 'heatKW' | 'running' | 'standby' | 'units' | 'qEach' | 'capped' | 'aisleCells' | 'racks'> & { input: HallInput };
+
+/** Observation for a failure scenario in Match demand control without a unit maximum: the remaining units are raised to
+ *  the calculated duty with no limit, so the result assumes they can deliver it. Text only; no status or threshold changes. */
+export const DUTY_NOTE = 'Required airflow assumes the remaining fan wall units can deliver the calculated duty. Confirm against the equipment selection and operating limits.';
+export function dutyObservation(m: Pick<FfdModel, 'units'> & { input: HallInput }): string | null {
+  if (m.input.fanControl !== 'demand' || m.input.qMax != null || !m.units.some((u) => u.failed)) return null;
+  return DUTY_NOTE;
+}
 
 export function engineeringAssessment(m: Model, r: Pick<RunResult, 'converged' | 'assessment' | 'history'>, s: Sum, mg: Margins = DEFAULT_MARGINS): EngAssessment {
   const inp = m.input, lim = limitsOf(inp), na = numericalAssessment(m, r);
@@ -192,7 +202,8 @@ export function engineeringAssessment(m: Model, r: Pick<RunResult, 'converged' |
     let st = worstStatus(dep.map((x) => x.status));
     if (st === 'pass' && m.standby === 0) st = 'check';
     const bad = dep.filter((x) => x.status !== 'pass' && x.status !== 'na').map((x) => x.label.toLowerCase());
-    items.push({ key: 'failure', label: ENG_LABEL.failure, status: st, finding: `${failed.join(', ')} failed · ${m.standby} standby left`,
+    const duty = dutyObservation(m);
+    items.push({ key: 'failure', label: ENG_LABEL.failure, status: st, finding: `${failed.join(', ')} failed · ${m.standby} standby left`, ...(duty ? { observation: duty } : {}),
       ...(st === 'pass' ? {} : {
         deficiency: bad.length ? `With ${failed.join(', ')} failed: ${bad.join(', ')} not met.` : 'Redundancy used up: no standby unit left.',
         location: failed.join(', '), consequence: st === 'fail' ? 'The hall does not survive this failure.' : 'A further failure is not covered.',

@@ -171,7 +171,7 @@ it('desktop: unsaved changes cover project information, scenario names and calcu
     await saveNow();
     expect(await asksOnNew(), 'after second save').toBe(false);
     // calculation setting: grid
-    await menu(page, 'Grid'); await page.click('.ws-pop button[role=menuitemradio]:has-text("Standard")');
+    await menu(page, 'Next run'); await page.click('.ws-pop button[role=menuitemradio]:has-text("Standard")');
     expect(await asksOnNew(), 'grid').toBe(true);
     // leaving the page warns as well
     const warned = await page.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });

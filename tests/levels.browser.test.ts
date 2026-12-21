@@ -84,16 +84,16 @@ describe.skipIf(!READY)('analysis levels in the browser', () => {
     expect(await page.isVisible('.ws-tb button.ws-run:has-text("Run")')).toBe(false);
     expect(await page.isVisible('.ws-tb button.ws-xcfd:has-text("Export CFD Case")')).toBe(true);
     expect(await status(page)).toBe('Worked example');                       // no run started
-    expect(await tbText(page, 'Grid')).toContain('Standard');                // initial default follows the level while no grid was chosen
+    expect(await tbText(page, 'Next run')).toContain('Standard');                // initial default follows the level while no grid was chosen
     await pickLevel(page, 1);
-    expect(await tbText(page, 'Grid')).toContain('Quick');
+    expect(await tbText(page, 'Next run')).toContain('Quick');
     expect(await page.isVisible('.ws-tb button.ws-run:has-text("Run")')).toBe(true);
     // the engineer chooses Quick: later level changes keep it
-    await menu(page, 'Grid'); await page.click('.ws-pop button[role=menuitemradio]:has-text("Quick")');
+    await menu(page, 'Next run'); await page.click('.ws-pop button[role=menuitemradio]:has-text("Quick")');
     await pickLevel(page, 2);
-    expect(await tbText(page, 'Grid')).toContain('Quick');
-    expect(await page.textContent('.ws-tb .ws-mb:has-text("Grid")')).toContain('Standard rec.');
-    await menu(page, 'Grid'); expect(await page.textContent('.ws-pop button:has-text("Standard")')).toContain('Recommended for Level 2'); await page.keyboard.press('Escape');
+    expect(await tbText(page, 'Next run')).toContain('Quick');
+    expect(await page.textContent('.ws-tb .ws-mb:has-text("Next run")')).toContain('Standard rec.');
+    await menu(page, 'Next run'); expect(await page.textContent('.ws-pop button:has-text("Standard")')).toContain('Recommended for Level 2'); await page.keyboard.press('Escape');
     // inputs, scenario and result unchanged by the level changes
     expect(await page.inputValue('#aP')).toBe(rackKW);
     expect(await status(page)).toBe('Worked example');
@@ -131,7 +131,7 @@ describe.skipIf(!READY)('analysis levels in the browser', () => {
     await ready(page);
     await page.click('button:has-text("Reset to the worked example")');
     await page.waitForFunction(() => document.querySelector('.ws-status b')?.textContent === 'Worked example', null, { timeout: 30_000 });
-    await menu(page, 'Grid'); await page.click('.ws-pop button[role=menuitemradio]:has-text("Quick")');
+    await menu(page, 'Next run'); await page.click('.ws-pop button[role=menuitemradio]:has-text("Quick")');
     await pickLevel(page, 2);
     await page.click('.ws-lv button:has-text("Advanced")'); await page.click('.ws-cfg details[data-sec="7"] > summary'); await page.fill('#aMg-thermal', '3');
     await pickLevel(page, 3);
@@ -166,11 +166,11 @@ describe.skipIf(!READY)('analysis levels in the browser', () => {
     await ready(p2);
     await p2.click('.ws-hnav .ws-mb:has-text("Project")'); await p2.setInputFiles('.ws-pop input[type=file]', file('levels.json', saved)); await p2.waitForTimeout(1500);
     expect(await tbText(p2, 'Level')).toBe('3 Handover');
-    expect(await tbText(p2, 'Grid')).toContain('Quick');
+    expect(await tbText(p2, 'Next run')).toContain('Quick');
     expect(await p2.textContent('.ws-rech')).toContain('exported');
     await pickLevel(p2, 2);
     expect(await p2.textContent('.ws-res .ws-eng2 tr:has-text("Thermal compliance") td')).toBe('CHECK');   // margins restored
-    expect(await tbText(p2, 'Grid')).toContain('Quick');                                                     // reopened grid is a choice
+    expect(await tbText(p2, 'Next run')).toContain('Quick');                                                     // reopened grid is a choice
     await ctx.close();
   }, 180_000);
 

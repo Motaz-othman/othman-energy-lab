@@ -617,3 +617,11 @@ body.ws-dragging, body.ws-dragging * { user-select: none !important; }
 .ws-rect th .ws-reci { color: var(--ws-ink); }
 .ws-engd > summary > b { flex: 1; text-align: left; }
 .ws-engd .ws-ora { grid-template-columns: minmax(0, 7.5em) minmax(0, 1fr); }
+/* displayed result grid vs the grid selected for the next calculation */
+.ws-gridn { margin: 0 0 8px; padding: 5px 8px; font-size: 12.5px; line-height: 1.4; color: var(--ws-ink); background: #fff6e5; border-left: 3px solid #d98a00; }
+.ws-gridn b { font-weight: 700; }
+/* configuration labels: only the text is cut with an ellipsis, so the ⓘ and its tooltip are never clipped */
+.ws-cfg .af-r > label, .ws-cfg .af-lbl { overflow: visible; position: relative; }
+.ws-cfg .af-lt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+aside.ws-cfg .af-r .af-tip { position: static; }
+aside.ws-cfg .af-r .af-tipb { left: 0; top: calc(100% + 2px); width: min(260px, 88vw); }
