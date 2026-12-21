@@ -2,7 +2,7 @@
 // Every result comes from the FFD simulation (src/lib/airflowsim), run in a Web Worker; SI inside, I-P at the edges.
 import { Component, Fragment, createContext, lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { DEFAULT_INPUT, GRID, LEAK_FRACTION, buildModel, checkInput, resolveInput, rackId, serverCount, blankingOf } from '../lib/airflowsim/ffdmodel';
+import { DEFAULT_INPUT, GRID, LEAK_FRACTION, MAX_CELLS, MAX_EQUIP, PRACTICAL, buildModel, checkInput, inputIssues, gridCells, resolveInput, rackId, serverCount, blankingOf } from '../lib/airflowsim/ffdmodel';
 import { modelRunOptions, WINDOW_TIME } from '../lib/airflowsim/ffdrunner';
 import { numericalAssessment, aisleText, MIN_AISLE_CELLS } from '../lib/airflowsim/assessment';
 import { runFfd, FfdCancelled } from '../lib/airflowsim/ffdclient';
@@ -54,7 +54,7 @@ const TIPS = {
   'Length': 'Dimension normal to the fan wall (model x).',
   'Width': 'Dimension along the fan wall (model y).',
   'Height': 'Floor to ceiling. Returns are in the ceiling above the hot aisles.',
-  'Return plenum': 'Ceiling return plenum above the hall; the plenum itself is outside the model.',
+  'Return plenum': 'Information only: recorded in the report. The plenum is not modelled; the returns are openings in the ceiling over the hot aisles either way, so this choice does not change the results.',
   'Rows to fan wall': 'Perpendicular: aisles open toward the fan wall. Parallel: rows run along the fan wall.',
   'Cold / hot aisle': 'Clear aisle widths between rack fronts (cold) and rack backs (hot).',
   'Fan wall clearance': 'Free distance from the fan wall to the first rack (auto-sized hall).',
@@ -111,6 +111,10 @@ function Tip({ k, t, a }) {
   if (!text) return null;
   return <span ref={ref} className={`af-tip${on ? ' on' : ''}`}><button type="button" aria-label={`About ${a ?? k}`} aria-expanded={on} onClick={(e) => { e.preventDefault(); setOn(!on); }} onBlur={() => setOn(false)}>ⓘ</button><span role="tooltip" className="af-tipb">{text}</span></span>;
 }
+/** A run that was not started: an input of one of its models is invalid or over the computational limit. */
+class NotStarted extends Error {}
+const NOT_STARTED = '\u0001not started: ';
+const MARGIN_NAME = { thermal: 'Thermal margin', airflow: 'Airflow margin', capacity: 'Capacity margin', recirc: 'Recirculation threshold', bypass: 'Bypass threshold' };
 const FAIL = { none: 'None', standby: 'One unit failed, standby starts', nostandby: 'One unit failed, no standby' };
 const DEC = { SI: { L: 2, T: 1, dT: 1, Q: 2, V: 2, P: 1 }, IP: { L: 1, T: 1, dT: 1, Q: 0, V: 0, P: 1 } };
 const keyOf = (inp, mode) => JSON.stringify(inp) + '|' + mode;
@@ -119,7 +123,7 @@ const SYNC = '\u0000sync';   // saved-state marker: take the next rendered proje
 const savedOf = (x) => (!x.saved ? null : JSON.stringify(x.saved.input) === JSON.stringify(x.inp) ? x.saved : { ...x.saved, status: { state: 'outdated', reason: 'The inputs changed after this result was computed.', fields: false } });
 /** Engineering observations of a run for the reports: the fan wall duty observation (failure in Match demand without a
  *  unit maximum), then the solver hints. */
-const obsTexts = (r, sys) => { const d = dutyObservation(r.model); return [...(d ? [`${d} Calculated duty: ${fmtN(UNITS[sys].Q.fromSI(r.model.qEach), DEC[sys].Q)} ${UNITS[sys].Q.label} per running unit.`] : []), ...r.sum.hints.map((h) => h.text)]; };
+const obsTexts = (r, sys) => { const d = dutyObservation(r.model), iw = r.inp ? inputIssues(r.inp, { mode: r.mode, f: issueFmt(sys) }).filter((x) => x.kind === 'warning').map((x) => `Input: ${x.msg} ${x.fix}`) : []; return [...iw, ...(d ? [`${d} Calculated duty: ${fmtN(UNITS[sys].Q.fromSI(r.model.qEach), DEC[sys].Q)} ${UNITS[sys].Q.label} per running unit.`] : []), ...r.sum.hints.map((h) => h.text)]; };
 const fmtN = (v, d) => (Number.isFinite(v) ? v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
 const pct = (v, d = 0) => (Number.isFinite(v) ? `${fmtN(v * 100, d)} %` : '–');
 /** Pressure: Pa (SI) or in. w.g. (I-P). */
@@ -134,13 +138,28 @@ function useWide() {
   return n;
 }
 const WsCtx = createContext(false);
-/** Configuration section of an input error message. */
-function secOfProblem(p) {
-  if (/failure|humidity|Custom maximum/i.test(p)) return 5;
-  if (/^(Rows|Racks per row|Load|Air-cooled|Servers|Rack units|Racks must)|heat must|air ΔT|PDU|CDU/i.test(p)) return 2;
-  if (/unit|fan wall|airflow|Standby|discharge/i.test(p)) return 3;
-  return 1;
+/** Input issue values in the unit system shown. */
+const issueFmt = (sys) => { const u = UNITS[sys], d = DEC[sys]; return { L: (m) => `${fmtN(u.L.fromSI(m), d.L)} ${u.L.label}`, T: (c) => `${fmtN(u.T.fromSI(c), d.T)} ${u.T.label}`, dT: (k) => `${fmtN(u.dT.fromSI(k), d.dT)} ${u.dT.label}` }; };
+/** Input issue field -> id of the input box it belongs to. */
+const FID = { L: 'aL', W: 'aW', H: 'aH', coldAisle: 'aCa', hotAisle: 'aHa', fwClear: 'aFc', endClear: 'aEc', columns: 'aCol', rows: 'aRows', racksPerRow: 'aRpr', pRackKW: 'aP',
+  rackW: 'aRw', rackD: 'aRd', rackH: 'aRh', dT: 'aDT', servers: 'aSrv', ruPerServer: 'aRu', airPct: 'aAir', unitsRun: 'aUr', unitsStandby: 'aUs', qUnit: 'aQu', margin: 'aMg', qMax: 'aQm',
+  capKW: 'aCk', unitW: 'aUw', fwBottom: 'aFb', fwTop: 'aFt', fwWidth: 'aFwW', tSup: 'aTs', customMax: 'aCmax', customRecMin: 'aCrl', customRecMax: 'aCrh', unitFail: 'aFail', unitsOff: 'aOff',
+  altitude: 'aAlt', rh: 'aHum', tRho: 'aTrho', leakage: 'aLeak', cells: 'aGrid', equip: 'aEq' };
+const EQK = { x: 'eX', y: 'eY', lx: 'eL', ly: 'eW', h: 'eH', kW: 'eK', dT: 'eT' };
+const idOfField = (f) => (f.startsWith('rackKW:') ? 'aRl' : f.startsWith('equip:') ? (([, n, k]) => `${EQK[k] ?? 'eX'}${n}`)(f.split(':')) : FID[f] ?? f);
+const SEC_OF = { 1: 'aL aW aH aCa aHa aFc aEc aCol', 3: 'aUr aUs aQu aMg aQm aCk aUw aFb aFt aFwW', 4: 'aLeak', 5: 'aTs aCmax aCrl aCrh aFail aOff aAlt aHum aTrho', 6: 'aGrid' };
+/** Configuration section of an input box (the rest: IT racks). */
+const secOfId = (id) => (id.startsWith('aMg-') ? 7 : +(Object.entries(SEC_OF).find(([, l]) => l.split(' ').includes(id))?.[0] ?? 2));
+/** Input issues by input box: { [id]: [{ kind, msg, fix }] }. */
+const IssCtx = createContext({});
+/** Issue lines under an input row: reason and corrective action. */
+function Iss({ ids }) {
+  const by = useContext(IssCtx), list = ids.flatMap((id) => by[id] ?? []);
+  return list.map((x, n) => <p key={n} className={`af-check af-iss ${x.kind === 'warning' ? 'warn' : 'bad'}`} data-issue={x.kind} data-for={ids.join(' ')}>{x.kind === 'warning' ? '△' : '▲'} {x.msg} <span>{x.fix}</span></p>);
 }
+/** Input box of a model-build error: the equipment block it names, the rack depth, else the grid. */
+const buildErrId = (inp, msg) => { const n = (inp.equip ?? []).findIndex((e, k) => msg.startsWith(e.name || `${e.kind}-${k + 1}`)); return n >= 0 ? `${/less than two grid cells deep/.test(msg) ? 'eL' : 'eX'}${n}` : /Rack depth/.test(msg) ? 'aRd' : 'aGrid'; };
+const useBad = (id) => (useContext(IssCtx)[id] ?? []).some((x) => x.kind !== 'warning') || undefined;
 /** Calculated (read-only) value row. */
 function CalcR({ label, value, unit, tip }) {
   return <div className="af-r af-calc"><span className="af-lbl"><span className="af-lt" title={label}>{label}</span>{tip ? <Tip k={label} t={tip} /> : <Tip k={label} />}</span><b>{value}</b><span className="af-u">{unit}</span></div>;
@@ -192,7 +211,7 @@ export default function AirflowSim() {
   const [flowBasis, setFlowBasis] = useState('dT');   // rack airflow from the server ΔT, or entered per kW
   /** Change the analysis level: never runs, never changes inputs; the grid follows the recommendation only while the engineer has not chosen one. */
   const setLevel = (n) => { setLevelS(n); setMode((m) => gridForLevel(n, m, gridChosen)); };
-  const pickGrid = (m) => { setMode(m); setGridChosen(true); };
+  const pickGrid = (m) => { setMode(m); setGridChosen(true); setLastKey(null); };
   const [err, setErr] = useState('');
   const [lvl, setLvl] = useState('quick');         // input detail: quick, detailed, advanced (display only; hidden inputs keep their values)
   const at = (l) => LV[lvl] >= LV[l];
@@ -215,7 +234,8 @@ export default function AirflowSim() {
   const fL = (m, d = DEC[sys].L) => `${fmtN(U('L').fromSI(m), d)} ${U('L').label}`;
   const fP = (pa) => fPa(sys, pa);
 
-  const set = (k) => (v) => setInp((o) => ({ ...o, [k]: v }));
+  const [lastKey, setLastKey] = useState(null);   // last input changed: a computational limit is shown next to it
+  const set = (k) => (v) => { setLastKey(k); setInp((o) => ({ ...o, [k]: v })); };
   const toggleUnit = (k) => setInp((o) => { const off = new Set(o.unitsOff ?? []); if (off.has(k)) off.delete(k); else off.add(k); return { ...o, unitFail: 'none', unitsOff: [...off].sort((a, b) => a - b) }; });
   const [rlOpen, setRlOpen] = useState(false), [placing, setPlacing] = useState(null);
   const focusRack = (id) => { setRlOpen(true); setTimeout(() => { const el = document.getElementById(`rk-${id}`); if (el) { el.focus(); el.select?.(); } }, 60); };
@@ -307,9 +327,28 @@ export default function AirflowSim() {
     return () => { document.removeEventListener('keydown', key); document.removeEventListener('pointerdown', down); };
   }, [wide, menu, dlg, lay.max, sel]);
   const hall = useMemo(() => resolveInput(inp), [inp]);
-  const problems = useMemo(() => checkInput(inp), [inp]);
-  const preview = useMemo(() => { try { return buildModel(inp, 'quick'); } catch { return null; } }, [inp]);
-  const counts = useMemo(() => Object.fromEntries(MODES.map(([m]) => { try { return [m, buildModel(inp, m).cells]; } catch { return [m, 0]; } })), [inp]);
+  // input checks (errors, computational limits, warnings) before any model is built; then the model of the chosen grid
+  const issues = useMemo(() => inputIssues(inp, { mode, f: issueFmt(sys) }), [inp, mode, sys]);
+  const blocking = useMemo(() => issues.filter((x) => x.kind !== 'warning'), [issues]);
+  const preview = useMemo(() => { if (checkInput(inp, 'quick').length) return null; try { return buildModel(inp, 'quick'); } catch { return null; } }, [inp]);
+  const buildErr = useMemo(() => { if (blocking.length) return null; try { buildModel(inp, mode); return null; } catch (e) { return e.message; } }, [inp, mode, blocking.length]);
+  // cells per grid without building the models; over = above the browser solver limit
+  const counts = useMemo(() => {
+    const q = checkInput(inp, 'quick'), bad = q.some((p) => !/browser solver supports/.test(p));
+    return Object.fromEntries(MODES.map(([m]) => { if (bad) return [m, 0]; const c = gridCells(inp, m); return [m, c.exact && c.cells <= MAX_CELLS ? c.cells : 0]; }));
+  }, [inp]);
+  const over = useMemo(() => Object.fromEntries(MODES.map(([m]) => [m, checkInput(inp, m).some((p) => /browser solver supports/.test(p))])), [inp]);
+  const marginIssues = useMemo(() => (level < 2 ? [] : Object.keys(DEFAULT_MARGINS).filter((k) => margins?.[k] != null && !(margins[k] >= MARGIN_RANGE[k][0] && margins[k] <= MARGIN_RANGE[k][1]))), [level, margins]);
+  const problemList = useMemo(() => [
+    ...blocking.map((x) => ({ t: `${x.msg} ${x.fix}`, id: x.field === 'cells' && lastKey && FID[lastKey] ? FID[lastKey] : idOfField(x.field) })),
+    ...(buildErr ? [{ t: buildErr, id: buildErrId(inp, buildErr) }] : []),
+    ...marginIssues.map((k) => ({ t: `${MARGIN_NAME[k]} is outside its range. Enter a value in range, or leave blank for the default.`, id: `aMg-${k}` })),
+  ], [blocking, buildErr, marginIssues, lastKey]);
+  const problems = useMemo(() => problemList.map((p) => p.t), [problemList]);
+  const secOfProblem = (p) => secOfId(problemList.find((x) => x.t === p)?.id ?? '');
+  const issBy = useMemo(() => { const o = {}; const add = (id, x) => { (o[id] ??= []).push(x); }; issues.forEach((x) => { const id = idOfField(x.field); add(id, x); if (x.field === 'cells' && lastKey && FID[lastKey] && FID[lastKey] !== id) add(FID[lastKey], x); }); if (buildErr) add(problemList.find((p) => p.t === buildErr).id, { kind: 'error', msg: buildErr, fix: '' }); return o; }, [issues, buildErr, lastKey, problemList]);
+  useEffect(() => { setErr((e) => (e.startsWith(NOT_STARTED) ? '' : e)); }, [inp, mode]);   // a run that was not started is not the state shown once the inputs change
+  const inWarn = issues.filter((x) => x.kind === 'warning').map((x) => `${x.msg} ${x.fix}`);
   const flow = preview?.flow ?? (() => { try { return flowCheck({ racks: inp.rows * inp.racksPerRow, pRackW: inp.pRackKW * 1000, dTserverK: inp.dT, unitsRunning: inp.unitsRun, qUnit: inp.qUnit, tSupC: inp.tSup, altM: inp.altitude, rh: inp.rh, tRhoC: inp.tRho }); } catch { return null; } })();
   const est = (m) => (counts[m] ? estimate(counts[m], m, GRID[m].maxSteps, speed) : null);
 
@@ -338,7 +377,8 @@ export default function AirflowSim() {
   // parallel on machines with 4+ cores; the solver itself is single-threaded (no SharedArrayBuffer, no COOP/COEP).
   async function simulateMany(specs, label) {
     const started = performance.now();
-    const models = specs.map((sp) => buildModel(sp.inp, sp.mode));
+    for (const sp of specs) { const e = checkInput(sp.inp, sp.mode); if (e.length) throw new NotStarted(`${sp.name}: ${e[0]}`); }
+    const models = specs.map((sp) => { try { return buildModel(sp.inp, sp.mode); } catch (e) { throw new NotStarted(`${sp.name}: ${e.message}`); } });
     const cores = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 2;
     const width = cores >= 4 ? Math.min(specs.length, cores - 1) : 1;
     setBusy({ label, started, width, jobs: specs.map((sp, n) => ({ name: sp.name, mode: sp.mode, prog: null, hist: [], maxSteps: models[n].maxSteps, model: models[n], done: false })) });
@@ -367,7 +407,7 @@ export default function AirflowSim() {
   async function guarded(fn) {
     setErr(''); stopAll.current = false;
     try { await fn(); }
-    catch (e) { if (!(e instanceof FfdCancelled)) setErr(e.message || String(e)); }
+    catch (e) { if (e instanceof NotStarted) setErr(`${NOT_STARTED}${e.message}`); else if (!(e instanceof FfdCancelled)) setErr(e.message || String(e)); }
     finally { setBusy(null); handle.current = null; }
   }
   const onRun = () => { setCancelled(false); return guarded(() => simulateMany([{ inp, mode, name: 'Run' }], 'Simulating')); };
@@ -496,7 +536,7 @@ The case was not exported, because it would not represent this model.`); return 
 
   const itKW = preview ? preview.racks.reduce((a2, r) => a2 + r.kW, 0) : inp.rows * inp.racksPerRow * inp.pRackKW;
   const secErr = useMemo(() => { const o = {}; problems.forEach((p) => { const n = secOfProblem(p); o[n] = (o[n] || 0) + 1; }); return o; }, [problems]);
-  const inputSecs = (<>
+  const inputSecs = (<IssCtx.Provider value={issBy}>
       <Sec n={1} title="Hall geometry" err={secErr[1]} sum={`${fmtN(U('L').fromSI(hall.L), 1)} × ${fmtN(U('L').fromSI(hall.W), 1)} × ${fL(inp.H, 1)}`}>
         <SegR label="Hall sizing" v={inp.autoSize ? 'y' : 'n'} opts={[['y', 'Auto'], ['n', 'Manual']]}
           on={(v) => setInp((o) => (v === 'y' ? { ...o, autoSize: true } : { ...o, ...resolveInput(o), autoSize: false }))} />
@@ -504,7 +544,7 @@ The case was not exported, because it would not represent this model.`); return 
         <NumR sys={sys} id="aW" label="Width" q="L" v={hall.W} on={set('W')} ro={inp.autoSize} />
         <NumR sys={sys} id="aH" label="Height" q="L" v={inp.H} on={set('H')} />
         {at('detailed') && <>
-          <SegR label="Return plenum" v={inp.plenum ? 'y' : 'n'} on={(v) => set('plenum')(v === 'y')} opts={[['y', 'Yes'], ['n', 'No']]} />
+          <SegR label="Return plenum" info v={inp.plenum ? 'y' : 'n'} on={(v) => set('plenum')(v === 'y')} opts={[['y', 'Yes'], ['n', 'No']]} />
           <SegR label="Rows to fan wall" v={inp.orientation} on={set('orientation')} opts={[['perpendicular', 'Perpendicular'], ['parallel', 'Parallel']]} />
           <MultiR sys={sys} label="Cold / hot aisle" q="L" sep="/" items={[['aCa', inp.coldAisle, set('coldAisle'), 'Cold aisle width'], ['aHa', inp.hotAisle, set('hotAisle'), 'Hot aisle width']]} />
           {inp.autoSize && <>
@@ -514,7 +554,7 @@ The case was not exported, because it would not represent this model.`); return 
         </>}
         {at('advanced') && <>
           <SegR label="Cable trays over rows" v={inp.trays ? 'y' : 'n'} on={(v) => set('trays')(v === 'y')} opts={[['n', 'No'], ['y', 'Yes']]} />
-          <NumR sys={sys} id="aCol" label="Column grid" q="L" v={inp.columns || null} on={(v) => set('columns')(v || 0)} empty="none" />
+          <NumR sys={sys} id="aCol" label="Column grid" q="L" v={inp.columns ?? null} on={(v) => set('columns')(v)} empty="none" />
         </>}
       </Sec>
 
@@ -527,8 +567,8 @@ The case was not exported, because it would not represent this model.`); return 
         {at('detailed') && <>
           <MultiR sys={sys} label="Rack W×D×H" q="L" sep="×" items={[['aRw', inp.rackW, set('rackW'), 'Rack width'], ['aRd', inp.rackD, set('rackD'), 'Rack depth'], ['aRh', inp.rackH, set('rackH'), 'Rack height']]} />
           <NumR sys={sys} id="aDT" label="Server air ΔT" q="dT" v={inp.dT} on={set('dT')} />
-          <MultiR2 label="Servers / U each" items={[<IntIn key="s" id="aSrv" v={inp.servers ?? 10} on={set('servers')} max={60} aria="Servers per rack" />, <input key="u" id="aRu" type="number" min="1" max="42" step="1" placeholder="–" aria-label="Rack units per server (optional, 42 U rack)" value={inp.ruPerServer ?? ''} onChange={(e) => set('ruPerServer')(e.target.value === '' ? null : +e.target.value)} />]} unit={`= ${serverCount(inp)}`} />
-          <RackLoads inp={inp} setInp={setInp} open={rlOpen} setOpen={setRlOpen} />
+          <MultiR2 label="Servers / U each" items={[<IntIn key="s" id="aSrv" v={inp.servers ?? 10} on={set('servers')} max={60} aria="Servers per rack" />, <input key="u" id="aRu" aria-invalid={issBy.aRu?.some((x) => x.kind !== 'warning') || undefined} type="number" min="1" max="42" step="1" placeholder="–" aria-label="Rack units per server (optional, 42 U rack)" value={inp.ruPerServer ?? ''} onChange={(e) => { const x = parseFloat(e.target.value); if (e.target.value === '') set('ruPerServer')(null); else if (Number.isFinite(x)) set('ruPerServer')(x); }} />]} unit={`= ${serverCount(inp)}`} />
+          {!issues.some((x) => x.field === 'rows' || x.field === 'racksPerRow') && <RackLoads inp={inp} setInp={setInp} open={rlOpen} setOpen={setRlOpen} />}
           <PlainR id="aAir" label="Air-cooled share" unit="%" v={inp.airPct ?? null} on={(v) => set('airPct')(v)} empty="100" />
           <div className="af-sub"><span className="af-lbl">Other heat sources<Tip k="Other heat sources" /></span></div>
           <EquipList sys={sys} inp={inp} setInp={setInp} placing={placing} setPlacing={setPlacing} />
@@ -550,9 +590,9 @@ The case was not exported, because it would not represent this model.`); return 
         {at('detailed') && <>
           <SegR label="Position" v={inp.fanWall} on={set('fanWall')} opts={[['x0', 'End wall'], ['y0', 'Side wall']]} />
           <SegR label="Airflow control" v={inp.fanControl ?? 'fixed'} on={set('fanControl')} opts={[['fixed', 'Fixed per unit'], ['demand', 'Match demand']]} />
-          <NumR sys={sys} id="aQm" label="Unit max airflow" q="Q" v={inp.qMax ?? null} on={(v) => set('qMax')(v || null)} empty="no cap" />
-          <PlainR id="aCk" label="Unit capacity" unit="kW" v={inp.capKW ?? null} on={(v) => set('capKW')(v || null)} empty="not checked" />
-          <NumR sys={sys} id="aUw" label="Unit width" q="L" v={inp.unitW ?? null} on={(v) => set('unitW')(v || null)} empty="shared" />
+          <NumR sys={sys} id="aQm" label="Unit max airflow" q="Q" v={inp.qMax ?? null} on={(v) => set('qMax')(v)} empty="no cap" />
+          <PlainR id="aCk" label="Unit capacity" unit="kW" v={inp.capKW ?? null} on={(v) => set('capKW')(v)} empty="not checked" />
+          <NumR sys={sys} id="aUw" label="Unit width" q="L" v={inp.unitW ?? null} on={(v) => set('unitW')(v)} empty="shared" />
           <MultiR sys={sys} label="Discharge from / to" q="L" sep="–" items={[['aFb', inp.fwBottom, set('fwBottom'), 'Unit discharge from (above floor)'], ['aFt', inp.fwTop, set('fwTop'), 'Unit discharge to (above floor)']]} />
           {inp.unitW > 0 && inp.fwTop > inp.fwBottom && <p className="af-check">Unit face {fL(inp.unitW, sys === 'SI' ? 2 : 1)} × {fL(inp.fwTop - inp.fwBottom, sys === 'SI' ? 2 : 1)} · discharge {fV((preview?.qEach ?? inp.qUnit) / (inp.unitW * (inp.fwTop - inp.fwBottom)))}</p>}
         </>}
@@ -565,7 +605,7 @@ The case was not exported, because it would not represent this model.`); return 
       <Sec n={4} title="Containment" err={secErr[4]} sum={`${CONT.find(([c]) => c === inp.containment)[1]}${inp.containment !== 'none' ? (inp.leakage === 'sealed' ? ' · sealed' : ` · ${inp.leakage} leakage`) : ''}`}>
         <SegR label="Containment" v={inp.containment} on={set('containment')} opts={[['none', 'None'], ['cold', 'Cold'], ['hot', 'Hot']]} />
         {at('detailed') && <>
-          <SegR label="Leakage" v={inp.leakage} on={set('leakage')} opts={[['sealed', '0'], ['low', 'Low'], ['medium', 'Med'], ['high', 'High']]} />
+          <SegR id="aLeak" label="Leakage" v={inp.leakage} on={set('leakage')} opts={[['sealed', '0'], ['low', 'Low'], ['medium', 'Med'], ['high', 'High']]} />
           <SegR label="End-of-row doors" v={inp.endDoors ? 'y' : 'n'} on={(v) => set('endDoors')(v === 'y')} opts={[['y', 'Yes'], ['n', 'No']]} />
         </>}
         {at('advanced') && <>
@@ -583,7 +623,8 @@ The case was not exported, because it would not represent this model.`); return 
           <MultiR sys={sys} label="Recommended (optional)" q="T" sep="–" items={[['aCrl', inp.customRecMin ?? null, set('customRecMin'), 'Recommended minimum', '18'], ['aCrh', inp.customRecMax ?? null, set('customRecMax'), 'Recommended maximum', 'none']]} /></>}
         <p className="af-check">{(() => { const c = limitsOf(inp); return inp.cls === 'Custom' ? `Pass: every server inlet ≤ ${fT(c.recMax, 1)}${c.band ? `; warning up to ${fT(c.allMax, 1)}` : ''}` : `${inp.cls} recommended ${fT(c.recMin, 0)}–${fT(c.recMax, 0)}, allowable ${fT(c.allMin, 0)}–${fT(c.allMax, 0)}`; })()}</p>
         {(at('detailed') || (inp.unitFail ?? 'none') !== 'none') && (inp.unitsOff ?? []).length === 0 && <SelR id="aFail" label="Unit failure" v={inp.unitFail ?? 'none'} on={set('unitFail')} opts={Object.entries(FAIL)} />}
-        {(inp.unitsOff ?? []).length > 0 && <p className="af-check">Units off: <b>{(preview?.units ?? []).filter((u) => u.failed).map((u) => u.name).join(', ')}</b> <button type="button" className="af-link" onClick={() => set('unitsOff')([])}>Clear</button></p>}
+        {(inp.unitsOff ?? []).length > 0 && <Iss ids={['aOff']} />}
+        {(inp.unitsOff ?? []).length > 0 && <p className="af-check" id="aOff">Units off: <b>{(preview?.units ?? []).filter((u) => u.failed).map((u) => u.name).join(', ')}</b> <button type="button" className="af-link" onClick={() => set('unitsOff')([])}>Clear</button></p>}
         {at('detailed') && <NumR sys={sys} id="aAlt" label="Site altitude" q="L" v={inp.altitude} on={set('altitude')} />}
         {at('advanced') && <>
           <PlainR id="aHum" label="Relative humidity" unit="%" v={inp.rh ?? null} on={(v) => set('rh')(v)} empty="50" />
@@ -593,7 +634,8 @@ The case was not exported, because it would not represent this model.`); return 
       </Sec>
 
       <Sec n={6} title="Physics and solver" err={secErr[6]} sum={`${MODES.find(([m]) => m === mode)[1]} grid · ${fL(GRID[mode].h, sys === 'SI' ? 1 : 1)}`}>
-        <SelR id="aGrid" label="Grid resolution" v={mode} on={pickGrid} opts={MODES.filter(([m]) => m !== 'fine' || allowFine).map(([m, n]) => [m, `${n} · ${GRID[m].h} m · ${counts[m] ? counts[m].toLocaleString('en-US') : '–'} cells`])} />
+        <SelR id="aGrid" label="Grid resolution" v={mode} on={pickGrid} opts={MODES.filter(([m]) => m !== 'fine' || allowFine).map(([m, n]) => [m, `${n} · ${GRID[m].h} m · ${over[m] ? 'over the browser limit' : counts[m] ? `${counts[m].toLocaleString('en-US')} cells` : '– cells'}`])} />
+        <Iss ids={['aGrid']} />
         <CalcR label="Time step / max steps" value={`${GRID[mode].dt} s / ${GRID[mode].maxSteps}`} unit="" />
         <CalcR label="Convergence" value="ΔT < 0.1 K / 200 steps" unit="" tip="Converged when every rack inlet changes less than 0.1 K over 200 steps, the mass imbalance is below 1 % and the energy balance is within 2 %. Fixed criteria (read-only)." />
         {at('advanced') && <>
@@ -609,10 +651,10 @@ The case was not exported, because it would not represent this model.`); return 
           const raw = margins?.[k], [lo, hi] = MARGIN_RANGE[k], bad = raw != null && !(raw >= lo && raw <= hi);
           return <Fragment key={k}><PlainR id={`aMg-${k}`} label={l} tip={k === 'airflow' ? 'Assessment airflow margin' : undefined} unit={u} v={raw == null ? null : +(raw * f).toFixed(4)} empty={String(+(DEFAULT_MARGINS[k] * f).toFixed(2))}
             on={(v) => setMargins((o) => { const n = { ...DEFAULT_MARGINS, ...(o ?? {}), [k]: v == null ? DEFAULT_MARGINS[k] : v / f }; return Object.keys(DEFAULT_MARGINS).every((q) => n[q] === DEFAULT_MARGINS[q]) ? null : n; })} />
-            {bad && <p className="af-check bad">▲ {l}: {lo * f}–{hi * f} {u}; the default {+(DEFAULT_MARGINS[k] * f).toFixed(2)} {u} is used</p>}</Fragment>;
+            {bad && <p className="af-check af-iss bad" data-issue="error" data-for={`aMg-${k}`}>▲ {l} must be {+(lo * f).toFixed(2)}–{+(hi * f).toFixed(2)} {u}. <span>Enter a value in range, or leave blank for the default {+(DEFAULT_MARGINS[k] * f).toFixed(2)} {u}.</span></p>}</Fragment>;
         })}
       </Sec>}
-    </>);
+    </IssCtx.Provider>);
 
 
   /* ======================= desktop workstation ======================= */
@@ -715,6 +757,7 @@ The case was not exported, because it would not represent this model.`); return 
   const status = (() => {
     if (busy) { const j = busy.jobs.find((x) => !x.done) ?? busy.jobs[busy.jobs.length - 1]; return { k: 'run', t: busy.jobs.length > 1 ? `${busy.label} · ${Math.min(busy.jobs.length, busy.jobs.filter((x) => x.done).length + 1)} of ${busy.jobs.length}` : 'Running', d: `step ${j?.prog?.steps ?? 0} / ${j?.maxSteps ?? '–'}`, frac: (j?.prog?.steps ?? 0) / (j?.maxSteps || 1) }; }
     if (problems.length) return { k: 'bad', t: 'Invalid configuration', d: `${problems.length} input error${problems.length > 1 ? 's' : ''}`, go: () => gotoSec(secOfProblem(problems[0])) };
+    if (err && err.startsWith(NOT_STARTED)) return { k: 'bad', t: 'Not started', d: err.slice(NOT_STARTED.length), tip: err.slice(NOT_STARTED.length) };
     if (err) return { k: 'bad', t: 'Solver failure', d: 'see Log', go: () => { setConTab('log'); setLay((l) => ({ ...l, con: l.con === 'collapsed' ? 'compact' : l.con })); } };
     if (cancelled) return { k: 'warn', t: 'Cancelled', d: 'run discarded' };
     if (!rec && curSv) return curSv.status.state === 'current' ? { k: 'ok', t: 'Saved result', d: 'summary only · run to view fields', tip: curSv.status.reason } : { k: 'warn', t: 'Saved result outdated', d: 'rerun required', tip: curSv.status.reason };
@@ -902,7 +945,7 @@ The case was not exported, because it would not represent this model.`); return 
             <div className="ws-split h" onPointerDown={drag('con')} onDoubleClick={() => setLay((l) => ({ ...l, conH: null, con: 'compact' }))} role="separator" aria-orientation="horizontal" aria-label="Resize the diagnostics console" />
             {/* 6 · console */}
             <WsConsole tab={conTab} setTab={(t) => { setConTab(t); setConTouched(true); setLay((l) => ({ ...l, con: l.con === 'collapsed' ? 'compact' : l.con })); }} state={conEff} setState={(c) => { setConTouched(true); setLay((l) => ({ ...l, con: c })); }}
-              busy={busy} rec={live} model={model} problems={problems} warn={preview?.warnings ?? []} flow={flow} err={err} compare={compare} gridChk={gridChk} curInp={inp} speed={speed}
+              busy={busy} rec={live} model={model} problems={problems} warn={[...inWarn, ...(preview?.warnings ?? [])]} flow={flow} err={err} compare={compare} gridChk={gridChk} curInp={inp} speed={speed}
               fT={fT} fdT={fdT} fQ={fQ} fV={fV} onShowCont={(c) => set('containment')(c)} />
           </div>
         </div>
@@ -1104,7 +1147,7 @@ The case was not exported, because it would not represent this model.`); return 
           <div className="m-sheet m-diag" role="dialog" aria-modal="true" aria-label="Diagnostics">
             <div className="m-shh"><h2>Diagnostics</h2><button type="button" className="m-ib" onClick={() => setDiag(false)} aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg></button></div>
             <WsConsole tab={conTab} setTab={setConTab} state="expanded" setState={() => {}}
-              busy={busy} rec={live} model={model} problems={problems} warn={preview?.warnings ?? []} flow={flow} err={err} compare={compare} gridChk={gridChk} curInp={inp} speed={speed}
+              busy={busy} rec={live} model={model} problems={problems} warn={[...inWarn, ...(preview?.warnings ?? [])]} flow={flow} err={err} compare={compare} gridChk={gridChk} curInp={inp} speed={speed}
               fT={fT} fdT={fdT} fQ={fQ} fV={fV} onShowCont={(c) => { set('containment')(c); setDiag(false); }} />
           </div>
         </div>}
@@ -1583,7 +1626,7 @@ function WsConsole({ tab, setTab, state, setState, busy, rec, model, problems, w
         {busy && state === 'expanded' && <div className="ws-cv5"><Progress busy={busy} speed={speed} fT={fT} fdT={fdT} /></div>}
       </div>)}
       {tab === 'checks' && <div className="ws-checks">
-        {err && <p className="s-bad">Solver failure: {err}</p>}
+        {err && <p className="s-bad">{err.startsWith(NOT_STARTED) ? `Not started: ${err.slice(NOT_STARTED.length)}` : `Solver failure: ${err}`}</p>}
         {problems.length > 0 ? <><h4>Input errors</h4><ul>{problems.map((p) => <li key={p} className="s-bad">{p}</li>)}</ul></> : <p className="s-ok">Inputs valid.</p>}
         {warn.length > 0 && <><h4>Model warnings</h4><ul>{warn.map((w) => <li key={w} className="s-warn">{w}</li>)}</ul></>}
         {flow && <p className={flow.ar < 1 ? 's-bad' : ''}>Airflow: need {fQ(flow.qReq)}, supply {fQ(flow.qSup)}, ratio {fmtN(flow.ar, 2)}{flow.ar < 1 ? ' — less air than the racks draw' : ''}</p>}
@@ -1641,40 +1684,41 @@ function Sec({ n, title, sum, children, open = true, err = 0 }) {
 }
 /** Number box in display units; ro = calculated (read only). */
 function NumIn({ sys, id, q, v, on, ro, empty, aria }) {
-  const u = UNITS[sys][q], d = DEC[sys][q];
+  const u = UNITS[sys][q], d = DEC[sys][q], bad = useBad(id);
   const [txt, setTxt] = useState(null);
   const shown = txt ?? (v == null ? '' : String(+u.fromSI(v).toFixed(d)));
-  return <input id={id} type="number" inputMode="decimal" step="any" value={shown} placeholder={empty} readOnly={ro} aria-label={aria}
+  return <input id={id} type="number" inputMode="decimal" step="any" value={shown} placeholder={empty} readOnly={ro} aria-label={aria} aria-invalid={bad}
     className={ro ? 'ro' : undefined} title={ro ? 'Follows the layout (switch "Size hall to layout" to Manual to enter it)' : undefined}
     onChange={(e) => { if (ro) return; setTxt(e.target.value); const x = parseFloat(e.target.value); if (e.target.value.trim() === '' && empty) on(null); else if (Number.isFinite(x)) on(u.toSI(x)); }}
     onBlur={() => setTxt(null)} />;
 }
 function IntIn({ id, v, on, min = 1, max, aria }) {
-  const [txt, setTxt] = useState(null);
-  return <input id={id} type="number" inputMode="numeric" min={min} max={max} step="1" value={txt ?? String(v)} aria-label={aria}
-    onChange={(e) => { setTxt(e.target.value); const x = parseInt(e.target.value, 10); if (Number.isFinite(x)) on(x); }} onBlur={() => setTxt(null)} />;
+  const [txt, setTxt] = useState(null), bad = useBad(id);
+  // the number as typed (a decimal is kept and reported, not cut to a whole number)
+  return <input id={id} type="number" inputMode="numeric" min={min} max={max} step="1" value={txt ?? String(v)} aria-label={aria} aria-invalid={bad}
+    onChange={(e) => { setTxt(e.target.value); const x = parseFloat(e.target.value); if (Number.isFinite(x)) on(x); }} onBlur={() => setTxt(null)} />;
 }
 function NumR({ sys, id, label, q, v, on, ro, empty }) {
-  return <div className="af-r"><label htmlFor={id}><span className="af-lt" title={label}>{label}</span><Tip k={label} />{ro && <i className="af-auto">auto</i>}</label><NumIn sys={sys} id={id} q={q} v={v} on={on} ro={ro} empty={empty} /><span className="af-u">{UNITS[sys][q].label}</span></div>;
+  return <><div className="af-r"><label htmlFor={id}><span className="af-lt" title={label}>{label}</span><Tip k={label} />{ro && <i className="af-auto">auto</i>}</label><NumIn sys={sys} id={id} q={q} v={v} on={on} ro={ro} empty={empty} /><span className="af-u">{UNITS[sys][q].label}</span></div><Iss ids={[id]} /></>;
 }
 /** Plain number in its own unit (no SI / I-P conversion), e.g. %. */
 function PlainR({ id, label, unit, v, on, empty, tip }) {
-  const [txt, setTxt] = useState(null);
-  return <div className="af-r"><label htmlFor={id}><span className="af-lt" title={label}>{label}</span><Tip k={tip ?? label} a={label} /></label><input id={id} type="number" inputMode="decimal" step="any" placeholder={empty} value={txt ?? (v == null ? '' : String(v))}
-    onChange={(e) => { setTxt(e.target.value); const x = parseFloat(e.target.value); if (e.target.value.trim() === '') on(null); else if (Number.isFinite(x)) on(x); }} onBlur={() => setTxt(null)} /><span className="af-u">{unit}</span></div>;
+  const [txt, setTxt] = useState(null), bad = useBad(id);
+  return <><div className="af-r"><label htmlFor={id}><span className="af-lt" title={label}>{label}</span><Tip k={tip ?? label} a={label} /></label><input id={id} type="number" inputMode="decimal" step="any" placeholder={empty} aria-invalid={bad} value={txt ?? (v == null ? '' : String(v))}
+    onChange={(e) => { setTxt(e.target.value); const x = parseFloat(e.target.value); if (e.target.value.trim() === '') on(null); else if (Number.isFinite(x)) on(x); }} onBlur={() => setTxt(null)} /><span className="af-u">{unit}</span></div><Iss ids={[id]} /></>;
 }
 function IntR({ id, label, v, on, max }) {
-  return <div className="af-r"><label htmlFor={id}><span className="af-lt" title={label}>{label}</span><Tip k={label} /></label><IntIn id={id} v={v} on={on} max={max} /><span className="af-u">{max ? `≤ ${max}` : ''}</span></div>;
+  return <><div className="af-r"><label htmlFor={id}><span className="af-lt" title={label}>{label}</span><Tip k={label} /></label><IntIn id={id} v={v} on={on} max={max} /><span className="af-u">{max ? `≤ ${max}` : ''}</span></div><Iss ids={[id]} /></>;
 }
 function MultiR({ sys, label, q, sep, items }) {
-  return <div className="af-r af-multi"><span className="af-lbl"><span className="af-lt" title={label}>{label}</span><Tip k={label} /></span>
+  return <><div className="af-r af-multi"><span className="af-lbl"><span className="af-lt" title={label}>{label}</span><Tip k={label} /></span>
     <span className={`af-boxes n${items.length}`}>{items.map(([id, v, on, aria, empty], n) => <Fragment key={id}>{n > 0 && <i>{sep}</i>}<NumIn sys={sys} id={id} q={q} v={v} on={on} empty={empty} aria={`${aria} (${UNITS[sys][q].label})`} /></Fragment>)}</span>
-    <span className="af-u">{UNITS[sys][q].label}</span></div>;
+    <span className="af-u">{UNITS[sys][q].label}</span></div><Iss ids={items.map(([id]) => id)} /></>;
 }
 /** Load per rack: grid of rows × racks (kW), fill row, fill all; a rack clicked on the plan opens here. */
 function KwCell({ id, v, ph, on }) {
-  const [txt, setTxt] = useState(null);
-  return <input id={id} type="number" inputMode="decimal" step="any" min="0" placeholder={ph} className={v != null ? 'set' : ''} aria-label={`Load of ${id.slice(3)} (kW)`}
+  const [txt, setTxt] = useState(null), bad = v != null && !(v >= 0);
+  return <input id={id} type="number" inputMode="decimal" step="any" min="0" placeholder={ph} className={v != null ? 'set' : ''} aria-label={`Load of ${id.slice(3)} (kW)`} aria-invalid={bad || undefined} title={bad ? 'Rack load must be zero or more' : v > PRACTICAL.rackKW ? `Above ${PRACTICAL.rackKW} kW: check the value` : undefined}
     value={txt ?? (v == null ? '' : String(v))} onChange={(e) => { setTxt(e.target.value); const x = parseFloat(e.target.value); on(e.target.value.trim() === '' ? null : Number.isFinite(x) ? x : undefined); }} onBlur={() => setTxt(null)} />;
 }
 function RackLoads({ inp, setInp, open, setOpen }) {
@@ -1685,12 +1729,15 @@ function RackLoads({ inp, setInp, open, setOpen }) {
   const fillAll = () => x >= 0 && setInp((o) => ({ ...o, pRackKW: x, rackKW: {} }));
   const total = Array.from({ length: inp.rows }, (_, r) => Array.from({ length: inp.racksPerRow }, (_, p) => own[rackId(r, p)] ?? inp.pRackKW)).flat().reduce((a, k) => a + k, 0);
   return <div className="af-rl">
-    <p className="af-check">{n ? <>{n} rack(s) with their own load · total <b>{fmtN(total, 0)} kW</b></> : null}{' '}
+    <Iss ids={['aRl']} />
+    <p className="af-check" id="aRl">{n ? <>{n} rack(s) with their own load · total <b>{fmtN(total, 0)} kW</b></> : null}{' '}
       <button type="button" className="af-link" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Hide' : 'Edit'} rack loads</button>
       {n > 0 && <> · <button type="button" className="af-link" onClick={() => setInp((o) => ({ ...o, rackKW: {} }))}>Reset</button></>}</p>
     {open && <div className="af-rlt">
-      <div className="af-rlf"><label>Fill value <input type="number" min="0" step="any" value={fill} onChange={(e) => setFill(e.target.value)} placeholder={String(inp.pRackKW)} /> kW</label>
+      <div className="af-rlf"><label>Fill value <input id="aRlFill" type="number" min="0" step="any" aria-invalid={(fill.trim() !== '' && !(x >= 0)) || undefined} value={fill} onChange={(e) => setFill(e.target.value)} placeholder={String(inp.pRackKW)} /> kW</label>
         <button type="button" className="af-link" onClick={fillAll} disabled={!(x >= 0)}>Fill all</button></div>
+      {fill.trim() !== '' && !(x >= 0) && <p className="af-check af-iss bad" data-issue="error" data-for="aRlFill">▲ Fill value must be zero or more. <span>Enter the rack load to fill with.</span></p>}
+      {x > PRACTICAL.rackKW && <p className="af-check af-iss warn" data-issue="warning" data-for="aRlFill">△ Rack load above {PRACTICAL.rackKW} kW. <span>Check the value; for liquid-cooled racks set the air-cooled share.</span></p>}
       <div className="af-rlwrap"><table className="af-rltab"><thead><tr><th>kW</th>{Array.from({ length: inp.racksPerRow }, (_, p) => <th key={p}>{p + 1}</th>)}<th /></tr></thead>
         <tbody>{Array.from({ length: inp.rows }, (_, r) => <tr key={r}><th>R{r + 1}</th>
           {Array.from({ length: inp.racksPerRow }, (_, p) => { const id = rackId(r, p); return <td key={id}><KwCell id={`rk-${id}`} v={own[id] ?? null} ph={String(inp.pRackKW)} on={(v) => setK(id, v)} /></td>; })}
@@ -1702,6 +1749,8 @@ const EQ_DEF = { PDU: { lx: 0.8, ly: 0.6, h: 2.0, kW: 5 }, CDU: { lx: 1.2, ly: 0
 /** Equipment heat sources: PDU, CDU or other block with position, size, heat and air ΔT; Place = click its centre on the plan. */
 function EquipList({ sys, inp, setInp, placing, setPlacing }) {
   const eq = inp.equip ?? [];
+  // more blocks than the model supports (only from a file): the list is not drawn box by box
+  if (eq.length > MAX_EQUIP) return <div className="af-eq" id="aEq"><Iss ids={['aEq']} /><p className="af-check">{eq.length.toLocaleString('en-US')} heat sources in this scenario. <button type="button" className="af-link" onClick={() => { setPlacing(null); setInp((o) => ({ ...o, equip: [] })); }}>Remove all</button></p></div>;
   const upd = (n, k) => (v) => setInp((o) => { const a = [...(o.equip ?? [])]; a[n] = { ...a[n], [k]: v }; return { ...o, equip: a }; });
   const add = (kind) => setInp((o) => ({ ...o, equip: [...(o.equip ?? []), { kind, x: 1.0, y: 0.4, ...EQ_DEF[kind], dT: 10, facing: '-x' }] }));
   const del = (n) => { setPlacing(null); setInp((o) => ({ ...o, equip: (o.equip ?? []).filter((_, m) => m !== n) })); };
@@ -1716,11 +1765,12 @@ function EquipList({ sys, inp, setInp, placing, setPlacing }) {
       <NumR sys={sys} id={`eT${n}`} label="Air ΔT through it" q="dT" v={e.dT ?? 10} on={upd(n, 'dT')} />
       <SegR label="Air intake" v={e.facing ?? '-x'} on={upd(n, 'facing')} opts={[['-x', 'Toward fan wall'], ['+x', 'Away']]} />
     </div>; })}
-    <div className="af-eqadd">{['PDU', 'CDU', 'Other'].map((k) => <button key={k} type="button" className="af-btn" onClick={() => add(k)}>+ {k}</button>)}</div>
+    <div className="af-eqadd">{['PDU', 'CDU', 'Other'].map((k) => <button key={k} type="button" className="af-btn" onClick={() => add(k)} disabled={eq.length >= MAX_EQUIP} title={eq.length >= MAX_EQUIP ? `Up to ${MAX_EQUIP} heat sources` : undefined}>+ {k}</button>)}</div>
   </div>;
 }
 function MultiR2({ label, items, unit }) {
-  return <div className="af-r af-multi"><span className="af-lbl"><span className="af-lt" title={label}>{label}</span><Tip k={label} /></span><span className="af-boxes n2">{items[0]}<i>/</i>{items[1]}</span><span className="af-u">{unit}</span></div>;
+  const ids = items.map((x) => x.props.id);
+  return <><div className="af-r af-multi"><span className="af-lbl"><span className="af-lt" title={label}>{label}</span><Tip k={label} /></span><span className="af-boxes n2">{items[0]}<i>/</i>{items[1]}</span><span className="af-u">{unit}</span></div><Iss ids={ids} /></>;
 }
 /** Report cover details: project, document number, revision, date, prepared by and the revision history. */
 function ReportMeta({ meta, setMeta, startOpen }) {
@@ -1737,17 +1787,17 @@ function ReportMeta({ meta, setMeta, startOpen }) {
     </div></details>;
 }
 function MultiInt({ label, sep, items }) {
-  return <div className="af-r af-multi"><span className="af-lbl"><span className="af-lt" title={label}>{label}</span><Tip k={label} /></span>
+  return <><div className="af-r af-multi"><span className="af-lbl"><span className="af-lt" title={label}>{label}</span><Tip k={label} /></span>
     <span className="af-boxes n2">{items.map(([id, v, on, aria, min], n) => <Fragment key={id}>{n > 0 && <i>{sep}</i>}<IntIn id={id} v={v} on={on} min={min} aria={aria} /></Fragment>)}</span>
-    <span className="af-u" /></div>;
+    <span className="af-u" /></div><Iss ids={items.map(([id]) => id)} /></>;
 }
-function SegR({ label, v, on, opts }) {
-  return <div className="af-r af-segr"><span className="af-lbl"><span className="af-lt" title={label}>{label}</span><Tip k={label} /></span>
-    <span className="af-tog" role="group" aria-label={label}>{opts.map(([k, t]) => <button key={k} type="button" aria-pressed={v === k} onClick={() => on(k)}>{t}</button>)}</span></div>;
+function SegR({ id, label, v, on, opts, info }) {
+  return <><div className="af-r af-segr" id={id}><span className="af-lbl"><span className="af-lt" title={label}>{label}</span><Tip k={label} />{info && <i className="af-auto af-info" title="Information only: not used in the calculation">info</i>}</span>
+    <span className="af-tog" role="group" aria-label={label}>{opts.map(([k, t]) => <button key={k} type="button" aria-pressed={v === k} onClick={() => on(k)}>{t}</button>)}</span></div>{id && <Iss ids={[id]} />}</>;
 }
 function SelR({ id, label, v, on, opts }) {
-  return <div className="af-r af-segr"><label htmlFor={id}><span className="af-lt" title={label}>{label}</span><Tip k={label} /></label>
-    <select id={id} value={v} onChange={(e) => on(e.target.value)}>{opts.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></div>;
+  return <><div className="af-r af-segr"><label htmlFor={id}><span className="af-lt" title={label}>{label}</span><Tip k={label} /></label>
+    <select id={id} value={v} onChange={(e) => on(e.target.value)}>{opts.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></div>{id !== 'aGrid' && <Iss ids={[id]} />}</>;
 }
 /** Rack airflow per kW of IT load (L/s or cfm per kW), converted to the equivalent server ΔT = 1 / (ρ · cp · q). */
 function PerKW({ sys, rho, dT, on }) {

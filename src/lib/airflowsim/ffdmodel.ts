@@ -307,51 +307,241 @@ export function layout(input: HallInput) {
   return { Lx, Ly, alongX, aSpan, bSpan, rowLen, a0, a1: a0 + rowLen, b0, total, rows, aisles, sides, reach };
 }
 
-/** Problems that stop the model being built (empty when fine). */
-export function checkInput(input: HallInput): string[] {
-  const inp = resolveInput(input);
-  const e: string[] = [];
-  const pos = (v: number, name: string) => { if (!(v > 0)) e.push(`${name} must be more than zero.`); };
-  pos(inp.L, 'Hall length'); pos(inp.W, 'Hall width'); pos(inp.H, 'Ceiling height');
-  pos(inp.rackW, 'Rack width'); pos(inp.rackD, 'Rack depth'); pos(inp.rackH, 'Rack height');
-  pos(inp.dT, 'Server ΔT'); pos(inp.qUnit, 'Airflow per unit'); pos(inp.coldAisle, 'Cold aisle width'); pos(inp.hotAisle, 'Hot aisle width');
-  if (!(inp.rows >= 1 && inp.rows <= 30 && Number.isInteger(inp.rows))) e.push('Rows: a whole number from 1 to 30.');
-  if (!(inp.racksPerRow >= 1 && inp.racksPerRow <= 40 && Number.isInteger(inp.racksPerRow))) e.push('Racks per row: a whole number from 1 to 40.');
-  if (!(inp.unitsRun >= 1 && Number.isInteger(inp.unitsRun))) e.push('At least one running fan wall unit.');
-  if ((inp.unitFail ?? 'none') !== 'none' && inp.unitsRun * (inp.fanWalls === 2 ? 2 : 1) < 2) e.push('A unit failure needs at least two running units.');
-  for (const [id, k] of Object.entries(inp.rackKW ?? {})) if (!(k >= 0 && k <= 300)) e.push(`Load of rack ${id}: 0 to 300 kW.`);
-  if (inp.airPct != null && !(inp.airPct >= 0 && inp.airPct <= 100)) e.push('Air-cooled share: 0 to 100 %.');
-  (inp.equip ?? []).forEach((q, n) => { const nm = q.name || `${q.kind}-${n + 1}`; if (!(q.lx > 0 && q.ly > 0 && q.h > 0)) e.push(`${nm}: size must be more than zero.`); if (!(q.kW >= 0)) e.push(`${nm}: heat must be zero or more.`); if (q.dT != null && !(q.dT > 0)) e.push(`${nm}: air ΔT must be more than zero.`); });
-  if (inp.servers != null && !(inp.servers >= 1 && inp.servers <= 60)) e.push('Servers per rack: 1 to 60.');
-  if (inp.ruPerServer != null && !(inp.ruPerServer >= 1 && inp.ruPerServer <= 42)) e.push('Rack units per server: 1 to 42.');
-  if ((inp.unitsOff ?? []).length >= (inp.unitsRun + inp.unitsStandby) * (inp.fanWalls === 2 ? 2 : 1)) e.push('At least one fan wall unit must stay on.');
-  if (inp.qMax != null && !(inp.qMax > 0)) e.push('Maximum airflow per unit must be more than zero.');
-  if (inp.fanControl === 'demand' && !((inp.margin ?? 1) >= 0.8 && (inp.margin ?? 1) <= 2)) e.push('Airflow margin: 0.8 to 2.');
-  if (inp.autoSize && !((inp.fwClear ?? 3) >= 0.5 && (inp.endClear ?? 1.2) >= 0.6)) e.push('Clearances: at least 0.5 m at the fan wall and 0.6 m at the row ends.');
-  if (!(inp.unitsStandby >= 0 && Number.isInteger(inp.unitsStandby))) e.push('Standby units: a whole number, zero or more.');
-  if (!(inp.pRackKW >= 0)) e.push('Load per rack must be zero or more.');
-  if (inp.cls === 'Custom' && !((inp.customMax ?? 27) > 15 && (inp.customMax ?? 27) < 60)) e.push('Custom maximum server inlet: 15 to 60 °C.');
-  if (inp.rh != null && !(inp.rh >= 0 && inp.rh <= 100)) e.push('Relative humidity: 0 to 100 %.');
-  if (inp.rackH >= inp.H - 0.2) e.push('Racks must be at least 0.2 m lower than the ceiling.');
-  if (!(inp.fwTop > inp.fwBottom && inp.fwBottom >= 0 && inp.fwTop <= inp.H)) e.push('Fan wall unit discharge must lie between the floor and the ceiling.');
-  if (inp.unitW != null && !(inp.unitW >= 0.5 && inp.unitW <= 6)) e.push('Unit width: 0.5 to 6 m.');
-  if (e.length) return e;
-  if (inp.unitW) {
-    const n = inp.unitsRun + inp.unitsStandby, wall = inp.fanWall === 'x0' ? inp.W : inp.L;
-    if (n * inp.unitW > wall) e.push(`The ${n} fan wall units (${n} × ${inp.unitW.toFixed(2)} m = ${(n * inp.unitW).toFixed(1)} m) do not fit the ${wall.toFixed(1)} m fan wall. Use fewer, narrower units or a wider hall.`);
+/* ------------------------------------------------------- input checks */
+
+/** Largest grid the browser solver accepts, cells. Measured 2026-12-21: the solver holds about 1 kB per cell
+ *  (74 double arrays on the padded grid plus allocator growth): the largest layout the inputs allow (30 rows × 40
+ *  racks, Fine grid, 1.13 million cells) used 1.25 GB of WebAssembly memory. 1.5 million cells keeps the solver near
+ *  1.5 GB, below the 2 GB that browsers reliably give one page; above that the tab can run out of memory or stall. */
+export const MAX_CELLS = 1_500_000;
+/** Solver memory per cell, bytes (measured, see MAX_CELLS). */
+export const BYTES_PER_CELL = 1000;
+/** Most equipment blocks in one hall: each block adds an intake and exhaust pair to the solver, grid lines on both
+ *  axes and six input boxes to the panel; 100 covers every PDU and CDU of a hall many times over. */
+export const MAX_EQUIP = 100;
+
+/** Error: the input is impossible, inconsistent or not supported (blocks the run). Guard: the model would exceed what
+ *  the browser can compute (blocks the run). Warning: unusual but possibly valid; the run goes ahead. */
+export type IssueKind = 'error' | 'guard' | 'warning';
+/** field: the input key (HallInput key; 'rackKW:<id>', 'equip:<n>:<key>', or 'cells' for the grid size). */
+export interface InputIssue { field: string; kind: IssueKind; msg: string; fix: string }
+/** Value formatting for the messages (SI by default; the interface passes its unit system). */
+export interface IssueFormat { L: (m: number) => string; T: (c: number) => string; dT: (k: number) => string }
+const SI_FMT: IssueFormat = { L: (m) => `${+m.toFixed(2)} m`, T: (c) => `${+c.toFixed(1)} °C`, dT: (k) => `${+k.toFixed(1)} K` };
+const M = (n: number) => (n >= 1e9 ? '1,000 million' : `${(n / 1e6).toLocaleString('en-US', { maximumFractionDigits: n < 1e7 ? 2 : 0 })} million`);
+const GB = (n: number) => (n >= 1e9 ? '1,000 GB' : `${((n * BYTES_PER_CELL) / 1e9).toLocaleString('en-US', { maximumFractionDigits: 1 })} GB`);
+const MODE_NAME: Record<GridMode, string> = { quick: 'Quick', standard: 'Standard', fine: 'Fine' };
+
+/** Practical ranges: outside them the inputs are accepted with a warning. */
+export const PRACTICAL = { H: [2.4, 20], tSup: [5, 45], tRho: [0, 60], dT: [3, 30], rackKW: 300, altitude: 5000, margin: [0.8, 2], unitW: 6 } as const;
+
+/** Fan wall units side by side: total width and the y of the first unit in the model frame. */
+const fanWallSpan = (inp: HallInput, Ly: number) => {
+  const n = inp.unitsRun + inp.unitsStandby;
+  const fwW = inp.unitW ? Math.min(Ly, n * inp.unitW) : Math.min(Ly, inp.fwWidth ?? Ly);
+  return { n, fwW, fwY0: (Ly - fwW) / 2 };
+};
+
+/** Building columns on the grid: kept clear of the rows and aisles (0.9 m at the row ends) and 2 m from each fan wall. */
+function columnBoxes(inp: HallInput, lay: ReturnType<typeof layout>): Box[] {
+  const sp = inp.columns ?? 0, out: Box[] = [];
+  if (!(sp >= 3)) return out;
+  const { Lx, Ly, alongX, sides } = lay;
+  const fa0 = lay.a0 - 0.9, fa1 = lay.a1 + 0.9, fb0 = lay.b0, fb1 = lay.b0 + lay.total;
+  const fx0 = alongX ? fa0 : fb0, fx1 = alongX ? fa1 : fb1, fy0 = alongX ? fb0 : fa0, fy1 = alongX ? fb1 : fa1;
+  for (let cx = sp; cx < Lx - 0.5; cx += sp) for (let cy = sp; cy < Ly - 0.5; cy += sp) {
+    const b = { x0: cx - 0.3, x1: cx + 0.3, y0: cy - 0.3, y1: cy + 0.3, z0: 0, z1: inp.H };
+    if (b.x0 < 2 || (sides === 2 && b.x1 > Lx - 2)) continue;
+    if (b.x1 > fx0 && b.x0 < fx1 && b.y1 > fy0 && b.y0 < fy1) continue;
+    out.push(b);
   }
-  if (e.length) return e;
+  return out;
+}
+
+/** Grid breakpoints along x, y and z: rack edges, rows and aisles, fan wall units, columns, equipment, heights. */
+function gridLines(inp: HallInput, lay: ReturnType<typeof layout>, mode: GridMode) {
+  const { alongX, Ly } = lay, G = GRID[mode];
+  const { n: nUnits, fwW, fwY0 } = fanWallSpan(inp, Ly);
+  const ax: number[] = [lay.a0, lay.a1], bx: number[] = [];
+  for (let p = 0; p <= inp.racksPerRow; p++) ax.push(lay.a0 + p * inp.rackW);
+  for (const r of lay.rows) bx.push(r.b0, r.b1);
+  for (const a of lay.aisles) bx.push(a.b0, a.b1);
+  const px = alongX ? ax : bx, py = alongX ? bx : ax;
+  py.push(fwY0, fwY0 + fwW);
+  for (let u = 0; u <= nUnits; u++) py.push(fwY0 + (u * fwW) / nUnits);
+  const cols = columnBoxes(inp, lay);
+  for (const b of cols) { px.push(b.x0, b.x1); py.push(b.y0, b.y1); }
+  const eqs = inp.equip ?? [];
+  for (const e of eqs) { px.push(e.x, e.x + e.lx); py.push(e.y, e.y + e.ly); }
+  const pz = [inp.fwBottom, inp.fwTop, inp.rackH, Math.min(inp.H, inp.rackH + G.hz), ...eqs.map((e) => e.h)];
+  return { px, py, pz, cols, nUnits, fwW, fwY0 };
+}
+
+/** Number of cells axisFaces makes, without building the face list. */
+function axisCount(points: number[], length: number, h: number): number {
+  return axisFaces(points, length, h).length - 1;
+}
+
+/** Cells of the model on a grid: exact, or an upper bound (exact = false) when even a cheap count would be far above `cap`. */
+export function gridCells(input: HallInput, mode: GridMode, cap = MAX_CELLS): { cells: number; exact: boolean } {
+  const inp = resolveInput(input), G = GRID[mode];
+  const Lx = inp.fanWall === 'x0' ? inp.L : inp.W, Ly = inp.fanWall === 'x0' ? inp.W : inp.L;
+  // upper bound: every breakpoint can add one face to the even split of its axis
+  const nU = inp.unitsRun + inp.unitsStandby, nEq = (inp.equip ?? []).length, sp = inp.columns ?? 0;
+  const nCol = sp >= 3 ? 2 * (Math.max(Lx, Ly) / sp + 1) : 0;
+  const nb = 4 + 2 * (inp.racksPerRow + 1) + 4 * (inp.rows + 1) + 2 * nEq + nU + 3 + nCol;
+  const bound = (Lx / G.h + nb + 1) * (Ly / G.h + nb + 1) * (inp.H / G.hz + 6 + nEq);
+  if (!(bound <= cap)) {
+    // exact count only while it is cheap to make (the bound is at most a few times the cap)
+    if (!(bound <= 40 * cap) || !(nb < 4096)) return { cells: bound, exact: false };
+  }
+  const lay = layout(inp), g = gridLines(inp, lay, mode);
+  return { cells: axisCount(g.px, Lx, G.h) * axisCount(g.py, Ly, G.h) * axisCount(g.pz, inp.H, G.hz), exact: true };
+}
+
+/** All input issues, classified. mode: the grid to check the computational limit for (default Quick, the smallest). */
+export function inputIssues(input: HallInput, opt: { mode?: GridMode; f?: IssueFormat } = {}): InputIssue[] {
+  const f = opt.f ?? SI_FMT, mode = opt.mode ?? 'quick';
+  const out: InputIssue[] = [];
+  const err = (field: string, msg: string, fix: string) => out.push({ field, kind: 'error', msg, fix });
+  const guard = (field: string, msg: string, fix: string) => out.push({ field, kind: 'guard', msg, fix });
+  const warn = (field: string, msg: string, fix: string) => out.push({ field, kind: 'warning', msg, fix });
+  const blocking = () => out.some((x) => x.kind !== 'warning');
+  const int = (v: unknown) => typeof v === 'number' && Number.isInteger(v);
+
+  // 1. counts that size every loop: checked on the raw input, before the hall is sized or anything is allocated
+  const rowsOk = int(input.rows) && input.rows >= 1, rprOk = int(input.racksPerRow) && input.racksPerRow >= 1;
+  if (!rowsOk) err('rows', 'Rows must be a whole number, at least 1.', 'Enter a whole number of rows.');
+  else if (input.rows > 30) guard('rows', `${input.rows.toLocaleString('en-US')} rows exceed the 30 rows the browser model supports.`, 'Model up to 30 rows (1,200 racks with 40 per row); split a larger hall into sections.');
+  if (!rprOk) err('racksPerRow', 'Racks per row must be a whole number, at least 1.', 'Enter a whole number of racks.');
+  else if (input.racksPerRow > 40) guard('racksPerRow', `${input.racksPerRow.toLocaleString('en-US')} racks per row exceed the 40 the browser model supports.`, 'Model up to 40 racks per row; split a longer row into sections.');
+  if (!(int(input.unitsRun) && input.unitsRun >= 1)) err('unitsRun', 'Running units must be a whole number, at least 1.', 'Enter a whole number of running units.');
+  if (!(int(input.unitsStandby) && input.unitsStandby >= 0)) err('unitsStandby', 'Standby units must be a whole number, zero or more.', 'Enter a whole number (0 for none).');
+  const nEq = (input.equip ?? []).length;
+  if (nEq > MAX_EQUIP) guard('equip', `${nEq.toLocaleString('en-US')} heat sources exceed the ${MAX_EQUIP} the browser model supports.`, 'Remove heat sources, or combine neighbouring ones into one block.');
+  if (blocking()) return out;
+
+  const inp = resolveInput(input);
+  const sides = inp.fanWalls === 2 ? 2 : 1;
+  // 2. physically impossible values
+  const pos = (k: keyof HallInput, name: string, fix: string) => { if (!((inp[k] as number) > 0)) err(k, `${name} must be more than zero.`, fix); };
+  if (!inp.autoSize) { pos('L', 'Hall length', 'Enter the hall length.'); pos('W', 'Hall width', 'Enter the hall width.'); }
+  pos('H', 'Ceiling height', 'Enter the clear height.');
+  pos('rackW', 'Rack width', 'Enter the rack width.'); pos('rackD', 'Rack depth', 'Enter the rack depth.'); pos('rackH', 'Rack height', 'Enter the rack height.');
+  pos('dT', 'Server air ΔT', 'Enter the server air temperature rise.'); pos('coldAisle', 'Cold aisle width', 'Enter the aisle width.'); pos('hotAisle', 'Hot aisle width', 'Enter the aisle width.');
+  if ((inp.fanControl ?? 'fixed') === 'fixed') pos('qUnit', 'Airflow per unit', 'Enter the airflow of one running unit.');
+  if (!(inp.pRackKW >= 0)) err('pRackKW', 'Rack load must be zero or more.', 'Enter the load per rack.');
+  for (const [id, k] of Object.entries(inp.rackKW ?? {})) if (!(typeof k === 'number' && k >= 0)) err(`rackKW:${id}`, `Load of rack ${id} must be zero or more.`, 'Enter the rack load, or clear it to use the common rack load.');
+  if (inp.airPct != null && !(inp.airPct >= 0 && inp.airPct <= 100)) err('airPct', 'Air-cooled share must be 0 to 100 %.', 'Enter a share from 0 to 100 %, or leave blank for 100 %.');
+  if (inp.rh != null && !(inp.rh >= 0 && inp.rh <= 100)) err('rh', 'Relative humidity must be 0 to 100 %.', 'Enter 0 to 100 %, or leave blank for 50 %.');
+  if (!(inp.tSup > -273.15)) err('tSup', 'Supply air temperature must be above absolute zero.', 'Enter the supply air temperature.');
+  if (inp.tRho != null && !(inp.tRho > -273.15)) err('tRho', 'Density temperature must be above absolute zero.', 'Enter a temperature, or leave blank to use the supply air.');
+  // the standard-atmosphere pressure formula used for the air density holds in the troposphere only
+  if (!(inp.altitude >= -1000 && inp.altitude <= 11000)) err('altitude', `Site altitude must be ${f.L(-1000)} to ${f.L(11000)} (range of the standard-atmosphere pressure used for the air density).`, 'Enter the site altitude above sea level.');
+  if (inp.capKW != null && !(inp.capKW > 0)) err('capKW', 'Unit capacity must be more than zero.', 'Enter the cooling capacity of one unit, or leave blank to skip the capacity check.');
+  if (inp.qMax != null && !(inp.qMax > 0)) err('qMax', 'Unit maximum airflow must be more than zero.', 'Enter the maximum airflow of one unit, or leave blank for no cap.');
+  if (inp.fanControl === 'demand' && !((inp.margin ?? 1) > 0)) err('margin', 'Airflow margin must be more than zero.', 'Enter the supply-to-demand ratio (1.0 = match the demand), or leave blank for 1.0.');
+  if (inp.unitW != null && !(inp.unitW >= 0.5)) err('unitW', `Unit width must be at least ${f.L(0.5)}.`, 'Enter the width of one unit, or leave blank to share the supply opening.');
+  if (inp.servers != null && !(int(inp.servers) && inp.servers >= 1)) err('servers', 'Servers per rack must be a whole number, at least 1.', 'Enter a whole number of servers.');
+  else if (inp.servers != null && inp.servers > 60) guard('servers', `${inp.servers.toLocaleString('en-US')} servers per rack exceed the 60 the server inlet results sample.`, 'Enter up to 60 servers per rack.');
+  if (inp.ruPerServer != null && !(int(inp.ruPerServer) && inp.ruPerServer >= 1 && inp.ruPerServer <= 42)) err('ruPerServer', 'Rack units per server must be a whole number from 1 to 42 (42 U rack).', 'Enter whole rack units, or leave blank to use the server count.');
+  (inp.equip ?? []).forEach((q, n) => {
+    const nm = q.name || `${q.kind}-${n + 1}`;
+    if (!(q.lx > 0 && q.ly > 0 && q.h > 0)) err(`equip:${n}:${!(q.lx > 0) ? 'lx' : !(q.ly > 0) ? 'ly' : 'h'}`, `${nm}: size must be more than zero.`, 'Enter its length, width and height.');
+    if (!(q.kW >= 0)) err(`equip:${n}:kW`, `${nm}: heat must be zero or more.`, 'Enter the heat it releases to the room air.');
+    if (q.dT != null && !(q.dT > 0)) err(`equip:${n}:dT`, `${nm}: air ΔT must be more than zero.`, 'Enter the air temperature rise through it.');
+  });
+  // 3. inconsistent values
+  if (inp.autoSize && !((inp.fwClear ?? 3) >= 0.6)) err('fwClear', `Fan wall clearance must be at least ${f.L(0.6)}: the rows need that much clear space at each end.`, `Enter ${f.L(0.6)} or more.`);
+  if (inp.autoSize && !((inp.endClear ?? 1.2) >= 0.6)) err('endClear', `Row end clearance must be at least ${f.L(0.6)}: the rows need that much clear space at each end.`, `Enter ${f.L(0.6)} or more.`);
+  if (inp.H > 0 && inp.rackH > 0 && !(inp.rackH < inp.H - 0.2)) err('rackH', `Racks must be at least ${f.L(0.2)} lower than the ceiling (${f.L(inp.H)}).`, 'Lower the racks or raise the ceiling.');
+  if (!(inp.fwTop > inp.fwBottom && inp.fwBottom >= 0 && inp.fwTop <= inp.H)) err(!(inp.fwBottom >= 0) || !(inp.fwTop > inp.fwBottom) ? 'fwBottom' : 'fwTop', `Unit discharge must lie between the floor and the ceiling (${f.L(inp.H)}), bottom below top.`, 'Correct the discharge heights.');
+  if (inp.cls === 'Custom') {
+    const mx = inp.customMax ?? 27, lo = inp.customRecMin ?? 18, hi = inp.customRecMax;
+    if (!(mx > 15 && mx < 60)) err('customMax', `Maximum server inlet must be between ${f.T(15)} and ${f.T(60)}.`, 'Enter the maximum server inlet temperature.');
+    else if (hi != null && !(hi < mx)) err('customRecMax', `Recommended maximum must be below the maximum server inlet (${f.T(mx)}).`, 'Lower it, or leave blank for no recommended band.');
+    if (!(lo > -273.15)) err('customRecMin', 'Recommended minimum must be above absolute zero.', 'Enter it, or leave blank for 18 °C.');
+    else if (!(lo < (hi ?? mx))) err(hi != null ? 'customRecMax' : 'customRecMin', `Recommended minimum (${f.T(lo)}) must be below the ${hi != null ? 'recommended maximum' : 'maximum server inlet'} (${f.T(hi ?? mx)}).`, 'Correct the recommended range.');
+  }
+  const total = (inp.unitsRun + inp.unitsStandby) * sides;
+  if ((inp.unitFail ?? 'none') !== 'none' && inp.unitsRun * sides < 2) err('unitFail', 'A unit failure needs at least two running units.', 'Add a running unit or choose no failure.');
+  const off = inp.unitsOff ?? [];
+  if (off.some((u) => !(int(u) && u >= 0 && u < total))) err('unitsOff', 'Units switched off refer to units that no longer exist (the unit count changed).', 'Clear the units switched off and select them again.');
+  else if (new Set(off).size >= total) err('unitsOff', 'At least one fan wall unit must stay on.', 'Switch a unit back on.');
+  if (inp.columns != null && inp.columns !== 0 && !(inp.columns >= 3)) err('columns', `Column grid must be at least ${f.L(3)}.`, 'Enter the column spacing, or leave blank for no columns.');
+  if (blocking()) return out.concat(warnings(inp, f));
+
+  // 4. the fan wall: units must fit it
+  const wall = inp.fanWall === 'x0' ? inp.W : inp.L, n = inp.unitsRun + inp.unitsStandby;
+  if (inp.unitW) {
+    if (n * inp.unitW > wall) err(inp.autoSize ? 'unitW' : inp.fanWall === 'x0' ? 'W' : 'L', `The ${n} units (${n} × ${f.L(inp.unitW)} = ${f.L(n * inp.unitW)}) do not fit the ${f.L(wall)} fan wall.`, inp.autoSize ? 'Use fewer or narrower units.' : 'Use fewer or narrower units, or a wider hall.');
+  } else {
+    const open = inp.fwWidth ?? wall;
+    if (inp.fwWidth != null && !(inp.fwWidth > 0 && inp.fwWidth <= wall + 1e-9)) err('fwWidth', `Supply opening width must be more than zero and at most the fan wall (${f.L(wall)}).`, 'Enter the opening width, or leave blank for the full wall.');
+    else if (open / n < 0.5) err('unitsRun', `The ${n} units share ${f.L(open)} of fan wall: ${f.L(open / n)} each, less than the ${f.L(0.5)} minimum unit width.`, 'Use fewer units, or a wider supply opening or hall.');
+  }
+  if (blocking()) return out.concat(warnings(inp, f));
+
+  // 5. computational limit, before any grid is made
+  const c = gridCells(inp, mode);
+  if (c.cells > MAX_CELLS) {
+    const q = mode === 'quick' ? c : gridCells(inp, 'quick');
+    const amount = (x: { cells: number; exact: boolean }) => `${x.exact && x.cells < 1e9 ? '' : 'more than '}${M(x.cells)} cells (about ${GB(x.cells)} of browser memory)`;
+    if (q.cells > MAX_CELLS) guard('cells', `The model would need ${amount(q)} even on the Quick grid; the browser solver supports up to ${M(MAX_CELLS)} cells (about ${GB(MAX_CELLS)}).`, 'Reduce the hall size: length, width, height, rack and aisle sizes or the number of units.');
+    else guard('cells', `The ${MODE_NAME[mode]} grid would need ${amount(c)}; the browser solver supports up to ${M(MAX_CELLS)} cells (about ${GB(MAX_CELLS)}).`, 'Choose a coarser grid, or reduce the hall size.');
+    return out.concat(warnings(inp, f));
+  }
+
+  // 6. layout fits the hall (entered size)
   const g = layout(inp);
-  if (g.b0 < 0) e.push(`The rows and aisles need ${g.total.toFixed(1)} m across the rows; the hall has ${g.bSpan.toFixed(1)} m. Switch on "Size hall to layout" or enlarge the hall.`);
-  if (g.a0 < 0.6) e.push(`The rows (${g.rowLen.toFixed(1)} m long) need at least 0.6 m clear at each end; the hall has ${g.aSpan.toFixed(1)} m. Switch on "Size hall to layout" or enlarge the hall.`);
-  if (e.length) return e;
+  const bField = (g.alongX ? (inp.fanWall === 'x0' ? 'W' : 'L') : (inp.fanWall === 'x0' ? 'L' : 'W'));
+  const aField = bField === 'W' ? 'L' : 'W';
+  if (g.b0 < 0) err(bField, `The rows and aisles need ${f.L(g.total)} across the rows; the hall has ${f.L(g.bSpan)}.`, inp.autoSize ? 'Narrow the aisles or racks.' : 'Enlarge the hall, narrow the aisles, or set Hall sizing to Auto.');
+  if (g.a0 < 0.6) err(aField, `The rows (${f.L(g.rowLen)} long) need ${f.L(0.6)} clear at each end; the hall has ${f.L(g.aSpan)}.`, inp.autoSize ? 'Increase the fan wall clearance.' : 'Enlarge the hall, use fewer racks per row, or set Hall sizing to Auto.');
+  // equipment inside the hall, clear of the walls at its intake and exhaust
+  const Lx = g.Lx, Ly = g.Ly;
+  (inp.equip ?? []).forEach((e, k) => {
+    const nm = e.name || `${e.kind}-${k + 1}`;
+    if (!(e.h < inp.H)) err(`equip:${k}:h`, `${nm} is as high as the ceiling (${f.L(inp.H)}).`, 'Lower it.');
+    else if (!(e.lx < Lx)) err(`equip:${k}:lx`, `${nm} is longer (${f.L(e.lx)}) than the hall in that direction (${f.L(Lx)}).`, 'Enter its size normal to the fan wall.');
+    else if (!(e.ly <= Ly)) err(`equip:${k}:ly`, `${nm} is wider (${f.L(e.ly)}) than the hall along the fan wall (${f.L(Ly)}).`, 'Enter its size along the fan wall.');
+    else if (!(e.x > 0 && e.x + e.lx < Lx)) err(`equip:${k}:x`, `${nm} is outside the hall or touches the wall at its intake or exhaust (x from the fan wall: 0 to ${f.L(Lx)}).`, `Place it between ${f.L(0)} and ${f.L(Lx - e.lx)}, both ends excluded.`);
+    else if (!(e.y >= 0 && e.y + e.ly <= Ly)) err(`equip:${k}:y`, `${nm} is outside the hall (y along the fan wall: 0 to ${f.L(Ly)}).`, `Place it between ${f.L(0)} and ${f.L(Ly - e.ly)}.`);
+  });
   // sealed hot-aisle containment with end doors encloses the hot aisles completely: the room's only outlet is then
   // through the racks, which draw a fixed airflow, so (1) the supply would have to equal the rack airflow exactly and
   // (2) the room pressure is set by nothing in the model (it is undetermined: verified, it drifts without bound).
   // Not yet supported by this solver (future item: gap flow coupled into the pressure solve); open paths remain with
   // open end doors or cold-aisle containment.
-  if (inp.containment === 'hot' && inp.leakage === 'sealed' && inp.endDoors) e.push('Fully sealed hot aisles with closed end doors are not yet supported by this solver. The configuration is valid in practice, but the room pressure then depends on leakage through the racks, and the solver cannot yet couple that leakage with the pressure solution. Choose a low containment leakage level (closest to sealed), or model the aisle without end doors.');
-  return e;
+  if (inp.containment === 'hot' && inp.leakage === 'sealed' && inp.endDoors) err('leakage', 'Fully sealed hot aisles with closed end doors are not yet supported by this solver. The configuration is valid in practice, but the room pressure then depends on leakage through the racks, and the solver cannot yet couple that leakage with the pressure solution.', 'Choose a low containment leakage level (closest to sealed), or model the aisle without end doors.');
+  const w = warnings(inp, f);
+  if (!blocking() && (inp.columns ?? 0) >= 3 && columnBoxes(inp, g).length === 0) w.push({ field: 'columns', kind: 'warning', msg: 'No column fits this hall: columns are kept 0.9 m clear of the rows and aisles and 2 m from the fan wall, so none are modelled.', fix: inp.autoSize ? 'Set Hall sizing to Manual and enlarge the hall, or leave blank.' : 'Enlarge the hall or use a smaller spacing, or leave blank.' });
+  return out.concat(w);
+}
+
+/** Unusual but possibly valid conditions: the run goes ahead, the warning says why to check. */
+function warnings(inp: HallInput, f: IssueFormat): InputIssue[] {
+  const w: InputIssue[] = [];
+  const add = (field: string, msg: string, fix: string) => w.push({ field, kind: 'warning', msg, fix });
+  const P = PRACTICAL;
+  if (inp.H > 0 && (inp.H < P.H[0] || inp.H > P.H[1])) add('H', `Ceiling height outside the usual ${f.L(P.H[0])}–${f.L(P.H[1])}.`, 'Check the value.');
+  if (inp.tSup > -273.15 && (inp.tSup < P.tSup[0] || inp.tSup > P.tSup[1])) add('tSup', `Supply air outside the usual ${f.T(P.tSup[0])}–${f.T(P.tSup[1])}.`, 'Check the value.');
+  if (inp.tRho != null && inp.tRho > -273.15 && (inp.tRho < P.tRho[0] || inp.tRho > P.tRho[1])) add('tRho', `Density temperature outside the usual ${f.T(P.tRho[0])}–${f.T(P.tRho[1])}.`, 'Check the value, or leave blank to use the supply air.');
+  if (inp.dT > 0 && (inp.dT < P.dT[0] || inp.dT > P.dT[1])) add('dT', `Server air ΔT outside the usual ${f.dT(P.dT[0])}–${f.dT(P.dT[1])}.`, 'Check the server data.');
+  if (inp.pRackKW > P.rackKW) add('pRackKW', `Rack load above ${P.rackKW} kW.`, 'Check the value; for liquid-cooled racks set the air-cooled share.');
+  const big = Object.entries(inp.rackKW ?? {}).filter(([, k]) => k > P.rackKW).map(([id]) => id);
+  if (big.length) add(`rackKW:${big[0]}`, `${big.length} rack${big.length > 1 ? 's' : ''} above ${P.rackKW} kW (${big.slice(0, 3).join(', ')}${big.length > 3 ? ', …' : ''}).`, 'Check the values; for liquid-cooled racks set the air-cooled share.');
+  (inp.equip ?? []).forEach((e, n) => { if (e.dT != null && e.dT > 0 && (e.dT < P.dT[0] || e.dT > P.dT[1])) add(`equip:${n}:dT`, `${e.name || `${e.kind}-${n + 1}`}: air ΔT outside the usual ${f.dT(P.dT[0])}–${f.dT(P.dT[1])}.`, 'Check the equipment data.'); });
+  if (inp.altitude > P.altitude && inp.altitude <= 11000) add('altitude', `Site altitude above ${f.L(P.altitude)}: thin air; fan and cooling equipment ratings need derating.`, 'Check the equipment ratings at this altitude.');
+  if (inp.fanControl === 'demand' && (inp.margin ?? 1) > 0 && ((inp.margin ?? 1) < P.margin[0] || (inp.margin ?? 1) > P.margin[1])) add('margin', `Airflow margin outside the usual ${P.margin[0]}–${P.margin[1]}.`, 'Check the value (1.0 = match the demand).');
+  if (inp.unitW != null && inp.unitW > P.unitW) add('unitW', `Unit width above ${f.L(P.unitW)}.`, 'Check that this is the width of one unit.');
+  return w;
+}
+
+/** Problems that stop the model being built (errors and computational limits; empty when fine). mode: the grid to
+ *  check the computational limit for (default Quick). */
+export function checkInput(input: HallInput, mode?: GridMode): string[] {
+  return inputIssues(input, { mode }).filter((x) => x.kind !== 'warning').map((x) => `${x.msg} ${x.fix}`);
 }
 
 /* -------------------------------------------------------------- model */
@@ -404,7 +594,7 @@ export function hallAirflow(inp: HallInput, sides: number) {
 }
 
 export function buildModel(input: HallInput, mode: GridMode = 'quick'): FfdModel {
-  const errs = checkInput(input);
+  const errs = checkInput(input, mode);
   if (errs.length) throw new Error(errs.join(' '));
   const inp = resolveInput(input);
   const G = GRID[mode];
@@ -412,43 +602,19 @@ export function buildModel(input: HallInput, mode: GridMode = 'quick'): FfdModel
   const { Lx, Ly, alongX, sides } = lay;
   const Lz = inp.H;
   const { states, nRunning, nStandby, fc, airF, rho, kwOf, rackKWsum, qRacks, eqs, eqKW, nR, warnings, qMax, want, qEach, flow, heatKW } = hallAirflow(inp, sides);
-  const nUnits = inp.unitsRun + inp.unitsStandby;
-  // fan wall units at their real width, side by side in the middle of the wall (older files: shared wall width)
-  const fwW = inp.unitW ? Math.min(Ly, nUnits * inp.unitW) : Math.min(Ly, inp.fwWidth ?? Ly), fwY0 = (Ly - fwW) / 2;
-
+  // grid lines: rack edges, rows and aisles, fan wall units (at their real width, side by side in the middle of the
+  // wall; older files: shared wall width), building columns clear of the rows and the fan wall zone, equipment
+  const { px, py, pz, cols: colBoxes, nUnits, fwW, fwY0 } = gridLines(inp, lay, mode);
   // return arrangement
   // returns always in the ceiling above the hot aisles (contained or not), never next to the fan wall, so supply air
   // cannot short-circuit from the fan wall to the return
   const returnMode: FfdModel['returnMode'] = inp.containment === 'hot' ? 'hot-aisle ceiling' : 'ceiling over hot aisles';
 
-  // breakpoints: map row-frame (a, b) to x, y
-  const ax: number[] = [lay.a0, lay.a1], bx: number[] = [];
-  for (let p = 0; p <= inp.racksPerRow; p++) ax.push(lay.a0 + p * inp.rackW);
-  for (const r of lay.rows) bx.push(r.b0, r.b1);
-  for (const a of lay.aisles) bx.push(a.b0, a.b1);
-  const px = alongX ? ax : bx, py = alongX ? bx : ax;
-  py.push(fwY0, fwY0 + fwW);
-  for (let u = 0; u <= nUnits; u++) py.push(fwY0 + (u * fwW) / nUnits);
-  // building columns on a grid, clear of the racks and aisles (with 0.9 m clearance at the row ends) and the fan wall zone
-  const colBoxes: Array<{ x0: number; x1: number; y0: number; y1: number }> = [];
-  const sp = inp.columns ?? 0;
-  if (sp >= 3) {
-    const fa0 = lay.a0 - 0.9, fa1 = lay.a1 + 0.9, fb0 = lay.b0, fb1 = lay.b0 + lay.total;
-    const fx0 = alongX ? fa0 : fb0, fx1 = alongX ? fa1 : fb1, fy0 = alongX ? fb0 : fa0, fy1 = alongX ? fb1 : fa1;
-    for (let cx = sp; cx < Lx - 0.5; cx += sp) for (let cy = sp; cy < Ly - 0.5; cy += sp) {
-      const b = { x0: cx - 0.3, x1: cx + 0.3, y0: cy - 0.3, y1: cy + 0.3 };
-      if (b.x0 < 2 || (sides === 2 && b.x1 > Lx - 2)) continue;
-      if (b.x1 > fx0 && b.x0 < fx1 && b.y1 > fy0 && b.y0 < fy1) continue;
-      colBoxes.push(b); px.push(b.x0, b.x1); py.push(b.y0, b.y1);
-    }
-  }
   eqs.forEach((e, n) => {
     const nm = e.name || `${e.kind}-${n + 1}`;
     if (!(e.x > 0 && e.y >= 0 && e.x + e.lx < Lx && e.y + e.ly <= Ly && e.h < Lz)) throw new Error(`${nm} is outside the hall or touches the wall at its intake or exhaust (hall ${Lx.toFixed(1)} × ${Ly.toFixed(1)} m in the model frame).`);
-    px.push(e.x, e.x + e.lx); py.push(e.y, e.y + e.ly);
   });
-  const fx = axisFaces(px, Lx, G.h), fy = axisFaces(py, Ly, G.h);
-  const fz = axisFaces([inp.fwBottom, inp.fwTop, inp.rackH, Math.min(inp.H, inp.rackH + G.hz), ...eqs.map((e) => e.h)], Lz, G.hz);
+  const fx = axisFaces(px, Lx, G.h), fy = axisFaces(py, Ly, G.h), fz = axisFaces(pz, Lz, G.hz);
   const nx = fx.length - 1, ny = fy.length - 1, nz = fz.length - 1;
   const IMAX = nx + 2, IJMAX = (nx + 2) * (ny + 2);
   const IX = (i: number, j: number, k: number) => i + IMAX * j + IJMAX * k;

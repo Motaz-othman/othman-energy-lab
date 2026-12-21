@@ -1,7 +1,8 @@
 // Pre-merge functional review (2026-12-21), real Chromium against the built site, analytics blocked:
 //   - every number input: valid low and high, zero, negative, blank, invalid text, decimal (whole-number boxes) and a
 //     very large value; the stored value, the input error list, Run enabled/disabled, responsiveness, page errors.
-//     The error list is compared with checkInput() on the stored inputs; the stored key is the input's parameter.
+//     Each value has an expected category (accepted, warning, error, computational limit, not stored) from the validation
+//     matrix; the error list must equal the input checks of the stored inputs, the message must show next to the input, < 2 s.
 //   - SI / I-P: every converted box shows the converted value, switching back restores the same inputs exactly,
 //     a value entered in I-P is stored in SI, the result is not marked outdated by a unit switch.
 //   - findings: Level 1 status and the analysis record agree; Level 1 and Level 2 statuses agree across the interface,
@@ -19,7 +20,7 @@ import path from 'node:path';
 import os from 'node:os';
 import JSZip from 'jszip';
 import crypto from 'node:crypto';
-import { checkInput } from '../src/lib/airflowsim/ffdmodel';
+import { checkInput, inputIssues, buildModel, type HallInput } from '../src/lib/airflowsim/ffdmodel';
 
 const OUT = path.resolve('out');
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
@@ -99,41 +100,51 @@ async function runTo(page: Page, end = 'Converged', ms = 240_000) {
   await page.waitForFunction((e) => document.querySelector('.ws-status b')?.textContent === e, end, { timeout: ms });
 }
 
-/** Practical range of each number input (engineering expectation for the review): inside → accepted and stored,
- *  outside → rejected with an input error. low / high are valid test values inside the range. */
-type Spec = { cfg: string; low: number; high: number; min: number; max: number; int?: boolean; optional?: boolean; key: string };
+/** Expected category of each value, from the approved validation matrix (2026-12-21), in the order of VALUES:
+ *  low valid, high valid, zero, negative, blank, invalid text, [decimal for whole-number boxes], very large (10000).
+ *  o = accepted, w = accepted with a warning, e = error (run blocked), g = computational limit (run blocked),
+ *  k = not stored (required box: the last valid value is kept). */
+type Spec = { cfg: string; low: number; high: number; int?: boolean; optional?: boolean; key: string; exp: string };
 const S: Record<string, Spec> = {
-  aL: { cfg: 'manual', low: 12, high: 60, min: 1, max: 200, key: 'L' }, aW: { cfg: 'manual', low: 14, high: 60, min: 1, max: 200, key: 'W' },
-  aH: { cfg: 'base', low: 3.7, high: 8, min: 2.4, max: 20, key: 'H' },
-  aCa: { cfg: 'base', low: 0.9, high: 3, min: 0.6, max: 6, key: 'coldAisle' }, aHa: { cfg: 'base', low: 0.9, high: 3, min: 0.6, max: 6, key: 'hotAisle' },
-  aFc: { cfg: 'base', low: 0.6, high: 6, min: 0.5, max: 20, key: 'fwClear' }, aEc: { cfg: 'base', low: 0.6, high: 3, min: 0.6, max: 10, key: 'endClear' },
-  aCol: { cfg: 'base', low: 3, high: 12, min: 0, max: 50, optional: true, key: 'columns' },
-  aRows: { cfg: 'base', low: 1, high: 30, min: 1, max: 30, int: true, key: 'rows' }, aRpr: { cfg: 'base', low: 1, high: 40, min: 1, max: 40, int: true, key: 'racksPerRow' },
-  aP: { cfg: 'base', low: 0, high: 50, min: 0, max: 300, key: 'pRackKW' },
-  aRw: { cfg: 'base', low: 0.7, high: 0.8, min: 0.3, max: 1.5, key: 'rackW' }, aRd: { cfg: 'base', low: 1, high: 1.4, min: 0.5, max: 2, key: 'rackD' },
-  aRh: { cfg: 'base', low: 1.8, high: 3.7, min: 0.5, max: 3.8, key: 'rackH' }, aDT: { cfg: 'base', low: 5, high: 25, min: 1, max: 40, key: 'dT' },
-  aSrv: { cfg: 'base', low: 1, high: 60, min: 1, max: 60, int: true, key: 'servers' }, aRu: { cfg: 'base', low: 1, high: 42, min: 1, max: 42, int: true, optional: true, key: 'ruPerServer' },
-  aAir: { cfg: 'base', low: 0, high: 100, min: 0, max: 100, optional: true, key: 'airPct' },
-  aUr: { cfg: 'base', low: 1, high: 5, min: 1, max: 40, int: true, key: 'unitsRun' }, aUs: { cfg: 'base', low: 0, high: 2, min: 0, max: 40, int: true, key: 'unitsStandby' },
-  aQu: { cfg: 'base', low: 1, high: 30, min: 0.1, max: 100, key: 'qUnit' }, aQm: { cfg: 'base', low: 5, high: 30, min: 0.1, max: 100, optional: true, key: 'qMax' },
-  aCk: { cfg: 'base', low: 50, high: 1000, min: 1, max: 5000, optional: true, key: 'capKW' }, aUw: { cfg: 'base', low: 0.5, high: 3, min: 0.5, max: 6, optional: true, key: 'unitW' },
-  aFb: { cfg: 'base', low: 0, high: 1, min: 0, max: 3.6, key: 'fwBottom' }, aFt: { cfg: 'base', low: 2.5, high: 4, min: 0.1, max: 4, key: 'fwTop' },
-  aTs: { cfg: 'base', low: 15, high: 27, min: 5, max: 45, key: 'tSup' }, aAlt: { cfg: 'base', low: 100, high: 3000, min: -500, max: 6000, key: 'altitude' },
-  aHum: { cfg: 'base', low: 0, high: 100, min: 0, max: 100, optional: true, key: 'rh' }, aTrho: { cfg: 'base', low: 15, high: 40, min: -20, max: 60, optional: true, key: 'tRho' },
-  aCmax: { cfg: 'base', low: 16, high: 59, min: 15.01, max: 59.99, key: 'customMax' }, aCrl: { cfg: 'base', low: 15, high: 20, min: 5, max: 40, optional: true, key: 'customRecMin' },
-  aCrh: { cfg: 'base', low: 25, high: 32, min: 5, max: 60, optional: true, key: 'customRecMax' },
-  aMg: { cfg: 'demand', low: 0.8, high: 2, min: 0.8, max: 2, optional: true, key: 'margin' },
-  eX0: { cfg: 'base', low: 2, high: 8, min: 0, max: 10.2, key: 'equip' }, eY0: { cfg: 'base', low: 2, high: 10, min: 0, max: 13.2, key: 'equip' },
-  eL0: { cfg: 'base', low: 0.4, high: 1.2, min: 0.05, max: 5, key: 'equip' }, eW0: { cfg: 'base', low: 0.4, high: 1.2, min: 0.05, max: 5, key: 'equip' },
-  eH0: { cfg: 'base', low: 1, high: 2.4, min: 0.05, max: 3.9, key: 'equip' }, eK0: { cfg: 'base', low: 0, high: 30, min: 0, max: 300, optional: true, key: 'equip' },
-  eT0: { cfg: 'base', low: 5, high: 20, min: 0.5, max: 40, key: 'equip' },
-  'rk-R1-01': { cfg: 'base', low: 0, high: 300, min: 0, max: 300, optional: true, key: 'rackKW' },
+  aL: { cfg: 'manual', low: 12, high: 60, key: 'L', exp: 'o o e e k k g' }, aW: { cfg: 'manual', low: 14, high: 60, key: 'W', exp: 'o o e e k k g' },
+  aH: { cfg: 'base', low: 3.7, high: 8, key: 'H', exp: 'o o e e k k g' },
+  aCa: { cfg: 'base', low: 0.9, high: 3, key: 'coldAisle', exp: 'o o e e k k g' }, aHa: { cfg: 'base', low: 0.9, high: 3, key: 'hotAisle', exp: 'o o e e k k g' },
+  aFc: { cfg: 'base', low: 0.6, high: 6, key: 'fwClear', exp: 'o o e e k k g' }, aEc: { cfg: 'base', low: 0.6, high: 3, key: 'endClear', exp: 'o o e e k k g' },
+  aCol: { cfg: 'base', low: 3, high: 12, optional: true, key: 'columns', exp: 'w w o e o o w' },
+  aRows: { cfg: 'base', low: 1, high: 30, int: true, key: 'rows', exp: 'o o e e k k e g' }, aRpr: { cfg: 'base', low: 1, high: 40, int: true, key: 'racksPerRow', exp: 'o o e e k k e g' },
+  aP: { cfg: 'base', low: 0, high: 50, key: 'pRackKW', exp: 'o o o e k k w' },
+  aRw: { cfg: 'base', low: 0.7, high: 0.8, key: 'rackW', exp: 'o o e e k k g' }, aRd: { cfg: 'base', low: 1, high: 1.4, key: 'rackD', exp: 'o o e e k k g' },
+  aRh: { cfg: 'base', low: 1.8, high: 3.7, key: 'rackH', exp: 'o o e e k k e' }, aDT: { cfg: 'base', low: 5, high: 25, key: 'dT', exp: 'o o e e k k w' },
+  aSrv: { cfg: 'base', low: 1, high: 60, int: true, key: 'servers', exp: 'o o e e k k e g' }, aRu: { cfg: 'base', low: 1, high: 42, int: true, optional: true, key: 'ruPerServer', exp: 'o o e e o o e e' },
+  aAir: { cfg: 'base', low: 0, high: 100, optional: true, key: 'airPct', exp: 'o o o e o o e' },
+  aUr: { cfg: 'base', low: 1, high: 5, int: true, key: 'unitsRun', exp: 'o o e e k k e g' }, aUs: { cfg: 'base', low: 0, high: 2, int: true, key: 'unitsStandby', exp: 'o o o e k k e g' },
+  aQu: { cfg: 'base', low: 1, high: 30, key: 'qUnit', exp: 'o o e e k k o' }, aQm: { cfg: 'base', low: 5, high: 30, optional: true, key: 'qMax', exp: 'o o e e o o o' },
+  aCk: { cfg: 'base', low: 50, high: 1000, optional: true, key: 'capKW', exp: 'o o e e o o o' }, aUw: { cfg: 'base', low: 0.5, high: 3, optional: true, key: 'unitW', exp: 'o o e e o o g' },
+  aFb: { cfg: 'base', low: 0, high: 1, key: 'fwBottom', exp: 'o o o e k k e' }, aFt: { cfg: 'base', low: 2.5, high: 4, key: 'fwTop', exp: 'o o e e k k e' },
+  aTs: { cfg: 'base', low: 15, high: 27, key: 'tSup', exp: 'o o w w k k w' }, aAlt: { cfg: 'base', low: 100, high: 3000, key: 'altitude', exp: 'o o o o k k w' },
+  aHum: { cfg: 'base', low: 0, high: 100, optional: true, key: 'rh', exp: 'o o o e o o e' }, aTrho: { cfg: 'base', low: 15, high: 40, optional: true, key: 'tRho', exp: 'o o o w o o w' },
+  aCmax: { cfg: 'base', low: 20, high: 59, key: 'customMax', exp: 'o o e e k k e' }, aCrl: { cfg: 'base', low: 15, high: 20, optional: true, key: 'customRecMin', exp: 'o o o o o o e' },
+  aCrh: { cfg: 'base', low: 25, high: 26, optional: true, key: 'customRecMax', exp: 'o o e e o o e' },
+  aMg: { cfg: 'demand', low: 0.8, high: 2, optional: true, key: 'margin', exp: 'o o e e o o w' },
+  eX0: { cfg: 'base', low: 2, high: 8, key: 'equip', exp: 'o o e e k k e' }, eY0: { cfg: 'base', low: 2, high: 10, key: 'equip', exp: 'o o o e k k e' },
+  eL0: { cfg: 'base', low: 1, high: 1.2, key: 'equip', exp: 'o o e e k k e' }, eW0: { cfg: 'base', low: 0.4, high: 1.2, key: 'equip', exp: 'o o e e k k e' },
+  eH0: { cfg: 'base', low: 1, high: 2.4, key: 'equip', exp: 'o o e e k k e' }, eK0: { cfg: 'base', low: 0, high: 30, optional: true, key: 'equip', exp: 'o o o e o o o' },
+  eT0: { cfg: 'base', low: 5, high: 20, key: 'equip', exp: 'o o e e k k w' },
+  'rk-R1-01': { cfg: 'base', low: 0, high: 300, optional: true, key: 'rackKW', exp: 'o o o e o o w' },
 };
 const VALUES = (s: Spec): Array<[string, string]> => [['low valid', String(s.low)], ['high valid', String(s.high)], ['zero', '0'], ['negative', '-1'], ['blank', ''], ['invalid text', '-e'],
   ...(s.int ? [['decimal', '2.5'] as [string, string]] : []), ['very large', '10000']];
+const CAT: Record<string, string> = { o: 'accepted', w: 'warning', e: 'error', g: 'computational limit', k: 'not stored' };
+/** Errors the interface lists for stored inputs: input checks of the Quick grid, then the model build. */
+/** The interface's SI number format (2 decimals for lengths, 1 for temperatures). */
+const n_ = (v: number, d: number) => v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const UI_SI = { L: (m: number) => `${n_(m, 2)} m`, T: (c: number) => `${n_(c, 1)} °C`, dT: (k: number) => `${n_(k, 1)} K` };
+const oracle = (inp: HallInput): string[] => { const e = inputIssues(inp, { mode: 'quick', f: UI_SI }).filter((x) => x.kind !== 'warning').map((x) => `${x.msg} ${x.fix}`); if (e.length) return e; try { buildModel(inp, 'quick'); return []; } catch (x) { return [(x as Error).message]; } };
+/** Input box where an issue of this box is shown (rack loads: the summary line above the table). */
+const anchor = (id: string) => (id.startsWith('rk-') ? 'aRl' : id);
 
 describe.skipIf(!READY)('pre-merge functional review', () => {
-  it('every number input: boundaries, blank and invalid values; stored parameter, error list, Run state, responsiveness', async () => {
+  it('every number input: boundaries, blank and invalid values; category, message next to the input, Run state, responsiveness', async () => {
     const ctx = await context(1440, 900);
     let page = await ctx.newPage(), errs = watch(page);
     const rows: any[] = [];
@@ -151,60 +162,132 @@ describe.skipIf(!READY)('pre-merge functional review', () => {
     for (const [id, s] of Object.entries(S)) {
       await setup(s.cfg);
       const base0 = (await saveProject(page)).scenarios[0].inp;
-      const sel = `[id="${id}"]`;
-      for (const [cls, v] of VALUES(s)) {
-        const row: any = { id, label: await page.evaluate((i) => { const e = document.getElementById(i)!; return e.getAttribute('aria-label')?.replace(/ \(.*\)$/, '') || document.querySelector(`label[for="${i}"] .af-lt, label[for="${i}"]`)?.textContent?.trim() || i; }, id), cls, entered: v };
+      const sel = `[id="${id}"]`, exp = s.exp.split(' ');
+      for (const [n, [cls, v]] of VALUES(s).entries()) {
+        const row: any = { id, label: await page.evaluate((i) => { const e = document.getElementById(i)!; return e.getAttribute('aria-label')?.replace(/ \(.*\)$/, '') || document.querySelector(`label[for="${i}"] .af-lt, label[for="${i}"]`)?.textContent?.trim() || i; }, id), cls, entered: v, expected: CAT[exp[n]] };
         const guard = <T,>(p: Promise<T>, ms = 20_000) => Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error(`page unresponsive for more than ${ms / 1000} s`)), ms))]);
         try {
-          const t0 = Date.now();
           await page.locator(sel).scrollIntoViewIfNeeded();
-          if (cls === 'invalid text') { await page.click(sel, { clickCount: 3 }); await page.keyboard.press('Control+A'); await page.keyboard.press('Backspace'); await page.keyboard.type(v); }
+          const t0 = Date.now();
+          const prev = (await saveProject(page)).scenarios[0].inp;
+          if (cls === 'invalid text') { await page.focus(sel); await page.keyboard.press('Control+A'); await page.keyboard.press('Backspace'); await page.keyboard.type(v); }
           else await guard(page.fill(sel, v));
-          await guard(page.locator(sel).blur());
           await guard(page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(1)))));
           row.ms = Date.now() - t0;
-          row.shown = await page.inputValue(sel);
+          // the message next to the input, while the box still holds the entry (before blur)
+          row.adjacent = await page.$$eval(`.af-iss[data-for~="${anchor(id)}"]`, (l) => l.map((x) => `${x.getAttribute('data-issue')}: ${x.textContent}`));
+          row.invalidMark = await page.$eval(sel, (e) => e.getAttribute('aria-invalid') === 'true');
+          row.shownWhileTyping = await page.inputValue(sel);
+          await guard(page.locator(sel).blur());
           const inp = (await saveProject(page)).scenarios[0].inp;
           row.stored = s.key === 'equip' ? inp.equip?.[0] && { x: inp.equip[0].x, y: inp.equip[0].y, lx: inp.equip[0].lx, ly: inp.equip[0].ly, h: inp.equip[0].h, kW: inp.equip[0].kW, dT: inp.equip[0].dT }
             : s.key === 'rackKW' ? inp.rackKW?.['R1-01'] ?? null : inp[s.key] ?? null;
-          row.changedKeys = Object.keys({ ...base0, ...inp }).filter((k) => JSON.stringify(base0[k]) !== JSON.stringify(inp[k]));
+          row.changedKeys = Object.keys({ ...prev, ...inp }).filter((k) => JSON.stringify(prev[k]) !== JSON.stringify(inp[k]));
           row.ui = await uiErrors(page);
-          row.oracle = checkInput(inp);
+          row.oracle = oracle(inp);
           row.runDisabled = await page.isDisabled('.ws-tb button.ws-run');
-          // expected
-          const num = v === '' || cls === 'invalid text' ? NaN : +v, inRange = Number.isFinite(num) && num >= s.min && num <= s.max;
-          row.expected = cls === 'blank' || cls === 'invalid text' ? (s.optional ? 'cleared: default used, no error' : 'not stored: last valid value kept, box restored')
-            : cls === 'decimal' ? 'whole number stored' : inRange ? 'stored, no error' : 'rejected: input error listed, Run disabled';
-          const consistent = JSON.stringify(row.ui.slice().sort()) === JSON.stringify(row.oracle.slice().sort()) && row.runDisabled === row.oracle.length > 0;
-          const fast = row.ms < 5000;
-          let meets: boolean;
-          if (cls === 'blank' || cls === 'invalid text') meets = s.optional ? row.oracle.length === 0 : JSON.stringify(row.changedKeys) === '[]' && row.oracle.length === 0;
-          else if (cls === 'decimal') meets = Number.isInteger(row.stored);
-          else if (inRange) meets = row.oracle.length === 0 && row.changedKeys.length > 0;
-          else meets = row.oracle.length > 0 || (s.key !== 'equip' && s.key !== 'rackKW' && JSON.stringify(row.changedKeys) === '[]');
-          row.actual = row.oracle.length ? `error: ${row.oracle[0]}${row.runDisabled ? ' · Run disabled' : ''}` : row.changedKeys.length ? `stored ${JSON.stringify(row.stored)}, no error` : 'not stored, no error';
-          row.consistent = consistent; row.fast = fast; row.meets = meets;
-          row.pass = consistent && fast && meets;
+          const iss = inputIssues(inp, { mode: 'quick' });
+          row.category = iss.some((x) => x.kind === 'guard') ? 'computational limit' : row.oracle.length ? 'error' : iss.some((x) => x.kind === 'warning') ? 'warning' : row.changedKeys.length ? 'accepted' : 'not stored';
+          if (exp[n] === 'o' && row.category === 'not stored' && s.optional) row.category = 'accepted';   // optional box cleared to its default (no stored change from the default)
+          if (exp[n] === 'o' && row.category === 'not stored') row.category = 'accepted';   // valid value equal to the value before (e.g. the default)
+          row.messages = iss.map((x) => `${x.kind}: ${x.msg} ${x.fix}`).concat(row.oracle.filter((o: string) => !iss.some((x) => o === `${x.msg} ${x.fix}`)).map((o: string) => `error: ${o}`));
+          row.consistent = JSON.stringify(row.ui.slice().sort()) === JSON.stringify(row.oracle.slice().sort()) && row.runDisabled === row.oracle.length > 0;
+          row.fast = row.ms < 2000;
+          row.matches = row.category === row.expected;
+          // an issue of this box is shown next to it (warnings included); entered value kept in the box
+          row.nextTo = !['error', 'computational limit', 'warning'].includes(row.category) || row.adjacent.length > 0;
+          row.kept = cls === 'blank' || cls === 'invalid text' ? true : +row.shownWhileTyping === +v;
+          // never silently reduced: a number entered is stored as entered (SI here), whatever its category
+          const EQF: Record<string, string> = { eX0: 'x', eY0: 'y', eL0: 'lx', eW0: 'ly', eH0: 'h', eK0: 'kW', eT0: 'dT' };
+          const got = s.key === 'equip' ? row.stored?.[EQF[id]] : row.stored;
+          row.asEntered = cls === 'blank' || cls === 'invalid text' ? true : got === +v;
+          row.kept = row.kept && row.asEntered;
+          row.pass = row.consistent && row.fast && row.matches && row.nextTo && row.kept;
           row.errs = errs.splice(0);
         } catch (e) {
-          row.pass = false; row.actual = `page failed: ${String((e as Error).message).split('\n')[0].slice(0, 200)}`; row.errs = errs.splice(0);
+          row.pass = false; row.category = `page failed: ${String((e as Error).message).split('\n')[0].slice(0, 200)}`; row.errs = errs.splice(0);
           await page.close().catch(() => {});
           rows.push(row); report.boundaries = rows; writeReport(); break;
         }
         rows.push(row); report.boundaries = rows; writeReport();
         // back to the state before this value (an error or a stored value would change the next case)
+        if (s.key === 'equip' || s.key === 'rackKW') { await setup(s.cfg); continue; }
         await page.fill(sel, '').catch(() => {});
-        if (!s.optional) { const b0 = s.key === 'equip' ? null : base0[s.key] ?? ({ servers: 10, customMax: 27 } as Record<string, number>)[s.key]; if (b0 != null) await page.fill(sel, String(b0)).catch(() => {}); }
-        if (s.key === 'equip') { await setup(s.cfg); }
+        if (!s.optional) { const b0 = base0[s.key] ?? ({ servers: 10, customMax: 27 } as Record<string, number>)[s.key]; if (b0 != null) await page.fill(sel, String(b0)).catch(() => {}); }
         await page.locator(sel).blur().catch(() => {});
       }
     }
     report.boundaries = rows; writeReport();
-    // wiring always holds: the error list is checkInput() of the stored inputs and Run follows it; no page errors
-    expect(rows.filter((r) => r.consistent === false).map((r) => `${r.id} ${r.cls}`)).toEqual([]);
+    const bad = (k: string) => rows.filter((r) => !r[k]).map((r) => `${r.id} ${r.cls} (${r.entered}): expected ${r.expected}, got ${r.category}${r.ms != null ? `, ${r.ms} ms` : ''}${r.adjacent ? ` · next to input: ${r.adjacent.length}` : ''}`);
+    expect(bad('consistent')).toEqual([]);
+    expect(bad('fast')).toEqual([]);
+    expect(bad('matches')).toEqual([]);
+    expect(bad('nextTo')).toEqual([]);
+    expect(bad('kept')).toEqual([]);
     expect(rows.filter((r) => r.errs?.length).map((r) => `${r.id} ${r.cls}: ${r.errs.join(' | ')}`)).toEqual([]);
     await ctx.close();
   }, 1_800_000);
+
+  it('validation in the interface: extreme project import, run not started over the limit, Level 2 margins, plenum information, I-P boundaries', async () => {
+    const ctx = await context(1440, 900), page = await ctx.newPage(), errs = watch(page), out: any = {};
+    await ready(page);
+    await page.click('.ws-lv button:has-text("Advanced")'); await openAll(page);
+    const P = await saveProject(page);
+    // 1. a project with extreme inputs opens without freezing: errors listed, Run disabled, values kept as saved
+    const X = JSON.parse(JSON.stringify(P));
+    X.scenarios[0].inp = { ...X.scenarios[0].inp, H: 10000, rows: 10000, servers: 1e9, unitsRun: 1e6, equip: Array.from({ length: 100000 }, (_, n) => ({ kind: 'PDU', x: 1, y: 0.4 + n * 1e-4, lx: 0.8, ly: 0.6, h: 2, kW: 5 })) };
+    X.scenarios.push({ ...X.scenarios[0], id: 2, name: 'Tall', inp: { ...P.scenarios[0].inp, H: 10000 } });
+    const t0 = Date.now(); await openProject(page, X, 'extreme.json');
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(1))));
+    out.importMs = Date.now() - t0;   // includes the 1.5 s wait of openProject
+    await openAll(page);
+    out.importErrors = await uiErrors(page);
+    out.importRunDisabled = await page.isDisabled('.ws-tb button.ws-run');
+    out.importBoxes = { H: await page.inputValue('#aH'), rows: await page.inputValue('#aRows'), equipList: await page.textContent('#aEq') };
+    const t1 = Date.now(); await page.click('.ws-lv button:has-text("Basic")'); await page.click('.ws-lv button:has-text("Advanced")'); out.clickMs = Date.now() - t1;
+    expect(out.importMs).toBeLessThan(4000); expect(out.clickMs).toBeLessThan(2000);
+    expect(out.importRunDisabled).toBe(true);
+    expect(out.importErrors.join(' ')).toMatch(/10,000 rows exceed/); expect(out.importErrors.join(' ')).toMatch(/100,000 heat sources exceed/);
+    expect(out.importBoxes.H).toBe('10000'); expect(out.importBoxes.rows).toBe('10000');
+    // 2. a run over the limit on one grid: not started, with the reason (Fine grid check of a large hall)
+    await openProject(page, P, 'base.json'); await openAll(page);
+    for (const [id, v] of [['aRows', '30'], ['aRpr', '40'], ['aUr', '12'], ['aCa', '3'], ['aHa', '3']]) { await page.fill(`#${id}`, v); await page.locator(`#${id}`).blur(); }
+    expect(await page.isDisabled('.ws-tb button.ws-run')).toBe(false);
+    out.gridMenu = await page.$$eval('#aGrid option', (l) => l.map((o) => o.textContent));
+    await menu(page, 'Analysis'); await page.click('.ws-pop button:has-text("Grid sensitivity")');
+    await page.waitForFunction(() => document.querySelector('.ws-status b')?.textContent === 'Not started', null, { timeout: 10_000 });
+    out.notStarted = await page.textContent('.ws-status');
+    expect(out.notStarted).toMatch(/Fine: The Fine grid would need 1\.9\d million cells/);
+    out.gridMenuFine = await page.$$eval('#aGrid option', (l) => l.map((o) => o.textContent));
+    expect(out.gridMenuFine.join(' ')).toMatch(/Fine · 0\.2 m · over the browser limit/);
+    // 3. Level 2 margin out of range: message next to it, Run blocked (no silent default)
+    await openProject(page, P, 'base.json');
+    await pickLevel(page, 2); await openAll(page);
+    await page.fill('#aMg-thermal', '50'); await page.locator('#aMg-thermal').blur();
+    out.margin = await page.$$eval('.af-iss[data-for~="aMg-thermal"]', (l) => l.map((x) => x.textContent));
+    out.marginRun = await page.isDisabled('.ws-tb button.ws-run');
+    expect(out.margin.join(' ')).toMatch(/Thermal margin must be 0–10 K/); expect(out.marginRun).toBe(true);
+    await page.fill('#aMg-thermal', ''); await page.locator('#aMg-thermal').blur();
+    expect(await page.isDisabled('.ws-tb button.ws-run')).toBe(false);
+    await pickLevel(page, 1);
+    // 4. return plenum marked as information only
+    await openAll(page);
+    out.plenum = await page.$eval('.af-segr:has(.af-lt:text-is("Return plenum")) .af-auto', (e) => `${e.textContent} · ${e.getAttribute('title')}`).catch(() => null);
+    expect(out.plenum).toMatch(/^info · Information only/);
+    expect(await page.$eval('.af-segr:has(.af-lt:text-is("Return plenum")) .af-info', (e) => getComputedStyle(e).display)).not.toBe('none');
+    // 5. I-P: the same boundaries, messages in I-P, entered value kept for correction
+    await page.click('.ws-units button:has-text("I-P")'); await openAll(page);
+    await page.fill('#aTs', '41'); out.ts41 = await page.$$eval('.af-iss[data-for~="aTs"]', (l) => l.length);
+    await page.fill('#aTs', '40'); out.ts40 = await page.$$eval('.af-iss[data-for~="aTs"]', (l) => l.map((x) => x.textContent)); out.ts40box = await page.inputValue('#aTs');
+    await page.fill('#aFc', '1.96'); out.fc = await page.$$eval('.af-iss[data-for~="aFc"]', (l) => l.map((x) => x.textContent)); out.fcInvalid = await page.$eval('#aFc', (e) => e.getAttribute('aria-invalid'));
+    await page.fill('#aFc', '1.97'); out.fcOk = await page.$$eval('.af-iss[data-for~="aFc"]', (l) => l.length);
+    expect(out.ts41).toBe(0); expect(out.ts40.join(' ')).toMatch(/41\.0 °F–113\.0 °F/); expect(out.ts40box).toBe('40');
+    expect(out.fc.join(' ')).toMatch(/at least 2\.0 ft/); expect(out.fcInvalid).toBe('true'); expect(out.fcOk).toBe(0);
+    out.errs = errs;
+    report.validationUi = out; writeReport();
+    expect(errs).toEqual([]);
+    await ctx.close();
+  }, 600_000);
 
   it('SI / I-P: converted values, exact round trip, I-P entry stored in SI, result not outdated by a unit switch', async () => {
     const ctx = await context(1440, 900), page = await ctx.newPage(), errs = watch(page);
@@ -408,9 +491,9 @@ describe.skipIf(!READY)('pre-merge functional review', () => {
       await page.fill('#aH', '0'); await page.locator('#aH').blur(); await page.waitForSelector('.ws-errs li'); expect(await page.isDisabled('button.m-run')).toBe(true);
       await page.fill('#aH', ''); await page.locator('#aH').blur(); expect(await page.inputValue('#aH')).toBe('0');
       await page.fill('#aH', '4.2'); await page.locator('#aH').blur(); expect(await page.$('.ws-errs li')).toBeNull(); expect(await page.isDisabled('button.m-run')).toBe(false); });
-    await step('Input Rows: 31 / 2.5 / 4', '31 → error; 2.5 → 2; 4 → no error', async () => {
+    await step('Input Rows: 31 / 2.5 / 4', '31 → limit; 2.5 kept with an error (whole number); 4 → no error', async () => {
       await page.fill('#aRows', '31'); await page.locator('#aRows').blur(); await page.waitForSelector('.ws-errs li:has-text("Rows")');
-      await page.fill('#aRows', '2.5'); await page.locator('#aRows').blur(); expect(await page.inputValue('#aRows')).toBe('2');
+      await page.fill('#aRows', '2.5'); await page.locator('#aRows').blur(); expect(await page.inputValue('#aRows')).toBe('2.5'); await page.waitForSelector('.ws-errs li:has-text("whole number")'); expect(await page.isDisabled('button.m-run')).toBe(true);
       await page.fill('#aRows', '4'); await page.locator('#aRows').blur(); expect(await page.$('.ws-errs li')).toBeNull(); });
     await step('Segmented options (Containment None / Cold / Hot)', 'each option pressed in turn', async () => { await page.evaluate(() => document.querySelectorAll('details').forEach((d) => { (d as HTMLDetailsElement).open = true; })); for (const o of ['None', 'Cold', 'Hot']) { const b = `.af-segr:has(.af-lt:text-is("Containment")) button:text-is("${o}"):visible`; await page.click(b); expect(await page.getAttribute(b, 'aria-pressed')).toBe('true'); } });
     await step('Input level Basic / Detailed / Advanced', 'more inputs at each level', async () => { const n: number[] = []; for (const l of ['Basic', 'Detailed', 'Advanced']) { await page.click(`.ws-lv button:text-is("${l}")`); n.push(await page.$$eval('input[type=number]', (x) => x.filter((e) => (e as HTMLElement).offsetParent).length)); } expect(n[0]).toBeLessThan(n[1]); expect(n[1]).toBeLessThanOrEqual(n[2]); await page.click('.ws-lv button:text-is("Basic")'); });

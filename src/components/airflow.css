@@ -563,3 +563,8 @@ html .af-xl td.v{font-size:12px}
   .af-trow .af-tbtn{flex-wrap:wrap;margin-left:0;width:100%}
   .af-trow .af-tbtn .af-simsel{flex:1 1 140px;min-width:0}
 }
+/* input issues under the affected input: error (red), warning (amber); the corrective action in normal weight */
+.af-check.af-iss{font-weight:600}
+.af-check.af-iss span{font-weight:400}
+.af-check.warn{color:#8a5200}
+input[aria-invalid="true"]{border-color:var(--bad)!important;box-shadow:inset 0 0 0 1px var(--bad)}

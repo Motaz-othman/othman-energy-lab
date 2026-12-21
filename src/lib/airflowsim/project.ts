@@ -183,6 +183,8 @@ const GRIDS: GridMode[] = ['quick', 'standard', 'fine'];
 export type OpenedProject = { version: 1; input: HallInput; mode: GridMode } | { version: 2; project: ProjectV2; dropped: string[] };
 
 /** Read a project file of either version. Unknown or damaged parts are dropped and listed, never guessed. */
+/** Most scenarios in one project. */
+export const MAX_SCENARIOS = 200;
 export function readProjectFile(text: string): OpenedProject {
   let o: any;
   try { o = JSON.parse(text); } catch { throw new Error('Not a JSON file.'); }
@@ -195,6 +197,9 @@ export function readProjectFile(text: string): OpenedProject {
   if (o.version !== 2) throw new Error(`This project file was saved by a newer version of the tool (file version ${o.version}).`);
   const dropped: string[] = [];
   if (!Array.isArray(o.scenarios) || !o.scenarios.length) throw new Error('The project file has no scenarios.');
+  // list sizes this tool never writes (a damaged or foreign file): refused before anything is drawn from them
+  for (const [list, max, what] of [[o.scenarios, MAX_SCENARIOS, 'scenarios'], [o.info?.history, 200, 'revision history entries'], [o.exports, 1000, 'export history entries'], [o.results, MAX_SCENARIOS * 3, 'results']] as const)
+    if (Array.isArray(list) && list.length > max) throw new Error(`The project file has ${list.length.toLocaleString('en-US')} ${what}; the tool opens up to ${max}. The file is damaged or was not written by this tool.`);
   const ids = new Set<number>();
   const scenarios: Scenario[] = [];
   for (const s of o.scenarios) {

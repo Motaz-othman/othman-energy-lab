@@ -515,6 +515,70 @@ extract hall geometry, fan-wall unit size and airflow, rack loads and flows, con
 build the case; compare rack inlet temperatures (and pressures, if reported) on the Standard and Fine grids;
 record the errors here. Until then the tool stays "not validated".
 
+## Input validation (2026-12-21)
+
+Every input is checked before a model is built (`inputIssues` in `src/lib/airflowsim/ffdmodel.ts`), in three
+categories. The interface shows each issue under the input it belongs to, with the reason and the corrective action;
+the entered value stays in the box. Errors and computational limits block the run and are listed in the
+configuration panel. Warnings do not block it; they appear under the input, in the console checks and in the report
+observations. Values are never cut back silently.
+
+- **Error**: physically impossible, inconsistent or unsupported input.
+- **Computational limit**: a configuration the browser solver cannot hold or would stall on.
+- **Warning**: outside the practical range but possibly valid.
+
+**Computational limit.** The limit is 1.5 million cells (`MAX_CELLS`). It was measured on 2026-12-21: the solver holds
+about 1 kB per cell (74 double arrays on the padded grid plus allocator growth). The largest layout the inputs allow
+(30 rows × 40 racks on the Fine grid, 1.13 million cells) used 1.25 GB of WebAssembly memory. 1.5 million cells keeps
+the solver near 1.5 GB, below the 2 GB that browsers reliably give one page. The check runs before anything is
+allocated, in two steps:
+
+1. An analytic upper bound from the hall size, the grid spacing and the number of grid breakpoints.
+2. An exact count of the cells, made without building the grid, when the bound is within 40 times the limit. The
+   exact count equals the built model's cell count; this is tested.
+
+The check applies per grid: a hall that exceeds the limit only on Fine blocks Fine and is marked "over the browser
+limit" in the grid menu. Extreme inputs, such as a 10 km hall, 10⁹ units or 10⁵ equipment blocks, are rejected in
+under 12 ms.
+
+| Input | Error | Computational limit | Warning | Basis |
+|---|---|---|---|---|
+| Hall length, width (Manual) | ≤ 0; rows or aisles do not fit; units do not fit the fan wall | cells | – | geometry |
+| Ceiling height | ≤ 0; racks less than 0.2 m below it; discharge above it | cells | outside 2.4–20 m | one cell layer above the racks |
+| Aisle widths, rack W×D | ≤ 0 | cells | – | geometry |
+| Rack height | ≤ 0; ≥ ceiling − 0.2 m | – | – | one cell layer above the racks |
+| Fan wall / row end clearance (Auto) | < 0.6 m (each its own message) | cells | – | rows need 0.6 m clear at each end |
+| Column grid | < 0 or 0–3 m (0 or blank = none) | via cells | no column fits (says why) | 0.6 m columns, kept clear of rows and the fan wall zone |
+| Rows / racks per row | not a whole number; < 1 | > 30 / > 40 | – | largest layout verified in the browser (1,200 racks, 1.13 M cells on Fine) |
+| Rack load (common and each rack) | < 0 | – | > 300 kW | no density limit; liquid share is a separate input |
+| Server air ΔT | ≤ 0 | – | outside 3–30 K | – |
+| Servers per rack | not a whole number; < 1 | > 60 | – | each server inlet is sampled |
+| Rack units per server | not a whole number 1–42 | – | – | 42 U rack |
+| Air-cooled share, relative humidity | outside 0–100 % | – | – | physical |
+| Running / standby units | not a whole number; < 1 / < 0 | via cells | – | – |
+| Unit airflow (fixed control) | ≤ 0 | – | – | no fixed airflow limit |
+| Unit maximum airflow, unit capacity | ≤ 0 (blank = no cap / not checked) | – | – | no fixed airflow or capacity limit |
+| Unit width | < 0.5 m (blank = shared opening) | via cells | > 6 m | – |
+| Shared opening | width ≤ 0 or wider than the wall (no silent clip); < 0.5 m per unit | – | – | consistent with the unit width minimum |
+| Discharge from / to | outside floor–ceiling; bottom not below top | – | – | geometry |
+| Airflow margin (demand) | ≤ 0 | – | outside 0.8–2 | – |
+| Units switched off | refer to units that do not exist; all units off | – | – | consistency |
+| Unit failure scenario | fewer than two running units | – | – | – |
+| Supply air | at or below absolute zero | – | outside 5–45 °C | – |
+| Density temperature | at or below absolute zero | – | outside 0–60 °C | – |
+| Site altitude | outside −1,000 to 11,000 m | – | > 5,000 m | standard-atmosphere pressure (troposphere) |
+| Custom criterion | maximum outside 15–60 °C; recommended maximum ≥ maximum; recommended minimum ≥ the band's top | – | – | consistency |
+| Equipment | size ≤ 0; heat < 0; ΔT ≤ 0; outside the hall; touching a wall; as high as the ceiling; longer or wider than the hall; too small for the grid, or overlapping a rack (when the model is built) | > 100 blocks | ΔT outside 3–30 K | each block adds an inlet pair, grid lines and six input boxes |
+| Containment | sealed hot aisles with closed end doors (not yet supported, see above) | – | – | numerical safeguard |
+| Level 2 margins | outside their ranges (blocks the Level 2 run; no silent default) | – | – | `MARGIN_RANGE` |
+| Return plenum | – | – | – | information only (marked "info"); the returns are ceiling openings over the hot aisles either way |
+| Project file | – | more than 200 scenarios, 200 revision entries, 1,000 export entries (file refused) | – | sizes the tool never writes |
+
+Runs started from the menus (containment comparison, grid check, worst-case unit failure, density search) check
+the inputs of every model before any worker starts. A run that fails this check shows "Not started" with the
+reason, not "Solver failure".
+
+
 ## Planned validation cases and why they are not done yet
 
 ### 1. Wibron, Ljung and Lundström (2018), SimScale "Airflow in a Data Center"

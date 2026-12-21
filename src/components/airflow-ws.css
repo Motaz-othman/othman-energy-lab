@@ -625,3 +625,8 @@ body.ws-dragging, body.ws-dragging * { user-select: none !important; }
 .ws-cfg .af-lt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 aside.ws-cfg .af-r .af-tip { position: static; }
 aside.ws-cfg .af-r .af-tipb { left: 0; top: calc(100% + 2px); width: min(260px, 88vw); }
+/* input issues under the affected input */
+.ws-cfg .af-check.warn { color: var(--ws-warn); }
+.ws-cfg input[aria-invalid="true"] { border-color: var(--ws-bad) !important; box-shadow: inset 0 0 0 1px var(--ws-bad); }
+/* information-only input (return plenum): marked in the label, explained in its tooltip */
+.ws-cfg .af-auto.af-info { display: inline; margin-left: 4px; font-size: 10px; color: var(--ws-ink2); border: 1px solid var(--ws-line); border-radius: 2px; padding: 0 3px; letter-spacing: .04em; }

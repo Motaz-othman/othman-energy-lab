@@ -43,8 +43,8 @@ describe('hall size, limits, fan walls', () => {
     expect(big.L).toBeCloseTo(3 + 24 + 1.2, 9);
     expect(big.W).toBeCloseTo(1.2 + 30 * 2.4 + 2.4, 9);
     expect(checkInput({ ...DEFAULT_INPUT, rows: 30, racksPerRow: 40 })).toEqual([]);
-    expect(checkInput({ ...DEFAULT_INPUT, rows: 31 })[0]).toMatch(/1 to 30/);
-    expect(checkInput({ ...DEFAULT_INPUT, racksPerRow: 41 })[0]).toMatch(/1 to 40/);
+    expect(checkInput({ ...DEFAULT_INPUT, rows: 31 })[0]).toMatch(/exceed the 30 rows/);
+    expect(checkInput({ ...DEFAULT_INPUT, racksPerRow: 41 })[0]).toMatch(/exceed the 40/);
     // parallel rows: across the rows along x from the fan wall
     const par = resolveInput({ ...DEFAULT_INPUT, orientation: 'parallel' });
     expect(par.L).toBeCloseTo(3 + 10.8 + 1.2, 9);
@@ -200,7 +200,7 @@ describe('boundary conditions', () => {
   });
   it('reports layouts that do not fit', () => {
     expect(checkInput({ ...DEFAULT_INPUT, autoSize: false, W: 9 })[0]).toMatch(/across the rows/);
-    expect(checkInput({ ...DEFAULT_INPUT, autoSize: false, W: 8 })[0]).toMatch(/fan wall units .* do not fit/);
+    expect(checkInput({ ...DEFAULT_INPUT, autoSize: false, W: 8 })[0]).toMatch(/4 units .* do not fit the 8 m fan wall/);
     expect(checkInput({ ...DEFAULT_INPUT, autoSize: false, racksPerRow: 40 })[0]).toMatch(/clear at each end/);
     expect(checkInput({ ...DEFAULT_INPUT, W: 8, racksPerRow: 40 })).toEqual([]);     // sized to the layout: always fits
     expect(() => buildModel({ ...DEFAULT_INPUT, rackH: 3.9 })).toThrow();
