@@ -19,7 +19,7 @@ body.calc,body.oel-light{background:var(--bg);color:var(--text);font-family:var(
 .calc-sub{margin:8px 0 0;font-size:16px;line-height:1.5;color:var(--text2);max-width:60ch}
 body.calc .unitsw{position:static;display:inline-flex;align-items:center;gap:0;margin:0;border:1px solid var(--line2);background:var(--surface)}
 body.calc .unitsw span{padding:0 10px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text2)}
-html body.calc .unitsw button{min-width:44px;padding:7px 12px;font:inherit;font-size:14px;font-weight:700;border:0;border-left:1px solid var(--line2);background:var(--surface);color:var(--text);cursor:pointer}
+html body.calc .unitsw button{min-width:44px;min-height:40px;padding:7px 12px;font:inherit;font-size:14px;font-weight:700;border:0;border-left:1px solid var(--line2);background:var(--surface);color:var(--text);cursor:pointer}
 html body.calc .unitsw button[aria-pressed=true]{background:var(--brand);color:#fff}
 
 /* two columns */
@@ -42,7 +42,7 @@ html body.calc .unitsw button[aria-pressed=true]{background:var(--brand);color:#
 .calc .fnote a{color:var(--brand-ink)}
 .calc .chk{display:flex;align-items:center;gap:8px;margin:2px 0 14px}
 .calc .chk input{width:18px;height:18px;margin:0;accent-color:var(--brand)}
-.calc input[type=file]{width:100%;font:inherit;font-size:14px}
+.calc input[type=file]{width:100%;min-height:40px;font:inherit;font-size:14px}
 
 /* ⓘ help: the text shows below the label on hover, focus or tap */
 .calc .qi{position:static;display:inline-grid;place-items:center;width:18px;height:18px;padding:0;border:1px solid var(--line2);background:var(--surface);color:var(--text2);font:italic 700 11px/1 Georgia,serif;cursor:help;flex:none}
@@ -83,11 +83,28 @@ html .calc .btn2:hover:not(:disabled){border-color:var(--brand);color:var(--bran
 .calc .basis{margin:14px 0 0;padding:12px 14px;background:var(--tint);border-left:3px solid var(--brand);font-size:15px;line-height:1.5;color:var(--text)}
 .calc .warn{margin:10px 0 0;padding:12px 14px;background:#fff6e5;border-left:3px solid #c47a00;font-size:14.5px;line-height:1.5;color:var(--text)}
 .calc .stale{margin:0 0 12px;padding:10px 14px;background:#fff6e5;border-left:3px solid #c47a00;font-size:14px;color:var(--text)}
-.calc #gRes.old .kp,.calc #gRes.old .basis,.calc #gRes.old .warn{opacity:.45}
+.calc #gRes.old .kp,.calc #gRes.old .basis,.calc #gRes.old .warn,.calc #rRes.old .kp,.calc #rRes.old .basis,.calc #rRes.old .warn{opacity:.45}
 .calc .learn{margin:16px 0 0;font-size:14.5px}
 .calc .learn a{font-weight:700;color:var(--brand-ink);text-decoration:none}
 .calc .learn a:hover{text-decoration:underline;text-underline-offset:3px}
 .calc-foot{margin:18px 0 0;font-size:13.5px;color:var(--text2)}
+
+/* on-demand detail panels below the results (Liquid Rack Cooling): tables, a scenario switch and a chart */
+.calc .adv.more{margin-top:18px}
+.calc .adv.more+.adv.more{margin-top:0;border-top:0}
+.calc .tw{overflow-x:auto;margin:4px 0 12px}
+.calc .ct{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+.calc .ct th,.calc .ct td{padding:8px 10px 8px 0;white-space:normal;overflow-wrap:anywhere;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+.calc .ct th{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text2)}
+.calc .ct td small{display:block;font-size:12.5px;color:var(--text2)}
+.calc .seg{display:inline-flex;margin:6px 0 10px;border:1px solid var(--line2)}
+html .calc .seg button{min-height:40px;padding:0 16px;font:inherit;font-size:14px;font-weight:700;border:0;background:var(--surface);color:var(--text);cursor:pointer}
+html .calc .seg button+button{border-left:1px solid var(--line2)}
+html .calc .seg button.on{background:var(--brand);color:#fff}
+.calc .ctitle{margin:0 0 6px;font-size:14px;font-weight:700;color:var(--text)}
+.calc .legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0 0 8px;font-size:12.5px;color:var(--text2)}
+.calc .legend i{display:inline-block;width:14px;height:3px;margin-right:6px;vertical-align:middle}
+.calc .chartbox{position:relative;height:280px}
 
 /* phones and narrow windows: inputs above results */
 @media (max-width:860px){
@@ -99,8 +116,11 @@ html .calc .btn2:hover:not(:disabled){border-color:var(--brand);color:var(--bran
   .calc .kp{gap:8px}.calc .kp>div{padding:12px}
   .calc .kp .v{font-size:24px}.calc .kp .v small{font-size:13px}
   .calc .acts .btn1,.calc .acts .btn2{flex:1}
+  .calc .chartbox{height:240px}
+  .calc .ct{font-size:13px}.calc .ct th,.calc .ct td{padding-right:8px}
 }
 @media print{.calc .acts,.calc .learn,.sitebar,.sitefoot{display:none}}
 /* the engineering theme squares every corner and drops shadows (theme-eng.css): the help button stays round, its text keeps a soft shadow */
 html.eng body.calc .qi{border-radius:50%!important}
+@media (pointer:coarse){.calc .qi{width:24px;height:24px;font-size:12px}.calc input[type=file]{min-height:44px}}
 html.eng body.calc .qi::after{box-shadow:0 8px 24px rgba(7,22,36,.18)!important;border-radius:0!important}

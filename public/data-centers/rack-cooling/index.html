@@ -1,5 +1,8 @@
 <!DOCTYPE html>
 <html lang="en" class="eng">
+<!-- Liquid Rack Cooling: a simple calculator (shared/css/calc.css). The model (js/rack.js) and platform data (js/platforms.js) are
+     unchanged; js/app.js reads the inputs, shows the results and warnings, draws the CDU response chart on request (Chart.js loaded
+     then) and writes the PDF report (shared/js/pdf-report.js, loaded on request). Explanations live in the article gb300-nvl72-liquid-cooling. -->
 <head>
 <!-- Analytics (GA4 + Vercel): production host only, see /shared/js/analytics.js -->
 <script async src="/shared/js/analytics.js"></script>
@@ -22,147 +25,105 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="../../shared/css/base.css">
 <link rel="stylesheet" href="../../shared/css/theme-eng.css?v=9">
-<link rel="stylesheet" href="../../shared/css/results.css">
-<link rel="stylesheet" href="../../shared/css/tool-shell.css">
-<!-- Chart.js: local copy in shared/lib/ (works offline); CDN fallback -->
-<script src="../../shared/lib/chart.umd.min.js"></script>
-<script>window.Chart||document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"><\/script>')</script>
+<link rel="stylesheet" href="../../shared/css/calc.css">
 <meta name="author" content="Mutaz Othman">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","name":"Liquid Rack Cooling","url":"https://www.oenergylab.com/data-centers/rack-cooling/","description":"What a liquid-cooled GPU or CPU rack (NVIDIA GB300 and GB200 NVL72, AMD MI355X and others) needs: supply temperature, coolant flow, safe minimum flow and CDU response.","applicationCategory":"EngineeringApplication","applicationSubCategory":"Liquid cooling calculator (rack coolant flow and CDU response)","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"creator":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"author":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Data Centers","item":"https://www.oenergylab.com/data-centers/"},{"@type":"ListItem","position":3,"name":"Liquid Rack Cooling","item":"https://www.oenergylab.com/data-centers/rack-cooling/"}]}]}</script>
 </head>
-<body class="wide" data-shell="Calculate">
+<body class="calc">
 <header class="sitebar" data-root="../../" data-page="data-centers"></header>
-<div class="pagehead">
+<main class="calc-main">
+<div class="calc-head">
   <nav class="crumbs" aria-label="Breadcrumb"><a href="../../">Home</a> / <a href="../">Data Centers</a> / Liquid Rack Cooling</nav>
-  <h1>Liquid Rack Cooling</h1>
+  <div>
+    <h1>Liquid Rack Cooling</h1>
+    <p class="calc-sub">Coolant flow, temperatures, safe minimum flow and CDU response for one liquid-cooled GPU or CPU rack.</p>
+  </div>
+  <div data-units-here></div>
 </div>
 
-<main class="layout">
-<div class="incol">
-<div class="colhead"><b>Inputs</b></div>
-<aside class="card inputs" id="inRack">
-  <h2 class="ih"><span class="n">1</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 1v4M15 1v4M9 19v4M15 19v4M1 9h4M1 15h4M19 9h4M19 15h4"/></svg>Platform</h2>
-  <label for="rP">Liquid-cooled rack</label><select id="rP"></select>
-  <div class="note" id="rPnote"></div>
-  <label for="rTs" style="margin-top:12px">Coolant supply to the rack (°C)</label><input type="number" id="rTs" step="1">
-  <div class="note" id="rTsNote">Maximum 45 °C (ASHRAE W45).</div>
-  <label for="rVbuf" style="margin-top:12px">Buffer tank on the TCS loop (L per rack)</label><input type="number" id="rVbuf" min="0" step="10">
-  <div class="note" id="rVbufNote"></div>
-  <h2 class="ih" style="margin-top:22px"><span class="n">2</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14l4-4"/><path d="M3.3 19a10 10 0 1 1 17.4 0"/></svg>CDU response</h2>
-  <div class="row">
-    <div><label for="rRamp">VFD pump ramp (s)</label><input type="number" id="rRamp" value="15" min="0" step="1"></div>
-    <div><label for="rMCV">MCV stroke (s)</label><input type="number" id="rMCV" value="60" min="0" step="5"></div>
+<div class="calc-grid">
+<form class="calc-card calc-in" id="inRack" novalidate>
+  <h2 class="calc-k">Inputs</h2>
+  <div class="f">
+    <div class="lb"><label for="rP">Liquid-cooled rack</label><button type="button" class="qi" aria-label="About the platform" data-tip="Rack power, share of heat to liquid, temperature limits and minimum flow come from the maker or OEM data for each platform; see Platform data and sources under the results.">i</button></div>
+    <select id="rP"></select>
+    <p class="fnote" id="rPnote"></p>
   </div>
-  <div class="note">MCV: the CDU control valve. Enter the vendor values when known.</div>
-  <details>
-    <summary>Customize</summary>
-    <div class="row">
-      <div><label for="rFluid">Coolant</label><select id="rFluid"><option value="pg25" selected>PG25 (25% propylene glycol)</option><option value="water">Water</option></select></div>
-      <div><label for="rPkw">Rack power (kW)</label><input type="number" id="rPkw" min="1" step="5"></div>
+  <div class="f">
+    <div class="lb"><label for="rTs">Coolant supply to the rack (°C)</label></div>
+    <input type="number" id="rTs" step="1">
+    <p class="fnote" id="rTsNote">Maximum 45 °C (ASHRAE W45).</p>
+  </div>
+  <div class="f">
+    <div class="lb"><label for="rVbuf">Buffer tank on the TCS loop (L per rack)</label><button type="button" class="qi" aria-label="About the buffer tank" data-tip="Follows the minimum that covers the CDU response; type a volume to check a different tank, or clear the field to return to the minimum.">i</button></div>
+    <input type="number" id="rVbuf" min="0" step="10">
+    <p class="fnote" id="rVbufNote"></p>
+  </div>
+  <div class="two">
+    <div class="f"><div class="lb"><label for="rRamp">VFD pump ramp (s)</label></div><input type="number" id="rRamp" value="15" min="0" step="1"></div>
+    <div class="f"><div class="lb"><label for="rMCV">MCV stroke (s)</label><button type="button" class="qi" aria-label="About the MCV stroke" data-tip="MCV: the CDU control valve on the facility water. Enter the CDU vendor values for the pump ramp and valve stroke when known.">i</button></div><input type="number" id="rMCV" value="60" min="0" step="5"></div>
+  </div>
+
+  <details class="adv" id="rAdv">
+    <summary>Advanced settings</summary>
+    <div class="two">
+      <div class="f"><div class="lb"><label for="rFluid">Coolant</label></div><select id="rFluid"><option value="pg25" selected>PG25 (25% propylene glycol)</option><option value="water">Water</option></select></div>
+      <div class="f"><div class="lb"><label for="rPkw">Rack power (kW)</label></div><input type="number" id="rPkw" min="1" step="5"></div>
     </div>
-    <div class="row">
-      <div><label for="rMargin">Flow margin (%)</label><input type="number" id="rMargin" value="20" min="0" max="100" step="5"></div>
-      <div><label for="rIdle">Idle heat (%)</label><input type="number" id="rIdle" min="5" max="100" step="5"></div>
+    <div class="two">
+      <div class="f"><div class="lb"><label for="rMargin">Flow margin (%)</label></div><input type="number" id="rMargin" value="20" min="0" max="100" step="5"></div>
+      <div class="f"><div class="lb"><label for="rIdle">Idle heat (%)</label><button type="button" class="qi" aria-label="About idle heat" data-tip="Heat at idle as a share of the rack power, the starting point of the load jump.">i</button></div><input type="number" id="rIdle" min="5" max="100" step="5"></div>
     </div>
-    <div class="row">
-      <div><label for="rDet">CDU sensing + control (s)</label><input type="number" id="rDet" value="5" min="0" step="1"></div>
-      <div><label for="rSens">CDU senses the return at</label><select id="rSens"><option value="rack">Rack manifold</option><option value="cdu">CDU (adds the pipe transit)</option></select></div>
+    <div class="two">
+      <div class="f"><div class="lb"><label for="rDet">CDU sensing + control (s)</label></div><input type="number" id="rDet" value="5" min="0" step="1"></div>
+      <div class="f"><div class="lb"><label for="rSens">CDU senses the return at</label></div><select id="rSens"><option value="rack">Rack manifold</option><option value="cdu">CDU (adds the pipe transit)</option></select></div>
     </div>
-    <div class="row">
-      <div><label for="rTcsL">Pipe run CDU → rack (m)</label><input type="number" id="rTcsL" value="20" min="1" step="5"></div>
-      <div><label for="rTcsV">TCS water velocity (m/s)</label><input type="number" id="rTcsV" value="0.8" min="0.3" max="3" step="0.1"></div>
+    <div class="two">
+      <div class="f"><div class="lb"><label for="rTcsL">Pipe run CDU → rack (m)</label></div><input type="number" id="rTcsL" value="20" min="1" step="5"></div>
+      <div class="f"><div class="lb"><label for="rTcsV">TCS water velocity (m/s)</label></div><input type="number" id="rTcsV" value="0.8" min="0.3" max="3" step="0.1"></div>
     </div>
-    <div class="row">
-      <div><label for="rVrack">Buffer at the chips (L)</label><input type="number" id="rVrack" min="1" step="1"></div>
-      <div><label for="rVcdu">Coolant in CDU per rack (L)</label><input type="number" id="rVcdu" value="40" min="0" step="5"></div>
+    <div class="two">
+      <div class="f"><div class="lb"><label for="rVrack">Buffer at the chips (L)</label><button type="button" class="qi" aria-label="About the buffers" data-tip="Cold-plate coolant and metal as a water equivalent, and the CDU coolant per rack. Volumes are estimates; use the rack and CDU data when known.">i</button></div><input type="number" id="rVrack" min="1" step="1"></div>
+      <div class="f"><div class="lb"><label for="rVcdu">Coolant in CDU per rack (L)</label></div><input type="number" id="rVcdu" value="40" min="0" step="5"></div>
     </div>
-    <label for="rAir">Air temperature rise, for the airflow (K)</label><input type="number" id="rAir" value="12" min="5" max="25" step="1">
-    <div class="note">Volumes are estimates; use the rack and CDU data when known.</div>
+    <div class="f"><div class="lb"><label for="rAir">Air temperature rise, for the airflow (K)</label></div><input type="number" id="rAir" value="12" min="5" max="25" step="1"></div>
   </details>
-</aside>
-</div>
-<section class="results">
-  <div class="colhead"><b>Results</b><span id="rStatus"></span></div>
-  <div class="card hero" id="rRes"></div>
-  <div class="card">
-    <div class="seg" id="rScen"><button data-s="jump" class="on">Load jump</button><button data-s="pump">Pump trip</button></div>
-    <div class="ctitle" id="rChartTitle"></div>
-    <div class="legend" id="rLegend"></div>
-    <div class="chartbox" style="height:300px"><canvas id="rChart"></canvas></div>
-    <div class="note" id="rChartNote" style="margin-top:8px"></div>
+
+  <div class="acts">
+    <button type="button" class="btn2" id="rReset">Reset</button>
+    <button type="button" class="btn1" id="rRun">Calculate</button>
   </div>
+</form>
+
+<section class="calc-card calc-out" aria-labelledby="rResK">
+  <h2 class="calc-k" id="rResK">Results <span id="rStatus" role="status"></span></h2>
+  <div id="rRes"></div>
+  <details class="adv more" id="rCdu">
+    <summary>CDU response and load jump</summary>
+    <div id="rCduBody"></div>
+    <div class="seg" id="rScen" role="group" aria-label="Scenario"><button type="button" data-s="jump" class="on" aria-pressed="true">Load jump</button><button type="button" data-s="pump" aria-pressed="false">Pump trip</button></div>
+    <p class="ctitle" id="rChartTitle"></p>
+    <div class="legend" id="rLegend"></div>
+    <div class="chartbox"><canvas id="rChart" role="img" aria-label="Coolant temperatures after the event"></canvas></div>
+    <p class="fnote" id="rChartNote"></p>
+  </details>
+  <details class="adv more" id="rPlatD">
+    <summary>Platform data and sources</summary>
+    <div id="rPlat"></div>
+  </details>
+  <div class="acts out">
+    <button type="button" class="btn2" id="rReport" disabled>Download report (PDF)</button>
+  </div>
+  <p class="learn"><a href="../../articles/gb300-nvl72-liquid-cooling/">Learn how the rack flow and CDU response are calculated →</a></p>
 </section>
-</main>
-
-<p class="toolfoot">How it works and how to read the results: <a href="../../articles/gb300-nvl72-liquid-cooling/">NVIDIA GB300 NVL72 liquid cooling</a>. Screening-level results; confirm with vendor selections and a detailed design.</p>
-
-<!-- engineering documentation: static HTML, visible below the tool (purpose, method, inputs, outputs, example, validation, limits, references) -->
-<section class="toolinfo" aria-labelledby="doc">
-<div class="card">
-  <h2 id="doc">How the Liquid Rack Cooling tool works</h2>
-  <h3>Purpose</h3>
-  <p>The tool shows what one liquid-cooled GPU or CPU rack needs from the cooling system: the maximum coolant supply temperature, the coolant flow, the safe minimum flow at idle, how the CDU responds when the load jumps from idle to full power, and how long the rack survives a CDU pump trip. These figures set the design of the technology cooling system (TCS) loop, the CDUs and the facility water.</p>
-  <h3>When to use it</h3>
-  <p>Concept and schematic design of direct-to-chip liquid cooling, before the rack and CDU vendors are selected or to check their data. Platforms included:</p>
-  <ul>
-    <li>NVIDIA GB300 NVL72, GB200 NVL72, HGX B200 (eight 4U liquid-cooled servers) and Vera Rubin NVL144 (preliminary).</li>
-    <li>AMD Instinct MI355X (64-GPU rack), Helios with 72 × MI455X (preliminary) and Instinct MI300A in an HPE Cray EX4000 cabinet.</li>
-    <li>Lenovo ThinkSystem Neptune CPU servers: SD650 V3, SD665 V3 (AMD EPYC 9005) and SC750 V4 (Intel Xeon 6).</li>
-  </ul>
-  <p>Coolant: water or PG25 (25 % propylene glycol). Each platform value is labelled by data quality: published by the maker or an OEM, reported by secondary sources, or an engineering estimate.</p>
-  <h3>Method and assumptions</h3>
-  <ul>
-    <li><b>Flow:</b> the flow holds the coolant return at the platform maximum at the chosen supply temperature: flow = heat to liquid ÷ (ρ · c<sub>p</sub> · (maximum return − supply)). The CDU runs at that flow plus the flow margin.</li>
-    <li><b>Load jump (idle to rated heat):</b> two water masses per rack are modelled in time steps. The chips (cold-plate coolant and metal, as a water equivalent) and the TCS loop (the CDU, the TCS pipes and an optional buffer tank). The CDU senses the rise, the VFD pump ramps the flow and the CDU control valve (MCV) opens the facility water to the heat exchanger; until it is open, the heat exchanger removes only the idle heat, so the TCS supply warms.</li>
-    <li><b>Safe minimum flow:</b> the lowest idle flow from which the load jump does not push the coolant return past its limit, never below the vendor minimum flow.</li>
-    <li><b>Pump trip:</b> the time until the coolant reaches its limit if the CDU pump stops.</li>
-    <li>Chiller plant resets on the facility water side are not part of this check.</li>
-  </ul>
-  <h3>Inputs</h3>
-  <ul>
-    <li>Liquid-cooled rack (platform) and coolant supply temperature (°C).</li>
-    <li>Buffer tank on the TCS loop (L per rack).</li>
-    <li>CDU response: VFD pump ramp (s), MCV stroke (s), sensing and control time (s) and where the CDU senses the return.</li>
-    <li>Customize: coolant, rack power (kW), flow margin (%), idle heat (%), pipe run from CDU to rack (m), TCS water velocity (m/s), buffer at the chips (L), coolant in the CDU per rack (L) and the air temperature rise for the airflow (K).</li>
-  </ul>
-  <h3>Outputs</h3>
-  <ul>
-    <li>Coolant flow per rack at the chosen supply temperature, and the safe minimum flow.</li>
-    <li>Minimum buffer tank, and the coolant return and TCS supply temperatures through a load jump.</li>
-    <li>Pump-trip time.</li>
-    <li>The airflow for the share of heat that goes to air.</li>
-  </ul>
-  <h3>Worked example: NVIDIA GB300 NVL72</h3>
-  <p>135 kW thermal design power (up to about 155 kW peak), about 90 % of the heat to liquid, coolant supply 25–45 °C (ASHRAE W45). Holding the return at about 55 °C, the rack needs about 59 L/min at 25 °C supply and up to 177 L/min at 45 °C supply: with a 45 °C supply only a 10 K rise remains, so the flow is three times that at 25 °C. Source: Lenovo GB300 NVL72 product guide.</p>
-  <h3>Validation and accuracy</h3>
-  <p>Platform values are cited per platform with their data quality shown in the tool. Buffer volumes, idle heat and CDU timings are estimates unless you enter vendor values. There are no automated tests for this tool and no comparison with measured CDU transients.</p>
-  <h3>Limitations</h3>
-  <ul>
-    <li>Screening level: a lumped model of one rack and its share of the TCS loop, not a hydraulic model of the whole loop.</li>
-    <li>Vera Rubin NVL144 and AMD Helios are preliminary: their makers have not published full cooling specifications.</li>
-    <li>Confirm flows, temperatures and response times with the rack and CDU vendors.</li>
-  </ul>
-  <h3>References</h3>
-  <ul>
-    <li>Lenovo, GB300 NVL72 product guide; QCT, Qoolrack GB200 NVL72 paper; Supermicro HGX B200 DLC data; GIGABYTE MI355X DLC rack; HPE Cray EX liquid-cooled cabinet brochure; AMD Helios solution brief. Each platform's sources are linked in the tool.</li>
-    <li>ASHRAE liquid cooling classes W17 to W+ (facility water supply temperature).</li>
-    <li><a href="../../articles/gb300-nvl72-liquid-cooling/">NVIDIA GB300 NVL72 liquid cooling: coolant flow, supply temperature and minimum flow</a>.</li>
-  </ul>
-  <h3>Related engineering resources</h3>
-  <ul>
-    <li><a href="../cooling-plant/">Cooling Plant Selector</a>: the facility water plant for a 30 / 40 °C liquid loop.</li>
-    <li><a href="../ride-through-tank/">Ride-Through Tank</a>: keeping cooling through a power changeover.</li>
-    <li><a href="../airflow-simulation/">Data Hall Airflow Simulation</a>: the air-cooled share of the hall.</li>
-    <li><a href="../../learn/data-center-cooling-roadmap/#m2">Data center cooling roadmap, step 2: cooling units, including direct-to-chip liquid cooling</a>.</li>
-  </ul>
 </div>
-</section>
+<p class="calc-foot">Screening-level results; confirm with vendor selections and a detailed design.</p>
+</main>
 
 <footer class="sitefoot" data-root="../../"></footer>
 <script src="../../shared/js/site.js"></script>
 <script src="../../shared/js/ui.js"></script>
 <script src="../../shared/js/units.js"></script>
-<script src="../../shared/js/tool-shell.js"></script>
 <script src="js/platforms.js"></script>
 <script src="js/rack.js"></script>
 <script src="js/app.js"></script>

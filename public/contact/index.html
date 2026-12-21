@@ -6,14 +6,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Contact · Othman Energy Lab</title>
-<meta name="description" content="Contact Othman Energy Lab about your project. We help engineers and clients choose the right system: less energy, lower cost, a cleaner planet.">
+<meta name="description" content="Contact Othman Energy Lab by email about a project, a tool or a result: cooling system selection, project data and questions on the tools.">
 <link rel="icon" href="../shared/img/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="../shared/img/apple-touch-icon.png">
 <meta name="theme-color" content="#0f1b2d">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Othman Energy Lab">
 <meta property="og:title" content="Contact · Othman Energy Lab">
-<meta property="og:description" content="Contact Othman Energy Lab about your project. We help engineers and clients choose the right system: less energy, lower cost, a cleaner planet.">
+<meta property="og:description" content="Contact Othman Energy Lab by email about a project, a tool or a result: cooling system selection, project data and questions on the tools.">
 <meta property="og:url" content="https://www.oenergylab.com/contact/">
 <meta property="og:image" content="https://www.oenergylab.com/shared/img/og-image.png">
 <meta property="og:image:width" content="1200">
@@ -23,24 +23,22 @@
 <link rel="stylesheet" href="../shared/css/base.css">
 <link rel="stylesheet" href="../shared/css/theme-eng.css?v=8">
 <style>
-.intro{padding:40px 0 8px;max-width:72ch}
-.intro h1{font-size:clamp(28px,3.6vw,40px);line-height:1.1;letter-spacing:-.02em;margin:6px 0 14px}
-.intro .lead{font-size:17px;line-height:1.55;color:var(--text2);margin:0}
-.formc{max-width:640px;margin-top:28px;padding:28px;border-left:4px solid var(--brand)}
-.formc label{font-size:13.5px;font-weight:600;color:var(--text);margin:0 0 6px}
-.formc .field{margin-bottom:18px}
-.formc input,.formc textarea{width:100%;padding:11px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font:inherit;font-size:15px}
-.formc textarea{min-height:170px;resize:vertical;line-height:1.5}
-.formc input:focus-visible,.formc textarea:focus-visible{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 22%,transparent)}
-.formc button.btn{font-size:15px;padding:11px 20px;cursor:pointer}
-.status{margin-top:14px;font-size:14px;color:var(--text2)}
-.status.ok{color:var(--brand-ink);font-weight:600}
-.status.err{color:var(--bad)}
-.status a{color:var(--brand-ink);font-weight:600}
-.mailc .ml{display:block;font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
-.mailc .addr{display:inline-block;margin:6px 0 10px;font-size:clamp(20px,2.6vw,26px);font-weight:700;color:var(--brand-ink);text-decoration:none;word-break:break-all}
-.mailc .addr:hover{text-decoration:underline}
-.mailc p{margin:0;color:var(--text2)}
+.ct-wrap{max-width:860px;padding:40px 0 56px}
+.ct-wrap h1{font-size:clamp(28px,3.6vw,40px);line-height:1.1;letter-spacing:-.02em;margin:6px 0 12px}
+.ct-wrap .lead{font-size:17px;line-height:1.55;color:var(--text2);margin:0;max-width:62ch}
+.ct-mail{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px 24px;margin:28px 0 0;padding:24px 26px;background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--brand)}
+.ct-mail .ml{display:block;font-size:12.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.ct-mail .addr{display:inline-block;margin-top:4px;font-size:clamp(18px,2.4vw,24px);font-weight:700;color:var(--text);overflow-wrap:anywhere}
+.ct-mail .acts{display:flex;flex-wrap:wrap;gap:10px}
+.ct-mail .btn{min-height:44px;display:inline-flex;align-items:center;font-size:15px}
+.ct-grid{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:36px}
+.ct-grid h2{font-size:19px;margin:0 0 10px}
+.ct-grid ul{margin:0;padding-left:20px;display:grid;gap:8px}
+.ct-grid li,.ct-grid p{font-size:15.5px;line-height:1.55;color:var(--text2)}
+.ct-grid li b{color:var(--text)}
+.ct-note{margin:32px 0 0;padding-top:16px;border-top:1px solid var(--border);font-size:14.5px;color:var(--text2)}
+.ct-note a{color:var(--brand-ink);font-weight:600}
+@media (max-width:720px){.ct-wrap{padding-top:28px}.ct-grid{grid-template-columns:1fr;gap:24px}.ct-mail{padding:20px}.ct-mail .acts,.ct-mail .btn{width:100%}.ct-mail .btn{justify-content:center}}
 </style>
 <meta name="author" content="Mutaz Othman">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"ContactPage","url":"https://www.oenergylab.com/contact/","name":"Contact Othman Energy Lab","about":{"@id":"https://www.oenergylab.com/#org"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"Contact","item":"https://www.oenergylab.com/contact/"}]}]}</script>
@@ -49,65 +47,45 @@
 <header class="sitebar" data-root="../" data-page="contact"></header>
 
 <main class="wrap">
-  <div class="intro">
+  <div class="ct-wrap">
     <nav class="crumbs" aria-label="Breadcrumb"><a href="../">Home</a> / Contact</nav>
-    <h1>Contact us</h1>
-    <p class="lead">Tell us about your project, and we’ll help you choose the right system.</p>
-  </div>
+    <h1>Contact</h1>
+    <p class="lead">Questions about a project, a tool or a result are welcome. Write to Eng. Mutaz Othman directly; every message is answered by email.</p>
 
-  <div class="card formc mailc">
-    <span class="ml">Email us</span>
-    <a class="addr" href="mailto:Mutaz.othman@outlook.com">Mutaz.othman@outlook.com</a>
-    <p>Tell us about your project: the building, the location and the load. We’ll reply by email.</p>
-  </div>
+    <section class="ct-mail" aria-label="Email">
+      <div><span class="ml">Email</span><span class="addr">Mutaz.othman@outlook.com</span></div>
+      <div class="acts">
+        <a class="btn primary" href="mailto:Mutaz.othman@outlook.com?subject=Project%20enquiry">Send an email</a>
+        <a class="btn" href="https://www.linkedin.com/in/mutaz-othman-48aa1556/" target="_blank" rel="noopener me">LinkedIn ↗</a>
+      </div>
+    </section>
 
-  <!-- contact form: hidden until a reliable form service is set up (SITE.formEndpoint) -->
-  <form class="card formc" id="contactForm" novalidate hidden>
-    <div class="field">
-      <label for="from">Your email</label>
-      <input type="email" id="from" name="email" autocomplete="email" required placeholder="name@company.com">
+    <div class="ct-grid">
+      <section aria-labelledby="h-what">
+        <h2 id="h-what">Enquiries we welcome</h2>
+        <ul>
+          <li><b>Choosing a cooling system</b> for a data center or another critical or high-demand building: plant type, heat rejection, water and energy trade-offs.</li>
+          <li><b>Project data</b> to run through the tools for your site, such as the cooling plant comparison or a tank sizing.</li>
+          <li><b>Questions about a tool</b>: its method, inputs, assumptions or a result you want to check.</li>
+          <li><b>A possible error</b> in a calculation, a benchmark or an article.</li>
+        </ul>
+      </section>
+      <section aria-labelledby="h-send">
+        <h2 id="h-send">What to include</h2>
+        <ul>
+          <li>The building type and location.</li>
+          <li>The IT or cooling load, and the share on liquid and air cooling.</li>
+          <li>Supply and return temperatures, if known.</li>
+          <li>Water availability and any grid or space limits.</li>
+          <li>For a tool question: the tool, the inputs used and the result in question (a PDF report or Excel export helps).</li>
+        </ul>
+      </section>
     </div>
-    <div class="field">
-      <label for="msg">Message</label>
-      <textarea id="msg" name="message" required placeholder="How can we help?"></textarea>
-    </div>
-    <button type="submit" class="btn primary" id="send">Send message →</button>
-    <div class="status" id="status" role="status" aria-live="polite"></div>
-  </form>
+    <p class="ct-note">Before writing, the <a href="../tools/">tools</a> and <a href="../articles/">articles</a> may already answer the question. About the founder: <a href="../about/">About</a>.</p>
+  </div>
 </main>
 
 <footer class="sitefoot" data-root="../"></footer>
 <script src="../shared/js/site.js"></script>
-<script>
-// Contact form: posts the sender's email and message to SITE.formEndpoint (FormSubmit); if that fails,
-// offers an email link so the message is never lost. With no endpoint set, opens the visitor's email app.
-(function(){
-  const f=document.getElementById('contactForm'), from=document.getElementById('from'), msg=document.getElementById('msg'),
-        btn=document.getElementById('send'), st=document.getElementById('status');
-  const say=(t,c='')=>{ st.textContent=t; st.className='status '+c; };
-  const mailto=(subject,text,email)=>`mailto:${SITE.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text+'\n\nReply to: '+email)}`;
-  f.addEventListener('submit',async e=>{
-    e.preventDefault();
-    const email=from.value.trim(), text=msg.value.trim();
-    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ say('Please enter a valid email address.','err'); from.focus(); return; }
-    if(!text){ say('Please write a message.','err'); msg.focus(); return; }
-    const subject='Website message from '+email;
-    if(!SITE.formEndpoint){ location.href=mailto(subject,text,email); say('Your email app has opened with your message. Press Send there to deliver it.','ok'); return; }
-    btn.disabled=true; say('Sending…');
-    const ac=new AbortController(), t=setTimeout(()=>ac.abort(),12000);   // don't wait forever if the form service is down
-    try{
-      const r=await fetch(SITE.formEndpoint,{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json','Accept':'application/json'},
-        body:JSON.stringify({email,message:text,_subject:subject,_replyto:email,_template:'table',_captcha:'false'})});
-      const d=await r.json().catch(()=>({}));
-      if(!r.ok||String(d.success)==='false') throw new Error(d.message||r.status);
-      f.reset(); say('Thank you. Your message has been sent, and we’ll reply to '+email+'.','ok');
-    }catch(err){
-      st.className='status err';
-      st.innerHTML='Sorry, the message could not be sent. <a href="'+mailto(subject,text,email).replace(/"/g,'&quot;')+'">Send it by email instead</a>.';
-    }
-    clearTimeout(t); btn.disabled=false;
-  });
-})();
-</script>
 </body>
 </html>

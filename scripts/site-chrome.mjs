@@ -77,7 +77,33 @@ const AIRFLOW = /^\/data-centers\/airflow-simulation\//;
 // and no font preloads (the workspace uses IBM Plex Sans; the site fonts are only needed below it, in the documentation and footer)
 const OWN_WS = /^\/data-centers\/cooling-plant\//;
 // simple calculators and the duct sizer (shared/css/calc.css): the home page look, light only, Manrope; no engineering workspace styling (tool-platform.css)
-const SIMPLE = /^\/(data-centers\/(peak-shaving-tank|ride-through-tank)|hvac\/duct-sizing)\//;
+const SIMPLE = /^\/(data-centers\/(peak-shaving-tank|ride-through-tank|rack-cooling)|hvac\/duct-sizing)\//;
+// roadmap on phones: the line of seven lesson links becomes a compact "Choose a lesson" list (details/summary, no script),
+// on the roadmap page and at the top of each lesson, with the current lesson marked and the previous / next lesson beside it.
+// Built from the roadmap page's own lesson line, so a new lesson appears at the next build; desktop is unchanged.
+const ROADMAP = '/learn/data-center-cooling-roadmap/';
+const LESSONS = (() => {
+  const f = path.join(OUT, 'learn/data-center-cooling-roadmap/index.html');
+  if (!fs.existsSync(f)) return [];
+  const line = (fs.readFileSync(f, 'utf8').match(/<p class="rlessons">([\s\S]*?)<\/p>/) || [])[1] || '';
+  return [...line.matchAll(/<a href="([^"]+)">([\s\S]*?)<\/a>/g)].map(m => ({ href: ROADMAP + m[1].replace(/^\.?\//, ''), name: strip(m[2]).replace(/\s*→$/, '') }));
+})();
+const PICK_CSS = '<style>.lpick{display:none}@media (max-width:760px){.rlessons{display:none}.lpick{display:block;margin:12px 0 18px;border:1px solid var(--border,#d5dfe4);background:var(--surface,#fff);font-size:15px}'
+  + '.lpick summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;padding:8px 14px;font-weight:700;color:var(--text,#0b2539);cursor:pointer;list-style:none}.lpick summary::-webkit-details-marker{display:none}.lpick summary::before{content:none}'
+  + '.lpick summary span{font-weight:600;color:var(--text2,#445e71);font-size:14px;text-align:right}.lpick summary::after{content:"▾";color:var(--brand,#007171)}.lpick[open] summary::after{transform:rotate(180deg)}'
+  + '.lpick ol{margin:0;padding:0 0 6px;list-style:none;border-top:1px solid var(--border,#d5dfe4)}.lpick li a{display:block;padding:11px 14px;color:var(--text,#0b2539);text-decoration:none;line-height:1.35}'
+  + '.lpick li a[aria-current]{background:var(--tint,#eaf7f6);border-left:3px solid var(--brand,#007171);font-weight:700}.lpick .lpn{display:flex;gap:8px;padding:8px 14px 12px}.lpick .lpn a{flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 10px;border:1px solid var(--border,#d5dfe4);color:var(--brand-ink,#006262);font-weight:700;text-decoration:none;font-size:14px;text-align:center}}</style>';
+function lessonPicker(p) {
+  if (!LESSONS.length) return '';
+  const k = LESSONS.findIndex(l => l.href === p), cur = LESSONS[k];
+  const prev = LESSONS[k - 1], next = LESSONS[k + 1];
+  const short = (l) => l.name.replace(/:.*/, '');
+  return `<details class="lpick"><summary>Choose a lesson${cur ? `<span>${cur.name.replace(/^Step (\d+): /, 'Step $1 of ' + LESSONS.length + ': ')}</span>` : ''}</summary>`
+    + `<ol>${LESSONS.map(l => `<li><a href="${l.href}"${l === cur ? ' aria-current="page"' : ''}>${l.name}</a></li>`).join('')}</ol>`
+    + (cur ? `<div class="lpn">${prev ? `<a href="${prev.href}">← ${short(prev)}</a>` : `<a href="${ROADMAP}">← Roadmap</a>`}${next ? `<a href="${next.href}">${short(next)} →</a>` : ''}</div>` : '')
+    + '</details>';
+}
+
 let n = 0;
 function stamp(file) {
   let h = fs.readFileSync(file, 'utf8');
@@ -107,6 +133,14 @@ function stamp(file) {
     : (AIRFLOW.test(p) ? `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="${FONT_TOOL}">` : OWN_WS.test(p) ? '<link rel="stylesheet" href="/shared/css/fonts.css">' : SIMPLE.test(p) ? SELF_FONTS.content : SELF_FONTS[kind]) +
       `<link rel="stylesheet" href="/shared/css/chrome.css">${kind === 'content' ? '<link rel="stylesheet" href="/shared/css/platform-tokens.css">' + (LESSON.test(h) ? '' : '<link rel="stylesheet" href="/shared/css/platform.css">') : kind === 'tool' && !AIRFLOW.test(p) && !OWN_WS.test(p) && !SIMPLE.test(p) ? '<link rel="stylesheet" href="/shared/css/tool-platform.css">' : ''}${VT_OPTIN}${SPECULATION}`;
   h = h.replace('</head>', head + '\n</head>');
+
+  // roadmap lesson picker (phones)
+  if (p.startsWith(ROADMAP) && LESSONS.length && !h.includes('class="lpick"')) {
+    let done = false;
+    if (p === ROADMAP) h = h.replace(/(<p class="rlessons">[\s\S]*?<\/p>)/, (m) => { done = true; return m + lessonPicker(p); });
+    else if (LESSONS.some(l => l.href === p)) h = h.replace(/(<nav class="[^"]*crumbs[^"]*"[\s\S]*?<\/nav>)/, (m) => { done = true; return m + lessonPicker(p); });
+    if (done) h = h.replace('</head>', PICK_CSS + '\n</head>');
+  }
 
   // skip link and its target
   if (!/class="(oel-)?skip"/.test(h)) {
