@@ -579,6 +579,16 @@ the inputs of every model before any worker starts. A run that fails this check 
 reason, not "Solver failure".
 
 
+### Minor follow-up improvements (recorded at release, 2026-12-22)
+
+These do not change results and did not hold up publication.
+
+- Desktop label readability: some input labels in the desktop workstation layout are small and low in contrast.
+  Improve their size and contrast without changing the layout, input ids or input order.
+- Match demand clarification: explain more clearly that in Match demand control every unit that is on shares the
+  rack airflow multiplied by the demand margin, so a failed unit raises the airflow of the remaining units rather
+  than reducing the supply.
+
 ## Planned validation cases and why they are not done yet
 
 ### 1. Wibron, Ljung and Lundström (2018), SimScale "Airflow in a Data Center"
