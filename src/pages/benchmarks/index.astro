@@ -60,17 +60,17 @@ const desc = `Benchmarks for data center cooling: electricity, pPUE, water and C
 
   {plant && (
     <section aria-labelledby="h-cities">
-      <div class="dischead"><h2 id="h-cities">Cities in the benchmark set</h2><a href={plant.href}>Open the {plant.name.toLowerCase()} →</a></div>
-      <p class="dnote">{B.plants.length} plants at {B.basis.MW} MW IT and {Math.round(B.basis.lf * 100)} % load. <b>Lowest energy</b>: least annual cooling electricity. <b>Top ranked</b>: the selector's weighted score on energy, water, peak power, initial cost and CO₂; it differs from the lowest-energy plant in {differ} of {cities.length} cities. AC = air-cooled chillers, WC = water-cooled chillers. Open a city to run the comparison with your own inputs.</p>
+      <div class="dischead"><h2 id="h-cities">Cities in the benchmark set</h2>{bench[0] && <a href={bench[0].href}>Full table with every plant →</a>}</div>
+      <p class="dnote">{B.plants.length} plants at {B.basis.MW} MW IT and {Math.round(B.basis.lf * 100)} % load. <b>Lowest energy</b>: least annual cooling electricity. <b>Top ranked</b>: the selector's weighted score on energy, water, peak power, initial cost and CO₂; it differs from the lowest-energy plant in {differ} of {cities.length} cities. AC = air-cooled chillers, WC = water-cooled chillers. Open a city to run the comparison in the {plant.name} with your own inputs; the full table gives every plant's electricity, pPUE, water and CO₂.</p>
       <div class="regions">
         {regions.map(r => (
           <div class="region">
             <h3>{r.name} <span>{r.cities.length}</span></h3>
-            <table class="ctab"><colgroup><col class="c1"><col><col class="c3"><col></colgroup>
-              <thead><tr><th scope="col">City</th><th scope="col">Lowest energy</th><th scope="col" class="num">GWh/yr</th><th scope="col">Top ranked</th></tr></thead>
+            <table class="ctab c3n"><colgroup><col class="c1"><col><col></colgroup>
+              <thead><tr><th scope="col">City</th><th scope="col">Top ranked</th><th scope="col">Lowest energy</th></tr></thead>
               <tbody>
                 {r.cities.map(c => (
-                  <tr><th scope="row"><a href={`${plant.href}?city=${encodeURIComponent(c.id)}`}>{c.name}</a></th><td title={c.low?.full}>{c.low?.short ?? '–'}</td><td class="num">{c.low?.gwh ?? '–'}</td>{c.top ? (c.top.same ? <td class="same">Same</td> : <td class="diff" title={c.top.full}>{c.top.short}</td>) : <td>–</td>}</tr>
+                  <tr><th scope="row"><a href={`${plant.href}?city=${encodeURIComponent(c.id)}`}>{c.name}</a></th><td class="top" title={c.top?.full}>{c.top?.short ?? '–'}</td>{c.low ? (c.top?.same ? <td class="same">Same</td> : <td class="diff" title={c.low.full + ', ' + c.low.gwh + ' GWh/yr'}>{c.low.short}</td>) : <td>–</td>}</tr>
                 ))}
               </tbody>
             </table>

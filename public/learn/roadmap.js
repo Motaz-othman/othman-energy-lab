@@ -10,10 +10,10 @@
     $('rpb').innerHTML=d.innerHTML; $('rpb').scrollTop=0;
     $('rptag').textContent=n.classList.contains('rstart')?'Starting point':n.classList.contains('rspine')?'Main step':n.classList.contains('ropt')?'Design option':'Design step';
     back.hidden=false; requestAnimationFrame(()=>{ back.classList.add('on'); panel.classList.add('on'); });
-    panel.setAttribute('aria-hidden','false'); $('rclose').focus({preventScroll:true});
+    panel.setAttribute('aria-hidden','false'); panel.inert=false; $('rclose').focus({preventScroll:true});
   }
   function close(){
-    back.classList.remove('on'); panel.classList.remove('on'); panel.setAttribute('aria-hidden','true');
+    back.classList.remove('on'); panel.classList.remove('on'); panel.setAttribute('aria-hidden','true'); panel.inert=true;
     setTimeout(()=>{ back.hidden=true; },250);
     if(cur&&nodeOf(cur)) nodeOf(cur).focus({preventScroll:true}); cur=null; history.replaceState(null,'',location.pathname+location.search);
   }

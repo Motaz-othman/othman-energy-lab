@@ -11,7 +11,7 @@
 .rkey .k3{background:var(--bg);border:1px dashed color-mix(in srgb,var(--brand) 45%,var(--border))}
 .rsearch{display:flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--border);border-radius:999px;background:var(--surface);min-width:260px}
 .rsearch svg{width:16px;height:16px;fill:none;stroke:var(--text2);stroke-width:2;stroke-linecap:round;flex:none}
-.rsearch input{border:0;outline:0;background:none;font:inherit;color:var(--text);width:100%}
+.rsearch input{border:0;outline:0;background:none;font:inherit;color:var(--text);width:100%;min-height:24px}
 
 .rstage{position:relative;margin:26px 0 30px;padding:10px 0;border-radius:18px}
 .rlines{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
@@ -76,7 +76,7 @@
 .rtags{display:flex;flex-wrap:wrap;gap:6px}
 .rsc{align-self:flex-start;font-size:11px;font-weight:700;letter-spacing:.02em;border-radius:999px;padding:2px 9px}
 .rsc.air{background:color-mix(in srgb,var(--s1) 14%,transparent);color:color-mix(in srgb,var(--s1) 75%,var(--text))}
-.rsc.liq{background:color-mix(in srgb,var(--s3) 16%,transparent);color:color-mix(in srgb,var(--s3) 70%,var(--text))}
+.rsc.liq{background:color-mix(in srgb,var(--s3) 16%,transparent);color:color-mix(in srgb,var(--s3) 45%,var(--text))}
 .rkey .rsc{padding:2px 9px}
 
 /* panel: decision, key inputs and deliverable first; details expandable */

@@ -20,15 +20,15 @@
     "lastmod": "2026-12-21"
   },
   "/articles/gb300-nvl72-liquid-cooling/": {
-    "hash": "12f7aef9d0193312",
-    "lastmod": "2026-12-20"
+    "hash": "e114268a4a843c9f",
+    "lastmod": "2026-12-21"
   },
   "/articles/how-the-airflow-simulation-works/": {
     "hash": "4a6aad9d5c6ac3ff",
     "lastmod": "2026-12-20"
   },
   "/articles/how-to-use-cooling-plant-selector/": {
-    "hash": "841252a21f2bceca",
+    "hash": "5b5724e079f67ed3",
     "lastmod": "2026-12-21"
   },
   "/articles/how-to-use-duct-sizing-calculator/": {
@@ -48,12 +48,12 @@
     "lastmod": "2026-12-21"
   },
   "/benchmarks/": {
-    "hash": "9cdf8f427345b76e",
+    "hash": "bfe22031d763a69b",
     "lastmod": "2026-12-21"
   },
   "/contact/": {
-    "hash": "cbbf528ecd528e10",
-    "lastmod": "2026-12-13"
+    "hash": "390f5816f0cd2e5f",
+    "lastmod": "2026-12-21"
   },
   "/data-centers/": {
     "hash": "57620dedff5ba93e",
@@ -76,8 +76,8 @@
     "lastmod": "2026-12-21"
   },
   "/data-centers/rack-cooling/": {
-    "hash": "275b683c814418ba",
-    "lastmod": "2026-12-19"
+    "hash": "d6eadf584901dec2",
+    "lastmod": "2026-12-21"
   },
   "/data-centers/ride-through-tank/": {
     "hash": "8d17e68f7430d432",
@@ -96,36 +96,36 @@
     "lastmod": "2026-12-20"
   },
   "/learn/data-center-cooling-roadmap/": {
-    "hash": "4d4cdc92bda7a4fb",
-    "lastmod": "2026-12-20"
+    "hash": "a790a3bf2438d2f7",
+    "lastmod": "2026-12-21"
   },
   "/learn/data-center-cooling-roadmap/step-1-basis-of-design/": {
-    "hash": "9cb998704047e0be",
-    "lastmod": "2026-12-20"
+    "hash": "74b3b9bd6fa5e434",
+    "lastmod": "2026-12-21"
   },
   "/learn/data-center-cooling-roadmap/step-2-air-distribution-containment/": {
-    "hash": "863a178c23b07aef",
-    "lastmod": "2026-12-20"
+    "hash": "6b341b6ec4375971",
+    "lastmod": "2026-12-21"
   },
   "/learn/data-center-cooling-roadmap/step-3-liquid-cooling-at-the-rack/": {
-    "hash": "1c09729b60719389",
-    "lastmod": "2026-12-20"
+    "hash": "07721d12f65e439a",
+    "lastmod": "2026-12-21"
   },
   "/learn/data-center-cooling-roadmap/step-4-facility-water-plant/": {
-    "hash": "7147345a6876b2ab",
-    "lastmod": "2026-12-20"
+    "hash": "55a0044a98500dac",
+    "lastmod": "2026-12-21"
   },
   "/learn/data-center-cooling-roadmap/step-5-calculations-verification/": {
-    "hash": "fb7dc7c04610a9fa",
-    "lastmod": "2026-12-20"
+    "hash": "e10d7edc9582ae37",
+    "lastmod": "2026-12-21"
   },
   "/learn/data-center-cooling-roadmap/step-6-controls-monitoring/": {
-    "hash": "80269983ad28395c",
-    "lastmod": "2026-12-20"
+    "hash": "2fb27125252fe913",
+    "lastmod": "2026-12-21"
   },
   "/learn/data-center-cooling-roadmap/step-7-design-deliverables/": {
-    "hash": "988d8618b594ddd8",
-    "lastmod": "2026-12-20"
+    "hash": "6a8932764fb078b6",
+    "lastmod": "2026-12-21"
   },
   "/tools/": {
     "hash": "f0d0174a242973f6",
