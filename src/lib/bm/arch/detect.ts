@@ -524,6 +524,9 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
       if (c0 < 0.3 && c1 > 0.9) closedEnd = E[0]; else if (c1 < 0.3 && c0 > 0.9) closedEnd = E[1];
       else { const l0 = leaf(E[0]), l1 = leaf(E[1]); if (l0 === l1) continue; closedEnd = l0 ? E[1] : E[0]; }
       const u = G.unit(G.sub(closedEnd, H));
+      // a door already in a wall opening found above is closed there
+      const mid = G.add(H, G.mul(u, arc.r * 0.5));
+      if (closures.some((q) => inOrOn(mid, q, 0.15) || inOrOn(H, q, 0.05))) continue;
       let hit = -1; for (let t = 0.5 * arc.r; t <= 2.2 * arc.r; t += 0.01) if (solidNear(G.add(H, G.mul(u, t)), 0.005)) { hit = t; break; }
       if (hit < 0) continue;
       let back = 0; for (let t = 0; t <= 0.25; t += 0.01) if (solidNear(G.sub(H, G.mul(u, t)), 0.005)) { back = t; break; }
