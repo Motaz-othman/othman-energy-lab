@@ -1,0 +1,91 @@
+// Coordinates several drawings into one building: floors from plan file names (or IFC storeys / gbXML levels),
+// elevations from level marks found in sections and elevations, and a plan alignment check between floors.
+import type { RawImport, RawFloor, LevelMark } from './types';
+import { mpFromRings, mpIntersect, mpArea, mpUnion, ringsArea } from './geom';
+
+const ORD = ['ground', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
+const ORDN = ['g', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th'];
+
+// floor order from a name: basement −n, ground 0, mezzanine 0.5, first 1 …, roof 1000; null when the name has no floor
+export function floorOrder(name: string): number | null {
+  const s = ' ' + name.toLowerCase().replace(/[_\-.]+/g, ' ').replace(/\s+/g, ' ') + ' ';
+  let m: RegExpMatchArray | null;
+  if ((m = s.match(/ (?:basement|bsmt) ?(\d)? /)) || (m = s.match(/ b(\d) /))) return -(m[1] ? +m[1] : 1);
+  if (/ (lower ground|lg|lgf) /.test(s)) return -0.5;
+  if (/ (upper ground|ug|ugf) /.test(s)) return 0.25;
+  if (/ (ground|gf|grd|g ?floor) /.test(s)) return 0;
+  if (/ (mezz|mezzanine) /.test(s)) return 0.5;
+  if (/ (roof|rf|terrace roof|upper roof) /.test(s)) return 1000;
+  for (let i = 1; i < ORD.length; i++) if (s.includes(' ' + ORD[i] + ' ') || s.includes(' ' + ORDN[i] + ' ')) return i;
+  if ((m = s.match(/ (?:level|lvl|floor|flr|l|fl) ?0*(\d{1,3}) /)) || (m = s.match(/ 0*(\d{1,2}) ?(?:f|fl|flr|floor) /))) return +m[1];
+  return null;
+}
+export const floorName = (o: number, fallback: string) =>
+  o === 0 ? 'Ground floor' : o === 1000 ? 'Roof' : o < 0 ? (o === -0.5 ? 'Lower ground floor' : `Basement ${-o}`) : o === 0.5 ? 'Mezzanine' : o === 0.25 ? 'Upper ground floor'
+    : Number.isInteger(o) && o < ORD.length ? ORD[o][0].toUpperCase() + ORD[o].slice(1) + ' floor' : Number.isInteger(o) ? `Level ${o}` : fallback;
+
+export interface Coordinated extends RawImport { notes: string[] }
+
+export function coordinate(parts: RawImport[]): Coordinated {
+  const out: Coordinated = { floors: [], rooms: [], openings: [], levelMarks: [], findings: [], drawing: [], sources: [], notes: [] };
+  for (const p of parts) {
+    out.floors.push(...p.floors); out.rooms.push(...p.rooms); out.openings.push(...p.openings); out.levelMarks.push(...p.levelMarks);
+    out.findings.push(...p.findings); out.drawing.push(...p.drawing); out.sources.push(...p.sources);
+    if (p.north && !out.north) out.north = p.north;
+    else if (p.north && out.north && Math.abs(p.north.deg - out.north.deg) > 0.5)
+      out.findings.push({ severity: 'warning', code: 'north-conflict', message: `North differs between ${out.north.ref.file} (${out.north.deg.toFixed(1)}°) and ${p.north.ref.file} (${p.north.deg.toFixed(1)}°). The first is used.`, source: p.north.ref });
+  }
+  // floors that came from plans (DXF): key = file; order from the file name
+  const used = new Set(out.rooms.map((r) => r.floorKey));
+  for (const key of used) {
+    if (out.floors.some((f) => f.key === key)) continue;
+    const o = floorOrder(key.replace(/\.[a-z0-9]+$/i, ''));
+    out.floors.push({ key, name: o === null ? key.replace(/\.[a-z0-9]+$/i, '') : floorName(o, key), order: o ?? undefined, src: {}, file: key });
+  }
+  // plans without a floor name: order by upload sequence after the named ones (stated, not hidden)
+  const unnamed = out.floors.filter((f) => f.order === undefined);
+  if (unnamed.length) {
+    const base = Math.max(-1, ...out.floors.filter((f) => f.order !== undefined && f.order < 1000).map((f) => f.order!));
+    unnamed.forEach((f, i) => { f.order = base + 1 + i; });
+    out.findings.push({ severity: 'warning', code: 'floor-order', message: `Floor level could not be read from ${unnamed.map((f) => f.file).join(', ')}; ordered by upload sequence. Rename the file (e.g. "First floor.dxf") if this is wrong.` });
+  }
+  out.floors.sort((a, b) => (a.order! - b.order!) || ((a.elevation ?? 0) - (b.elevation ?? 0)));
+  const dupe = out.floors.find((f, i) => i && f.order === out.floors[i - 1].order && f.elevation === undefined);
+  if (dupe) out.findings.push({ severity: 'error', code: 'floor-duplicate', message: `Two plans read as the same floor (${dupe.name}): ${out.floors.filter((f) => f.order === dupe.order).map((f) => f.file).join(', ')}.` });
+
+  // elevations from level marks (sections/elevations): matched by floor name
+  applyLevelMarks(out.floors, out.levelMarks, out.notes);
+
+  // alignment between consecutive plans: their outlines must overlap when drawn on a shared origin
+  for (let i = 1; i < out.floors.length; i++) {
+    const A = out.rooms.filter((r) => r.floorKey === out.floors[i - 1].key), B = out.rooms.filter((r) => r.floorKey === out.floors[i].key);
+    if (!A.length || !B.length) continue;
+    const ua = mpUnion(A.map((r) => mpFromRings([r.ring]))), ub = mpUnion(B.map((r) => mpFromRings([r.ring])));
+    const ov = mpArea(mpIntersect(ua, ub)), small = Math.min(...[A, B].map((L) => L.reduce((s, r) => s + ringsArea([r.ring]), 0)));
+    if (ov < 0.2 * small && !(out.floors[i].order === 1000 && ov > 0))
+      out.findings.push({ severity: 'error', code: 'plans-not-aligned', message: `${out.floors[i - 1].name} and ${out.floors[i].name} overlap by ${ov.toFixed(1)} m² only. The plans do not share a common origin; align them in CAD before export.` });
+  }
+  return out;
+}
+
+function applyLevelMarks(floors: RawFloor[], marks: LevelMark[], notes: string[]) {
+  const byOrder = new Map<number, LevelMark>();
+  for (const m of marks) {
+    const o = floorOrder(m.name);
+    if (o === null) continue;
+    const prev = byOrder.get(o);
+    if (prev && Math.abs(prev.elevation - m.elevation) > 0.01) notes.push(`Level marks disagree for ${floorName(o, m.name)}: ${prev.elevation} m (${prev.ref.file}) and ${m.elevation} m (${m.ref.file}); the first is used.`);
+    if (!prev) byOrder.set(o, m);
+  }
+  for (const f of floors) {
+    if (f.elevation !== undefined || f.order === undefined) continue;
+    const m = byOrder.get(f.order);
+    if (m) { f.elevation = m.elevation; f.src.elevation = `${m.ref.file}: "${m.ref.note}"`; }
+  }
+  // the level above the top plan (roof level) gives the top floor-to-floor height
+  const top = floors[floors.length - 1];
+  if (top && top.floorToFloor === undefined && top.elevation !== undefined) {
+    const above = [...byOrder.entries()].filter(([o, m]) => o > (top.order ?? 0) && m.elevation > top.elevation!).sort((a, b) => a[1].elevation - b[1].elevation)[0];
+    if (above) { top.floorToFloor = above[1].elevation - top.elevation; top.src.floorToFloor = `${above[1].ref.file}: "${above[1].ref.note}"`; }
+  }
+}

@@ -1,0 +1,343 @@
+// DXF reader (ASCII DXF, any AutoCAD release). Reads exact source coordinates; nothing is estimated.
+// Rooms: closed polylines on room/space/area layers (LWPOLYLINE, POLYLINE; arcs from bulges split into chords within arcTol).
+// Labels: TEXT/MTEXT inside the room boundary. Openings: window/door block references (width from the block extents × scale,
+// height/sill from attributes when present) or closed rectangles on window/door layers. North: a north-arrow block's rotation.
+// Level marks (FFL +3.500 etc.) from sections and elevations. Units: $INSUNITS.
+import type { P2, RawImport, RawOpening, RawRoom, SourceRef, LevelMark, DrawingLayer } from './types';
+import { bulgePoints, arcPoints, cleanRing, pointInRing, signedArea, selfIntersects } from './geom';
+import { parseLabel } from './classify';
+
+type Pair = [number, string];
+interface Ent { type: string; layer: string; handle: string; g: Pair[]; children?: Ent[] }
+interface Block { name: string; base: P2; ents: Ent[] }
+
+export const ROOM_LAYER = /(room|space|area|zone|rm[-_ ]?bnd|a-area|^rm$|^rooms?$)/i;
+const NOT_ROOM_LAYER = /(hatch|grid|furn|dim|text|anno|title|gross|site|plot)/i;
+const WIN = /(win|wdw|glaz|glass|window|curtain)/i;
+const DOOR = /(door|^dr[-_ ]|[-_ ]dr$|^dr$|dor\b)/i;
+const NORTH = /(north|n[-_ ]?arrow|^n$|northpoint)/i;
+const LEVEL_TXT = /(?:^|\b)(FFL|SSL|TOS|FL|LVL|LEVEL|EL|ELEV|T\.?O\.?S\.?|F\.?F\.?L\.?)?\s*[:=]?\s*([+±-]?\s?\d{1,3}[.,]\d{2,3})\s*(m)?\b/i;
+
+const UNIT_SCALE: Record<number, [number, string]> = { 1: [0.0254, 'inches'], 2: [0.3048, 'feet'], 4: [0.001, 'millimetres'], 5: [0.01, 'centimetres'], 6: [1, 'metres'], 14: [0.1, 'decimetres'] };
+
+function pairs(text: string): Pair[] {
+  const lines = text.split(/\r\n|\r|\n/);
+  const out: Pair[] = [];
+  for (let i = 0; i + 1 < lines.length; i += 2) {
+    const c = parseInt(lines[i].trim(), 10);
+    if (Number.isNaN(c)) { i -= 1; continue; }   // tolerate a stray blank line
+    out.push([c, lines[i + 1]]);
+  }
+  return out;
+}
+const num = (g: Pair[], code: number, d = 0) => { const p = g.find((x) => x[0] === code); return p ? parseFloat(p[1]) : d; };
+const str = (g: Pair[], code: number, d = '') => { const p = g.find((x) => x[0] === code); return p ? p[1].trim() : d; };
+
+// split a section's pairs into entities (each starts at a 0-code)
+function entities(ps: Pair[]): Ent[] {
+  const out: Ent[] = [];
+  let cur: Ent | null = null;
+  for (const [c, v] of ps) {
+    if (c === 0) { if (cur) out.push(cur); cur = { type: v.trim(), layer: '', handle: '', g: [] }; continue; }
+    if (!cur) continue;
+    if (c === 8 && !cur.layer) cur.layer = v.trim();
+    if (c === 5 && !cur.handle) cur.handle = v.trim();
+    cur.g.push([c, v]);
+  }
+  if (cur) out.push(cur);
+  // group POLYLINE → VERTEX… SEQEND and INSERT → ATTRIB… SEQEND
+  const grouped: Ent[] = [];
+  for (let i = 0; i < out.length; i++) {
+    const e = out[i];
+    if (e.type === 'POLYLINE' || (e.type === 'INSERT' && str(e.g, 66) === '1')) {
+      e.children = [];
+      while (i + 1 < out.length && out[i + 1].type !== 'SEQEND' && (out[i + 1].type === 'VERTEX' || out[i + 1].type === 'ATTRIB')) e.children.push(out[++i]);
+      if (i + 1 < out.length && out[i + 1].type === 'SEQEND') i++;
+    }
+    grouped.push(e);
+  }
+  return grouped;
+}
+
+interface Section { name: string; ps: Pair[] }
+function sections(ps: Pair[]): Section[] {
+  const out: Section[] = [];
+  for (let i = 0; i < ps.length; i++) {
+    if (ps[i][0] === 0 && ps[i][1].trim() === 'SECTION' && ps[i + 1]?.[0] === 2) {
+      const name = ps[i + 1][1].trim(), start = i + 2;
+      let j = start;
+      while (j < ps.length && !(ps[j][0] === 0 && ps[j][1].trim() === 'ENDSEC')) j++;
+      out.push({ name, ps: ps.slice(start, j) });
+      i = j;
+    }
+  }
+  return out;
+}
+function headerVars(ps: Pair[]): Record<string, Pair[]> {
+  const v: Record<string, Pair[]> = {};
+  let k = '';
+  for (const p of ps) { if (p[0] === 9) { k = p[1].trim(); v[k] = []; } else if (k) v[k].push(p); }
+  return v;
+}
+function blocks(ps: Pair[]): Map<string, Block> {
+  const m = new Map<string, Block>();
+  const ents = entities(ps);
+  let cur: Block | null = null;
+  for (const e of ents) {
+    if (e.type === 'BLOCK') { cur = { name: str(e.g, 2), base: [num(e.g, 10), num(e.g, 20)], ents: [] }; continue; }
+    if (e.type === 'ENDBLK') { if (cur) m.set(cur.name.toUpperCase(), cur); cur = null; continue; }
+    if (cur) cur.ents.push(e);
+  }
+  return m;
+}
+
+// 2D affine transform [a b c d e f]: x' = a x + c y + e, y' = b x + d y + f
+type T = [number, number, number, number, number, number];
+const I: T = [1, 0, 0, 1, 0, 0];
+const ap = (t: T, p: P2): P2 => [t[0] * p[0] + t[2] * p[1] + t[4], t[1] * p[0] + t[3] * p[1] + t[5]];
+const compose = (t: T, u: T): T => [t[0] * u[0] + t[2] * u[1], t[1] * u[0] + t[3] * u[1], t[0] * u[2] + t[2] * u[3], t[1] * u[2] + t[3] * u[3], t[0] * u[4] + t[2] * u[5] + t[4], t[1] * u[4] + t[3] * u[5] + t[5]];
+function insertT(e: Ent, b: Block): T {
+  const sx = num(e.g, 41, 1) || 1, sy = num(e.g, 42, 1) || 1, r = (num(e.g, 50, 0) * Math.PI) / 180;
+  const ext = num(e.g, 230, 1) < 0 ? -1 : 1;                       // mirrored insertion (negative extrusion)
+  const cs = Math.cos(r), sn = Math.sin(r);
+  const toBase: T = [1, 0, 0, 1, -b.base[0], -b.base[1]];
+  const sr: T = [cs * sx, sn * sx, -sn * sy, cs * sy, num(e.g, 10), num(e.g, 20)];
+  const t = compose(sr, toBase);
+  return ext < 0 ? compose([-1, 0, 0, 1, 0, 0], t) : t;
+}
+
+interface Poly { pts: P2[]; closed: boolean; layer: string; handle: string; path: string }
+interface Text { at: P2; text: string; h: number; layer: string; handle: string }
+interface Ins { name: string; layer: string; handle: string; t: T; attrs: Record<string, string>; rot: number; block?: Block }
+
+function polyFromEnt(e: Ent, t: T, tol: number): Poly | null {
+  if (e.type === 'LWPOLYLINE') {
+    const v: { p: P2; b: number }[] = [];
+    for (const [c, val] of e.g) {
+      if (c === 10) v.push({ p: [parseFloat(val), 0], b: 0 });
+      else if (c === 20 && v.length) v[v.length - 1].p[1] = parseFloat(val);
+      else if (c === 42 && v.length) v[v.length - 1].b = parseFloat(val);
+    }
+    const closed = (num(e.g, 70) & 1) === 1;
+    return { pts: expand(v, closed, tol).map((p) => ap(t, p)), closed, layer: e.layer, handle: e.handle, path: '' };
+  }
+  if (e.type === 'POLYLINE') {
+    const flags = num(e.g, 70);
+    if (flags & (16 | 64)) return null;                               // polygon meshes / polyface meshes
+    const v = (e.children || []).filter((c) => c.type === 'VERTEX').map((c) => ({ p: [num(c.g, 10), num(c.g, 20)] as P2, b: num(c.g, 42) }));
+    const closed = (flags & 1) === 1;
+    return { pts: expand(v, closed, tol).map((p) => ap(t, p)), closed, layer: e.layer, handle: e.handle, path: '' };
+  }
+  return null;
+}
+function expand(v: { p: P2; b: number }[], closed: boolean, tol: number): P2[] {
+  const out: P2[] = [];
+  for (let i = 0; i < v.length; i++) {
+    out.push(v[i].p);
+    const nxt = i + 1 < v.length ? v[i + 1] : closed ? v[0] : null;
+    if (nxt && v[i].b) out.push(...bulgePoints(v[i].p, nxt.p, v[i].b, tol));
+  }
+  return out;
+}
+
+export interface DxfResult extends RawImport { unitsStated: boolean; unitName: string; scale: number }
+
+export function readDxf(text: string, file: string, floorKey: string, opts: { arcTol: number; bytes: number }): DxfResult {
+  const findings: RawImport['findings'] = [];
+  if (text.startsWith('AutoCAD Binary DXF')) throw new Error(`${file}: binary DXF is not read. Save it as ASCII DXF (any release).`);
+  const ps = pairs(text);
+  const secs = sections(ps);
+  if (!secs.length) throw new Error(`${file}: not a DXF file (no SECTION found).`);
+  const hdr = headerVars(secs.find((s) => s.name === 'HEADER')?.ps || []);
+  const blk = blocks(secs.find((s) => s.name === 'BLOCKS')?.ps || []);
+  const ents = entities(secs.find((s) => s.name === 'ENTITIES')?.ps || []);
+  const insUnits = hdr.$INSUNITS ? num(hdr.$INSUNITS, 70) : 0;
+  const unitsStated = !!UNIT_SCALE[insUnits];
+  let [scale, unitName] = UNIT_SCALE[insUnits] || [0, 'unitless'];
+
+  // tolerance for arc chords in drawing units (resolved after units are known); first pass assumes mm when unitless
+  const polys: Poly[] = [], texts: Text[] = [], inserts: Ins[] = [], segs: { a: P2; b: P2; ref: string; layer: string }[] = [];
+  const walk = (list: Ent[], t: T, path: string, layerOverride: string | null, depth: number, tolDU: number) => {
+    for (const e of list) {
+      const layer = e.layer === '0' && layerOverride ? layerOverride : e.layer;
+      const ref = path + e.handle;
+      if (e.type === 'LWPOLYLINE' || e.type === 'POLYLINE') {
+        const p = polyFromEnt(e, t, tolDU);
+        if (p) { p.layer = layer; p.path = path; polys.push(p); const n = p.pts.length; for (let i = 0; i < (p.closed ? n : n - 1); i++) segs.push({ a: p.pts[i], b: p.pts[(i + 1) % n], ref, layer }); }
+      } else if (e.type === 'LINE') {
+        segs.push({ a: ap(t, [num(e.g, 10), num(e.g, 20)]), b: ap(t, [num(e.g, 11), num(e.g, 21)]), ref, layer });
+      } else if (e.type === 'ARC' || e.type === 'CIRCLE') {
+        const c: P2 = [num(e.g, 10), num(e.g, 20)], r = num(e.g, 40);
+        const a0 = e.type === 'ARC' ? (num(e.g, 50) * Math.PI) / 180 : 0;
+        let a1 = e.type === 'ARC' ? (num(e.g, 51) * Math.PI) / 180 : 2 * Math.PI;
+        if (a1 <= a0) a1 += 2 * Math.PI;
+        const pts = arcPoints(c, r, a0, a1 - a0, tolDU).map((p) => ap(t, p));
+        for (let i = 0; i + 1 < pts.length; i++) segs.push({ a: pts[i], b: pts[i + 1], ref, layer });
+        if (e.type === 'CIRCLE') polys.push({ pts: pts.slice(0, -1), closed: true, layer, handle: e.handle, path });
+      } else if (e.type === 'TEXT' || e.type === 'MTEXT' || e.type === 'ATTRIB') {
+        const align = e.type === 'TEXT' && (num(e.g, 72) || num(e.g, 73));
+        const at = ap(t, align ? [num(e.g, 11), num(e.g, 21)] : [num(e.g, 10), num(e.g, 20)]);
+        let s = e.g.filter((x) => x[0] === 3).map((x) => x[1]).join('') + str(e.g, 1);
+        if (e.type === 'MTEXT') s = s.replace(/\\P/g, '\n').replace(/\{\\[^;]*;|\}|\\[A-Za-z][^;\\]*;/g, '').replace(/[{}]/g, '');
+        texts.push({ at, text: s.trim(), h: num(e.g, 40), layer, handle: e.handle });
+      } else if (e.type === 'INSERT' && depth < 6) {
+        const b = blk.get(str(e.g, 2).toUpperCase());
+        const attrs: Record<string, string> = {};
+        for (const a of e.children || []) if (a.type === 'ATTRIB') attrs[str(a.g, 2).toUpperCase()] = str(a.g, 1);
+        const tt = b ? compose(t, insertT(e, b)) : t;
+        inserts.push({ name: str(e.g, 2), layer, handle: path + e.handle, t: tt, attrs, rot: num(e.g, 50) + (Math.atan2(t[1], t[0]) * 180) / Math.PI, block: b });
+        if (b && !/^\*?(MODEL|PAPER)_SPACE/i.test(b.name)) walk(b.ents, tt, path + e.handle + '/', layer, depth + 1, tolDU);
+      }
+    }
+  };
+  walk(ents, I, '', null, 0, unitsStated ? opts.arcTol / scale : opts.arcTol / 0.001);
+
+  // ---- room boundaries ----
+  const roomPolys = polys.filter((p) => p.closed && ROOM_LAYER.test(p.layer) && !NOT_ROOM_LAYER.test(p.layer) && p.pts.length >= 3);
+  if (!unitsStated) {
+    const areas = roomPolys.map((p) => Math.abs(signedArea(p.pts))).sort((a, b) => a - b);
+    const med = areas.length ? areas[Math.floor(areas.length / 2)] : 0;
+    if (med >= 1e5) { scale = 0.001; unitName = 'millimetres (inferred)'; }
+    else if (med >= 0.5 && med < 5e3) { scale = 1; unitName = 'metres (inferred)'; }
+    else { scale = 0.001; unitName = 'millimetres (assumed)'; }
+    findings.push({ severity: 'warning', code: 'units-inferred', message: `${file}: drawing units are not stated ($INSUNITS). Room sizes indicate ${unitName.replace(/ \(.*/, '')}.`, source: { file, entity: 'HEADER' } });
+  }
+  const S = (p: P2): P2 => [p[0] * scale, p[1] * scale];
+
+  const rooms: RawRoom[] = [];
+  for (const p of roomPolys) {
+    const ring = cleanRing(p.pts.map(S), 1e-3);
+    const ref: SourceRef = { file, entity: (p.path || '') + p.handle, layer: p.layer };
+    if (ring.length < 3 || Math.abs(signedArea(ring)) < 0.2) continue;
+    if (selfIntersects(ring)) { findings.push({ severity: 'error', code: 'self-intersect', message: `Room boundary ${ref.entity} on layer ${p.layer} crosses itself.`, source: ref }); continue; }
+    rooms.push({ ref, floorKey, ring });
+  }
+  const openPolys = polys.filter((p) => !p.closed && ROOM_LAYER.test(p.layer) && !NOT_ROOM_LAYER.test(p.layer));
+  for (const p of openPolys) {
+    const pts = p.pts.map(S);
+    const gap = Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]);
+    const ref: SourceRef = { file, entity: (p.path || '') + p.handle, layer: p.layer };
+    if (pts.length >= 3 && gap <= 0.05) {   // drawn closed but not flagged closed: a minor, evidenced gap
+      rooms.push({ ref, floorKey, ring: cleanRing(pts, 1e-3) });
+      findings.push({ severity: 'info', code: 'closed-gap', message: `Room boundary ${ref.entity} was not flagged closed; its end points are ${(gap * 1000).toFixed(0)} mm apart and were joined.`, source: ref });
+    } else if (pts.length >= 3) {
+      findings.push({ severity: 'error', code: 'open-boundary', message: `Room boundary ${ref.entity} on layer ${p.layer} is open (gap ${(gap).toFixed(2)} m). It was not used.`, source: ref });
+    }
+  }
+
+  // ---- labels ----
+  const labelTexts = texts.filter((t) => t.text && !/^(dim|grid|title)/i.test(t.layer));
+  for (const r of rooms) {
+    const own = labelTexts.filter((t) => pointInRing(S(t.at), r.ring));
+    // a text belongs to the smallest room containing it
+    const mine = own.filter((t) => !rooms.some((o) => o !== r && Math.abs(signedArea(o.ring)) < Math.abs(signedArea(r.ring)) && pointInRing(S(t.at), o.ring)));
+    const L = parseLabel(mine.sort((a, b) => b.at[1] - a.at[1] || a.at[0] - b.at[0]).map((t) => t.text));
+    r.number = L.number; r.name = L.name;
+    if (mine.length) r.labelRef = { file, entity: mine.map((t) => t.handle).join(','), layer: mine[0].layer };
+    // ceiling height tag inside the room (e.g. "CH 2.70", "C.H.=2700")
+    const ch = mine.map((t) => t.text.match(/\bC\.?\s?H\.?\s*[:=]?\s*(\d+(?:[.,]\d+)?)/i)).find(Boolean);
+    if (ch) { const v = parseFloat(ch[1].replace(',', '.')); r.clearHeight = v > 20 ? v / 1000 : v; }
+  }
+
+  // ---- openings ----
+  const openings: RawOpening[] = [];
+  for (const ins of inserts) {
+    const isWin = WIN.test(ins.name) || WIN.test(ins.layer), isDoor = !isWin && (DOOR.test(ins.name) || DOOR.test(ins.layer));
+    if (!isWin && !isDoor) continue;
+    const b = ins.block;
+    if (!b) continue;
+    const bb = blockBBox(b, blk);
+    if (!bb) continue;
+    const ax: P2 = [ins.t[0], ins.t[1]], sx = Math.hypot(ax[0], ax[1]);
+    const ay: P2 = [ins.t[2], ins.t[3]], sy = Math.hypot(ay[0], ay[1]);
+    const wx = (bb[2] - bb[0]) * sx, wy = (bb[3] - bb[1]) * sy;
+    // windows: centre of the block extents (the frame sits in the wall); doors: along the wall at the extents' centre,
+    // across the wall at the insertion line (the swing arc lies on one side and is not part of the wall)
+    const ctr = ap(ins.t, [(bb[0] + bb[2]) / 2, isDoor ? Math.max(bb[1], Math.min(bb[3], 0)) : (bb[1] + bb[3]) / 2]);
+    const a = ins.attrs;
+    const pick = (...k: string[]) => { for (const key of k) if (a[key] && !Number.isNaN(parseFloat(a[key]))) return parseFloat(a[key]); return undefined; };
+    let width = pick('WIDTH', 'W', 'OPENING_WIDTH');
+    let height = pick('HEIGHT', 'H', 'OPENING_HEIGHT');
+    let sill = pick('SILL', 'SILL_HEIGHT', 'SH');
+    const toM = (v?: number) => (v === undefined ? undefined : v > 20 ? v / 1000 : v);   // attributes in mm or m
+    width = toM(width); height = toM(height); sill = toM(sill);
+    // doors: the leaf swing makes the block about square; the opening width is the larger extent along the wall (local X)
+    const dirX: P2 = [ax[0] / (sx || 1), ax[1] / (sx || 1)], dirY: P2 = [ay[0] / (sy || 1), ay[1] / (sy || 1)];
+    const alongX = wx >= wy || isDoor;
+    openings.push({
+      ref: { file, entity: ins.handle, layer: ins.layer, note: ins.name }, floorKey, type: isWin ? 'window' : 'door',
+      at: S(ctr), dir: alongX ? dirX : dirY, width: width ?? (alongX ? wx : wy) * scale, height, sill,
+    });
+  }
+  for (const p of polys) {
+    if (!p.closed || p.path) continue;
+    const isWin = WIN.test(p.layer), isDoor = !isWin && DOOR.test(p.layer);
+    if ((!isWin && !isDoor) || p.pts.length !== 4) continue;
+    const q = p.pts.map(S), e1 = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]), e2 = Math.hypot(q[2][0] - q[1][0], q[2][1] - q[1][1]);
+    const long = e1 >= e2 ? [q[0], q[1]] : [q[1], q[2]];
+    const d: P2 = [(long[1][0] - long[0][0]) / Math.max(e1, e2), (long[1][1] - long[0][1]) / Math.max(e1, e2)];
+    openings.push({ ref: { file, entity: p.handle, layer: p.layer }, floorKey, type: isWin ? 'window' : 'door', at: [(q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2], dir: d, width: Math.max(e1, e2) });
+  }
+
+  // ---- north ----
+  let north: RawImport['north'];
+  const na = inserts.find((i) => NORTH.test(i.name));
+  if (na) north = { deg: ((-na.rot % 360) + 360) % 360, ref: { file, entity: na.handle, note: `north arrow block ${na.name}` } };
+
+  // ---- level marks (sections / elevations) ----
+  const levelMarks: LevelMark[] = [];
+  for (const t of texts) {
+    const m = t.text.replace(/\n/g, ' ').match(LEVEL_TXT);
+    if (!m || !m[1] && !/[+±]/.test(m[2])) continue;
+    const v = parseFloat(m[2].replace(/[±\s]/g, '').replace(',', '.'));
+    if (Number.isNaN(v) || Math.abs(v) > 300) continue;
+    const name = t.text.replace(/\n/g, ' ').replace(m[0], '').replace(/[:=]/g, ' ').replace(/\s+/g, ' ').trim();
+    levelMarks.push({ name, elevation: v, ref: { file, entity: t.handle, layer: t.layer, note: t.text.replace(/\n/g, ' ') } });
+  }
+
+  const role = rooms.length ? 'plan' : levelMarks.length ? 'section/elevation' : 'other';
+  if (!rooms.length && role === 'plan') findings.push({ severity: 'error', code: 'no-rooms', message: `${file}: no closed room boundaries found.`, source: { file, entity: '-' } });
+  // separate plan areas in one file: several floors drawn side by side cannot be aligned without a stated reference
+  if (rooms.length > 1) {
+    const cl = clusters(rooms.map((r) => r.ring), 5);
+    if (cl > 1) findings.push({ severity: 'error', code: 'multi-plan', message: `${file}: rooms form ${cl} separate groups more than 5 m apart. If these are different floors, upload one floor per DXF so the plans align.`, source: { file, entity: '-' } });
+  }
+  const drawing: DrawingLayer = { floorKey, file, segs: segs.map((s) => ({ a: S(s.a), b: S(s.b), ref: s.ref, layer: s.layer })), texts: texts.slice(0, 4000).map((t) => ({ at: S(t.at), text: t.text, h: t.h * scale })) };
+  return {
+    floors: [], rooms, openings, north, levelMarks, findings, drawing: role === 'plan' ? [drawing] : [],
+    sources: [{ file, kind: 'DXF', role, bytes: opts.bytes }], unitsStated, unitName, scale,
+  };
+}
+
+function blockBBox(b: Block, all: Map<string, Block>, depth = 0): [number, number, number, number] | null {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const addP = (p: P2) => { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); };
+  for (const e of b.ents) {
+    if (e.type === 'LINE') { addP([num(e.g, 10), num(e.g, 20)]); addP([num(e.g, 11), num(e.g, 21)]); }
+    else if (e.type === 'LWPOLYLINE' || e.type === 'POLYLINE') { const p = polyFromEnt(e, I, 1e9); p?.pts.forEach(addP); }
+    else if (e.type === 'ARC') {
+      // door swings: include the arc's actual extent
+      const c: P2 = [num(e.g, 10), num(e.g, 20)], r = num(e.g, 40); let a0 = (num(e.g, 50) * Math.PI) / 180, a1 = (num(e.g, 51) * Math.PI) / 180;
+      if (a1 <= a0) a1 += 2 * Math.PI;
+      arcPoints(c, r, a0, a1 - a0, r / 100).forEach(addP);
+    } else if (e.type === 'INSERT' && depth < 4) {
+      const nb = all.get(str(e.g, 2).toUpperCase()); if (!nb) continue;
+      const bb = blockBBox(nb, all, depth + 1); if (!bb) continue;
+      const t = insertT(e, nb);
+      [[bb[0], bb[1]], [bb[2], bb[1]], [bb[2], bb[3]], [bb[0], bb[3]]].forEach((p) => addP(ap(t, p as P2)));
+    }
+  }
+  if (!Number.isFinite(x0)) return null;
+  return [x0, y0, x1, y1];   // block coordinates (the insert transform applies the base point)
+}
+
+function clusters(rings: P2[][], gap: number): number {
+  const bb = rings.map((r) => [Math.min(...r.map((p) => p[0])) - gap / 2, Math.min(...r.map((p) => p[1])) - gap / 2, Math.max(...r.map((p) => p[0])) + gap / 2, Math.max(...r.map((p) => p[1])) + gap / 2]);
+  const parent = rings.map((_, i) => i);
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  for (let i = 0; i < bb.length; i++) for (let j = i + 1; j < bb.length; j++) {
+    const a = bb[i], b = bb[j];
+    if (a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3]) parent[find(i)] = find(j);
+  }
+  return new Set(parent.map((_, i) => find(i))).size;
+}

@@ -19,10 +19,13 @@
     "@astrojs/react": "4.4.2",
     "@bjorn3/browser_wasi_shim": "^0.4.2",
     "astro": "5.18.2",
+    "exceljs": "^4.4.0",
     "jszip": "^3.10.2",
+    "polygon-clipping": "^0.15.7",
     "react": "18.3.1",
     "react-dom": "18.3.1",
-    "three": "^0.187.0"
+    "three": "^0.187.0",
+    "web-ifc": "^0.0.81"
   },
   "devDependencies": {
     "@vercel/routing-utils": "^6.6.4",
