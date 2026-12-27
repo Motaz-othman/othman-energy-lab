@@ -28,7 +28,7 @@ export interface DetectResult { rooms: RawRoom[]; openings: RawOpening[]; arch: 
 
 const RX: [LayerRole, RegExp][] = [
   ['annotation', /(dim|anno|text|txt|title|grid|iden|tag|note|symb|hatch|patt|leader|keynote|revc|vport|defpoints|nplt|no-?plot)/i],
-  ['furniture', /(furn|fixt|eqpm|equip|sani|plumb|casework|appl|ovhd|ceil|light|elec|mech|hvac|^e-|^m-|^p-|^f-|land|plant|veg|car|park)/i],
+  ['furniture', /(furn|fixt|eqpm|equip|sani|plumb|casework|appl|ovhd|ceil|light|elec|mech|hvac|^e-|^m-|^p-|^f-|land|plant|veg|car|park|strs|stair|escal|hral|handrail|rail|case\b|-case|spcl|pfix)/i],
   ['column', /(col(umn)?s?([-_ ]|$)|s-cols|pillar|poteau|stuetze|stutze)/i],
   ['door', /(door|^dr([-_ ]|$)|[-_ ]dr$|porte|tuer|tur)/i],
   ['glazing', /(glaz|glass|curt|c-?wall|window|^win|[-_ ]win|wdw|fenet|fenst)/i],
@@ -120,7 +120,34 @@ function thicknessModes(pairs: Pair[], pref: [number, number]): { t: number; sha
   // (shaft or core walls in a large plan): the range is a preference, not a limit
   return peaks.map((k) => ({ t: k * 0.005, share: (sm(k) / 2) / tot, len: (bins.get(k - 1) || 0) + (bins.get(k) || 0) + (bins.get(k + 1) || 0) }))
     .filter((m) => m.share >= 0.04 || (m.len >= 2.0 && m.t >= pref[0] && m.t <= pref[1]))
-    .sort((a, b) => b.share - a.share).slice(0, 6).map(({ t, share }) => ({ t, share }));
+    .sort((a, b) => b.share - a.share).map(({ t, share }) => ({ t, share }));
+}
+
+// bounded faces of a line network (end points joined within 1 mm) with area up to maxA: walk each directed edge, turning
+// to the next edge clockwise at every node
+function smallFaces(segs: PSeg[], maxA: number): P2[][] {
+  const key = (p: P2) => Math.round(p[0] * 1000) + ',' + Math.round(p[1] * 1000);
+  const pts = new Map<string, P2>(), adj = new Map<string, string[]>();
+  for (const s of segs) { const a = key(s.a), b = key(s.b); if (a === b) continue; pts.set(a, s.a); pts.set(b, s.b);
+    (adj.get(a) || adj.set(a, []).get(a)!).push(b); (adj.get(b) || adj.set(b, []).get(b)!).push(a); }
+  const ang = (u: string, v: string) => { const p = pts.get(u)!, q = pts.get(v)!; return Math.atan2(q[1] - p[1], q[0] - p[0]); };
+  for (const [u, l] of adj) { const uniq = [...new Set(l)]; uniq.sort((x, y) => ang(u, x) - ang(u, y)); adj.set(u, uniq); }
+  const seen = new Set<string>(), out: P2[][] = [];
+  for (const [u0, l0] of adj) for (const v0 of l0) {
+    if (seen.has(u0 + '>' + v0)) continue;
+    const ring: P2[] = []; let u = u0, v = v0, ok = false;
+    for (let k = 0; k < 16; k++) {
+      seen.add(u + '>' + v); ring.push(pts.get(u)!);
+      const l = adj.get(v)!; if (l.length < 2) break;
+      const i = l.indexOf(u); const w = l[(i - 1 + l.length) % l.length];
+      u = v; v = w;
+      if (u === u0 && v === v0) { ok = true; break; }
+    }
+    if (!ok || ring.length < 3) continue;
+    const a = G.signedArea(ring);
+    if (a > 1e-4 && a <= maxA) { const [x0, y0, x1, y1] = bbox(ring); if (x1 - x0 <= 1.5 && y1 - y0 <= 1.5) out.push(ring); }
+  }
+  return out;
 }
 
 // ---------- main ----------
@@ -256,6 +283,12 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     if (w <= 1.5) addBody('column', p.pts, p.layer, [p.ref]);
   }
 
+  // columns drawn as loose lines (Revit structural columns export as four separate lines): small closed faces of the
+  // wall/column line network, up to 1 m², become solid columns (a face already inside a wall body adds nothing)
+  {
+    const short = P.segs.filter((s) => (role(s.layer) === 'wall' || role(s.layer) === 'column') && G.dist(s.a, s.b) >= 0.02 && G.dist(s.a, s.b) <= 1.2);
+    for (const face of smallFaces(short, 1.0)) addBody('column', face, 'column (lines)', []);
+  }
   // 4 openings
   const bodyBox = bodies.map((b) => bbox(b.ring));
   const bgrid = new Grid<number>(2); bodies.forEach((b, i) => bgrid.add(bodyBox[i], i));
