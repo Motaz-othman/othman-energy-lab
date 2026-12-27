@@ -32,6 +32,7 @@
 .bm-chips button{border:0;background:none;cursor:pointer;color:var(--mut);font-size:15px;line-height:1;padding:0 3px}
 .bm-chips.small{padding:0 0 6px}.bm-chips.small li{padding:1px 7px;background:#fff}
 .bm-privacy{color:var(--mut);font-size:13px;margin:8px 0 0}
+.bm-samples{color:var(--mut);font-size:13px;margin:4px 0 0}.bm-samples a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 
 /* conversation */
 .bm-chatonly{flex:1;overflow:auto;display:flex;justify-content:center}

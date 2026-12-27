@@ -17,6 +17,8 @@ const f2 = (x) => (Number.isFinite(x) ? x.toFixed(2) : '–');
 const f1 = (x) => (Number.isFinite(x) ? x.toFixed(1) : '–');
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
+const SAMPLES = [['BFP-TP-01-clean.dxf', 'House'], ['BFP-TP-02-clean.dxf', 'Trades bay'], ['BFP-TP-03-clean.dxf', 'Café'], ['BFP-TP-04-clean.dxf', 'Tiny house']];
+
 function Tip({ text }) {
   return <span className="bm-tip" tabIndex={0} role="note" aria-label={text}>ⓘ<span role="tooltip">{text}</span></span>;
 }
@@ -212,6 +214,7 @@ function Upload({ files, setFiles, note, setNote, onSubmit, ai, setAi }) {
         </div>
       </div>
       <p className="bm-privacy">Files are processed in your browser and are not uploaded.</p>
+      <p className="bm-samples">Sample plans: {SAMPLES.map(([f, t], i) => <span key={f}>{i ? ' · ' : ''}<a href={'/hvac/building-model/samples/' + f} download>{t}</a></span>)} <Tip text="DXF plans without room boundaries, used in the Phase A benchmark. Big Floor Plans, CC BY 4.0 (bigfloorplans.com). Download, then attach." /></p>
     </form>
   );
 }
