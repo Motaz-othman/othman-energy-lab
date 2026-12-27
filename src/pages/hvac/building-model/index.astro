@@ -1,10 +1,10 @@
 ---
-// AI Building Model & Area Schedule Generator (Stage 1 beta): drawings (DXF, IFC, gbXML) → analytical building model,
+// AI Building Model & Area Schedule Generator (Stage 1 beta): drawings (DXF, DWG 2018, IFC, gbXML) → analytical building model,
 // room schedules, building Excel and gbXML. Engine: src/lib/bm (TypeScript, tested with Vitest); processing in a browser worker.
 import BuildingModelApp from '../../../components/bm/BuildingModelApp.jsx';
 import '../../../components/bm/bm.css';
 const title = 'AI Building Model & Area Schedule Generator (beta) · OEnergy Lab';
-const desc = 'DXF, IFC or gbXML drawings to a 3D analytical building model, room envelope schedules, a building Excel workbook and gbXML for HAP, IES VE and TRACE.';
+const desc = 'DXF, DWG, IFC or gbXML drawings to a 3D analytical building model, room envelope schedules, a building Excel workbook and gbXML for HAP, IES VE and TRACE.';
 const url = 'https://www.oenergylab.com/hvac/building-model/';
 const ld = {"@context":"https://schema.org","@graph":[
   {"@type":"WebApplication","name":"AI Building Model & Area Schedule Generator","url":url,"description":desc,"applicationCategory":"EngineeringApplication","applicationSubCategory":"Building geometry and area schedules for HVAC load models","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"creator":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},

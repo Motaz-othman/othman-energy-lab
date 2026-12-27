@@ -15,7 +15,7 @@ import { BuildingPanel, FloorPanel, SpacePanel } from './BuildingSheets.jsx';
 import PlanView from './PlanView.jsx';
 const ModelView = lazy(() => import('./ModelView.jsx'));
 
-const ACCEPT = '.dxf,.ifc,.xml,.gbxml';
+const ACCEPT = '.dxf,.dwg,.ifc,.xml,.gbxml';
 const f2 = (x) => (Number.isFinite(x) ? x.toFixed(2) : '–');
 const fq = (x, d = 2) => (x.v === null ? 'missing' : x.v.toFixed(d));   // text form of a quantity for messages
 
@@ -210,12 +210,12 @@ function Upload({ files, setFiles, note, setNote, onSubmit, ai, setAi }) {
         <div className="bm-boxbar">
           <button type="button" className="bm-attach" onClick={() => input.current.click()} aria-label="Attach drawings">＋ Attach</button>
           <input ref={input} type="file" multiple accept={ACCEPT} hidden onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
-          <span className="bm-formats">DXF · IFC · gbXML <Tip text="DXF: ASCII, one floor per file; rooms as closed polylines on a ROOM/SPACE/AREA layer, or walls the detector can close; windows and doors as blocks; sections with level marks (FFL +3.500) give heights. IFC 2x3/IFC4 with IfcSpace. gbXML 0.37 or later. Revit: export IFC with rooms, or gbXML. DWG, RVT and PDF are not read." /></span>
+          <span className="bm-formats">DXF · DWG · IFC · gbXML <Tip text="DXF: ASCII, one floor per file; rooms as closed polylines on a ROOM/SPACE/AREA layer, or walls the detector can close; windows and doors as blocks; sections with level marks (FFL +3.500) give heights. IFC 2x3/IFC4 with IfcSpace. gbXML 0.37 or later. Revit: export IFC with rooms, or gbXML. DWG: AutoCAD 2018 format only (written by AutoCAD 2018 and later), converted to DXF in your browser with LibreDWG; older DWG files are refused, save them as 2018 DWG or DXF. RVT and PDF are not read." /></span>
           {ai.enabled && <label className="bm-consent"><input type="checkbox" checked={ai.consent} onChange={(e) => setAi({ ...ai, consent: e.target.checked })} /> Use AI <Tip text="Sends room numbers, names and your messages to the AI provider (Anthropic). Drawings and geometry are never sent." /></label>}
           <button type="submit" className="bm-primary" disabled={!files.length}>Submit</button>
         </div>
       </div>
-      <p className="bm-privacy">Files are processed in your browser and are not uploaded.</p>
+      <p className="bm-privacy">Files are processed in your browser and are not uploaded. <span className="bm-lic">DWG reading: <a href="https://github.com/mlightcad/libredwg-web/tree/v0.10.1" target="_blank" rel="noopener">LibreDWG (libredwg-web 0.10.1)</a>, <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener">GPL-3.0</a>, loaded as a separate module only when a DWG is attached.</span></p>
       <p className="bm-samples">Sample plans: {SAMPLES.map(([f, t], i) => <span key={f}>{i ? ' · ' : ''}<a href={'/hvac/building-model/samples/' + f} download>{t}</a></span>)} <Tip text="DXF plans without room boundaries, used in the Phase A benchmark. Big Floor Plans, CC BY 4.0 (bigfloorplans.com). Download, then attach." /></p>
     </form>
   );
