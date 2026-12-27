@@ -12,8 +12,16 @@ type Pair = [number, string];
 interface Ent { type: string; layer: string; handle: string; g: Pair[]; children?: Ent[] }
 interface Block { name: string; base: P2; ents: Ent[] }
 
-export const ROOM_LAYER = /(room|space|area|zone|rm[-_ ]?bnd|a-area|^rm$|^rooms?$)/i;
-const NOT_ROOM_LAYER = /(hatch|grid|furn|dim|text|anno|title|gross|site|plot)/i;
+// room-boundary layers: room/space/area/zone as a word of the layer's own name (a bound-xref prefix "…$0$" is ignored), so
+// BATHROOM TILING or a project name does not qualify; name, number and tag layers carry annotation, not outlines
+export const ROOM_LAYER = /(?:^|[^a-z])(rooms?|spaces?|areas?|zones?)(?:[^a-z]|$)|rm[-_ ]?bnd|a-area|^rm$/i;
+const NOT_ROOM_LAYER = /(hatch|grid|furn|dim|text|anno|title|gross|site|plot|name|number|num\b|tag|label|\bno\b|tiling|tile|finish)/i;
+const layerBase = (l: string) => l.replace(/^.*\$0\$/, '');
+const isRoomLayer = (l: string) => { const b = layerBase(l); return ROOM_LAYER.test(b) && !NOT_ROOM_LAYER.test(b); };
+// room tag block attributes (name lines, number, department/zone)
+const ROOM_TAG_NAME = /^(ROOM_?NAME\d*|RM_?NAME\d*|SPACE_?NAME\d*|NAME\d*)$/;
+const ROOM_TAG_NO = /^(ROOM_?(NO|NUM|NUMBER)|RM_?(NO|NUM)|SPACE_?(NO|NUM|NUMBER)|NUMBER|NO|NUM)$/;
+const ROOM_TAG_ZONE = /^(ZONE_?(NO|CODE)?|DEPT|DEPARTMENT)$/;
 const WIN = /(win|wdw|glaz|glass|window|curtain)/i;
 const DOOR = /(door|^dr[-_ ]|[-_ ]dr$|^dr$|dor\b)/i;
 const NORTH = /(north|n[-_ ]?arrow|^n$|northpoint)/i;
@@ -185,7 +193,8 @@ export function readDxf(text: string, file: string, floorKey: string, opts: { ar
         }
         if (e.type === 'CIRCLE') polys.push({ pts: pts.slice(0, -1), closed: true, layer, handle: e.handle, path });
       } else if (e.type === 'TEXT' || e.type === 'MTEXT' || e.type === 'ATTRIB') {
-        const align = e.type === 'TEXT' && (num(e.g, 72) || num(e.g, 73));
+        if (e.type === 'ATTRIB' && (num(e.g, 70) & 1)) continue;   // invisible attribute
+        const align = (e.type === 'TEXT' && (num(e.g, 72) || num(e.g, 73))) || (e.type === 'ATTRIB' && (num(e.g, 72) || num(e.g, 74)));
         const at = ap(t, align ? [num(e.g, 11), num(e.g, 21)] : [num(e.g, 10), num(e.g, 20)]);
         let s = e.g.filter((x) => x[0] === 3).map((x) => x[1]).join('') + str(e.g, 1);
         if (e.type === 'MTEXT') s = s.replace(/\\P/g, '\n').replace(/\{\\[^;]*;|\}|\\[A-Za-z][^;\\]*;/g, '').replace(/[{}]/g, '');
@@ -194,6 +203,20 @@ export function readDxf(text: string, file: string, floorKey: string, opts: { ar
         const b = blk.get(str(e.g, 2).toUpperCase());
         const attrs: Record<string, string> = {};
         for (const a of e.children || []) if (a.type === 'ATTRIB') attrs[str(a.g, 2).toUpperCase()] = str(a.g, 1);
+        // visible attributes are text in the drawing; their positions are already in the insert's parent coordinates.
+        // A room tag (attributes such as ROOM_NAME, ROOM_NAME2, ROOM_NO, ZONE_NO) becomes one label: number (zone-number)
+        // and the name lines top to bottom; other tag fields (floor code etc.) are not part of the room name.
+        const at = (e.children || []).filter((a) => a.type === 'ATTRIB' && !(num(a.g, 70) & 1));
+        const tagOf = (a: Ent) => str(a.g, 2).toUpperCase().replace(/\s+/g, '_');
+        const nameA = at.filter((a) => ROOM_TAG_NAME.test(tagOf(a)) && str(a.g, 1).trim());
+        const noA = at.find((a) => ROOM_TAG_NO.test(tagOf(a)) && str(a.g, 1).trim()), zoneA = at.find((a) => ROOM_TAG_ZONE.test(tagOf(a)) && str(a.g, 1).trim());
+        if (nameA.length || noA) {
+          const pos = (a: Ent) => ap(t, (num(a.g, 72) || num(a.g, 74)) ? [num(a.g, 11), num(a.g, 21)] : [num(a.g, 10), num(a.g, 20)]);
+          const names = nameA.map((a) => ({ a, p: pos(a) })).sort((x, y) => y.p[1] - x.p[1] || x.p[0] - y.p[0]);
+          const no = noA ? (zoneA ? `${str(zoneA.g, 1).trim()}-${str(noA.g, 1).trim()}` : str(noA.g, 1).trim()) : '';
+          const first = names[0]?.a || noA!;
+          texts.push({ at: pos(first), text: [no, names.map((n) => str(n.a.g, 1).trim()).join(' ')].filter(Boolean).join('\n'), h: num(first.g, 40), layer, handle: path + e.handle });
+        } else if (at.length) walk(at, t, path + e.handle + ':', layer, depth, tolDU);
         const tt = b ? compose(t, insertT(e, b)) : t;
         inserts.push({ name: str(e.g, 2), layer, handle: path + e.handle, t: tt, attrs, rot: num(e.g, 50) + (Math.atan2(t[1], t[0]) * 180) / Math.PI, block: b });
         if (b && !/^\*?(MODEL|PAPER)_SPACE/i.test(b.name)) walk(b.ents, tt, path + e.handle + '/', layer, depth + 1, tolDU);
@@ -203,7 +226,10 @@ export function readDxf(text: string, file: string, floorKey: string, opts: { ar
   walk(ents, I, '', null, 0, unitsStated || forced ? opts.arcTol / scale : opts.arcTol / 0.001);
 
   // ---- room boundaries ----
-  const roomPolys = polys.filter((p) => p.closed && ROOM_LAYER.test(p.layer) && !NOT_ROOM_LAYER.test(p.layer) && p.pts.length >= 3);
+  // shapes inside annotation blocks (blocks with attributes: room tags, labels) are never room outlines
+  const tagPaths = inserts.filter((i) => Object.keys(i.attrs).length).map((i) => i.handle + '/');
+  const inTag = (p: Poly) => !!p.path && tagPaths.some((t) => p.path!.startsWith(t));
+  const roomPolys = polys.filter((p) => p.closed && isRoomLayer(p.layer) && !inTag(p) && p.pts.length >= 3);
   if (!unitsStated && !forced) {
     const areas = roomPolys.map((p) => Math.abs(signedArea(p.pts))).sort((a, b) => a - b);
     const med = areas.length ? areas[Math.floor(areas.length / 2)] : 0;
@@ -229,7 +255,16 @@ export function readDxf(text: string, file: string, floorKey: string, opts: { ar
     if (selfIntersects(ring)) { findings.push({ severity: 'error', code: 'self-intersect', message: `Room boundary ${ref.entity} on layer ${p.layer} crosses itself.`, source: ref }); continue; }
     rooms.push({ ref, floorKey, ring });
   }
-  const openPolys = polys.filter((p) => !p.closed && ROOM_LAYER.test(p.layer) && !NOT_ROOM_LAYER.test(p.layer));
+  // outlines far too small to be rooms (median under 2 m²) are annotation frames, not room boundaries: the walls decide
+  if (rooms.length >= 5) {
+    const ar = rooms.map((r) => Math.abs(signedArea(r.ring))).sort((a, b) => a - b), med = ar[Math.floor(ar.length / 2)];
+    if (med < 2) {
+      const lay = [...new Set(rooms.map((r) => layerBase(r.ref.layer || '')))].slice(0, 3).join(', ');
+      findings.push({ severity: 'warning', code: 'room-outlines-too-small', message: `${file}: ${rooms.length} closed outlines on room layers (${lay}) have a median area of ${med.toFixed(2)} m², too small for rooms. They were treated as annotation and rooms were taken from the walls.`, source: { file, entity: 'ROOM LAYERS' } });
+      rooms.length = 0;
+    }
+  }
+  const openPolys = polys.filter((p) => !p.closed && isRoomLayer(p.layer) && !inTag(p));
   for (const p of openPolys) {
     const pts = p.pts.map(S);
     const gap = Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]);

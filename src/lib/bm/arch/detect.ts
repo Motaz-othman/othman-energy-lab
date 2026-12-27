@@ -34,7 +34,8 @@ const RX: [LayerRole, RegExp][] = [
   ['glazing', /(glaz|glass|curt|c-?wall|window|^win|[-_ ]win|wdw|fenet|fenst)/i],
   ['wall', /(wall|wand|mur|pared|partition|prtn|ptn|masonry|blockwork|^a-w|s-wall|cloison)/i],
 ];
-export const layerRoleByName = (name: string): LayerRole => (RX.find(([, r]) => r.test(name)) || ['other'])[0];
+// a bound-xref layer (prefix "…$0$") is judged by its own name
+export const layerRoleByName = (name: string): LayerRole => { const b = name.replace(/^.*\$0\$/, ""); return (RX.find(([, r]) => r.test(b)) || ["other"])[0]; };
 const SIZE_RX = /(\d+(?:[.,]\d+)?\s*(?:'\s*-?\s*\d+(?:\.\d+)?(?:\s+\d+\/\d+)?\s*"?|'|m|mm)?)\s*[x×X*]\s*(\d+(?:[.,]\d+)?\s*(?:'\s*-?\s*\d+(?:\.\d+)?(?:\s+\d+\/\d+)?\s*"?|'|m|mm)?)/;
 const AREA_RX = /(\d+(?:[.,]\d+)?)\s*(m²|m2|sq\.?\s?m|sqm|sf|sq\.?\s?ft|ft²)/i;
 
@@ -143,7 +144,11 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
       const used = new Set<number>(); let paired = 0;
       for (const p of pr) if (softPref(p.d, o.pref) > 0.5) { for (const i of [p.i, p.j]) if (!used.has(i)) { used.add(i); paired += G.dist(P.segs[i].a, P.segs[i].b); } }
       L.pairShare = L.length ? paired / L.length : 0;
-      if (L.pairShare >= 0.6 && L.length >= 10 && !layers.some((x) => x.role === 'wall' && x.basis === 'name')) { L.role = 'wall'; L.basis = 'geometry'; }
+      // walls on an unnamed layer: taken by their parallel-line pattern; next to named wall layers only when the layer is a
+      // substantial share of the drawing (>= the named wall length) or almost entirely paired lines (>= 90 %, >= 20 m),
+      // so stray paired lines do not become walls
+      const namedWall = layers.filter((x) => x.role === "wall" && x.basis === "name").reduce((s, x) => s + x.length, 0);
+      if (L.pairShare >= 0.6 && L.length >= 10 && (!namedWall || (L.pairShare >= 0.7 && L.length >= namedWall) || (L.pairShare >= 0.9 && L.length >= 20))) { L.role = "wall"; L.basis = "geometry"; }
     }
   }
   const wallLayers = layers.filter((l) => l.role === 'wall');
@@ -493,7 +498,9 @@ export function sizeArea(s: string): number | null {
 export function nameRoom(r: RawRoom) {
   const labels = r.labels || [];
   const nm = labels.filter((l) => l.kind === 'name').sort((a, b) => b.at[1] - a.at[1] || a.at[0] - b.at[0]);
-  if (nm.length) { const L = parseLabel(nm.map((l) => l.text)); r.number = L.number; r.name = nm.length > 1 ? nm.map((l) => l.text).join(' / ') : L.name; r.labelRef = { file: r.ref.file, entity: nm.map((l) => l.ref).join(','), layer: 'label' }; }
+  if (nm.length) { const L = parseLabel(nm.map((l) => l.text)); r.number = L.number;
+    // several labels in one room: names joined (each label parsed on its own, so tag numbers stay out of the name)
+    r.name = nm.length > 1 ? nm.map((l) => parseLabel([l.text]).name).filter(Boolean).join(' / ') || undefined : L.name; r.labelRef = { file: r.ref.file, entity: nm.map((l) => l.ref).join(','), layer: 'label' }; }
   else { r.name = undefined; r.number = undefined; r.labelRef = undefined; }
   const sz = labels.filter((l) => l.kind === 'size');
   r.nominal = undefined;

@@ -81,7 +81,7 @@ export function classifySpace(name: string): Classified {
 export const classifyName = (name: string): Category => classifySpace(name).cat;
 
 // "101", "G-01", "1.05", "B12A", "R101": room numbers; everything else in the label is the name
-const NUM = /^(?:[A-Z]{0,2}[-.]?)?\d{1,4}(?:[-.]\d{1,3})?[A-Z]?$/i;
+const NUM = /^(?:[A-Z]{0,3}[-.]?)?\d{1,4}(?:[-.]\d{1,3})?[A-Z]?$/i;
 export function parseLabel(texts: string[]): { number?: string; name?: string } {
   const parts = texts.flatMap((t) => t.split(/\r?\n|\\P/)).map((t) => t.replace(/\{\\[^;]*;|\}|\\[A-Za-z][^;]*;/g, '').trim()).filter(Boolean);
   const nums: string[] = [], names: string[] = [];
