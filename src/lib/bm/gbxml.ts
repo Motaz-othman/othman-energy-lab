@@ -6,7 +6,7 @@ import { parseXml, kid, kids, all, txt, esc, type XNode } from './xml';
 import * as G from './geom';
 import { parseLabel } from './classify';
 
-const COND: Record<Conditioning, string> = { ac: 'HeatedAndCooled', cooling: 'Cooled', ventilated: 'Vented', unconditioned: 'Unconditioned', excluded: 'Unconditioned' };
+const COND: Record<Conditioning, string> = { ac: 'HeatedAndCooled', cooling: 'Cooled', special: 'Cooled', ventilated: 'Vented', unconditioned: 'Unconditioned', excluded: 'Unconditioned' };
 const f6 = (x: number) => (Math.abs(x) < 5e-7 ? '0' : x.toFixed(6).replace(/\.?0+$/, ''));
 
 export interface TransferNote { item: string; detail: string }

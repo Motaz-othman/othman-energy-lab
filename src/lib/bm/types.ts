@@ -9,22 +9,25 @@ export type P3 = [number, number, number];
 // Status of every input and quantity: where it comes from. Missing values are never shown or exported as numbers.
 //   extracted  read from the drawings or model file      calculated  derived by code from extracted/confirmed inputs
 //   assumed    a stated default or an inference           missing     not known: quantities that depend on it are missing
-//   confirmed  stated by the engineer
-export type Status = 'extracted' | 'calculated' | 'assumed' | 'missing' | 'confirmed';
-export const STATUS_LABEL: Record<Status, string> = { extracted: 'Extracted', calculated: 'Calculated', assumed: 'Assumed', missing: 'Missing', confirmed: 'Confirmed' };
-// a derived quantity: missing if any input is missing, assumed if any input is assumed, otherwise calculated
-export const derive = (...s: Status[]): Status => (s.includes('missing') ? 'missing' : s.includes('assumed') ? 'assumed' : 'calculated');
+//   confirmed  stated by the engineer                    conflict    inputs contradict each other (value kept, flagged)
+export type Status = 'extracted' | 'calculated' | 'assumed' | 'missing' | 'confirmed' | 'conflict';
+export const STATUS_LABEL: Record<Status, string> = { extracted: 'Extracted', calculated: 'Calculated', assumed: 'Assumed', missing: 'Missing', confirmed: 'Confirmed', conflict: 'Conflict' };
+// a derived quantity: missing if any input is missing, conflict if any input conflicts, assumed if any input is assumed
+export const derive = (...s: Status[]): Status => (s.includes('missing') ? 'missing' : s.includes('conflict') ? 'conflict' : s.includes('assumed') ? 'assumed' : 'calculated');
+// fallback heights where nothing better is known (preliminary assumptions, configurable per project)
+export const FALLBACK = { floorToFloor: 3.6, ceilingHeight: 3.0 };
 // placeholder floor-to-floor height used internally, only so that plan geometry (walls, adjacency, boundaries) can be built
 // while the height is missing; every quantity that depends on it is reported as missing, and it is never exported
 export const PROVISIONAL_FTF = 3.0;
 
 export interface SourceRef { file: string; entity: string; layer?: string; note?: string }
 
-export type Conditioning = 'ac' | 'cooling' | 'ventilated' | 'unconditioned' | 'excluded';
+export type Conditioning = 'ac' | 'cooling' | 'special' | 'ventilated' | 'unconditioned' | 'excluded';
 export const CONDITIONING_LABEL: Record<Conditioning, string> = {
-  ac: 'Air-conditioned', cooling: 'Dedicated cooling', ventilated: 'Ventilation only', unconditioned: 'Unconditioned', excluded: 'Excluded (shaft)',
+  ac: 'Air-conditioned', cooling: 'Dedicated cooling', special: 'Special conditioning', ventilated: 'Ventilation only', unconditioned: 'Unconditioned', excluded: 'Excluded',
 };
-export const isConditioned = (c: Conditioning) => c === 'ac' || c === 'cooling';
+export const CONDITIONING_SHORT: Record<Conditioning, string> = { ac: 'AC', cooling: 'DC', special: 'SP', ventilated: 'V', unconditioned: 'UC', excluded: 'EX' };
+export const isConditioned = (c: Conditioning) => c === 'ac' || c === 'cooling' || c === 'special';
 
 // Ceiling/top of an analytical space: flat at z, or one plane z = a + b·x + c·y (mono-pitch sloped roof).
 export type Top = { kind: 'flat'; z: number } | { kind: 'plane'; a: number; b: number; c: number };
@@ -51,6 +54,7 @@ export interface Opening {
   t0: number;            // position along the parent wall edge (m from edge start)
   source: SourceRef;
   heightSource: 'drawing' | 'user' | 'default';
+  conflict?: string;     // head above the room's clear height or top: kept, flagged
 }
 
 export interface Surface {
@@ -91,6 +95,9 @@ export interface Space {
   labelSource?: SourceRef;
   findings: string[];   // finding ids
   st: { name: Status; category: Status; conditioning: Status; clearHeight: Status; top: Status };
+  rawName: string;      // the architectural name as drawn (the engineering category is kept apart)
+  review?: string[];    // reasons to review the automatic classification or its defaults
+  clearBasis: string;   // where the clear height comes from (room, category, floor, project, fallback)
   // reserved for later stages (occupancy, lighting, equipment, ventilation, constructions, loads): not used in Stage 1
   future?: Record<string, unknown>;
 }

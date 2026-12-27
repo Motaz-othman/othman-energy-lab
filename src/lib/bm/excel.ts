@@ -5,27 +5,31 @@
 // outstanding information and what depends on it.
 import type { Project, Status } from './types';
 import { CONDITIONING_LABEL, OPENING_LABEL, STATUS_LABEL } from './types';
-import { buildingSummary, roomHeader, surfaceRow, spaceLabel, BOUNDARY_LABEL, outstanding, openingArea, type Q } from './schedule';
+import { buildingSummary, roomHeader, surfaceRow, spaceLabel, BOUNDARY_LABEL, register, openingArea, floorSummary, categorySummary, type Q } from './schedule';
+import type { Answers } from './build';
 import { exportedSurfaces } from './gbxml';
 import { categoryById } from './classify';
 
 type Col = { h: string; w: number; f?: string };
 type Cell = string | number | null | Q;
 const isQ = (v: unknown): v is Q => !!v && typeof v === 'object' && 'st' in (v as object);
-const FILL_MISSING = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFE3B3' } }, FILL_ASSUMED = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF6CC' } };
+const FILL_MISSING = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFE3B3' } }, FILL_ASSUMED = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF6CC' } }, FILL_CONFLICT = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF9D9D6' } };
+const FILL_OF = (st: Status) => (st === 'missing' ? FILL_MISSING : st === 'conflict' ? FILL_CONFLICT : st === 'assumed' ? FILL_ASSUMED : undefined);
 // write one value into a cell with its status
 function setCell(cell: any, v: Cell) {
   if (isQ(v)) {
     if (v.st === 'missing' || v.v === null) { cell.value = v.st === 'missing' ? 'missing' : null; if (v.st === 'missing') { cell.fill = FILL_MISSING; cell.font = { italic: true, color: { argb: 'FF8A4B00' } }; if (v.why) cell.note = 'Missing: ' + v.why; } return; }
     cell.value = Number.isFinite(v.v) ? v.v : null;
     if (v.st === 'assumed') { cell.fill = FILL_ASSUMED; if (v.why) cell.note = 'Assumed: ' + v.why; }
+    if (v.st === 'conflict') { cell.fill = FILL_CONFLICT; cell.note = 'Conflict: ' + (v.why || 'contradictory inputs'); }
     return;
   }
   cell.value = typeof v === 'number' && !Number.isFinite(v) ? null : v;
 }
 const N2 = '0.00', N3 = '0.000', N0 = '0';
 
-export function buildWorkbook(ExcelJS: any, p: Project, extra?: { transfer?: { item: string; detail: string }[] }) {
+export function buildWorkbook(ExcelJS: any, p: Project, extra?: { transfer?: { item: string; detail: string }[]; answers?: Answers }) {
+  const ans: Answers = extra?.answers || { floors: {}, categories: {}, spaces: {} };
   const wb = new ExcelJS.Workbook();
   wb.creator = 'OEnergy Lab · AI Building Model & Area Schedule Generator';
   wb.created = new Date();
@@ -54,10 +58,13 @@ export function buildWorkbook(ExcelJS: any, p: Project, extra?: { transfer?: { i
   const north: Q = p.basis.north === 'missing' ? { v: null, st: 'missing', why: 'not identified in the drawings' } : { v: p.north.deg, st: p.basis.north };
   put('Project', p.name, '', true); put('Generated', new Date().toISOString().slice(0, 16).replace('T', ' ')); put('Sources', p.sources.map((s) => s.file).join(', '));
   put('True north (clockwise from plan up)', north, '°');
-  const legend = ws.addRow(['Cells: "missing" (amber) = depends on information not yet available; shaded yellow = depends on an assumption. Status column: Extracted (drawing), Calculated, Assumed, Missing, Confirmed (stated).']);
+  const legend = ws.addRow(['Cells: "missing" (amber) = information not available; yellow = calculated from a preliminary assumption; red = conflicting inputs. Status: Extracted (drawing), Calculated, Assumed, Confirmed (stated), Missing, Conflict. All assumptions: sheet "Assumptions register".']);
   legend.font = { italic: true, color: { argb: 'FF555555' } };
   ws.addRow([]);
+  const fsum = B.floors.map((f) => floorSummary(p, f));
+  const gsum: Q = fsum.some((x) => x.gross.v === null) ? { v: null, st: 'missing', why: 'floor outline' } : { v: fsum.reduce((t, x) => t + (x.gross.v as number), 0), st: fsum.some((x) => x.gross.st === 'assumed') ? 'assumed' : 'calculated', why: fsum.find((x) => x.gross.why)?.gross.why };
   put('Floors', sm.floors); put('Rooms', sm.rooms);
+  put('Gross floor area (floor outlines)', gsum, 'm²');
   put('Total room floor area (internal)', sm.grossArea, 'm²'); put('Conditioned floor area', sm.conditionedArea, 'm²');
   put('Unconditioned / ventilation-only area', sm.unconditionedArea, 'm²'); put('Excluded area (shafts, voids)', sm.excludedArea, 'm²');
   put('Conditioned air volume (clear height)', sm.conditionedAirVolume, 'm³'); put('Conditioned analytical volume (floor to floor)', sm.conditionedShellVolume, 'm³');
@@ -75,20 +82,17 @@ export function buildWorkbook(ExcelJS: any, p: Project, extra?: { transfer?: { i
   }
   ws.addRow([]);
   ws.addRow(['Floors']).font = { bold: true };
-  ws.addRow(['Floor', 'Level (m)', 'Floor to floor (m)', 'Clear ceiling (m)', 'Status (level / floor to floor / ceiling)']).font = { bold: true };
-  for (const f of B.floors) {
-    const r = ws.addRow([f.name]);
-    const fq = (v: number, st: Status, why: string): Q => (st === 'missing' ? { v: null, st, why } : { v, st });
-    [fq(f.elevation, f.st.elevation, 'floor level'), fq(f.floorToFloor, f.st.floorToFloor, 'floor-to-floor height'), fq(f.ceilingHeight, f.st.ceilingHeight, 'clear ceiling height')].forEach((v, i) => { setCell(r.getCell(i + 2), v); if (typeof r.getCell(i + 2).value === 'number') r.getCell(i + 2).numFmt = N3; });
-    r.getCell(5).value = [f.st.elevation, f.st.floorToFloor, f.st.ceilingHeight].map((x) => STATUS_LABEL[x]).join(' / ');
+  ws.addRow(['Floor', 'Level (m)', 'Floor to floor (m)', 'Clear ceiling (m)', 'Spaces', 'Gross area (m²)', 'Room area (m²)', 'Conditioned area (m²)', 'Conditioned air volume (m³)', 'External wall gross (m²)', 'Glazing (m²)', 'WWR']).font = { bold: true };
+  for (const x of fsum) {
+    const r = ws.addRow([x.name]);
+    [x.level, x.floorToFloor, x.ceiling].forEach((v, i) => { setCell(r.getCell(i + 2), v); r.getCell(i + 2).numFmt = N3; });
+    r.getCell(5).value = x.spaces;
+    [x.gross, x.roomArea, x.conditionedArea, x.volume, x.extWall, x.glazing].forEach((v, i) => { setCell(r.getCell(i + 6), v); r.getCell(i + 6).numFmt = N2; });
+    setCell(r.getCell(12), x.wwr); r.getCell(12).numFmt = '0.0%';
   }
-  const out = outstanding(p);
+  const out = register(p);
   ws.addRow([]);
-  ws.addRow([out.length ? 'Outstanding information' : 'Outstanding information: none']).font = { bold: true };
-  if (out.length) {
-    ws.addRow(['Item', 'Status', '', '', 'Affects']).font = { bold: true };
-    for (const o of out) { const r = ws.addRow([o.item, STATUS_LABEL[o.st], '', '', o.affects]); r.getCell(2).fill = o.st === 'missing' ? FILL_MISSING : FILL_ASSUMED; }
-  }
+  ws.addRow([out.length ? `Outstanding information and assumptions: ${out.length} items (${out.filter((o) => o.st === 'missing').length} missing, ${out.filter((o) => o.st === 'conflict').length} conflicts, ${out.filter((o) => o.st === 'assumed').length} assumed): see sheet "Assumptions register".` : 'Outstanding information: none']).font = { bold: true };
   ws.addRow([]);
   ws.addRow(['Conventions']).font = { bold: true };
   ws.addRow(['Room floor areas and wall lengths at the room-side (internal) face. Partition thickness excluded. Building totals count every partition and slab once; room schedules list both sides.']);
@@ -99,10 +103,10 @@ export function buildWorkbook(ExcelJS: any, p: Project, extra?: { transfer?: { i
     { h: 'Room ID', w: 12 }, { h: 'Floor', w: 16 }, { h: 'Number', w: 10 }, { h: 'Name', w: 26 }, { h: 'Category', w: 22 }, { h: 'Conditioning', w: 18 },
     { h: 'Floor level (m)', w: 10, f: N3 }, { h: 'Floor area (m²)', w: 11, f: N2 }, { h: 'Clear height (m)', w: 10, f: N3 }, { h: 'Floor-to-floor (m)', w: 10, f: N3 },
     { h: 'Air volume (m³)', w: 11, f: N2 }, { h: 'Analytical volume (m³)', w: 12, f: N2 }, { h: 'Perimeter (m)', w: 10, f: N2 },
-    { h: 'External envelope gross (m²)', w: 12, f: N2 }, { h: 'External envelope net (m²)', w: 12, f: N2 }, { h: 'Shaft group', w: 9 }, { h: 'Conditioning status', w: 12 }, { h: 'Source', w: 34 }, { h: 'Open findings', w: 40 },
+    { h: 'External envelope gross (m²)', w: 12, f: N2 }, { h: 'External envelope net (m²)', w: 12, f: N2 }, { h: 'Shaft group', w: 9 }, { h: 'Conditioning status', w: 12 }, { h: 'Drawn name', w: 22 }, { h: 'Category status', w: 12 }, { h: 'Clear height basis', w: 30 }, { h: 'Review', w: 40 }, { h: 'Source', w: 34 }, { h: 'Open findings', w: 40 },
   ], B.spaces.map((s) => { const h = roomHeader(p, s); const fl = B.floors.find((f) => f.id === s.floorId)!;
     const lvl: Q = fl.st.elevation === 'missing' ? { v: null, st: 'missing', why: 'floor level' } : { v: s.z0, st: fl.st.elevation === 'assumed' ? 'assumed' : 'calculated', why: 'level datum 0.000' };
-    return [s.id, h.floor, s.number, s.name, h.category, h.conditioning, lvl, h.area, h.clearHeight, h.shellHeight, h.airVolume, h.shellVolume, h.perimeter, h.envGross, h.envNet, s.shaftGroup || '', STATUS_LABEL[s.st.conditioning], h.source, h.findings.filter((f) => !f.resolved).map((f) => f.message).join(' | ')]; }));
+    return [s.id, h.floor, s.number, s.name, h.category, h.conditioning, lvl, h.area, h.clearHeight, h.shellHeight, h.airVolume, h.shellVolume, h.perimeter, h.envGross, h.envNet, s.shaftGroup || '', STATUS_LABEL[s.st.conditioning], s.rawName, STATUS_LABEL[s.st.category], s.clearBasis, (s.review || []).join('; '), h.source, h.findings.filter((f) => !f.resolved).map((f) => f.message).join(' | ')]; }));
 
   const surfCols: Col[] = [
     { h: 'Room ID', w: 12 }, { h: 'Floor', w: 14 }, { h: 'Room', w: 24 }, { h: 'Surface ID', w: 22 }, { h: 'Surface', w: 9 }, { h: 'gbXML type', w: 15 }, { h: 'Boundary', w: 22 },
@@ -136,5 +140,13 @@ export function buildWorkbook(ExcelJS: any, p: Project, extra?: { transfer?: { i
     ...[...new Set(B.spaces.map((s) => s.category))].map((c) => { const l = B.spaces.filter((s) => s.category === c); return ['Conditioning', c, '', `${categoryById(c).label}: ${[...new Set(l.map((s) => CONDITIONING_LABEL[s.conditioning]))].join(' / ')} (${l.length} rooms)`, '']; }),
   ];
   sheet('Assumptions and findings', [{ h: 'Kind', w: 14 }, { h: 'ID', w: 10 }, { h: 'Status', w: 20 }, { h: 'Description', w: 100 }, { h: 'Rooms', w: 30 }], fr);
+  // assumptions and outstanding information register
+  const regRows = register(p);
+  const wsR = sheet('Assumptions register', [{ h: 'Scope', w: 10 }, { h: 'Applies to', w: 24 }, { h: 'Item', w: 26 }, { h: 'Value used', w: 34 }, { h: 'Status', w: 11 }, { h: 'Affects', w: 44 }, { h: 'Review note', w: 40 }],
+    regRows.map((r) => [r.scope, r.target, r.item, r.value, STATUS_LABEL[r.st], r.affects, r.review || '']));
+  regRows.forEach((r, i) => { const fl = FILL_OF(r.st); if (fl) wsR.getRow(i + 2).getCell(5).fill = fl; });
+  // space categories with their defaults
+  sheet('Space categories', [{ h: 'Category', w: 24 }, { h: 'Spaces', w: 8, f: N0 }, { h: 'Total area (m²)', w: 12, f: N2 }, { h: 'Conditioning', w: 20 }, { h: 'Conditioning status', w: 12 }, { h: 'Default clear height (m)', w: 12, f: N2 }, { h: 'Height status', w: 11 }, { h: 'Room overrides', w: 10, f: N0 }, { h: 'Rooms to review', w: 10, f: N0 }, { h: 'Review note', w: 36 }],
+    categorySummary(p, ans).map((c) => [c.label, c.spaces, c.area, (c.mixed ? 'Mixed: ' : '') + CONDITIONING_LABEL[c.conditioning], STATUS_LABEL[c.condSt], c.fullHeight ? 'full floor height' : c.height, STATUS_LABEL[c.heightSt], c.overrides, c.review, c.reviewText || '']));
   return wb;
 }

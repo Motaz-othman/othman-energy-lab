@@ -1,36 +1,84 @@
-// Room categories from room names (deterministic keyword rules). The proposed conditioning is only a starting point:
-// the user confirms it per category in step 3 before the model is built.
+// Space classification database and matcher (deterministic, no AI).
+// Each category carries preliminary engineering defaults: conditioning, clear height and whether its defaults need
+// review. They are starting assumptions the engineer can change per project (category schedule) or per room; they are
+// not standards. `design` is reserved for later HVAC parameters (occupancy, lighting, equipment, ventilation, set points).
+// Matching works on the architectural name as drawn: words, abbreviations and spelling variants, with room numbers and
+// digits attached to words removed ("BR2", "OFFICE-03", "WC 1"). Scores: name word 3, abbreviation 2, weak word 1.
+// Weak-only evidence, or two categories with equal scores, keep the best guess but flag it for review; no evidence
+// gives Unclassified (review). The original name is never changed.
 import type { Conditioning } from './types';
 
-export interface Category { id: string; label: string; words: RegExp; conditioning: Conditioning; shaft?: boolean }
+export interface DesignParams { occupancyM2PerPerson?: number; lightingWm2?: number; equipmentWm2?: number; ventilationLsPerson?: number; ventilationLsM2?: number; coolingSetpointC?: number }
+export interface Category {
+  id: string; label: string;
+  words: string[];       // full words or phrases (score 3)
+  abbr?: string[];       // abbreviations, matched as whole tokens only (score 2)
+  weak?: string[];       // ambiguous words (score 1: classified, flagged for review)
+  conditioning: Conditioning;
+  clearHeight: number | 'floor';   // 'floor': full floor-to-floor (no suspended ceiling: stairs, shafts, voids, atria)
+  review?: string;       // the defaults need an engineer's review (why)
+  shaft?: boolean;       // vertical shaft: excluded from areas, walls kept as partitions
+  exceptional?: string;  // double-height or high spaces: ordinary room assumptions do not apply
+  floorToFloor?: number; // floor-to-floor hint when this category dominates a floor without a stated height
+  design?: DesignParams;
+}
 
 export const CATEGORIES: Category[] = [
-  { id: 'lift', label: 'Lift shafts', words: /\b(lift|elevator|elev)\b/i, conditioning: 'excluded', shaft: true },
-  { id: 'shaft', label: 'Service shafts and risers', words: /\b(shaft|riser|duct\s*shaft|pipe\s*shaft|chase|ds|ps|es|ms)\b/i, conditioning: 'excluded', shaft: true },
-  { id: 'void', label: 'Voids', words: /\b(void|open\s*to\s*below|otb)\b/i, conditioning: 'excluded', shaft: true },
-  { id: 'stair', label: 'Staircases', words: /\b(stair|staircase|stairs|stairwell|escape)\b/i, conditioning: 'unconditioned' },
-  { id: 'toilet', label: 'Toilets and bathrooms', words: /\b(toilet|wc|w\.c\.|bath|bathroom|washroom|restroom|shower|ablution|lavatory)\b/i, conditioning: 'ventilated' },
-  { id: 'electrical', label: 'Electrical rooms', words: /\b(elec|electrical|lv|mv|hv|switch\s*room|substation|transformer|ups|battery|telecom|idf|mdf)\b/i, conditioning: 'cooling' },
-  { id: 'server', label: 'Server and IT rooms', words: /\b(server|data\s*(room|centre|center)|it\s*room|comms|ict)\b/i, conditioning: 'cooling' },
-  { id: 'mechanical', label: 'Mechanical rooms', words: /\b(mech|mechanical|plant|ahu|pump|boiler|chiller|fan\s*room|hvac)\b/i, conditioning: 'ventilated' },
-  { id: 'store', label: 'Stores', words: /\b(store|storage|stor|archive|janitor|cleaner|jc|file)\b/i, conditioning: 'unconditioned' },
-  { id: 'parking', label: 'Parking', words: /\b(parking|car\s*park|garage)\b/i, conditioning: 'unconditioned' },
-  { id: 'meeting', label: 'Meeting rooms', words: /\b(meeting|conference|board|training|seminar|mtg)\b/i, conditioning: 'ac' },
-  { id: 'office', label: 'Offices', words: /\b(office|manager|director|workstation|open\s*plan|work\s*area|admin|ceo|gm|staff)\b/i, conditioning: 'ac' },
-  { id: 'pantry', label: 'Pantries and kitchens', words: /\b(pantry|kitchen|kitchenette|tea|coffee|canteen)\b/i, conditioning: 'ac' },
-  { id: 'prayer', label: 'Prayer rooms', words: /\b(prayer|musalla|mosque)\b/i, conditioning: 'ac' },
-  { id: 'circulation', label: 'Corridors and lobbies', words: /\b(corridor|corr|lobby|hall|passage|foyer|entrance|reception|waiting|circulation)\b/i, conditioning: 'ac' },
-  { id: 'residential', label: 'Residential rooms', words: /\b(bed|bedroom|living|dining|majlis|family|maid|guest)\b/i, conditioning: 'ac' },
-  { id: 'retail', label: 'Retail', words: /\b(shop|retail|showroom|store\s*front)\b/i, conditioning: 'ac' },
+  { id: 'lift', label: 'Lift shaft', words: ['lift', 'elevator', 'lift shaft', 'lift well'], abbr: ['elev'], conditioning: 'excluded', clearHeight: 'floor', shaft: true },
+  { id: 'shaft', label: 'Shaft / riser', words: ['shaft', 'riser', 'duct shaft', 'pipe shaft', 'chase', 'service duct'], abbr: ['ds', 'ps', 'es', 'sh'], conditioning: 'excluded', clearHeight: 'floor', shaft: true },
+  { id: 'void', label: 'Void', words: ['void', 'open to below', 'open below'], abbr: ['otb'], conditioning: 'excluded', clearHeight: 'floor', shaft: true },
+  { id: 'atrium', label: 'Atrium / double height', words: ['atrium', 'double height', 'double volume', 'galleria'], abbr: ['dbl ht', 'dh'], conditioning: 'ac', clearHeight: 'floor', review: 'multi-storey space: height and floors it spans', exceptional: 'double height' },
+  { id: 'stair', label: 'Vertical circulation', words: ['stair', 'stairs', 'staircase', 'stairwell', 'fire stair', 'escape stair', 'landing', 'escalator'], abbr: ['st', 'stc', 'str case'], conditioning: 'unconditioned', clearHeight: 'floor', review: 'stair conditioning' },
+  { id: 'toilet', label: 'Toilet', words: ['toilet', 'toilets', 'restroom', 'bath', 'bathroom', 'washroom', 'shower', 'ablution', 'lavatory', 'powder', 'powder room', 'ensuite', 'en suite', 'water closet'], abbr: ['wc', 'w c', 'tlt', 'tlts', 'wcs', 'gt', 'lt'], conditioning: 'ventilated', clearHeight: 2.7 },
+  { id: 'cold', label: 'Refrigerated space', words: ['freezer', 'cold room', 'cold store', 'cold storage', 'refrigerated', 'walk in freezer', 'chiller room'], conditioning: 'special', clearHeight: 3.0, review: 'refrigeration load and temperature' },
+  { id: 'server', label: 'Technical space', words: ['server', 'server room', 'data room', 'data centre', 'data center', 'it room', 'comms', 'communication', 'telecom', 'ups', 'battery room', 'security room', 'bms room'], abbr: ['it', 'ict', 'mdf', 'idf', 'ser', 'tel', 'ups rm'], conditioning: 'cooling', clearHeight: 3.0, review: 'equipment load and dedicated cooling' },
+  { id: 'electrical', label: 'Electrical room', words: ['electrical', 'electric', 'switchgear', 'switch room', 'substation', 'transformer', 'generator', 'genset', 'meter room', 'panel room', 'lv room', 'mv room'], abbr: ['elec', 'elect', 'lv', 'mv', 'hv', 'db', 'smdb', 'mdb', 'er'], conditioning: 'ventilated', clearHeight: 3.5, review: 'heat rejection: ventilation or cooling' },
+  { id: 'mechanical', label: 'Mechanical room', words: ['mechanical', 'plant', 'plant room', 'pump', 'pump room', 'boiler', 'chiller', 'fan room', 'hvac', 'tank room', 'water tank', 'mep'], abbr: ['mech', 'ahu', 'fcu'], conditioning: 'ventilated', clearHeight: 4.0, review: 'plant ventilation' },
+  { id: 'parking', label: 'Parking', words: ['parking', 'car park', 'garage', 'carport', 'basement parking'], abbr: ['prk', 'cp'], conditioning: 'ventilated', clearHeight: 2.7 },
+  { id: 'warehouse', label: 'Warehouse', words: ['warehouse', 'loading', 'loading bay', 'depot', 'hangar', 'distribution'], abbr: ['wh', 'whse'], conditioning: 'ventilated', clearHeight: 'floor', review: 'high space: height and conditioning', exceptional: 'high bay', floorToFloor: 8.0 },
+  { id: 'storage', label: 'Storage', words: ['store', 'storage', 'storeroom', 'archive', 'janitor', 'cleaner', 'closet', 'walk in closet', 'linen', 'wardrobe', 'dressing'], abbr: ['str', 'sto', 'stor', 'jc', 'wic', 'wir'], conditioning: 'unconditioned', clearHeight: 3.0, review: 'storage conditioning' },
+  { id: 'laundry', label: 'Laundry / utility', words: ['laundry', 'utility', 'mudroom', 'mud room', 'scullery', 'drying'], abbr: ['ldry', 'util'], conditioning: 'ventilated', clearHeight: 2.7 },
+  { id: 'meeting', label: 'Meeting room', words: ['meeting', 'conference', 'boardroom', 'board room', 'training', 'seminar', 'huddle'], abbr: ['mtg', 'conf'], conditioning: 'ac', clearHeight: 3.0 },
+  { id: 'office', label: 'Office', words: ['office', 'offices', 'manager', 'director', 'workstation', 'open plan', 'work area', 'admin', 'administration', 'cubicle', 'executive', 'study', 'home office'], abbr: ['off', 'ofc', 'ceo', 'gm', 'adm'], weak: ['staff'], conditioning: 'ac', clearHeight: 3.0 },
+  { id: 'kitchen', label: 'Kitchen / pantry', words: ['kitchen', 'pantry', 'kitchenette', 'tea room', 'coffee', 'canteen kitchen', 'servery'], abbr: ['kit', 'ktn', 'pan', 'pty'], weak: ['tea'], conditioning: 'ac', clearHeight: 3.0, review: 'kitchen extract and conditioning' },
+  { id: 'dining', label: 'Dining area', words: ['restaurant', 'dining', 'cafe', 'cafeteria', 'canteen', 'food court', 'bar', 'breakfast', 'nook'], abbr: ['din', 'dng', 'rest'], conditioning: 'ac', clearHeight: 3.2 },
+  { id: 'retail', label: 'Retail', words: ['retail', 'shop', 'showroom', 'boutique', 'sales', 'store front', 'supermarket', 'kiosk'], abbr: ['ret'], conditioning: 'ac', clearHeight: 3.5 },
+  { id: 'classroom', label: 'Educational', words: ['classroom', 'class', 'lecture', 'library', 'laboratory', 'lab', 'tutorial', 'kindergarten', 'nursery school'], abbr: ['cls'], conditioning: 'ac', clearHeight: 3.0 },
+  { id: 'healthcare', label: 'Healthcare', words: ['patient', 'patient room', 'ward', 'clinic', 'examination', 'exam', 'consultation', 'treatment', 'icu', 'nurse station', 'recovery'], abbr: ['pt', 'cons'], conditioning: 'ac', clearHeight: 3.0 },
+  { id: 'assembly', label: 'Assembly / hall', words: ['auditorium', 'theatre', 'theater', 'cinema', 'ballroom', 'multipurpose', 'multi purpose', 'gym', 'gymnasium', 'sports hall', 'banquet', 'function hall', 'lecture hall'], conditioning: 'ac', clearHeight: 4.5, review: 'high space: height and occupancy', exceptional: 'high space' },
+  { id: 'prayer', label: 'Prayer room', words: ['prayer', 'musalla', 'mosque', 'chapel', 'quiet room'], conditioning: 'ac', clearHeight: 3.0 },
+  { id: 'lobby', label: 'Lobby', words: ['lobby', 'reception', 'foyer', 'entrance', 'entry', 'entrance hall', 'waiting', 'vestibule', 'concierge', 'arrival'], abbr: ['rec', 'recep', 'lby', 'vest'], conditioning: 'ac', clearHeight: 3.5 },
+  { id: 'circulation', label: 'Circulation', words: ['corridor', 'passage', 'passageway', 'hallway', 'circulation', 'gallery', 'link', 'walkway', 'spur'], abbr: ['corr', 'cor', 'cir', 'circ'], weak: ['hall'], conditioning: 'ac', clearHeight: 2.7 },
+  { id: 'bedroom', label: 'Residential bedroom', words: ['bedroom', 'bed room', 'master bedroom', 'primary bedroom', 'guest room', 'maid', 'maids room', 'nursery', 'dormitory', 'bunk'], abbr: ['br', 'bdr', 'bdrm', 'bed', 'mbr', 'gbr'], weak: ['suite', 'master'], conditioning: 'ac', clearHeight: 2.8 },
+  { id: 'living', label: 'Living area', words: ['living', 'lounge', 'family', 'majlis', 'sitting', 'den', 'tv room', 'media room', 'great room', 'family room', 'living room'], abbr: ['liv', 'lvg', 'lng', 'fam'], conditioning: 'ac', clearHeight: 3.0 },
+  { id: 'outdoor', label: 'Balcony / terrace', words: ['balcony', 'terrace', 'patio', 'porch', 'veranda', 'verandah', 'deck', 'courtyard', 'loggia'], abbr: ['balc', 'terr'], conditioning: 'excluded', clearHeight: 'floor', review: 'outdoor space: confirm it is not enclosed' },
 ];
-export const UNCLASSIFIED: Category = { id: 'other', label: 'Unclassified rooms', words: /$^/, conditioning: 'ac' };
-
+export const UNCLASSIFIED: Category = { id: 'other', label: 'Unclassified', words: [], conditioning: 'ac', clearHeight: 3.0, review: 'no category from the name' };
+export const ALL_CATEGORIES = [...CATEGORIES, UNCLASSIFIED];
 export const categoryById = (id: string) => CATEGORIES.find((c) => c.id === id) || UNCLASSIFIED;
-export function classifyName(name: string): Category {
-  const n = (name || '').replace(/[_\-./]+/g, ' ');
-  for (const c of CATEGORIES) if (c.words.test(n)) return c;
-  return UNCLASSIFIED;
+
+const norm = (s: string) => ' ' + (s || '').toLowerCase().replace(/&/g, ' and ').replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ')
+  .split(' ').map((t) => t.replace(/^([a-z]+)\d+[a-z]?$/, '$1').replace(/^\d+[a-z]?$/, '')).filter(Boolean).join(' ') + ' ';
+const has = (n: string, w: string) => n.includes(' ' + w + ' ') || n.includes(' ' + w + 's ') || (w.length >= 5 && n.includes(' ' + w.replace(/ /g, '') + ' '));
+
+export interface Classified { cat: Category; score: number; alternatives: string[]; review?: string; evidence: string }
+export function classifySpace(name: string): Classified {
+  const n = norm(name);
+  const scored: { c: Category; s: number; ev: string[] }[] = [];
+  for (const c of CATEGORIES) {
+    let s = 0; const ev: string[] = [];
+    for (const w of c.words) if (has(n, w)) { s = Math.max(s, 3 + (w.includes(' ') ? 1 : 0)); ev.push(w); }
+    for (const a of c.abbr || []) if (n.includes(' ' + a + ' ')) { s = Math.max(s, 2); ev.push(a.toUpperCase()); }
+    for (const w of c.weak || []) if (has(n, w)) { s = Math.max(s, 1); ev.push(w); }
+    if (s) scored.push({ c, s, ev });
+  }
+  scored.sort((a, b) => b.s - a.s);
+  if (!scored.length) return { cat: UNCLASSIFIED, score: 0, alternatives: [], review: UNCLASSIFIED.review, evidence: '' };
+  const best = scored[0], ties = scored.filter((x) => x.s === best.s && x.c !== best.c);
+  const review = ties.length ? `name also matches ${ties.map((t) => t.c.label.toLowerCase()).join(', ')}` : best.s < 2 ? `weak evidence (“${best.ev[0]}”)` : undefined;
+  return { cat: best.c, score: best.s, alternatives: ties.map((t) => t.c.id), review, evidence: best.ev.join(', ') };
 }
+export const classifyName = (name: string): Category => classifySpace(name).cat;
 
 // "101", "G-01", "1.05", "B12A", "R101": room numbers; everything else in the label is the name
 const NUM = /^(?:[A-Z]{0,2}[-.]?)?\d{1,4}(?:[-.]\d{1,3})?[A-Z]?$/i;
