@@ -8,7 +8,7 @@ import { CONDITIONING_LABEL, STATUS_LABEL, OPENING_LABEL } from '../../lib/bm/ty
 import { roomHeader, surfaceRow, openingArea, floorSummary, categorySummary, register, confirmItem } from '../../lib/bm/schedule';
 import { exportedSurfaces } from '../../lib/bm/gbxml';
 import { categoryById, ALL_CATEGORIES } from '../../lib/bm/classify';
-import { V, St, Tip, Legend, Field, NumIn, TextIn, CellNum, CellSel, ColMenu, Th, useStored, sumL, ratioQ, plural, condOptions, BELOW_OPTS, ABOVE_OPTS, GAPS_OPTS } from './bm-ui.jsx';
+import { V, St, Tip, Field, NumIn, TextIn, CellNum, CellSel, ColMenu, Th, useStored, sumL, ratioQ, plural, condOptions, BELOW_OPTS, ABOVE_OPTS, GAPS_OPTS } from './bm-ui.jsx';
 
 const catOptions = ALL_CATEGORIES.map((c) => [c.id, c.label]);
 const issuesOf = (p, ids) => p.findings.filter((f) => f.severity !== 'info' && (f.spaceIds?.some((i) => ids.includes(i))));
@@ -24,7 +24,6 @@ export function BuildingPanel({ p, answers, settings, edit, tab, setTab, openFlo
       <div className="bm-rhead bm-tabbar">
         <b className="bm-rname">{p.building.name}</b>
         <span className="bm-tabs2" role="tablist">{tabs.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}</span>
-        <span className="bm-sp" /><Legend />
       </div>
       {tab === 'floors' && <FloorsSheet p={p} edit={edit} openFloor={openFloor} pickFloor={pickFloor} />}
       {tab === 'categories' && <CategoriesSheet p={p} answers={answers} edit={edit} />}
