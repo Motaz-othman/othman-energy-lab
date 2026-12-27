@@ -173,6 +173,7 @@ export function readGbxml(text: string, file: string, bytes: number): RawImport 
     const ct = condMap[sp.attrs.conditionType];
     if (ct) conditions[id] = ct;
   }
+  if (!kids(bld, 'Space').length) findings.push({ severity: 'error', code: 'gbxml-nospaces', message: `${file}: this gbXML has no rooms or spaces. In Revit: File → Export → gbXML, choose Use Room/Space Volumes, export category Rooms; the rooms must be placed and bounded in the model.`, source: { file, entity: '-' } });
   // storey floor-to-floor: next level; top storey from its spaces' highest point
   floors.forEach((f, i) => {
     if (i + 1 < floors.length) f.floorToFloor = floors[i + 1].elevation! - f.elevation!;

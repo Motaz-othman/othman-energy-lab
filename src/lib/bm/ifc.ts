@@ -67,7 +67,7 @@ export function readIfc(W: IfcLib, api: any, data: Uint8Array, file: string): Ra
     // spaces
     const rooms: RawRoom[] = [];
     const spaceMeshes = meshes(api, model, [W.IFCSPACE]);
-    if (!spaceMeshes.length) findings.push({ severity: 'error', code: 'ifc-nospaces', message: `${file}: no IfcSpace geometry. Export the model with rooms/spaces (Revit: "Export rooms and areas"; ArchiCAD: zones).`, source: { file, entity: '-' } });
+    if (!spaceMeshes.length) findings.push({ severity: 'error', code: 'ifc-nospaces', message: `${file}: this IFC has no rooms (no IfcSpace geometry). In Revit: File → Export → IFC, IFC4 Reference View or IFC2x3 Coordination View 2.0, Space boundaries 1st Level, with rooms exported (from a 3D view: tick Export rooms in 3D views). ArchiCAD: export zones.`, source: { file, entity: '-' } });
     for (const m of spaceMeshes) {
       const line = api.GetLine(model, m.id);
       const ref = { file, entity: String(val(line.GlobalId) || '#' + m.id), note: '#' + m.id };

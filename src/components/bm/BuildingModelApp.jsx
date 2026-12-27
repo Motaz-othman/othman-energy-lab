@@ -82,7 +82,8 @@ export default function BuildingModelApp() {
       setRaw(c);
       if (!c.rooms.length) {
         say({ role: 'checker', text: interpretation(c, null), errors: c.errors });
-        say({ role: 'checker', text: 'No rooms were found, so no model can be built. DXF plans need room boundaries (closed polylines on a ROOM, SPACE or AREA layer) or walls the detector can close; IFC files need IfcSpace elements; gbXML needs Space geometry.', error: true });
+        const why = (c.findings || []).filter((f) => f.severity === 'error').map((f) => f.message);
+        say({ role: 'checker', text: `No rooms were found, so no model can be built. ${why.length ? why.slice(0, 3).join(' ') : 'DXF plans need room boundaries (closed polylines on a ROOM, SPACE or AREA layer) or walls the detector can close; IFC files need IfcSpace elements; gbXML needs Space geometry.'}`, error: true });
         setBusy(''); return;
       }
       let a = emptyAnswers();
@@ -210,7 +211,7 @@ function Upload({ files, setFiles, note, setNote, onSubmit, ai, setAi }) {
         <div className="bm-boxbar">
           <button type="button" className="bm-attach" onClick={() => input.current.click()} aria-label="Attach drawings">＋ Attach</button>
           <input ref={input} type="file" multiple accept={ACCEPT} hidden onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
-          <span className="bm-formats">DXF · DWG · IFC · gbXML <Tip text="DXF: ASCII, one floor per file; rooms as closed polylines on a ROOM/SPACE/AREA layer, or walls the detector can close; windows and doors as blocks; sections with level marks (FFL +3.500) give heights. IFC 2x3/IFC4 with IfcSpace. gbXML 0.37 or later. Revit: export IFC with rooms, or gbXML. DWG: AutoCAD 2018 format only (written by AutoCAD 2018 and later), converted to DXF in your browser with LibreDWG; older DWG files are refused, save them as 2018 DWG or DXF. RVT and PDF are not read." /></span>
+          <span className="bm-formats">DXF · DWG · IFC · gbXML <Tip text="DXF: ASCII, one floor per file; rooms as closed polylines on a ROOM/SPACE/AREA layer, or walls the detector can close; windows and doors as blocks; sections with level marks (FFL +3.500) give heights. IFC 2x3/IFC4 with IfcSpace. gbXML 0.37 or later. Revit (RVT is not read): File → Export → gbXML with Use Room/Space Volumes and export category Rooms; or File → Export → IFC, IFC4 Reference View or IFC2x3 Coordination View 2.0, Space boundaries 1st Level, rooms exported. Rooms must be placed and bounded. DWG: AutoCAD 2018 format only (written by AutoCAD 2018 and later), converted to DXF in your browser with LibreDWG; older DWG files are refused, save them as 2018 DWG or DXF. PDF is not read." /></span>
           {ai.enabled && <label className="bm-consent"><input type="checkbox" checked={ai.consent} onChange={(e) => setAi({ ...ai, consent: e.target.checked })} /> Use AI <Tip text="Sends room numbers, names and your messages to the AI provider (Anthropic). Drawings and geometry are never sent." /></label>}
           <button type="submit" className="bm-primary" disabled={!files.length}>Submit</button>
         </div>
