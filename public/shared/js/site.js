@@ -13,7 +13,7 @@
 // The markup is written into each page at build time (scripts/site-chrome.mjs, template public/shared/js/chrome.js).
 // SITE: the contact form reads formEndpoint and email. FormSubmit (formsubmit.co) needs no account: the first message
 // sends a one-time confirmation email to SITE.email; click its link once and later messages are delivered.
-const SITE={name:'Othman Energy Lab', tagline:'Choose the right system.', email:'Mutaz.othman@outlook.com', formEndpoint:'https://formsubmit.co/ajax/Mutaz.othman@outlook.com',
+const SITE={name:'OEnergy Lab', tagline:'Choose the right system.', email:'Mutaz.othman@outlook.com', formEndpoint:'https://formsubmit.co/ajax/Mutaz.othman@outlook.com',
   slogan:['Less energy.','Lower cost.','A cleaner planet.']};
 (function(){
   // a page that was not stamped at build time (astro dev): draw the header and footer here from the same template

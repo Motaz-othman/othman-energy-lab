@@ -144,7 +144,7 @@ function reportSpec(){
   const r=R, i=r.i, p=r.p, f=r.f, a=r.noTank, b=r.tank, withTank=i.Vbuf>0, date=new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
   const flowS=x=>x.ok?`${fmt(x.F)} L/min (${fmt(x.fSafe*100)} % of the operating flow)`:'full flow, no safe turndown';
   const txt=sel=>[...document.querySelectorAll(sel)].filter(x=>!x.closest('.stale')).map(x=>x.innerHTML);
-  return {kicker:'Othman Energy Lab · Liquid Rack Cooling',title:'Liquid rack cooling',docTitle:'Liquid Rack Cooling report',sub:`${p.name} · ${fmt(r.P)} kW · ${fmt(r.Ts,r.Ts%1?1:0)} °C supply · ${date}`,
+  return {kicker:'OEnergy Lab · Liquid Rack Cooling',title:'Liquid rack cooling',docTitle:'Liquid Rack Cooling report',sub:`${p.name} · ${fmt(r.P)} kW · ${fmt(r.Ts,r.Ts%1?1:0)} °C supply · ${date}`,
     blocks:[
       {h:'Results',rows:[['Coolant flow per rack',`${fmt(r.Fop)} L/min (with the ${fmt(i.margin*100)} % margin; ${fmt(r.Freq)} L/min without)`],
         ['Coolant supply / return',`${fmt(r.Ts,1)} °C / ${fmt(r.TrOp,1)} °C at the operating flow (return limit ${fmt(r.Tr)} °C)`],

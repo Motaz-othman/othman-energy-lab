@@ -1,4 +1,4 @@
-// Othman Energy Lab: Astro site. public/ holds the pages not yet rebuilt in Astro (served as they are);
+// OEnergy Lab: Astro site. public/ holds the pages not yet rebuilt in Astro (served as they are);
 // src/pages holds the Astro pages and React tools. Build output: out/ (deployed by Vercel).
 import { defineConfig } from 'astro/config';
 import react from '@astrojs/react';

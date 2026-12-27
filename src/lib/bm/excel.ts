@@ -11,7 +11,7 @@ const N2 = '0.00', N3 = '0.000', N0 = '0';
 
 export function buildWorkbook(ExcelJS: any, p: Project, extra?: { transfer?: { item: string; detail: string }[] }) {
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'Othman Energy Lab · AI Building Model & Area Schedule Generator';
+  wb.creator = 'OEnergy Lab · AI Building Model & Area Schedule Generator';
   wb.created = new Date();
   const head = { font: { bold: true, color: { argb: 'FF0B2539' } }, fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE6ECF1' } }, border: { bottom: { style: 'thin', color: { argb: 'FF8FA3B3' } } }, alignment: { vertical: 'middle', wrapText: true } };
   const sheet = (name: string, cols: Col[], rows: (string | number | null)[][]) => {

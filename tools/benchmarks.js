@@ -42,13 +42,13 @@ const html=`<!DOCTYPE html>
 <script async src="/shared/js/analytics.js"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cooling Plant Benchmarks: 33 Cities · Othman Energy Lab</title>
+<title>Cooling Plant Benchmarks: 33 Cities · OEnergy Lab</title>
 <meta name="description" content="${esc(desc)}">
 <link rel="icon" href="../../shared/img/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="../../shared/img/apple-touch-icon.png">
 <meta name="theme-color" content="#0f1b2d">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Othman Energy Lab">
+<meta property="og:site_name" content="OEnergy Lab">
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(desc)}">
 <meta property="og:url" content="${url}">

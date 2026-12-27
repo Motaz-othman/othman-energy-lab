@@ -38,7 +38,7 @@ export const ENGINE_SAMPLES = [
 ];
 
 // Pages whose title differs from its H1 on purpose, and how they are named in llms.txt.
-export const LLMS_NAME = { '/': 'Home: tools, benchmarks, learning roadmap and articles' };
+export const LLMS_NAME = { '/': 'Home: tools, benchmarks, learning roadmap and articles', '/about/': 'About OEnergy Lab' };
 
 // llms.txt sections, in order. A page goes into the first section whose test matches its path.
 export const SECTIONS = [
@@ -54,7 +54,7 @@ export const isToolPage = (u) => SECTIONS.some((s) => s.tool && s.test(u));
 // tool pages whose engineering documentation is a separate article (the airflow tool runs full-screen)
 export const DOC_ELSEWHERE = { '/data-centers/airflow-simulation/': '/articles/how-the-airflow-simulation-works/', '/data-centers/peak-shaving-tank/': '/articles/how-to-use-peak-shaving-tank/', '/data-centers/ride-through-tank/': '/articles/ride-through-tank-sizing/', '/hvac/duct-sizing/': '/articles/how-to-use-duct-sizing-calculator/', '/data-centers/rack-cooling/': '/articles/gb300-nvl72-liquid-cooling/' };
 
-export const LLMS_HEADER = `# Othman Energy Lab
+export const LLMS_HEADER = `# OEnergy Lab
 
 > Free, code-based engineering tools that guide engineers and clients to the right cooling and energy system for data centers and other critical and high-demand buildings: less energy, lower cost and a cleaner planet. Founded by Eng. Mutaz Othman, a mechanical design engineer with 11 years of experience in the GCC (data centers, healthcare, malls and high-rise towers).
 

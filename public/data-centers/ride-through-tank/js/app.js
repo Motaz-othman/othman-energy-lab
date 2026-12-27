@@ -45,7 +45,7 @@ const pdfReady=()=>window.OEL_PDF?Promise.resolve():new Promise((ok,no)=>{ const
   s.onload=ok; s.onerror=()=>no(new Error('The report writer could not be loaded. Check the connection and try again.')); document.head.appendChild(s); });
 function reportSpec(){
   const i=I, r=R, date=new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
-  return {kicker:'Othman Energy Lab · Ride-Through Tank',title:'Ride-through tank sizing',docTitle:'Ride-Through Tank report',sub:`${fmt(i.Q/1000,1)} MW for ${fmt(i.min,1)} minutes · ${date}`,
+  return {kicker:'OEnergy Lab · Ride-Through Tank',title:'Ride-through tank sizing',docTitle:'Ride-Through Tank report',sub:`${fmt(i.Q/1000,1)} MW for ${fmt(i.min,1)} minutes · ${date}`,
     blocks:[
       {h:'Results',rows:[['Required tank volume',`${fmt(r.V)} m³ (including the ${fmt(i.margin*100)} % safety margin)`],['Net volume (before the margin)',`${fmt(r.Vnet)} m³`],
         ['Tank arrangement',`${r.n>1?r.n+' tanks, each ':''}Ø ${fmt(r.D,1)} × ${fmt(r.H,1)} m`],['Footprint',`${fmt(r.area)} m²`],

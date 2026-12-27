@@ -288,13 +288,13 @@ const head=(title,desc,url,root,extra)=>`<!DOCTYPE html>
 ${GA}
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(title)} · Othman Energy Lab</title>
+<title>${esc(title)} · OEnergy Lab</title>
 <meta name="description" content="${esc(desc)}">
 <link rel="icon" href="${root}shared/img/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="${root}shared/img/apple-touch-icon.png">
 <meta name="theme-color" content="#0f1b2d">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Othman Energy Lab">
+<meta property="og:site_name" content="OEnergy Lab">
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(desc)}">
 <meta property="og:url" content="${url}">
@@ -457,13 +457,13 @@ ${body}
 {
   const url=B+'learn/', root='../';
   const title='Learn';
-  const desc='Learning resources from Othman Energy Lab: step-by-step roadmaps for designing cooling systems for data centers and critical buildings.';
+  const desc='Learning resources from OEnergy Lab: step-by-step roadmaps for designing cooling systems for data centers and critical buildings.';
   const thumb=`<svg viewBox="0 0 400 210"><rect class="tbg" width="400" height="210"/><rect class="win" x="18" y="16" width="364" height="178" rx="10"/><circle class="dot" cx="34" cy="31" r="3.5"/><circle class="dot" cx="46" cy="31" r="3.5"/><circle class="dot" cx="58" cy="31" r="3.5"/><path class="sep" d="M18 44H382"/>
 <path d="M200 60V180" style="stroke:var(--brand);stroke-width:2.5"/>
 ${[70,112,154].map((y,i)=>`<rect x="160" y="${y}" width="80" height="22" rx="6" style="fill:var(--brand)"/><text x="200" y="${y+15}" text-anchor="middle" style="fill:#fff;font-size:11px;font-weight:700">Step ${i+1}</text>
 <path d="M160 ${y+11}C135 ${y+11} 130 ${y+4} 112 ${y+4}M160 ${y+11}C135 ${y+11} 130 ${y+18} 112 ${y+18}M240 ${y+11}C265 ${y+11} 270 ${y+4} 288 ${y+4}M240 ${y+11}C265 ${y+11} 270 ${y+18} 288 ${y+18}" style="fill:none;stroke:color-mix(in srgb,var(--brand) 55%,transparent);stroke-width:1.3;stroke-dasharray:3 3"/>
 <rect x="40" y="${y-2}" width="72" height="11" rx="4" class="lab"/><rect x="40" y="${y+13}" width="72" height="11" rx="4" class="lab"/><rect x="288" y="${y-2}" width="72" height="11" rx="4" class="lab"/><rect x="288" y="${y+13}" width="72" height="11" rx="4" class="lab"/>`).join('')}</svg>`;
-  const ldL={"@context":"https://schema.org","@graph":[{"@type":"CollectionPage","name":"Learn · Othman Energy Lab","url":url,"description":desc,"isPartOf":{"@id":B+"#website"},"publisher":{"@id":B+"#org"},"hasPart":[{"@type":"LearningResource","name":"Data Center Cooling Design Roadmap","url":B+"learn/data-center-cooling-roadmap/","learningResourceType":"Roadmap"}]},
+  const ldL={"@context":"https://schema.org","@graph":[{"@type":"CollectionPage","name":"Learn · OEnergy Lab","url":url,"description":desc,"isPartOf":{"@id":B+"#website"},"publisher":{"@id":B+"#org"},"hasPart":[{"@type":"LearningResource","name":"Data Center Cooling Design Roadmap","url":B+"learn/data-center-cooling-roadmap/","learningResourceType":"Roadmap"}]},
     {"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":B},{"@type":"ListItem","position":2,"name":"Learn","item":url}]}]};
   const html=`${head('Learn data center cooling design',desc,url,root,`<script type="application/ld+json">${JSON.stringify(ldL)}</script>
 <style>

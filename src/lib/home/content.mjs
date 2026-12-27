@@ -12,7 +12,7 @@ const ROOT = process.cwd(), PUB = path.join(ROOT, 'public'), PAGES = path.join(R
 // read with fs (not a JSON import) so plain Node can use this module too (scripts/site-chrome.mjs, after the build)
 const CUR = JSON.parse(fs.readFileSync(path.join(ROOT, 'src', 'data', 'home-curation.json'), 'utf8'));
 const NOT_AREAS = new Set(['shared', 'articles', 'learn', 'about', 'contact', 'airflow', '_assets', 'tools', 'benchmarks']);   // tools/, benchmarks/: directory pages, not focus areas
-const SUFFIX = /\s*·\s*Othman Energy Lab\s*$/;
+const SUFFIX = /\s*·\s*OEnergy Lab\s*$/;
 const WPM = 200;
 
 const read = f => fs.readFileSync(f, 'utf8');

@@ -35,7 +35,7 @@ const cities = B.cities.map(c => {
 const differ = cities.filter(c => c.top && !c.top.same).length;
 const regions = [...new Set(cities.map(c => c.region || 'Other'))].map(r => ({ name: r, cities: cities.filter(c => (c.region || 'Other') === r).sort((a, b) => a.name.localeCompare(b.name)) }))
   .sort((a, b) => b.cities.length - a.cities.length);   // largest region first, so the two columns balance
-const title = 'Benchmarks: cooling plant performance by climate · Othman Energy Lab';
+const title = 'Benchmarks: cooling plant performance by climate · OEnergy Lab';
 const desc = `Benchmarks for data center cooling: electricity, pPUE, water and CO₂ of seven cooling plants in ${B.cities.length} cities, from the same hourly model as the tools.`;
 ---
 <DirectoryPage title={title} desc={desc} path="/benchmarks/" name="Benchmarks">

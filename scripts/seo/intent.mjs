@@ -36,8 +36,8 @@ const I = [
  ['/learn/data-center-cooling-roadmap/step-5-calculations-verification/', 'How to calculate data center cooling loads, pipe sizes, pressure drops and pump heads.', 'data center pump head calculation; chilled water pipe sizing Darcy-Weisbach; data center cooling load calculation'],
  ['/learn/data-center-cooling-roadmap/step-6-controls-monitoring/', 'How to control and monitor a data center cooling plant and its CDUs.', 'data center chiller plant sequence of operation; CDU control; differential pressure reset pump staging'],
  ['/learn/data-center-cooling-roadmap/step-7-design-deliverables/', 'What a data center cooling design package contains and how to check submittals against it.', 'data center cooling design deliverables; basis of design report; equipment schedule; cause and effect matrix; submittal review'],
- ['/about/', 'Who is behind Othman Energy Lab.', 'Othman Energy Lab; Mutaz Othman'],
- ['/contact/', 'How to contact Othman Energy Lab.', 'Othman Energy Lab contact'],
+ ['/about/', 'Who is behind OEnergy Lab.', 'OEnergy Lab; Mutaz Othman'],
+ ['/contact/', 'How to contact OEnergy Lab.', 'OEnergy Lab contact'],
 ];
 const esc = (s) => String(s ?? '').replace(/\|/g, '\\|');
 let md = `# Search intent map\n\nOne primary search intent (the engineering question the page answers) and the secondary queries it should rank\nfor, per indexable page. Titles and descriptions below are read from the build (\`npm run build\`, then\n\`npm run seo:intent\`), so they show what is published. Lengths are guidelines, not limits.\n\nThree focus areas: **data center cooling**, **HVAC design**, **energy performance** (pPUE, WUE, MLC, CO₂e).\n\n| Page | Primary intent | Secondary queries | Title (published) | Description (published) |\n|---|---|---|---|---|\n`;

@@ -1,138 +1,138 @@
 {
   "/": {
-    "hash": "8537940a63a54ab6",
+    "hash": "108cfdad7275f3a7",
     "lastmod": "2026-12-27"
   },
   "/about/": {
-    "hash": "67791df0db333d77",
-    "lastmod": "2026-12-19"
+    "hash": "3871e742cc17c38b",
+    "lastmod": "2026-12-27"
   },
   "/articles/": {
-    "hash": "febff342173c9b32",
-    "lastmod": "2026-12-21"
+    "hash": "cf89f9b3180eef4c",
+    "lastmod": "2026-12-27"
   },
   "/articles/ashrae-90-4-mlc/": {
-    "hash": "929298219821c446",
-    "lastmod": "2026-12-21"
+    "hash": "d3da8e1f150a793a",
+    "lastmod": "2026-12-27"
   },
   "/articles/cooling-towers-vs-adiabatic-vs-dry-coolers/": {
-    "hash": "96c4951e9095bdd8",
-    "lastmod": "2026-12-21"
+    "hash": "adeacd8bad7314ef",
+    "lastmod": "2026-12-27"
   },
   "/articles/gb300-nvl72-liquid-cooling/": {
-    "hash": "e114268a4a843c9f",
-    "lastmod": "2026-12-21"
+    "hash": "6dfc5f0950a9068e",
+    "lastmod": "2026-12-27"
   },
   "/articles/how-the-airflow-simulation-works/": {
-    "hash": "4a6aad9d5c6ac3ff",
-    "lastmod": "2026-12-20"
+    "hash": "5b8e9f06de7d6534",
+    "lastmod": "2026-12-27"
   },
   "/articles/how-to-use-cooling-plant-selector/": {
-    "hash": "5b5724e079f67ed3",
-    "lastmod": "2026-12-21"
+    "hash": "b126a4f83253d840",
+    "lastmod": "2026-12-27"
   },
   "/articles/how-to-use-duct-sizing-calculator/": {
-    "hash": "07b4af767bf59368",
-    "lastmod": "2026-12-21"
+    "hash": "01c555f6b5ad9b94",
+    "lastmod": "2026-12-27"
   },
   "/articles/how-to-use-low-carbon-cooling-selector/": {
-    "hash": "bc7ce903a6ea2806",
-    "lastmod": "2026-12-21"
+    "hash": "fdf23aee3d8b9e0a",
+    "lastmod": "2026-12-27"
   },
   "/articles/how-to-use-peak-shaving-tank/": {
-    "hash": "d0b1a0d4c2504b75",
-    "lastmod": "2026-12-21"
+    "hash": "8777d9cc8f14dbc8",
+    "lastmod": "2026-12-27"
   },
   "/articles/ride-through-tank-sizing/": {
-    "hash": "8cbd7bf8d437632d",
-    "lastmod": "2026-12-21"
+    "hash": "a4fd3eab08671b5a",
+    "lastmod": "2026-12-27"
   },
   "/benchmarks/": {
-    "hash": "bfe22031d763a69b",
-    "lastmod": "2026-12-21"
+    "hash": "cecb96b8c68b65f6",
+    "lastmod": "2026-12-27"
   },
   "/contact/": {
-    "hash": "390f5816f0cd2e5f",
-    "lastmod": "2026-12-21"
+    "hash": "bbd4bbfa96f98055",
+    "lastmod": "2026-12-27"
   },
   "/data-centers/": {
-    "hash": "57620dedff5ba93e",
-    "lastmod": "2026-12-21"
+    "hash": "8f08f01c9a8942ef",
+    "lastmod": "2026-12-27"
   },
   "/data-centers/airflow-simulation/": {
-    "hash": "9b41daad1974fc83",
-    "lastmod": "2026-12-20"
+    "hash": "e6d041114b230653",
+    "lastmod": "2026-12-27"
   },
   "/data-centers/benchmarks/": {
-    "hash": "9f60cdb48aed4485",
-    "lastmod": "2026-12-20"
+    "hash": "0766d94358a45729",
+    "lastmod": "2026-12-27"
   },
   "/data-centers/cooling-plant/": {
-    "hash": "4df857cf4897a8ca",
-    "lastmod": "2026-12-21"
+    "hash": "8f43953174c3f175",
+    "lastmod": "2026-12-27"
   },
   "/data-centers/peak-shaving-tank/": {
-    "hash": "59daedac619a5ff0",
-    "lastmod": "2026-12-21"
+    "hash": "81c18c91d33764f0",
+    "lastmod": "2026-12-27"
   },
   "/data-centers/rack-cooling/": {
-    "hash": "d6eadf584901dec2",
-    "lastmod": "2026-12-21"
+    "hash": "7d1acc40a0619006",
+    "lastmod": "2026-12-27"
   },
   "/data-centers/ride-through-tank/": {
-    "hash": "8d17e68f7430d432",
-    "lastmod": "2026-12-21"
+    "hash": "7445006f8fce816c",
+    "lastmod": "2026-12-27"
   },
   "/hvac/": {
-    "hash": "4d420d6592035ef3",
-    "lastmod": "2026-12-20"
+    "hash": "0d6718f7efadfc24",
+    "lastmod": "2026-12-27"
   },
   "/hvac/building-model/": {
-    "hash": "6d24b86732909ec7",
+    "hash": "401ad2e43c7e1d01",
     "lastmod": "2026-12-27"
   },
   "/hvac/duct-sizing/": {
-    "hash": "62739d7b5ba40711",
-    "lastmod": "2026-12-21"
+    "hash": "85735b907d042c50",
+    "lastmod": "2026-12-27"
   },
   "/learn/": {
-    "hash": "9ef081e56279a5c1",
-    "lastmod": "2026-12-20"
+    "hash": "0c070ab7bafc6d0d",
+    "lastmod": "2026-12-27"
   },
   "/learn/data-center-cooling-roadmap/": {
-    "hash": "a790a3bf2438d2f7",
-    "lastmod": "2026-12-21"
+    "hash": "31a925a8eb4c885f",
+    "lastmod": "2026-12-27"
   },
   "/learn/data-center-cooling-roadmap/step-1-basis-of-design/": {
-    "hash": "74b3b9bd6fa5e434",
-    "lastmod": "2026-12-21"
+    "hash": "96d96e5d22c61cf4",
+    "lastmod": "2026-12-27"
   },
   "/learn/data-center-cooling-roadmap/step-2-air-distribution-containment/": {
-    "hash": "6b341b6ec4375971",
-    "lastmod": "2026-12-21"
+    "hash": "d3aa94a2ab6c6041",
+    "lastmod": "2026-12-27"
   },
   "/learn/data-center-cooling-roadmap/step-3-liquid-cooling-at-the-rack/": {
-    "hash": "07721d12f65e439a",
-    "lastmod": "2026-12-21"
+    "hash": "6d5f4e94d1b965ac",
+    "lastmod": "2026-12-27"
   },
   "/learn/data-center-cooling-roadmap/step-4-facility-water-plant/": {
-    "hash": "55a0044a98500dac",
-    "lastmod": "2026-12-21"
+    "hash": "2ea16a684e3656d5",
+    "lastmod": "2026-12-27"
   },
   "/learn/data-center-cooling-roadmap/step-5-calculations-verification/": {
-    "hash": "e10d7edc9582ae37",
-    "lastmod": "2026-12-21"
+    "hash": "089e025e1c6b214f",
+    "lastmod": "2026-12-27"
   },
   "/learn/data-center-cooling-roadmap/step-6-controls-monitoring/": {
-    "hash": "2fb27125252fe913",
-    "lastmod": "2026-12-21"
+    "hash": "fee8e4cf75f49071",
+    "lastmod": "2026-12-27"
   },
   "/learn/data-center-cooling-roadmap/step-7-design-deliverables/": {
-    "hash": "6a8932764fb078b6",
-    "lastmod": "2026-12-21"
+    "hash": "64576ccd45394224",
+    "lastmod": "2026-12-27"
   },
   "/tools/": {
-    "hash": "4b300dd2d1f3a538",
+    "hash": "855be14dcce73b98",
     "lastmod": "2026-12-27"
   }
 }

@@ -341,7 +341,7 @@ function exportReport(){
   const sheet=(name,id,note,extra)=>({name,rows:withNote(tableRows($(id)),note),head:[0],...extra});
   const WLx={plenty:tseOn()?'Within TSE allocation':'If TSE is available',limited:'If TSE is limited',none:'If there is no water'}, rank=Object.keys(WLx).map(w=>[WLx[w],SCEN[w]?RES[SCEN[w]].o.name:'–']);
   const summary=[
-    [B('Othman Energy Lab · Cooling Plant Selector report')],
+    [B('OEnergy Lab · Cooling Plant Selector report')],
     ['Exported',new Date().toLocaleString('en-GB')],
     ['Source','https://www.oenergylab.com/data-centers/cooling-plant/'],
     [],
