@@ -477,7 +477,7 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     const solidAt = (p: P2) => [...bgrid.near([p[0] - 0.01, p[1] - 0.01, p[0] + 0.01, p[1] + 0.01])].some((j) => bodies[j].kind !== 'closure' && inOrOn(p, bodies[j].ring, 0.002));
     // ... or across a mullion gap (up to 0.25 m) to the next glass line of the same run
     const reachOut = (p: P2, d: P2) => {
-      for (let t = 0; t <= 0.15; t += 0.005) if (solidAt(G.add(p, G.mul(d, t)))) return t;
+      for (let t = 0; t <= 0.35; t += 0.005) if (solidAt(G.add(p, G.mul(d, t)))) return t;
       let best = 0;
       for (const o of free) for (const e of [o.a, o.b]) { const v = G.sub(e, p), t = G.dot(v, d); if (t > 0.001 && t <= 0.25 && Math.abs(G.cross(d, v)) < 0.03 && (!best || t < best)) best = t; }
       return best;
