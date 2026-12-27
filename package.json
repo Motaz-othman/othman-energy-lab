@@ -16,6 +16,7 @@
     "seo:intent": "node scripts/seo/intent.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@astrojs/react": "4.4.2",
     "@bjorn3/browser_wasi_shim": "^0.4.2",
     "astro": "5.18.2",

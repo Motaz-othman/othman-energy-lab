@@ -1,7 +1,7 @@
 {
   "/": {
-    "hash": "1b7e0295701a2279",
-    "lastmod": "2026-12-22"
+    "hash": "8537940a63a54ab6",
+    "lastmod": "2026-12-27"
   },
   "/about/": {
     "hash": "67791df0db333d77",
@@ -87,6 +87,10 @@
     "hash": "4d420d6592035ef3",
     "lastmod": "2026-12-20"
   },
+  "/hvac/building-model/": {
+    "hash": "6d24b86732909ec7",
+    "lastmod": "2026-12-27"
+  },
   "/hvac/duct-sizing/": {
     "hash": "62739d7b5ba40711",
     "lastmod": "2026-12-21"
@@ -128,7 +132,7 @@
     "lastmod": "2026-12-21"
   },
   "/tools/": {
-    "hash": "f0d0174a242973f6",
-    "lastmod": "2026-12-21"
+    "hash": "4b300dd2d1f3a538",
+    "lastmod": "2026-12-27"
   }
 }

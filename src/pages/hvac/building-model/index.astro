@@ -1,0 +1,51 @@
+---
+// AI Building Model & Area Schedule Generator (Stage 1 beta): drawings (DXF, IFC, gbXML) → analytical building model,
+// room schedules, building Excel and gbXML. Engine: src/lib/bm (TypeScript, tested with Vitest); processing in a browser worker.
+import BuildingModelApp from '../../../components/bm/BuildingModelApp.jsx';
+import '../../../components/bm/bm.css';
+const title = 'AI Building Model & Area Schedule Generator (beta) · Othman Energy Lab';
+const desc = 'DXF, IFC or gbXML drawings to a 3D analytical building model, room envelope schedules, a building Excel workbook and gbXML for HAP, IES VE and TRACE.';
+const url = 'https://www.oenergylab.com/hvac/building-model/';
+const ld = {"@context":"https://schema.org","@graph":[
+  {"@type":"WebApplication","name":"AI Building Model & Area Schedule Generator","url":url,"description":desc,"applicationCategory":"EngineeringApplication","applicationSubCategory":"Building geometry and area schedules for HVAC load models","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"creator":{"@id":"https://www.oenergylab.com/about/#mutaz-othman"},"publisher":{"@id":"https://www.oenergylab.com/#org"}},
+  {"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.oenergylab.com/"},{"@type":"ListItem","position":2,"name":"HVAC","item":"https://www.oenergylab.com/hvac/"},{"@type":"ListItem","position":3,"name":"Building Model (beta)","item":url}]}]};
+---
+<!DOCTYPE html>
+<html lang="en" class="eng">
+<head>
+<!-- Analytics (GA4 + Vercel): production host only, see /shared/js/analytics.js -->
+<script is:inline async src="/shared/js/analytics.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title>
+<meta name="description" content={desc}>
+<link rel="icon" href="../../shared/img/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../shared/img/apple-touch-icon.png">
+<meta name="theme-color" content="#0f1b2d">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Othman Energy Lab">
+<meta property="og:title" content={title}>
+<meta property="og:description" content={desc}>
+<meta property="og:url" content={url}>
+<meta property="og:image" content="https://www.oenergylab.com/shared/img/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<link rel="canonical" href={url}>
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../../shared/css/base.css">
+<link rel="stylesheet" href="../../shared/css/theme-eng.css?v=9">
+<meta name="author" content="Mutaz Othman">
+<script is:inline type="application/ld+json" set:html={JSON.stringify(ld)}></script>
+<style is:inline>body.bm-page{margin:0;background:#f3f5f8}body.bm-page .sitefoot,body.bm-page .oel-foot{display:none}</style>
+</head>
+<body class="wide bm-page">
+<header class="sitebar" data-root="../../" data-page="hvac"></header>
+<nav class="crumbs" aria-label="Breadcrumb"><a href="../../">Home</a> / <a href="../">HVAC</a> / Building Model (beta)</nav>
+<main class="bm-app" id="main">
+  <BuildingModelApp client:load />
+  <noscript><p style="padding:20px">This tool runs in the browser and needs JavaScript.</p></noscript>
+</main>
+<footer class="sitefoot" data-root="../../"></footer>
+<script is:inline src="../../shared/js/site.js"></script>
+</body>
+</html>

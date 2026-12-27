@@ -142,7 +142,7 @@ function expand(v: { p: P2; b: number }[], closed: boolean, tol: number): P2[] {
 
 export interface DxfResult extends RawImport { unitsStated: boolean; unitName: string; scale: number }
 
-export function readDxf(text: string, file: string, floorKey: string, opts: { arcTol: number; bytes: number }): DxfResult {
+export function readDxf(text: string, file: string, floorKey: string, opts: { arcTol: number; bytes: number; scale?: number }): DxfResult {
   const findings: RawImport['findings'] = [];
   if (text.startsWith('AutoCAD Binary DXF')) throw new Error(`${file}: binary DXF is not read. Save it as ASCII DXF (any release).`);
   const ps = pairs(text);
@@ -154,6 +154,8 @@ export function readDxf(text: string, file: string, floorKey: string, opts: { ar
   const insUnits = hdr.$INSUNITS ? num(hdr.$INSUNITS, 70) : 0;
   const unitsStated = !!UNIT_SCALE[insUnits];
   let [scale, unitName] = UNIT_SCALE[insUnits] || [0, 'unitless'];
+  const forced = opts.scale !== undefined;
+  if (forced) { scale = opts.scale!; unitName = 'stated by user'; }
 
   // tolerance for arc chords in drawing units (resolved after units are known); first pass assumes mm when unitless
   const polys: Poly[] = [], texts: Text[] = [], inserts: Ins[] = [], segs: { a: P2; b: P2; ref: string; layer: string }[] = [];
@@ -190,11 +192,11 @@ export function readDxf(text: string, file: string, floorKey: string, opts: { ar
       }
     }
   };
-  walk(ents, I, '', null, 0, unitsStated ? opts.arcTol / scale : opts.arcTol / 0.001);
+  walk(ents, I, '', null, 0, unitsStated || forced ? opts.arcTol / scale : opts.arcTol / 0.001);
 
   // ---- room boundaries ----
   const roomPolys = polys.filter((p) => p.closed && ROOM_LAYER.test(p.layer) && !NOT_ROOM_LAYER.test(p.layer) && p.pts.length >= 3);
-  if (!unitsStated) {
+  if (!unitsStated && !forced) {
     const areas = roomPolys.map((p) => Math.abs(signedArea(p.pts))).sort((a, b) => a - b);
     const med = areas.length ? areas[Math.floor(areas.length / 2)] : 0;
     if (med >= 1e5) { scale = 0.001; unitName = 'millimetres (inferred)'; }
