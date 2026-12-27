@@ -19,7 +19,7 @@
     "@anthropic-ai/sdk": "^1.25.0",
     "@astrojs/react": "4.4.2",
     "@bjorn3/browser_wasi_shim": "^0.4.2",
-    "@mlightcad/libredwg-web": "^0.10.1",
+    "@mlightcad/libredwg-web": "0.10.1",
     "astro": "5.18.2",
     "exceljs": "^4.4.0",
     "jszip": "^3.10.2",
