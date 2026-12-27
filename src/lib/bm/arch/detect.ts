@@ -125,8 +125,19 @@ function thicknessModes(pairs: Pair[], pref: [number, number]): { t: number; sha
 
 // bounded faces of a line network (end points joined within 1 mm) with area up to maxA: walk each directed edge, turning
 // to the next edge clockwise at every node
-function smallFaces(segs: PSeg[], maxA: number): P2[][] {
+function smallFaces(segs0: PSeg[], maxA: number): P2[][] {
   const key = (p: P2) => Math.round(p[0] * 1000) + ',' + Math.round(p[1] * 1000);
+  // noding: a line is split where another line's end point lies on it (overlapping linked-model lines, T junctions)
+  const grid = new Grid<number>(1); segs0.forEach((s, i) => grid.add(bbox([s.a, s.b]), i));
+  const segs: { a: P2; b: P2 }[] = [];
+  segs0.forEach((s, i) => {
+    const d = G.sub(s.b, s.a), L = G.len(d); const cuts = [0, 1];
+    for (const j of grid.near(bbox([s.a, s.b]))) if (j !== i) for (const p of [segs0[j].a, segs0[j].b]) {
+      const t = G.dot(G.sub(p, s.a), d) / (L * L); if (t > 1e-6 && t < 1 - 1e-6 && Math.abs(G.cross(d, G.sub(p, s.a))) / L < 0.001) cuts.push(t);
+    }
+    cuts.sort((x, y) => x - y);
+    for (let k = 0; k + 1 < cuts.length; k++) if (cuts[k + 1] - cuts[k] > 1e-6) segs.push({ a: G.add(s.a, G.mul(d, cuts[k])), b: G.add(s.a, G.mul(d, cuts[k + 1])) });
+  });
   const pts = new Map<string, P2>(), adj = new Map<string, string[]>();
   for (const s of segs) { const a = key(s.a), b = key(s.b); if (a === b) continue; pts.set(a, s.a); pts.set(b, s.b);
     (adj.get(a) || adj.set(a, []).get(a)!).push(b); (adj.get(b) || adj.set(b, []).get(b)!).push(a); }
@@ -287,7 +298,9 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
   // wall/column line network, up to 1 m², become solid columns (a face already inside a wall body adds nothing)
   {
     const short = P.segs.filter((s) => (role(s.layer) === 'wall' || role(s.layer) === 'column') && G.dist(s.a, s.b) >= 0.02 && G.dist(s.a, s.b) <= 1.2);
-    for (const face of smallFaces(short, 1.0)) addBody('column', face, 'column (lines)', []);
+    const near = P.segs.filter((s) => (role(s.layer) === 'wall' || role(s.layer) === 'column') && G.dist(s.a, s.b) >= 0.02);
+    const named = P.texts.filter((t) => t.text && /[A-Za-z]{2}/.test(t.text) && !/dim|axis|grid/i.test(t.layer));
+    for (const face of smallFaces(short.length ? near : [], 1.0)) if (!named.some((t) => G.pointInRing(t.at, face))) addBody('column', face, 'column (lines)', []);
   }
   // 4 openings
   const bodyBox = bodies.map((b) => bbox(b.ring));
@@ -459,7 +472,21 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     const band = (a: P2, b: P2, t = 0.03): P2[] => { const d = G.unit(G.sub(b, a)), n: P2 = [-d[1] * t, d[0] * t]; return [G.add(a, n), G.add(b, n), G.sub(b, n), G.sub(a, n)]; };
     const free = glazSegs.filter((s) => G.dist(s.a, s.b) >= 0.3 && !inClosure([(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2]));
     let gid = 0;
-    for (const s of free) bodies.push({ id: 'GZ' + ++gid, kind: 'closure', ring: band(s.a, s.b), layer: '(glazed partition)', refs: [s.ref] });
+    // a glass run stopping just short of a wall or column (mullion offset, cladding line): its end is carried up to 0.15 m
+    // along the run to the solid it meets, so the corner closes
+    const solidAt = (p: P2) => [...bgrid.near([p[0] - 0.01, p[1] - 0.01, p[0] + 0.01, p[1] + 0.01])].some((j) => bodies[j].kind !== 'closure' && inOrOn(p, bodies[j].ring, 0.002));
+    // ... or across a mullion gap (up to 0.25 m) to the next glass line of the same run
+    const reachOut = (p: P2, d: P2) => {
+      for (let t = 0; t <= 0.15; t += 0.005) if (solidAt(G.add(p, G.mul(d, t)))) return t;
+      let best = 0;
+      for (const o of free) for (const e of [o.a, o.b]) { const v = G.sub(e, p), t = G.dot(v, d); if (t > 0.001 && t <= 0.25 && Math.abs(G.cross(d, v)) < 0.03 && (!best || t < best)) best = t; }
+      return best;
+    };
+    for (const s of free) {
+      const u = G.unit(G.sub(s.b, s.a));
+      const a2 = G.add(s.a, G.mul(u, -reachOut(s.a, G.mul(u, -1)))), b2 = G.add(s.b, G.mul(u, reachOut(s.b, u)));
+      bodies.push({ id: 'GZ' + ++gid, kind: 'closure', ring: band(a2, b2), layer: '(glazed partition)', refs: [s.ref] });
+    }
     // door gaps along a glass run: from each glass end, along the run, up to 2.0 m to the next glass line or wall, with a
     // door swing centred near the gap
     for (const s of free) for (const [p, q] of [[s.a, s.b], [s.b, s.a]] as [P2, P2][]) {
@@ -486,6 +513,7 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     if (best >= 0) islandsOf[best].push(pi);
   });
   const rooms: ArchRoom[] = [];
+  const tagList = roomTags();
   let slivers = 0;
   holeList.forEach((h, hi) => {
     if (h.area < 0.3) return;
@@ -500,14 +528,29 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     // an unnamed long strip between parallel lines (ramp edges, route lines, trenches) is not a room
     { const per = G.perimeter(h.ring), wd = (2 * h.area) / per; if (!named.length && wd < 1.3 && per / 2 > 15) { slivers++; return; } }
     const labels: RoomLabel[] = [
-      ...named.map((t) => ({ text: t.text.trim(), at: t.at, ref: t.ref, kind: 'name' as const })),
+      ...pairTags(named, tagList.filter((t) => inRoom(t.at))),
       ...P.texts.filter((t) => role(t.layer) !== 'furniture' && inRoom(t.at) && isSize(t.text)).map((t) => ({ text: t.text.trim(), at: t.at, ref: t.ref, kind: 'size' as const })),
     ];
     const c = G.centroid(h.ring);
     rooms.push({ id: 'R' + Math.round(c[0] * 100).toString(36) + '_' + Math.round(c[1] * 100).toString(36), ring: G.cleanRing(h.ring, 1e-4), holes, labels, columns });
   });
+  // a lift, shaft or riser tag written beside its small enclosure (in the lobby in front of the shaft) belongs to that
+  // enclosure: moved when the room it fell in carries other tags too, to the nearest untagged room up to 25 m², 2.5 m away
+  {
+    const SHAFT = /\b(LIFTS?|ELEV(ATOR)?S?|SHAFTS?|RISERS?|DUCTS?|DUMB ?WAITER|HOIST|M\.?E\.?P|PLUMBING SHAFT)\b/i;
+    const ringDist = (p: P2, r: P2[]) => { let m = Infinity; for (let k = 0; k < r.length; k++) m = Math.min(m, segDist(p, r[k], r[(k + 1) % r.length])); return m; };
+    for (const R of rooms) {
+      const nm = R.labels.filter((l) => l.kind === 'name'); if (nm.length < 2) continue;
+      for (const l of nm.filter((x) => SHAFT.test(x.text))) {
+        let best: ArchRoom | null = null, bd = 2.5;
+        for (const S of rooms) { if (S === R || S.labels.some((x) => x.kind === 'name') || Math.abs(G.signedArea(S.ring)) > 25) continue;
+          const dd = ringDist(l.at, S.ring); if (dd < bd) { bd = dd; best = S; } }
+        if (best) { best.labels.push(l); R.labels.splice(R.labels.indexOf(l), 1); }
+      }
+    }
+  }
   if (slivers) findings.push({ severity: 'info', code: 'slivers', message: `${slivers} enclosed spaces without a name: under 1.5 m² (cavities between walls, small ducts) and unnamed long strips (ramp or route lines) were not modelled as rooms.`, source: src('-'), resolved: 'auto' });
-  const tags = roomTags();
+  const tags = tagList;
   const outside: RoomLabel[] = labelText.filter((t) => isName(t) && !rooms.some((r) => G.pointInRing(t.at, r.ring))).map((t) => ({ text: t.text.trim(), at: t.at, ref: t.ref, kind: 'name' }));
 
   // ---------- importer output ----------
@@ -541,6 +584,21 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
   const arch: ArchFloor = { floorKey, file, units: o.units, layers, thicknesses: modes, bodies, openings, rooms, outside, tags };
   return { rooms: rawRooms, openings: rawOpenings, arch, findings, maxWall: tMax };
 
+  // a room number written as its own text next to the name (GF038 under ATRIUM LOBBY) is one label with it
+  function pairTags(named: PText[], tagsIn: RoomLabel[]): RoomLabel[] {
+    const NUMLINE = /^(?:[A-Z]{0,3}[-.]?)?\d{1,4}(?:[-.]\d{1,3})?[A-Z]?$/i;
+    const names = named.filter((t) => !NUMLINE.test(t.text.trim()));
+    const nums = tagsIn.filter((t) => !names.some((n) => n.text.trim().split(/\r?\n/)[0].trim() === t.text));
+    const out: RoomLabel[] = names.map((t) => ({ text: t.text.trim(), at: t.at, ref: t.ref, kind: 'name' as const }));
+    const taken = new Set<number>();
+    for (const n of nums) {
+      let bi = -1, bd = 1.5;
+      names.forEach((t, i) => { const dd = G.dist(t.at, n.at); if (!taken.has(i) && dd < bd && !NUMLINE.test(out[i].text.split('\n')[0])) { bd = dd; bi = i; } });
+      if (bi >= 0) { taken.add(bi); out[bi] = { ...out[bi], text: n.text.trim() + '\n' + out[bi].text, ref: n.ref + ',' + out[bi].ref }; }
+      else out.push({ text: n.text.trim(), at: n.at, ref: n.ref, kind: 'name' });
+    }
+    return out;
+  }
   // room-number tags: a text on the name layers that is a room number, or a label whose first line is one; the same number
   // written twice close together (tag and plain text) counts once
   function roomTags(): RoomLabel[] {
