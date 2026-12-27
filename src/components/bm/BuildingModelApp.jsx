@@ -7,8 +7,8 @@
 import { useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react';
 import { categoryRows, categoryOptions } from '../../lib/bm/questions';
 import { emptyAnswers } from '../../lib/bm/build';
-import { CONDITIONING_LABEL, DEFAULT_SETTINGS, PROVISIONAL_FTF, STATUS_LABEL } from '../../lib/bm/types';
-import { buildingSummary, roomHeader, surfaceRow, requirements, outstanding } from '../../lib/bm/schedule';
+import { CONDITIONING_LABEL, DEFAULT_SETTINGS, PROVISIONAL_FTF, STATUS_LABEL, OPENING_LABEL } from '../../lib/bm/types';
+import { buildingSummary, roomHeader, surfaceRow, requirements, outstanding, openingArea } from '../../lib/bm/schedule';
 import { exportGbxml, verifyRoundTrip } from '../../lib/bm/gbxml';
 import { categoryById } from '../../lib/bm/classify';
 import PlanView from './PlanView.jsx';
@@ -364,6 +364,13 @@ function Workspace({ project, chat, ai, setAi, onSend, edit, answers, settings, 
   const provisional = p.building.floors.filter((f) => f.st.floorToFloor === 'missing');
   useEffect(() => { if (sel.type === 'space' && !space) setSel({ type: 'building' }); }, [p]);
   const pickSpace = (id) => { setSel({ type: 'space', id }); setSurf(null); };
+  // schedule / drawing divider: share of the right-hand workspace given to the schedule (default 55 %: room header ~10 %, surfaces ~45 %)
+  const main = useRef(null);
+  const [split, setSplit] = useState(() => { const x = parseFloat(localStorage.getItem('bm-split')); return x > 0.1 && x < 0.9 ? x : 0.55; });
+  const setSplitS = (x) => { const v = Math.min(0.85, Math.max(0.15, x)); setSplit(v); try { localStorage.setItem('bm-split', String(v)); } catch { /* private mode */ } };
+  const drag = (e) => { e.preventDefault(); const el = e.currentTarget; el.setPointerCapture(e.pointerId); const r = main.current.getBoundingClientRect();
+    const mv = (ev) => setSplitS((ev.clientY - r.top) / r.height); const up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); };
+    el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); };
   const pickSurface = (spaceId, sid) => { setSel({ type: 'space', id: spaceId }); setSurf(sid); };
 
   async function exportExcel() {
@@ -413,12 +420,13 @@ function Workspace({ project, chat, ai, setAi, onSend, edit, answers, settings, 
                     {s.number}{s.name ? ' ' + s.name : ''}</button>))}
               </div>))}
           </nav>
-          <div className="bm-main">
-            <div className="bm-sched">
+          <div className="bm-main" ref={main}>
+            <div className={'bm-sched' + (space ? ' room' : '')} style={view === 'hide' ? undefined : { flex: '0 0 ' + (split * 100).toFixed(1) + '%' }}>
               {sel.type === 'building' && <BuildingPanel p={p} answers={answers} settings={settings} edit={edit} out={out} />}
               {sel.type === 'floor' && <FloorPanel p={p} floorId={sel.id} edit={edit} onPick={pickSpace} />}
               {space && <SpacePanel p={p} s={space} edit={edit} surf={surf} setSurf={setSurf} />}
             </div>
+            {view !== 'hide' && <div className="bm-split" role="separator" aria-orientation="horizontal" aria-label="Resize schedule and drawing" aria-valuenow={Math.round(split * 100)} aria-valuemin={15} aria-valuemax={85} tabIndex={0} onPointerDown={drag} onDoubleClick={() => setSplitS(0.55)} onKeyDown={(e) => { if (e.key === 'ArrowUp') setSplitS(split - 0.03); if (e.key === 'ArrowDown') setSplitS(split + 0.03); }} />}
             <div className="bm-view">
               <div className="bm-tabs" role="tablist">
                 {[['drawing', 'Drawing'], ['model', '3D model'], ['hide', 'Hide']].map(([v, l]) => <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}>{l}</button>)}
@@ -524,37 +532,126 @@ function FloorPanel({ p, floorId, edit, onPick }) {
   );
 }
 
+// Room: a two-row header (identification and the editable essentials), an optional Properties strip, and the
+// surface schedule as a compact spreadsheet: one row per surface, expandable into its openings, with subtotals
+// per surface group and envelope / all-surface totals. Selecting a row highlights the surface in the drawing and 3D.
+const OPT_COLS = [['length', 'Length m'], ['tilt', 'Tilt °'], ['azimuth', 'Azimuth °'], ['gbxml', 'gbXML type'], ['status', 'Boundary status'], ['sid', 'Surface id']];
+const GROUPS = [['wall', 'Walls'], ['floor', 'Floor'], ['top', 'Ceiling / roof']];
+const groupOf = (x) => (x.kind === 'wall' ? 'wall' : x.kind === 'floor' ? 'floor' : 'top');
+const sumL = (l) => (l.some((x) => x.v === null) ? { ...l.find((x) => x.v === null) } : { v: l.reduce((t, x) => t + x.v, 0), st: l.some((x) => x.st === 'assumed') ? 'assumed' : 'calculated', why: l.find((x) => x.st === 'assumed')?.why });
+const useStored = (key, init) => {
+  const [v, setV] = useState(() => { try { const x = JSON.parse(localStorage.getItem(key)); return x ?? init; } catch { return init; } });
+  return [v, (n) => { setV(n); try { localStorage.setItem(key, JSON.stringify(n)); } catch { /* private mode */ } }];
+};
+
 function SpacePanel({ p, s, edit, surf, setSurf }) {
   const h = roomHeader(p, s);
-  const rows = s.surfaces.map((x) => surfaceRow(p, x));
+  const fl = p.building.floors.find((f) => f.id === s.floorId);
+  const [props, setProps] = useStored('bm-room-props', false);
+  const [cols, setCols] = useStored('bm-room-cols', []);
+  const [colMenu, setColMenu] = useState(false);
+  const [openRows, setOpenRows] = useState(() => new Set());
+  const body = useRef(null);
   const setSp = (k, label) => (v) => edit((a) => { a.spaces[s.id] = { ...(a.spaces[s.id] || {}), [k]: v }; }, `${s.number}: ${label} ${k === 'conditioning' ? CONDITIONING_LABEL[v].toLowerCase() : k === 'category' ? categoryById(v).label.toLowerCase() : v}${k === 'clearHeight' ? ' m' : ''}.`);
-  const walls = rows.filter((r) => r.kind === 'Wall').map((r) => r.gross);
-  const wallsQ = walls.some((x) => x.v === null) ? walls.find((x) => x.v === null) : { v: walls.reduce((t, x) => t + x.v, 0), st: walls.some((x) => x.st === 'assumed') ? 'assumed' : 'calculated' };
-  const lvl = p.building.floors.find((f) => f.id === s.floorId);
+  // short ids per room: W1…, F1, C1 / R1 (the model id stays in the tooltip and the optional column)
+  const rows = useMemo(() => {
+    const n = { wall: 0, floor: 0, top: 0 };
+    return GROUPS.flatMap(([g]) => s.surfaces.filter((x) => groupOf(x) === g).map((x) => {
+      const r = surfaceRow(p, x);
+      const pre = g === 'wall' ? 'W' : g === 'floor' ? 'F' : r.name === 'Roof' ? 'R' : 'C';
+      return { ...r, g, sid: pre + ++n[g], surface: x };
+    }));
+  }, [p, s]);
+  useEffect(() => { setOpenRows(new Set()); }, [s.id]);
+  // a surface picked in the drawing or 3D model scrolls into view here
+  useEffect(() => { if (surf) body.current?.querySelector(`tr[data-id="${surf}"]`)?.scrollIntoView({ block: 'nearest' }); }, [surf]);
+  const show = (k) => cols.includes(k);
+  const nOpt = OPT_COLS.filter(([k]) => show(k)).length;
+  const toggleRow = (id) => setOpenRows((o) => { const x = new Set(o); x.has(id) ? x.delete(id) : x.add(id); return x; });
+  const issues = h.findings.filter((f) => f.severity !== 'info');
+  const env = rows.filter((r) => r.surface.boundary === 'exterior' || r.surface.boundary === 'ground');
+  const Num = ({ q, blank }) => <td className="n">{blank && q.v === 0 ? '' : <V q={q} />}</td>;
+  const totals = (l, label, cls) => (
+    <tr className={cls} key={label}><td colSpan={4}>{label}<span className="bm-cnt">{plural(l.length, 'surface')}</span></td>
+      <Num q={sumL(l.map((r) => r.gross))} /><Num q={sumL(l.map((r) => r.windows))} blank /><Num q={sumL(l.map((r) => r.doors))} blank /><Num q={sumL(l.map((r) => r.passages))} blank /><Num q={sumL(l.map((r) => r.net))} />
+      {nOpt > 0 && <td colSpan={nOpt} />}</tr>);
+
   return (
-    <div>
-      <h2>{s.number} {s.name}</h2>
-      <div className="bm-fields">
-        <Field label="Number"><TextIn value={s.number} onCommit={setSp('number', 'number')} /></Field>
-        <Field label="Name" st={s.st.name}><TextIn value={s.name} onCommit={setSp('name', 'name')} /></Field>
-        <Field label="Category" st={s.st.category}><select value={s.category} onChange={(e) => setSp('category', 'category')(e.target.value)}>{categoryOptions().map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select></Field>
-        <Field label="Conditioning" st={s.st.conditioning}><select value={s.conditioning} onChange={(e) => setSp('conditioning', 'conditioning')(e.target.value)}>{COND_OPTS.map((c) => <option key={c} value={c}>{CONDITIONING_LABEL[c]}</option>)}</select></Field>
-        <Field label="Clear height (m)" st={s.st.clearHeight}><NumIn value={known(s.clearHeight, s.st.clearHeight)} onCommit={setSp('clearHeight', 'clear height')} /></Field>
+    <div className="bm-room">
+      <div className="bm-rhead">
+        <div className="bm-rrow">
+          <b className="bm-rid">{s.number}</b><span className="bm-rname">{s.name}</span>
+          <span className="bm-rmeta">{h.floor} · {h.category}</span>
+          <label className="bm-rf">Conditioning <select value={s.conditioning} onChange={(e) => setSp('conditioning', 'conditioning')(e.target.value)} className={'st-' + s.st.conditioning} title={STATUS_LABEL[s.st.conditioning] + (s.st.conditioning === 'assumed' ? ': proposed from the room name' : '')}>{COND_OPTS.map((c) => <option key={c} value={c}>{CONDITIONING_LABEL[c]}</option>)}</select></label>
+          <label className="bm-rf">Clear h <span className={'bm-rin st-' + s.st.clearHeight} title={STATUS_LABEL[s.st.clearHeight]}><NumIn value={known(s.clearHeight, s.st.clearHeight)} onCommit={setSp('clearHeight', 'clear height')} /></span> m</label>
+        </div>
+        <div className="bm-rrow">
+          <span className="bm-rf">Area <V q={h.area} unit="m²" /></span>
+          <span className="bm-rf">Air volume <V q={h.airVolume} unit="m³" /></span>
+          <span className="bm-rf">Perimeter <V q={h.perimeter} unit="m" /></span>
+          {issues.length > 0 && <button type="button" className="bm-rissue" onClick={() => setProps(true)}>{plural(issues.length, 'finding')}</button>}
+          <span className="bm-sp" />
+          <button type="button" className={'bm-tool' + (props ? ' on' : '')} aria-expanded={props} onClick={() => setProps(!props)}>Properties</button>
+          <span className="bm-colwrap">
+            <button type="button" className={'bm-tool' + (colMenu ? ' on' : '')} aria-expanded={colMenu} onClick={() => setColMenu(!colMenu)}>Columns{nOpt ? ` +${nOpt}` : ''}</button>
+            {colMenu && <div className="bm-colmenu" onMouseLeave={() => setColMenu(false)}>{OPT_COLS.map(([k, l]) => <label key={k}><input type="checkbox" checked={show(k)} onChange={(e) => setCols(e.target.checked ? [...cols, k] : cols.filter((x) => x !== k))} /> {l}</label>)}</div>}
+          </span>
+        </div>
       </div>
-      <dl className="bm-facts">
-        <div><dt>Floor</dt><dd>{h.floor}</dd></div><div><dt>Level</dt><dd>{lvl.st.elevation === 'missing' ? <span className="bm-v missing">missing</span> : <span className={'bm-v ' + lvl.st.elevation} title={lvl.st.elevation === 'assumed' ? 'Assumed: datum 0.000' : ''}>{s.z0.toFixed(3)} m</span>}</dd></div><div><dt>Area</dt><dd><V q={h.area} unit="m²" /></dd></div>
-        <div><dt>Air volume</dt><dd><V q={h.airVolume} unit="m³" /></dd></div><div><dt>Analytical volume <Tip text="Floor to the analytical top (floor above or roof plane)." /></dt><dd><V q={h.shellVolume} unit="m³" /></dd></div>
-        <div><dt>Perimeter</dt><dd><V q={h.perimeter} unit="m" /></dd></div><div><dt>Envelope gross</dt><dd><V q={h.envGross} unit="m²" /></dd></div><div><dt>Envelope net</dt><dd><V q={h.envNet} unit="m²" /></dd></div>
-        <div><dt>Walls</dt><dd><V q={wallsQ} unit="m²" /></dd></div><div><dt>Top</dt><dd>{s.top.kind === 'flat' ? 'Flat' : 'Sloped plane'}</dd></div>
-        <div className="src"><dt>Source</dt><dd>{h.source}{h.labelSource && ` · label ${h.labelSource}`}{h.shaft && ` · vertical shaft ${h.shaft}`}</dd></div>
-      </dl>
-      <table className="bm-tbl click"><thead><tr><th>Surface</th><th>Type</th><th>Boundary</th><th>Adjacent</th><th>Orientation</th><th>Tilt</th><th>Length m</th><th>Gross m²</th><th>Window m²</th><th>Door m²</th><th>Passage m²</th><th>Net m²</th></tr></thead>
-        <tbody>{rows.map((r) => <tr key={r.id} className={r.id === surf ? 'on' : ''} onClick={() => setSurf(r.id === surf ? null : r.id)}>
-          <td title={r.id}>{r.kind}</td><td>{r.type}</td><td>{r.boundarySt === 'missing' ? <span className="bm-v missing" title={`Missing: ${r.boundaryWhy}`}>missing</span> : r.boundary}{r.note && <> <Tip text={r.note} /></>}</td><td>{r.adjacent}</td>
-          <td>{r.azimuth.st === 'missing' ? <span className="bm-v plan" title="True north missing: direction relative to plan up">{r.orientation}</span> : r.orientation}</td><td className="n">{r.tilt.toFixed(0)}°</td>
-          <td className="n">{r.length !== null ? r.length.toFixed(2) : ''}</td>
-          <td className="n"><V q={r.gross} /></td><td className="n">{r.windows.v ? <V q={r.windows} /> : ''}</td><td className="n">{r.doors.v ? <V q={r.doors} /> : ''}</td><td className="n">{r.passages.v ? <V q={r.passages} /> : ''}</td><td className="n"><V q={r.net} /></td></tr>)}</tbody></table>
-      {h.findings.length > 0 && <><h3>Findings</h3><ul className="bm-list">{h.findings.map((f) => <li key={f.id} className={f.severity}>{f.message}</li>)}</ul></>}
+      {props && (
+        <div className="bm-rprops">
+          <table className="bm-pt"><tbody>
+            <tr><th>Number</th><td><TextIn value={s.number} onCommit={setSp('number', 'number')} /></td><th>Name <St st={s.st.name} /></th><td><TextIn value={s.name} onCommit={setSp('name', 'name')} /></td><th>Category <St st={s.st.category} /></th><td><select value={s.category} onChange={(e) => setSp('category', 'category')(e.target.value)}>{categoryOptions().map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select></td></tr>
+            <tr><th>Level</th><td>{fl.st.elevation === 'missing' ? <span className="bm-v missing">missing</span> : <span className={'bm-v ' + fl.st.elevation} title={fl.st.elevation === 'assumed' ? 'Assumed: datum 0.000' : ''}>{s.z0.toFixed(3)} m</span>}</td>
+              <th>Analytical volume <Tip text="Floor to the analytical top (floor above or roof plane)." /></th><td><V q={h.shellVolume} unit="m³" /></td><th>Analytical height</th><td>{s.top.kind === 'flat' ? <V q={h.shellHeight} unit="m" /> : 'Sloped plane'}</td></tr>
+            <tr><th>Envelope gross / net</th><td><V q={h.envGross} unit="m²" /> / <V q={h.envNet} unit="m²" /></td><th>Status</th><td>Conditioning <St st={s.st.conditioning} /> Clear h <St st={s.st.clearHeight} /></td><th>Vertical shaft</th><td>{h.shaft || '–'}</td></tr>
+            <tr><th>Source</th><td colSpan={5} className="src">{h.source}{h.labelSource && ` · label ${h.labelSource}`}</td></tr>
+            {h.findings.map((f) => <tr key={f.id} className={f.severity}><th>{f.severity === 'error' ? 'Error' : f.severity === 'warning' ? 'Warning' : 'Info'}</th><td colSpan={5}>{f.message}</td></tr>)}
+          </tbody></table>
+        </div>
+      )}
+      <div className="bm-sbody" ref={body}>
+        <table className="bm-sheet">
+          <thead><tr><th className="id">ID</th><th>Surface</th><th>Exposure / Adjacent</th><th>Orientation</th><th className="n">Gross m²</th><th className="n">Glass m²</th><th className="n">Door m²</th><th className="n" title="Open passages: openings without a door leaf">Openings m²</th><th className="n">Net m²</th>
+            {OPT_COLS.filter(([k]) => show(k)).map(([k, l]) => <th key={k} className={k === 'gbxml' || k === 'status' || k === 'sid' ? '' : 'n'}>{l}</th>)}</tr></thead>
+          <tbody>
+            {GROUPS.map(([g, label]) => {
+              const l = rows.filter((r) => r.g === g); if (!l.length) return null;
+              return [
+                ...l.flatMap((r) => {
+                  const ops = r.surface.openings, isOpen = openRows.has(r.id);
+                  return [
+                    <tr key={r.id} data-id={r.id} className={'srow' + (r.id === surf ? ' on' : '')} onClick={() => setSurf(r.id === surf ? null : r.id)}>
+                      <td className="id" title={r.id}>{ops.length ? <button type="button" className="bm-exp" aria-expanded={isOpen} aria-label={`${isOpen ? 'Hide' : 'Show'} openings of ${r.sid}`} onClick={(e) => { e.stopPropagation(); toggleRow(r.id); }}>{isOpen ? '▾' : '▸'}</button> : <span className="bm-exp" />}{r.sid}</td>
+                      <td>{r.name}{r.note && <> <Tip text={r.note} /></>}</td>
+                      <td>{r.boundarySt === 'missing' ? <span className="bm-v missing" title={`Missing: ${r.boundaryWhy}`}>missing</span> : r.adjacentRoom ? <span title={r.adjacentCond}>{r.adjacentRoom}</span> : r.boundary}</td>
+                      <td>{r.azimuth.st === 'missing' ? <span className="bm-v plan" title="True north missing: direction relative to plan up">{r.orientation}</span> : r.orientation}</td>
+                      <Num q={r.gross} /><Num q={r.windows} blank /><Num q={r.doors} blank /><Num q={r.passages} blank /><Num q={r.net} />
+                      {show('length') && <td className="n">{r.length !== null ? r.length.toFixed(2) : ''}</td>}
+                      {show('tilt') && <td className="n">{r.tilt.toFixed(0)}</td>}
+                      {show('azimuth') && <td className="n">{r.azimuth.v === null ? <span className="bm-v missing" title="Missing: true north">missing</span> : r.azimuth.v.toFixed(0)}</td>}
+                      {show('gbxml') && <td>{r.type}</td>}
+                      {show('status') && <td><St st={r.boundarySt} /></td>}
+                      {show('sid') && <td className="src">{r.id}</td>}
+                    </tr>,
+                    ...(isOpen ? ops.map((o, i) => { const a = openingArea(o);
+                      return <tr key={o.id} className="orow" onClick={() => setSurf(r.id)}>
+                        <td className="id">{r.sid}.{i + 1}</td><td>{OPENING_LABEL[o.type]}</td>
+                        <td title={`${o.source.file} · ${o.source.entity}`}>{o.width.toFixed(2)} × <span className={o.heightSource === 'default' ? 'bm-v assumed' : ''} title={o.heightSource === 'default' ? 'Assumed: default opening height' : ''}>{o.height.toFixed(2)}</span> m{o.type === 'window' ? `, sill ${o.sill.toFixed(2)}` : ''}</td><td />
+                        <td className="n" /><td className="n">{o.type === 'window' ? <V q={a} /> : ''}</td><td className="n">{o.type === 'door' ? <V q={a} /> : ''}</td><td className="n">{o.type === 'passage' ? <V q={a} /> : ''}</td><td className="n" />
+                        {nOpt > 0 && <td colSpan={nOpt} />}</tr>; }) : []),
+                  ];
+                }),
+                l.length > 1 ? totals(l, `${label} subtotal`, 'sub') : null,
+              ];
+            })}
+          </tbody>
+          <tfoot>
+            {totals(env, 'Envelope (outdoor air and ground)', 'tot')}
+            {totals(rows, 'All surfaces', 'tot')}
+          </tfoot>
+        </table>
+      </div>
     </div>
   );
 }

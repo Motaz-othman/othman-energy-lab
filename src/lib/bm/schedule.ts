@@ -60,13 +60,21 @@ export function orientation(p: Project, s: Surface): { text: string; az: Q } {
   return { text: `${cardinal(s.azimuth)} ${s.azimuth.toFixed(0)}°`, az: q(s.azimuth, 'calculated') };
 }
 
+// one engineering name for kind + exposure (e.g. External wall), instead of a kind and a gbXML type side by side
+export function surfaceName(s: Surface, belowGrade: boolean): string {
+  const b = s.boundary;
+  if (s.kind === 'wall') return ({ exterior: 'External wall', ground: 'Underground wall', interior: 'Internal wall', 'unconditioned-external': 'Wall to unconditioned', adiabatic: 'Adiabatic wall', unresolved: 'Wall' } as Record<Boundary, string>)[b];
+  if (s.kind === 'floor') return ({ exterior: 'Exposed floor', ground: belowGrade ? 'Underground slab' : 'Ground floor', interior: 'Internal floor', 'unconditioned-external': 'Floor over unconditioned', adiabatic: 'Adiabatic floor', unresolved: 'Floor' } as Record<Boundary, string>)[b];
+  if (s.kind === 'roof' || b === 'exterior') return 'Roof';
+  return ({ ground: 'Ceiling', interior: 'Internal ceiling', 'unconditioned-external': 'Ceiling to unconditioned', adiabatic: 'Adiabatic ceiling', unresolved: 'Ceiling', exterior: 'Roof' } as Record<Boundary, string>)[b];
+}
 export function surfaceRow(p: Project, s: Surface) {
   const adj = s.adjacentSpaceId ? p.building.spaces.find((x) => x.id === s.adjacentSpaceId) : undefined;
   const sp = spaceOf(p, s.spaceId), fl = floorOf(p, sp);
   const o = orientation(p, s), b = boundaryStatus(p, s);
   return {
     id: s.id, kind: KIND[s.kind], type: s.boundary === 'unresolved' ? '' : surfaceType(s, fl.belowGrade), boundary: BOUNDARY_LABEL[s.boundary], boundarySt: b.st, boundaryWhy: b.why,
-    adjacent: adj ? `${spaceLabel(adj)} (${CONDITIONING_LABEL[adj.conditioning]})` : '',
+    adjacent: adj ? `${spaceLabel(adj)} (${CONDITIONING_LABEL[adj.conditioning]})` : '', name: surfaceName(s, fl.belowGrade), adjacentRoom: adj ? spaceLabel(adj) : '', adjacentCond: adj ? CONDITIONING_LABEL[adj.conditioning] : '',
     orientation: o.text, azimuth: o.az, tilt: s.tilt,
     length: s.kind === 'wall' && s.edge ? s.edge.t1 - s.edge.t0 : null,
     gross: surfaceGross(p, s), windows: openQ(s, 'window'), doors: openQ(s, 'door'), passages: openQ(s, 'passage'), net: surfaceNet(p, s),
