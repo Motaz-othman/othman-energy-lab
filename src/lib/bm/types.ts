@@ -6,6 +6,18 @@
 export type P2 = [number, number];
 export type P3 = [number, number, number];
 
+// Status of every input and quantity: where it comes from. Missing values are never shown or exported as numbers.
+//   extracted  read from the drawings or model file      calculated  derived by code from extracted/confirmed inputs
+//   assumed    a stated default or an inference           missing     not known: quantities that depend on it are missing
+//   confirmed  stated by the engineer
+export type Status = 'extracted' | 'calculated' | 'assumed' | 'missing' | 'confirmed';
+export const STATUS_LABEL: Record<Status, string> = { extracted: 'Extracted', calculated: 'Calculated', assumed: 'Assumed', missing: 'Missing', confirmed: 'Confirmed' };
+// a derived quantity: missing if any input is missing, assumed if any input is assumed, otherwise calculated
+export const derive = (...s: Status[]): Status => (s.includes('missing') ? 'missing' : s.includes('assumed') ? 'assumed' : 'calculated');
+// placeholder floor-to-floor height used internally, only so that plan geometry (walls, adjacency, boundaries) can be built
+// while the height is missing; every quantity that depends on it is reported as missing, and it is never exported
+export const PROVISIONAL_FTF = 3.0;
+
 export interface SourceRef { file: string; entity: string; layer?: string; note?: string }
 
 export type Conditioning = 'ac' | 'cooling' | 'ventilated' | 'unconditioned' | 'excluded';
@@ -78,6 +90,7 @@ export interface Space {
   source: SourceRef;
   labelSource?: SourceRef;
   findings: string[];   // finding ids
+  st: { name: Status; category: Status; conditioning: Status; clearHeight: Status; top: Status };
   // reserved for later stages (occupancy, lighting, equipment, ventilation, constructions, loads): not used in Stage 1
   future?: Record<string, unknown>;
 }
@@ -87,6 +100,7 @@ export interface Floor {
   elevation: number; floorToFloor: number; ceilingHeight: number;
   belowGrade: boolean;
   heightSource: { elevation: string; floorToFloor: string; ceilingHeight: string };
+  st: { elevation: Status; floorToFloor: Status; ceilingHeight: Status };
   sourceFile: string;
 }
 
@@ -116,6 +130,8 @@ export interface Project {
   drawing: DrawingLayer[];
   architecture?: ArchFloor[];   // architectural geometry as found in the drawing, kept apart from the thermal model
   corrections?: { count: number; firstAt?: number; lastAt?: number };
+  // status of the building-wide inputs
+  basis: { north: Status; below: Status; above: Status; gaps?: Status; units: Status; windowHeight?: Status; doorHeight?: Status };
   settings: Settings;
 }
 

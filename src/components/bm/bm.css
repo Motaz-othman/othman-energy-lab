@@ -150,3 +150,27 @@
   .bm-grid{grid-template-columns:1fr}
   .bm-top{flex-wrap:wrap}
 }
+/* value statuses: missing is a word, never a number; assumed is marked; legend tags */
+.bm-v.missing{display:inline-block;background:#ffe3b3;color:#7a4300;font-style:italic;font-size:12px;padding:0 5px;line-height:18px}
+.bm-v.assumed{border-bottom:1px dashed var(--warn)}
+.bm-v.plan{font-style:italic}
+.bm-st{display:inline-block;font-size:10.5px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;padding:0 4px;line-height:16px;border:1px solid var(--rule);color:var(--ink2);background:#fff;vertical-align:1px;white-space:nowrap}
+.bm-st.extracted{border-color:#9fc3e7;color:#0b4f8f}
+.bm-st.calculated{border-color:#c5ccd5;color:var(--ink2)}
+.bm-st.assumed{border-color:#e6c36a;background:#fff6cc;color:#6b4a00}
+.bm-st.missing{border-color:#f0b35c;background:#ffe3b3;color:#7a4300}
+.bm-st.confirmed{border-color:#93c9a0;background:#eaf6ec;color:#1d6b33}
+.bm-stlegend{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 10px}
+.bm-ok{margin:0 0 10px;font-size:13px}
+.bm-field .bm-st{margin-left:2px}
+/* non-blocking questions in the assistant panel */
+.bm-card .bm-qtext{margin:0 0 4px;font-weight:600}
+.bm-card .bm-aff{margin:0 0 8px;font-size:12.5px;color:var(--ink2)}
+.bm-card .bm-aff span{font-weight:600}
+.bm-card .bm-qt input{width:64px}
+.bm-qbtns{display:flex;gap:10px;align-items:center;margin-top:8px}
+.bm-qbtns .bm-primary{margin-top:0}
+.bm-qbar{display:flex;gap:6px;align-items:center;font-size:13px;padding-left:14px}
+.bm-top .bm-outst{color:#7a4300;border-color:#f0b35c!important}
+.bm-top .bm-primary.wait{background:#fff;color:var(--acc)!important}
+.bm-prov{margin:6px 12px 0;font-size:12.5px;color:#7a4300;background:#fff6cc;border-left:2px solid #e6c36a;padding:4px 8px}

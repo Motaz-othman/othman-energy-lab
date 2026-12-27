@@ -38,11 +38,11 @@ describe('gbXML export', () => {
     expect(q.north.source).toBe('drawing');
     const a = buildingSummary(p), b = buildingSummary(q);
     expect(b.rooms).toBe(a.rooms);
-    expect(b.grossArea).toBeCloseTo(a.grossArea, 4);
-    expect(b.extWallGross).toBeCloseTo(a.extWallGross, 3);
-    expect(b.roof).toBeCloseTo(a.roof, 3);
-    expect(b.windows).toBeCloseTo(a.windows, 3);
-    expect(b.partitions).toBeCloseTo(a.partitions, 2);
+    expect(b.grossArea.v!).toBeCloseTo(a.grossArea.v!, 4);
+    expect(b.extWallGross.v!).toBeCloseTo(a.extWallGross.v!, 3);
+    expect(b.roof.v!).toBeCloseTo(a.roof.v!, 3);
+    expect(b.windows.v!).toBeCloseTo(a.windows.v!, 3);
+    expect(b.partitions.v!).toBeCloseTo(a.partitions.v!, 2);
     expect(q.building.spaces.reduce((s, x) => s + x.shellVolume, 0)).toBeCloseTo(p.building.spaces.reduce((s, x) => s + x.shellVolume, 0), 3);
   });
   it('north rotation: exterior wall azimuths survive the export', () => {
