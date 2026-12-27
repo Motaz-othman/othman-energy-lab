@@ -1,0 +1,20 @@
+{
+  "file": "BFP-TP-04-clean.dxf",
+  "method": "Manual take-off as for BFP-TP-01. Room areas from size tags. The loft is not floor area (note on the drawing) and is not modelled.",
+  "unit": "in",
+  "rooms": [
+    { "name": "LIVING / DINING", "area_sf": 78.3333, "ext": { "W": 94, "N": 120, "S": 120 } },
+    { "name": "GALLEY KITCHEN", "area_sf": 58.75, "ext": { "N": 90, "S": 90 } },
+    { "name": "WET BATH", "area_sf": 40.4722, "ext": { "E": 94, "N": 62, "S": 62 } }
+  ],
+  "outdoor": [],
+  "openings": [
+    { "type": "window", "at": [60, 2], "width": 48 }, { "type": "window", "at": [168, 2], "width": 36 },
+    { "type": "window", "at": [30, 100], "width": 48 }, { "type": "window", "at": [168, 100], "width": 36 },
+    { "type": "window", "at": [2, 51], "width": 60 }, { "type": "window", "at": [286, 48], "width": 24 },
+    { "type": "door", "at": [72, 100], "width": 32, "external": true }, { "type": "door", "at": [220, 48], "width": 32 },
+    { "type": "opening", "at": [126, 51], "width": 84 }
+  ],
+  "adjacent": [["LIVING / DINING", "GALLEY KITCHEN"], ["GALLEY KITCHEN", "WET BATH"]],
+  "corrections": []
+}

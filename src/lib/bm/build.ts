@@ -7,6 +7,7 @@ import { DEFAULT_SETTINGS, isConditioned } from './types';
 import * as G from './geom';
 import { classifyName, categoryById } from './classify';
 import type { Coordinated } from './coordinate';
+import { applyEdits, roomKey, type Edit } from './arch/edit';
 
 export interface Answers {
   floors: Record<string, { elevation?: number; floorToFloor?: number; ceilingHeight?: number; belowGrade?: boolean }>;
@@ -18,6 +19,7 @@ export interface Answers {
   spaces: Record<string, { name?: string; number?: string; category?: string; conditioning?: Conditioning; clearHeight?: number }>;
   openings?: { windowHeight?: number; windowSill?: number; doorHeight?: number };
   unitsConfirmed?: boolean;
+  edits?: Edit[];        // geometry corrections made on the drawing overlay (replayed on every build)
 }
 export const emptyAnswers = (): Answers => ({ floors: {}, categories: {}, spaces: {} });
 
@@ -63,10 +65,15 @@ const zmax = (s: Space) => (s.top.kind === 'flat' ? s.top.z : Math.max(...s.ring
 const zminTop = (s: Space) => (s.top.kind === 'flat' ? s.top.z : Math.min(...s.rings[0].map((p) => G.topZ(s.top, p))));
 
 export function buildProject(c: Coordinated, ans: Answers, settings: Settings = DEFAULT_SETTINGS, name = 'Building 01'): Project {
-  const S = settings, findings: Finding[] = [], assumptions: Assumption[] = [];
+  const S = { ...settings, maxWall: Math.max(settings.maxWall, c.maxWallHint ? c.maxWallHint * 1.2 + 0.02 : 0) }, findings: Finding[] = [], assumptions: Assumption[] = [];
   let fid = 0;
   const F = (f: Omit<Finding, 'id'>) => { const x = { ...f, id: 'F' + String(++fid).padStart(3, '0') }; findings.push(x); return x; };
-  c.findings.forEach((f) => F(f));
+  // corrections first: findings about rooms that were corrected are re-evaluated on the corrected outlines
+  const ed = applyEdits(c.rooms, ans.edits);
+  const liveKeys = new Set(ed.rooms.map(roomKey));
+  const stale = (f: { roomRef?: string; source?: { file: string } }) => !!f.roomRef && (!liveKeys.has((f.source?.file || '') + '|' + f.roomRef) || ed.touched.has((f.source?.file || '') + '|' + f.roomRef));
+  c.findings.filter((f) => !stale(f)).forEach((f) => F(f));
+  ed.findings.forEach((f) => F(f));
   c.notes.forEach((n) => F({ severity: 'warning', code: 'level-marks', message: n }));
   const { floors } = resolveFloors(c.floors, ans);
   const floorOf = new Map(floors.map((f) => [f.id, f]));
@@ -74,7 +81,7 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
   // ---------- spaces ----------
   const spaces: Space[] = [];
   const byFloor = new Map<string, RawRoom[]>();
-  for (const r of c.rooms) { if (!byFloor.has(r.floorKey)) byFloor.set(r.floorKey, []); byFloor.get(r.floorKey)!.push(r); }
+  for (const r of ed.rooms) { if (!byFloor.has(r.floorKey)) byFloor.set(r.floorKey, []); byFloor.get(r.floorKey)!.push(r); }
   for (const fl of floors) {
     const list = byFloor.get(fl.id) || [];
     // snap vertices of different rooms that lie within snapTol (minor drafting gaps): justified only by near-coincident source points
@@ -379,7 +386,9 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
     const z0 = fl.elevation + (o.sill ?? (o.type === 'window' ? oh.sill : 0));
     const height = o.height ?? (o.type === 'window' ? oh.window : oh.door);
     if (o.height === undefined) { if (o.type === 'window') usedDefaultW = true; else usedDefaultD = true; }
-    let best: { s: Surface; d: number; tc: number; e: Edge } | null = null;
+    type Cand = { s: Surface; e: Edge; d: number; score: number; tc: number; A: Space };
+    let best: Cand | null = null;
+    const cands: Cand[] = [];
     for (const A of spaces) {
       if (A.floorId !== fl.id) continue;
       for (const s of A.surfaces) {
@@ -387,27 +396,59 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
         const e = edges.get(A.id)!.find((x) => x.ring === s.edge!.ring && x.i === s.edge!.index)!;
         if (o.dir && Math.abs(G.dot(o.dir, e.u)) < Math.cos((10 * Math.PI) / 180)) continue;
         const d = G.dot(G.sub(o.at, e.a), e.n), tc = G.dot(G.sub(o.at, e.a), e.u);
-        if (d < -0.05 || d > S.maxWall + 0.05 || tc < s.edge.t0 - 0.05 || tc > s.edge.t1 + 0.05) continue;
+        if (d < -0.05 || d > S.maxWall + 0.05) continue;
         const score = Math.abs(d) - (o.type === 'window' && s.boundary === 'exterior' ? 0.3 : 0);
-        if (!best || score < best.d) best = { s, d: score, tc, e };
+        const k: Cand = { s, e, d, score, tc, A };
+        if (o.dir && tc + o.width / 2 > s.edge.t0 + 0.02 && tc - o.width / 2 < s.edge.t1 - 0.02) cands.push(k);
+        if (tc < s.edge.t0 - 0.05 || tc > s.edge.t1 + 0.05) continue;
+        if (!best || score < best.score) best = k;
       }
     }
     if (!best) { unplaced++; F({ severity: 'warning', code: 'opening-unplaced', message: `${o.type === 'window' ? 'Window' : 'Door'} ${o.ref.entity}${o.ref.note ? ' (' + o.ref.note + ')' : ''} is not on a room wall of ${fl.name}; it was not used.`, source: o.ref }); continue; }
-    const { s, tc } = best;
-    const t0 = tc - o.width / 2;
-    const op: Opening = { id: 'O' + hashId(o.ref.file + '|' + o.ref.entity), type: o.type, width: o.width, height, sill: z0 - fl.elevation, area: o.width * height, t0, source: o.ref, heightSource: o.height !== undefined ? 'drawing' : 'default' };
-    s.openings.push(op);
-    checkOpening(s, op, z0, F);
-    // the other side of a partition gets the same opening
-    if (s.boundary === 'interior' && s.adjacentSpaceId) {
-      const B = spaces.find((x) => x.id === s.adjacentSpaceId)!;
-      const twin = B.surfaces.find((x) => x.physicalId === s.physicalId && x.kind === 'wall');
-      if (twin && twin.edge) {
-        const eb = edges.get(B.id)!.find((x) => x.ring === twin.edge!.ring && x.i === twin.edge!.index)!;
-        const tcb = G.dot(G.sub(o.at, eb.a), eb.u);
-        twin.openings.push({ ...op, t0: tcb - o.width / 2 });
+    // pieces along the opening axis (s from -w/2 to w/2): the whole opening on one wall, or, where it runs past the
+    // end of that wall on the same face line (a zone boundary without a wall, a corner vertex), divided between the walls
+    const ax: P2 = o.dir ? (G.dot(o.dir, best.e.u) < 0 ? [-o.dir[0], -o.dir[1]] : o.dir) : best.e.u, hw = o.width / 2;
+    const span = (k: Cand): [number, number] => { const sg = G.dot(k.e.u, ax) < 0 ? -1 : 1, x = [(k.s.edge!.t0 - k.tc) * sg, (k.s.edge!.t1 - k.tc) * sg]; return [Math.max(-hw, Math.min(...x)), Math.min(hw, Math.max(...x))]; };
+    const pieces: { k: Cand; s0: number; s1: number }[] = [];
+    const [b0, b1] = span(best);
+    if (!o.dir || (b0 <= -hw + 0.02 && b1 >= hw - 0.02)) pieces.push({ k: best, s0: -hw, s1: hw });
+    else {
+      pieces.push({ k: best, s0: b0, s1: b1 });
+      const B0 = best;
+      const same = cands.filter((k) => k.s !== B0.s && k.s.physicalId !== B0.s.physicalId && G.dot(k.e.n, B0.e.n) > 0.98 && Math.abs(k.d - B0.d) <= 0.05);
+      for (const side of [-1, 1]) {
+        let edgeS = side < 0 ? b0 : b1;
+        for (let guard = 0; guard < 6 && (side < 0 ? edgeS > -hw + 0.02 : edgeS < hw - 0.02); guard++) {
+          let nx: { k: Cand; s0: number; s1: number } | null = null;
+          for (const k of same) {
+            const [x0, x1] = span(k);
+            if (side < 0 && x0 < edgeS - 0.02 && x1 >= edgeS - 0.03) { const q = { k, s0: x0, s1: edgeS }; if (!nx || q.s0 < nx.s0) nx = q; }
+            if (side > 0 && x1 > edgeS + 0.02 && x0 <= edgeS + 0.03) { const q = { k, s0: edgeS, s1: x1 }; if (!nx || q.s1 > nx.s1) nx = q; }
+          }
+          if (!nx) break;
+          pieces.push(nx); edgeS = side < 0 ? nx.s0 : nx.s1;
+        }
       }
+      if (pieces.length === 1) pieces[0] = { k: best, s0: -hw, s1: hw };  // nothing beyond: keep it whole (reported as extending past its wall)
     }
+    const baseId = 'O' + hashId(o.ref.file + '|' + o.ref.entity);
+    pieces.sort((p, q) => p.s0 - q.s0).forEach((pc, n) => {
+      const { s, e } = pc.k, w = pc.s1 - pc.s0, mid = G.add(o.at, G.mul(ax, (pc.s0 + pc.s1) / 2));
+      const op: Opening = { id: baseId + (pieces.length > 1 ? '-' + (n + 1) : ''), type: o.type, width: w, height, sill: z0 - fl.elevation, area: w * height, t0: G.dot(G.sub(mid, e.a), e.u) - w / 2, source: o.ref, heightSource: o.height !== undefined ? 'drawing' : 'default' };
+      s.openings.push(op);
+      checkOpening(s, op, z0, F);
+      // the other side of a partition gets the same opening
+      if (s.boundary === 'interior' && s.adjacentSpaceId) {
+        const B = spaces.find((x) => x.id === s.adjacentSpaceId)!;
+        const twin = B.surfaces.find((x) => x.physicalId === s.physicalId && x.kind === 'wall');
+        if (twin && twin.edge) {
+          const eb = edges.get(B.id)!.find((x) => x.ring === twin.edge!.ring && x.i === twin.edge!.index)!;
+          twin.openings.push({ ...op, t0: G.dot(G.sub(mid, eb.a), eb.u) - w / 2 });
+        }
+      }
+    });
+    const rooms = [...new Set(pieces.map((pc) => pc.k.A))];
+    if (rooms.length > 1) F({ severity: 'info', code: 'opening-shared', message: `${o.type === 'window' ? 'Window' : 'Door'} ${o.ref.entity} (${o.width.toFixed(2)} m) spans the boundary between ${rooms.map((A) => A.name || A.number).join(' and ')}; its area is divided between them (${pieces.map((pc) => (pc.s1 - pc.s0).toFixed(2)).join(' + ')} m).`, spaceIds: rooms.map((A) => A.id), source: o.ref, resolved: 'auto' });
   }
   if (unplaced) void unplaced;
   for (const A of spaces) for (const s of A.surfaces) s.netArea = Math.max(0, s.grossArea - s.openings.reduce((q, o) => q + o.area, 0));
@@ -426,12 +467,17 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
   // reciprocity of interior partitions: both sides exist and their areas agree
   const phys = new Map<string, Surface[]>();
   for (const A of spaces) for (const s of A.surfaces) if (s.boundary === 'interior') phys.set(s.physicalId, [...(phys.get(s.physicalId) || []), s]);
-  let mism = 0;
+  // rooms found from wall linework sit on the two faces of a wall, so the faces of a partition differ in length by the
+  // wall thickness at its ends: expected, reported as information only when every mismatch is between such rooms
+  let mism = 0, mismDrawn = 0;
+  const detected = (x: Surface) => spaces.find((A) => A.id === x.spaceId)?.source.layer === '(detected)';
   for (const [, l] of phys) {
-    if (l.length !== 2) { mism++; continue; }
-    const [a, b] = l; if (Math.abs(a.grossArea - b.grossArea) > Math.max(0.02, 0.02 * a.grossArea)) mism++;
+    let bad = false;
+    if (l.length !== 2) bad = true;
+    else { const [a, b] = l; bad = Math.abs(a.grossArea - b.grossArea) > Math.max(0.02, 0.02 * a.grossArea); }
+    if (bad) { mism++; if (!l.every(detected)) mismDrawn++; }
   }
-  if (mism) F({ severity: 'warning', code: 'reciprocity', message: `${mism} interior surfaces have no matching surface of the same size on the adjacent room's side (offset partition ends). Building totals use one side.` });
+  if (mism) F({ severity: mismDrawn ? 'warning' : 'info', ...(mismDrawn ? {} : { resolved: 'auto' as const }), code: 'reciprocity', message: `${mism} interior surfaces have no matching surface of the same size on the adjacent room's side (offset partition ends). Building totals use one side.` });
   if (!c.north && ans.north === undefined) F({ severity: 'error', code: 'north-missing', message: 'True north is not identified in the drawings.' });
   else assumptions.push({ id: 'A-north', text: `True north ${north.toFixed(1)}° clockwise from plan up`, source: ans.north !== undefined ? 'user' : 'drawing' });
   if (voidAreas.length) {
@@ -441,10 +487,26 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
   assumptions.push({ id: 'A-conv', text: 'Room areas and wall lengths are measured at the room-side (internal) face of walls. Analytical spaces run from floor level to the floor above (plenum included); air volume uses the clear ceiling height.', source: 'default' });
   assumptions.push({ id: 'A-tol', text: `Tolerances: vertex join ${S.snapTol * 1000} mm, partition thickness ≤ ${S.maxWall} m, parallel ±${S.angleTolDeg}°, curve chords ≤ ${S.arcTol * 1000} mm deviation.`, source: 'default' });
 
+  // findings about one detected room or one opening are shown against that room and that surface in the schedule
+  const spaceByKey = new Map(spaces.map((s) => [s.source.file + '|' + s.source.entity, s]));
+  const surfByOpening = new Map<string, Surface>();
+  for (const s of spaces) for (const sf of s.surfaces) for (const o of sf.openings) surfByOpening.set(o.source.file + '|' + o.source.entity, sf);
+  for (const f of findings) {
+    const sp = f.roomRef ? spaceByKey.get((f.source?.file || '') + '|' + f.roomRef) : undefined;
+    if (sp) { f.spaceIds = [sp.id]; if (!sp.findings.includes(f.id)) sp.findings.push(f.id); }
+    const sf = f.source ? surfByOpening.get(f.source.file + '|' + f.source.entity) : undefined;
+    if (sf) {
+      f.surfaceIds = [sf.id]; f.spaceIds = [...new Set([...(f.spaceIds || []), sf.spaceId])];
+      const owner = spaces.find((x) => x.id === sf.spaceId);
+      if (owner && !owner.findings.includes(f.id)) owner.findings.push(f.id);
+    }
+  }
+
   const project: Project = {
     schema: 'oel-building-model/1', id: 'P' + hashId(c.sources.map((s) => s.file + s.bytes).join('|')), name, createdAt: new Date().toISOString(), units: 'm',
     north: { deg: north, source: ans.north !== undefined ? 'user' : c.north ? 'drawing' : 'unset', ref: c.north?.ref },
     building: { id: 'B01', name, floors, spaces }, findings, assumptions, sources: c.sources, drawing: c.drawing, settings: S,
+    architecture: c.arch, corrections: ans.edits?.length ? { count: ed.applied, firstAt: ans.edits[0].t, lastAt: ans.edits[ans.edits.length - 1].t } : undefined,
   };
   return project;
 

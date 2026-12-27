@@ -6,6 +6,7 @@
 import type { P2, RawImport, RawOpening, RawRoom, SourceRef, LevelMark, DrawingLayer } from './types';
 import { bulgePoints, arcPoints, cleanRing, pointInRing, signedArea, selfIntersects } from './geom';
 import { parseLabel } from './classify';
+import { detectRooms, type PArc, type PIns } from './arch/detect';
 
 type Pair = [number, string];
 interface Ent { type: string; layer: string; handle: string; g: Pair[]; children?: Ent[] }
@@ -142,7 +143,7 @@ function expand(v: { p: P2; b: number }[], closed: boolean, tol: number): P2[] {
 
 export interface DxfResult extends RawImport { unitsStated: boolean; unitName: string; scale: number }
 
-export function readDxf(text: string, file: string, floorKey: string, opts: { arcTol: number; bytes: number; scale?: number }): DxfResult {
+export function readDxf(text: string, file: string, floorKey: string, opts: { arcTol: number; bytes: number; scale?: number; wallPref?: [number, number] }): DxfResult {
   const findings: RawImport['findings'] = [];
   if (text.startsWith('AutoCAD Binary DXF')) throw new Error(`${file}: binary DXF is not read. Save it as ASCII DXF (any release).`);
   const ps = pairs(text);
@@ -158,7 +159,7 @@ export function readDxf(text: string, file: string, floorKey: string, opts: { ar
   if (forced) { scale = opts.scale!; unitName = 'stated by user'; }
 
   // tolerance for arc chords in drawing units (resolved after units are known); first pass assumes mm when unitless
-  const polys: Poly[] = [], texts: Text[] = [], inserts: Ins[] = [], segs: { a: P2; b: P2; ref: string; layer: string }[] = [];
+  const polys: Poly[] = [], texts: Text[] = [], inserts: Ins[] = [], segs: { a: P2; b: P2; ref: string; layer: string }[] = [], arcs: PArc[] = [];
   const walk = (list: Ent[], t: T, path: string, layerOverride: string | null, depth: number, tolDU: number) => {
     for (const e of list) {
       const layer = e.layer === '0' && layerOverride ? layerOverride : e.layer;
@@ -175,6 +176,13 @@ export function readDxf(text: string, file: string, floorKey: string, opts: { ar
         if (a1 <= a0) a1 += 2 * Math.PI;
         const pts = arcPoints(c, r, a0, a1 - a0, tolDU).map((p) => ap(t, p));
         for (let i = 0; i + 1 < pts.length; i++) segs.push({ a: pts[i], b: pts[i + 1], ref, layer });
+        if (e.type === 'ARC') {   // world centre, radius and angles (mirrored inserts reverse the sweep)
+          const det = t[0] * t[3] - t[1] * t[2], w0 = ap(t, [c[0] + r * Math.cos(a0), c[1] + r * Math.sin(a0)]), w1 = ap(t, [c[0] + r * Math.cos(a1), c[1] + r * Math.sin(a1)]), wc = ap(t, c);
+          let b0 = Math.atan2(w0[1] - wc[1], w0[0] - wc[0]), b1 = Math.atan2(w1[1] - wc[1], w1[0] - wc[0]);
+          if (det < 0) [b0, b1] = [b1, b0];
+          if (b1 <= b0) b1 += 2 * Math.PI;
+          arcs.push({ c: wc, r: r * Math.sqrt(Math.abs(det)), a0: b0, a1: b1, layer, ref });
+        }
         if (e.type === 'CIRCLE') polys.push({ pts: pts.slice(0, -1), closed: true, layer, handle: e.handle, path });
       } else if (e.type === 'TEXT' || e.type === 'MTEXT' || e.type === 'ATTRIB') {
         const align = e.type === 'TEXT' && (num(e.g, 72) || num(e.g, 73));
@@ -204,6 +212,13 @@ export function readDxf(text: string, file: string, floorKey: string, opts: { ar
     else { scale = 0.001; unitName = 'millimetres (assumed)'; }
     findings.push({ severity: 'warning', code: 'units-inferred', message: `${file}: drawing units are not stated ($INSUNITS). Room sizes indicate ${unitName.replace(/ \(.*/, '')}.`, source: { file, entity: 'HEADER' } });
   }
+  if (!unitsStated && !forced && !roomPolys.length && segs.length) {
+    // no room outlines to judge units by: the drawing extent decides (a plan is metres to a few hundred metres across)
+    const xs = segs.flatMap((q) => [q.a[0], q.b[0]]), ys = segs.flatMap((q) => [q.a[1], q.b[1]]);
+    const E = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+    if (E < 600) { scale = 1; unitName = 'metres (inferred)'; } else { scale = 0.001; unitName = 'millimetres (inferred)'; }
+    const f0 = findings.find((x) => x.code === 'units-inferred'); if (f0) f0.message = `${file}: drawing units are not stated ($INSUNITS). The drawing extent indicates ${unitName.replace(/ \(.*/, '')}.`;
+  }
   const S = (p: P2): P2 => [p[0] * scale, p[1] * scale];
 
   const rooms: RawRoom[] = [];
@@ -227,9 +242,25 @@ export function readDxf(text: string, file: string, floorKey: string, opts: { ar
     }
   }
 
+  // ---- no room outlines: detect rooms from walls, openings and labels ----
+  let detected: ReturnType<typeof detectRooms> | null = null;
+  if (!rooms.length && segs.length && !/(section|elevation|\bsect\b|\belev\b)/i.test(file)) {
+    const T = (p: P2): P2 => [p[0] * scale, p[1] * scale];
+    const ins: PIns[] = inserts.map((i) => { const bb = i.block ? blockBBox(i.block, blk) : null; return { name: i.name, layer: i.layer, ref: i.handle, box: bb ? ([[bb[0], bb[1]], [bb[2], bb[1]], [bb[2], bb[3]], [bb[0], bb[3]]] as P2[]).map((p) => T(ap(i.t, p))) : undefined }; });
+    detected = detectRooms({
+      segs: segs.map((q) => ({ a: T(q.a), b: T(q.b), ref: q.ref, layer: q.layer })),
+      polys: polys.map((p) => ({ pts: p.pts.map(T), closed: p.closed, layer: p.layer, ref: (p.path || '') + p.handle })),
+      arcs: arcs.map((a) => ({ ...a, c: T(a.c), r: a.r * scale })),
+      texts: texts.map((t) => ({ at: T(t.at), text: t.text, h: t.h * scale, layer: t.layer, ref: t.handle })), inserts: ins,
+    }, file, floorKey, { pref: opts.wallPref || [0.05, 0.6], arcTol: opts.arcTol, units: unitName });
+    if (detected.rooms.length || detected.arch.layers.some((l) => l.role === 'wall')) findings.push(...detected.findings);
+    rooms.push(...detected.rooms);
+  }
+
   // ---- labels ----
   const labelTexts = texts.filter((t) => t.text && !/^(dim|grid|title)/i.test(t.layer));
   for (const r of rooms) {
+    if (r.labels) continue;   // detected rooms: named by the detector
     const own = labelTexts.filter((t) => pointInRing(S(t.at), r.ring));
     // a text belongs to the smallest room containing it
     const mine = own.filter((t) => !rooms.some((o) => o !== r && Math.abs(signedArea(o.ring)) < Math.abs(signedArea(r.ring)) && pointInRing(S(t.at), o.ring)));
@@ -281,6 +312,13 @@ export function readDxf(text: string, file: string, floorKey: string, opts: { ar
     openings.push({ ref: { file, entity: p.handle, layer: p.layer }, floorKey, type: isWin ? 'window' : 'door', at: [(q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2], dir: d, width: Math.max(e1, e2) });
   }
 
+  // detected openings replace block-based ones at the same place (a door block in a detected gap is that gap)
+  if (detected) {
+    const det = detected.openings;
+    const keep = openings.filter((op) => !det.some((d) => Math.hypot(d.at[0] - op.at[0], d.at[1] - op.at[1]) < Math.max(0.4, d.width / 2)));
+    openings.length = 0; openings.push(...det, ...keep);
+  }
+
   // ---- north ----
   let north: RawImport['north'];
   const na = inserts.find((i) => NORTH.test(i.name));
@@ -308,6 +346,7 @@ export function readDxf(text: string, file: string, floorKey: string, opts: { ar
   return {
     floors: [], rooms, openings, north, levelMarks, findings, drawing: role === 'plan' ? [drawing] : [],
     sources: [{ file, kind: 'DXF', role, bytes: opts.bytes }], unitsStated, unitName, scale,
+    arch: detected && detected.rooms.length ? [detected.arch] : undefined, maxWallHint: detected?.rooms.length ? detected.maxWall : undefined,
   };
 }
 

@@ -1,0 +1,38 @@
+{
+  "file": "BFP-TP-03-clean.dxf",
+  "method": "Manual take-off as for BFP-TP-01. Room areas from size tags. Front entrance: double door (two 36\" leaves).",
+  "unit": "in",
+  "rooms": [
+    { "name": "VESTIBULE", "area_sf": 44.3333, "ext": { "W": 84, "S": 76 } },
+    { "name": "QUEUE", "area_sf": 54.8889, "ext": { "W": 104 } },
+    { "name": "DINING ROOM", "area_sf": 384, "ext": { "S": 288 } },
+    { "name": "SERVICE COUNTER", "area_sf": 192, "ext": { "S": 144, "E": 192 } },
+    { "name": "RESTROOM", "area_sf": 48.5556, "ext": { "W": 92 } },
+    { "name": "DRY STORAGE", "area_sf": 92, "ext": { "W": 92, "N": 144 } },
+    { "name": "OFFICE", "area_sf": 40.8889, "ext": {} },
+    { "name": "SERVICE CORRIDOR", "area_sf": 62.6667, "ext": { "N": 48 } },
+    { "name": "KITCHEN", "area_sf": 298.4444, "ext": { "E": 136 } },
+    { "name": "WALK-IN COOLER", "area_sf": 24, "ext": { "N": 72 } },
+    { "name": "FREEZER", "area_sf": 24, "ext": { "N": 72 } },
+    { "name": "DISH", "area_sf": 54.6667, "ext": { "N": 164, "E": 48 } }
+  ],
+  "outdoor": [],
+  "openings": [
+    { "type": "window", "at": [168, 3], "width": 96 }, { "type": "window", "at": [312, 3], "width": 72 }, { "type": "window", "at": [444, 3], "width": 72 },
+    { "type": "window", "at": [3, 144], "width": 60 }, { "type": "window", "at": [525, 96], "width": 72 },
+    { "type": "door", "at": [43.25, 3], "width": 72, "external": true }, { "type": "door", "at": [177.625, 393], "width": 36, "external": true },
+    { "type": "door", "at": [525, 264], "width": 36, "external": true },
+    { "type": "door", "at": [43.25, 92], "width": 36 }, { "type": "door", "at": [43.25, 200], "width": 36 }, { "type": "door", "at": [432, 200], "width": 36 },
+    { "type": "door", "at": [240, 340], "width": 36 }, { "type": "door", "at": [318, 340], "width": 36 }, { "type": "door", "at": [84, 48], "width": 36 },
+    { "type": "door", "at": [152, 240], "width": 32 }, { "type": "door", "at": [152, 336], "width": 36 }, { "type": "door", "at": [204, 264], "width": 36 },
+    { "type": "opening", "at": [432, 340], "width": 48 }, { "type": "opening", "at": [84, 144], "width": 96 },
+    { "type": "opening", "at": [376, 48], "width": 72 }, { "type": "opening", "at": [376, 156], "width": 48 }
+  ],
+  "adjacent": [
+    ["VESTIBULE", "QUEUE"], ["VESTIBULE", "DINING ROOM"], ["QUEUE", "DINING ROOM"], ["QUEUE", "RESTROOM"], ["RESTROOM", "OFFICE"], ["RESTROOM", "DRY STORAGE"],
+    ["OFFICE", "DRY STORAGE"], ["OFFICE", "SERVICE CORRIDOR"], ["DRY STORAGE", "SERVICE CORRIDOR"], ["SERVICE CORRIDOR", "KITCHEN"], ["SERVICE CORRIDOR", "WALK-IN COOLER"],
+    ["KITCHEN", "WALK-IN COOLER"], ["KITCHEN", "FREEZER"], ["KITCHEN", "DISH"], ["WALK-IN COOLER", "FREEZER"], ["FREEZER", "DISH"], ["DINING ROOM", "OFFICE"],
+    ["DINING ROOM", "SERVICE CORRIDOR"], ["DINING ROOM", "KITCHEN"], ["SERVICE COUNTER", "KITCHEN"], ["DINING ROOM", "SERVICE COUNTER"]
+  ],
+  "corrections": []
+}

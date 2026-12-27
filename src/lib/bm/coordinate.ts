@@ -31,6 +31,8 @@ export function coordinate(parts: RawImport[]): Coordinated {
   for (const p of parts) {
     out.floors.push(...p.floors); out.rooms.push(...p.rooms); out.openings.push(...p.openings); out.levelMarks.push(...p.levelMarks);
     out.findings.push(...p.findings); out.drawing.push(...p.drawing); out.sources.push(...p.sources);
+    if (p.arch) (out.arch ||= []).push(...p.arch);
+    if (p.maxWallHint) out.maxWallHint = Math.max(out.maxWallHint || 0, p.maxWallHint);
     if (p.north && !out.north) out.north = p.north;
     else if (p.north && out.north && Math.abs(p.north.deg - out.north.deg) > 0.5)
       out.findings.push({ severity: 'warning', code: 'north-conflict', message: `North differs between ${out.north.ref.file} (${out.north.deg.toFixed(1)}°) and ${p.north.ref.file} (${p.north.deg.toFixed(1)}°). The first is used.`, source: p.north.ref });
@@ -47,7 +49,8 @@ export function coordinate(parts: RawImport[]): Coordinated {
   if (unnamed.length) {
     const base = Math.max(-1, ...out.floors.filter((f) => f.order !== undefined && f.order < 1000).map((f) => f.order!));
     unnamed.forEach((f, i) => { f.order = base + 1 + i; });
-    out.findings.push({ severity: 'warning', code: 'floor-order', message: `Floor level could not be read from ${unnamed.map((f) => f.file).join(', ')}; ordered by upload sequence. Rename the file (e.g. "First floor.dxf") if this is wrong.` });
+    // one floor only: there is no order to get wrong
+    if (out.floors.length > 1) out.findings.push({ severity: 'warning', code: 'floor-order', message: `Floor level could not be read from ${unnamed.map((f) => f.file).join(', ')}; ordered by upload sequence. Rename the file (e.g. "First floor.dxf") if this is wrong.` });
   }
   out.floors.sort((a, b) => (a.order! - b.order!) || ((a.elevation ?? 0) - (b.elevation ?? 0)));
   const dupe = out.floors.find((f, i) => i && f.order === out.floors[i - 1].order && f.elevation === undefined);

@@ -91,7 +91,8 @@ export interface Building { id: string; name: string; floors: Floor[]; spaces: S
 export type Severity = 'error' | 'warning' | 'info';
 export interface Finding {
   id: string; severity: Severity; code: string; message: string;
-  spaceIds?: string[]; source?: SourceRef; resolved?: 'auto' | 'user';
+  spaceIds?: string[]; surfaceIds?: string[]; source?: SourceRef; resolved?: 'auto' | 'user';
+  roomRef?: string;      // importer finding about one detected room (raw room entity), attached to its space by the engine
 }
 
 export interface Assumption { id: string; text: string; source: 'user' | 'default' | 'drawing' }
@@ -109,6 +110,8 @@ export interface Project {
   assumptions: Assumption[];
   sources: { file: string; kind: string; role: string; bytes: number }[];
   drawing: DrawingLayer[];
+  architecture?: ArchFloor[];   // architectural geometry as found in the drawing, kept apart from the thermal model
+  corrections?: { count: number; firstAt?: number; lastAt?: number };
   settings: Settings;
 }
 
@@ -120,10 +123,11 @@ export interface Settings {
   arcTol: number;        // chord error for curves, m
   windowHeight: number; windowSill: number; doorHeight: number;
   topFloorParapet: number; // roof allowance above the top floor clear ceiling when no floor-to-floor is given
+  wallPref: [number, number]; // preferred wall thickness range for detection (m): a preference, not a limit
 }
 export const DEFAULT_SETTINGS: Settings = {
   snapTol: 0.02, maxWall: 0.75, angleTolDeg: 2, minSegment: 0.05, arcTol: 0.01,
-  windowHeight: 1.5, windowSill: 0.9, doorHeight: 2.1, topFloorParapet: 0,
+  windowHeight: 1.5, windowSill: 0.9, doorHeight: 2.1, topFloorParapet: 0, wallPref: [0.05, 0.6],
 };
 
 // Original drawing linework per floor for the comparison view (plan coordinates, m).
@@ -141,10 +145,14 @@ export interface RawRoom {
   number?: string; name?: string; labelRef?: SourceRef;
   z0?: number; top?: Top; clearHeight?: number;
   hint?: string; // importer note (e.g. "approximated from mesh")
+  labels?: RoomLabel[];  // texts found inside a detected room (names and size tags), used again after corrections
+  nominal?: { area: number; text: string; ref: string };  // stated size tag (e.g. 16'-0" x 12'-0")
 }
+export interface RoomLabel { text: string; at: P2; ref: string; kind: 'name' | 'size' }
 export interface RawOpening {
   ref: SourceRef; floorKey: string; type: 'window' | 'door';
   at: P2; dir?: P2; width: number; height?: number; sill?: number;
+  note?: string;
 }
 export interface LevelMark { name: string; elevation: number; ref: SourceRef }
 export interface RawImport {
@@ -154,4 +162,22 @@ export interface RawImport {
   findings: Omit<Finding, 'id'>[];
   drawing: DrawingLayer[];
   sources: { file: string; kind: string; role: string; bytes: number }[];
+  arch?: ArchFloor[];
+  maxWallHint?: number;  // thickest wall found by detection (m): partition matching uses at least this
+}
+
+// ------- architectural geometry (detected from drawings without room boundaries) -------
+export type LayerRole = 'wall' | 'glazing' | 'door' | 'column' | 'annotation' | 'furniture' | 'other';
+export interface ArchLayer { name: string; role: LayerRole; basis: 'name' | 'geometry' | 'none'; length: number; pairShare: number }
+export interface ArchBody { id: string; kind: 'wall' | 'column' | 'closure'; ring: P2[]; thickness?: number; layer: string; refs: string[] }
+export interface ArchOpening {
+  id: string; type: 'window' | 'door' | 'opening'; a: P2; b: P2;   // a, b: centres of the two jambs
+  width: number; thickness: number; closed: boolean; symbols: string[]; basis: string;
+}
+export interface ArchRoom { id: string; ring: P2[]; holes: P2[][]; labels: RoomLabel[]; columns: P2[][] }
+export interface ArchFloor {
+  floorKey: string; file: string; units: string;
+  layers: ArchLayer[]; thicknesses: { t: number; share: number }[];
+  bodies: ArchBody[]; openings: ArchOpening[]; rooms: ArchRoom[];
+  outside: RoomLabel[];   // names that are in no enclosed region (outdoor areas or open boundaries)
 }

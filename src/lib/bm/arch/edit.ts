@@ -1,0 +1,83 @@
+// Geometry corrections made on the drawing overlay. Stored as a list (with times) in the answers and replayed on every
+// build, so every quantity of every affected room, surface and the building totals recalculates from the corrected
+// outlines. Rooms are addressed by their source key (file|entity); split pieces get key~1, key~2 …
+import type { P2, RawRoom, RawImport } from '../types';
+import * as G from '../geom';
+import { nameRoom, roomFindings } from './detect';
+
+export type Edit = { t: number } & (
+  | { op: 'move'; room: string; ring: number; i: number; to: P2 }
+  | { op: 'insert'; room: string; ring: number; i: number; at: P2 }   // new vertex after index i
+  | { op: 'remove'; room: string; ring: number; i: number }
+  | { op: 'split'; room: string; a: P2; b: P2 }
+  | { op: 'merge'; rooms: [string, string] }
+  | { op: 'delete'; room: string }
+);
+export const roomKey = (r: { ref: { file: string; entity: string } }) => r.ref.file + '|' + r.ref.entity;
+
+export interface EditResult { rooms: RawRoom[]; findings: RawImport['findings']; applied: number; skipped: string[]; touched: Set<string> }
+
+export function applyEdits(input: RawRoom[], edits: Edit[] | undefined): EditResult {
+  const findings: RawImport['findings'] = [], skipped: string[] = [];
+  if (!edits?.length) return { rooms: input, findings, applied: 0, skipped, touched: new Set() };
+  let rooms = input.map((r) => ({ ...r, ring: r.ring.map((p) => [p[0], p[1]] as P2), holes: (r.holes || []).map((h) => h.map((p) => [p[0], p[1]] as P2)) }));
+  const touched = new Set<string>();
+  const find = (k: string) => rooms.find((r) => roomKey(r) === k);
+  const ringOf = (r: RawRoom, k: number) => (k === 0 ? r.ring : r.holes![k - 1]);
+  const setRing = (r: RawRoom, k: number, v: P2[]) => { if (k === 0) r.ring = v; else r.holes![k - 1] = v; };
+  let applied = 0;
+  for (const e of edits) {
+    const fail = (why: string) => skipped.push(`${e.op}: ${why}`);
+    if (e.op === 'move' || e.op === 'insert' || e.op === 'remove') {
+      const r = find(e.room); if (!r) { fail('room not found'); continue; }
+      const ring = ringOf(r, e.ring); if (!ring || e.i < 0 || e.i >= ring.length) { fail('vertex not found'); continue; }
+      const next = ring.map((p) => [p[0], p[1]] as P2);
+      if (e.op === 'move') next[e.i] = [e.to[0], e.to[1]];
+      else if (e.op === 'insert') next.splice(e.i + 1, 0, [e.at[0], e.at[1]]);
+      else { if (next.length <= 3) { fail('a room needs three vertices'); continue; } next.splice(e.i, 1); }
+      if (G.selfIntersects(next)) { fail('the outline would cross itself'); continue; }
+      setRing(r, e.ring, next); touched.add(roomKey(r)); applied++;
+    } else if (e.op === 'split') {
+      const r = find(e.room); if (!r) { fail('room not found'); continue; }
+      const pieces = splitRoom(r, e.a, e.b);
+      if (pieces.length < 2) { fail('the line does not cut the room in two'); continue; }
+      const k = roomKey(r);
+      const made = pieces.map((rs, i) => ({ ...r, ref: { ...r.ref, entity: r.ref.entity + '~' + (i + 1) }, ring: rs[0], holes: rs.slice(1),
+        labels: (r.labels || []).filter((l) => G.pointInRings(l.at, rs)) }));
+      rooms = rooms.flatMap((x) => (roomKey(x) === k ? made : [x]));
+      made.forEach((m) => touched.add(roomKey(m))); applied++;
+    } else if (e.op === 'merge') {
+      const a = find(e.rooms[0]), b = find(e.rooms[1]); if (!a || !b || a === b) { fail('rooms not found'); continue; }
+      const u = G.mpRings(G.mpUnion([G.mpFromRings([a.ring, ...(a.holes || [])]), G.mpFromRings([b.ring, ...(b.holes || [])])]));
+      if (u.length !== 1) { fail('the rooms do not touch'); continue; }
+      a.ring = G.cleanRing(u[0][0], 1e-4); a.holes = u[0].slice(1).map((h) => G.cleanRing(h, 1e-4, false));
+      a.labels = [...(a.labels || []), ...(b.labels || [])];
+      rooms = rooms.filter((x) => x !== b); touched.add(roomKey(a)); applied++;
+    } else if (e.op === 'delete') {
+      const r = find(e.room); if (!r) { fail('room not found'); continue; }
+      rooms = rooms.filter((x) => x !== r); applied++;
+    }
+  }
+  for (const r of rooms) if (touched.has(roomKey(r))) {
+    if (r.labels) { nameRoom(r); roomFindings(r, findings, r.ref.file); }
+    r.hint = undefined;
+  }
+  if (skipped.length) findings.push({ severity: 'warning', code: 'edit-skipped', message: `${skipped.length} correction${skipped.length > 1 ? 's' : ''} could not be applied: ${skipped.slice(0, 3).join('; ')}.` });
+  return { rooms, findings, applied, skipped, touched };
+}
+
+// cut along the drawn segment (extended 0.5 m at both ends to reach the walls): the room part on the left of the line
+// within the segment's span, and the rest
+export function splitRoom(r: RawRoom, a: P2, b: P2): P2[][][] {
+  const L = G.dist(a, b); if (L < 0.05) return [];
+  const u = G.unit(G.sub(b, a)), n: P2 = [-u[1], u[0]], ext = 0.5;
+  const rs = [r.ring, ...(r.holes || [])];
+  const xs = rs.flat().map((p) => p[0]), ys = rs.flat().map((p) => p[1]);
+  const D = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) + 1;
+  const a0 = G.sub(a, G.mul(u, ext)), b0 = G.add(b, G.mul(u, ext));
+  const left: P2[] = [a0, b0, G.add(b0, G.mul(n, D)), G.add(a0, G.mul(n, D))];
+  const room = G.mpFromRings(rs);
+  const A = G.mpRings(G.mpIntersect(room, G.mpFromRings([left]))), B = G.mpRings(G.mpDiff(room, G.mpFromRings([left])));
+  const keep = [...A, ...B].filter((p) => G.ringsArea(p) > 0.05).map((p) => [G.cleanRing(p[0], 1e-4), ...p.slice(1).map((h) => G.cleanRing(h, 1e-4, false))]);
+  return keep;
+}

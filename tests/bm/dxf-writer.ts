@@ -2,7 +2,7 @@
 type P = [number, number];
 export interface DxfRoom { pts: P[]; bulges?: number[]; label: string[]; layer?: string }
 export interface DxfIns { block: string; at: P; rot?: number; sx?: number; attrs?: Record<string, string>; layer?: string }
-export interface DxfDoc { units?: number; rooms: DxfRoom[]; inserts?: DxfIns[]; texts?: { at: P; text: string; layer?: string }[]; lines?: [P, P, string][]; blocks?: { name: string; ents: string[] }[] }
+export interface DxfDoc { units?: number; rooms: DxfRoom[]; inserts?: DxfIns[]; texts?: { at: P; text: string; layer?: string }[]; lines?: [P, P, string][]; raw?: string[]; blocks?: { name: string; ents: string[] }[] }
 
 let h = 0x100;
 const H = () => (h++).toString(16).toUpperCase();
@@ -39,6 +39,7 @@ export function dxf(doc: DxfDoc): string {
   }
   for (const t of doc.texts || []) s += text(t.at, t.text, t.layer || 'A-ANNO-LEVL');
   for (const [a, b, l] of doc.lines || []) s += line(a, b, l);
+  for (const r of doc.raw || []) s += r;
   return s + g(0, 'ENDSEC') + g(0, 'EOF');
 }
 

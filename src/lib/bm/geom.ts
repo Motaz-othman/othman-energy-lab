@@ -105,9 +105,18 @@ type Ring = [number, number][]; type Poly = Ring[]; export type MP = Poly[];
 const closeRing = (r: P2[]): Ring => { const o = r.map((p) => [p[0], p[1]] as [number, number]); o.push([r[0][0], r[0][1]]); return o; };
 export const toPoly = (rings: P2[][]): Poly => rings.map(closeRing);
 export const mpFromRings = (rings: P2[][]): MP => [toPoly(rings)];
-export function mpUnion(list: MP[]): MP { const l = list.filter((m) => m.length); if (!l.length) return []; return l.length === 1 ? l[0] : pc.union(l[0] as any, ...(l.slice(1) as any)) as MP; }
-export const mpIntersect = (a: MP, b: MP): MP => (a.length && b.length ? (pc.intersection(a as any, b as any) as MP) : []);
-export const mpDiff = (a: MP, b: MP): MP => (!a.length ? [] : !b.length ? a : (pc.difference(a as any, b as any) as MP));
+// polygon-clipping can fail on nearly coincident vertices (curved chords meeting straight faces): retry on coordinates
+// rounded to 0.01 mm, then 0.1 mm, before giving up
+const roundMP = (m: MP, q: number): MP => m.map((pl) => pl.map((r) => r.map(([x, y]) => [Math.round(x / q) * q, Math.round(y / q) * q] as [number, number])));
+function robust(op: (l: MP[]) => MP, l: MP[]): MP {
+  try { return op(l); } catch (e) {
+    for (const q of [1e-5, 1e-4]) { try { return op(l.map((m) => roundMP(m, q))); } catch { /* next grid */ } }
+    throw e;
+  }
+}
+export function mpUnion(list: MP[]): MP { const l = list.filter((m) => m.length); if (!l.length) return []; return l.length === 1 ? l[0] : robust((x) => pc.union(x[0] as any, ...(x.slice(1) as any)) as MP, l); }
+export const mpIntersect = (a: MP, b: MP): MP => (a.length && b.length ? robust((x) => pc.intersection(x[0] as any, x[1] as any) as MP, [a, b]) : []);
+export const mpDiff = (a: MP, b: MP): MP => (!a.length ? [] : !b.length ? a : robust((x) => pc.difference(x[0] as any, x[1] as any) as MP, [a, b]));
 // open rings (without the repeated closing point), outer CCW, holes CW
 export function mpRings(m: MP): P2[][][] {
   return m.map((poly) => poly.map((r, i) => cleanRing(r.slice(0, -1) as P2[], 1e-6, i === 0)));

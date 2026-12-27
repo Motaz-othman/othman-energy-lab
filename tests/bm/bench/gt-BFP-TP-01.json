@@ -1,0 +1,63 @@
+{
+  "file": "BFP-TP-01-clean.dxf",
+  "method": "Manual take-off. Room areas from the architect's size tags (LIVING: 16'-0\" x 12'-0\" less the 4'-0\" canted corner stated in the note). External wall lengths: room-side face per room from the tagged dimensions and the sides that face outdoors (partition ends excluded, openings included). Openings: glazing-line extents, door swing radii and jamb marks listed from the DXF; positions are opening centres. Adjacency read from the plan. Plan north is up (no north arrow); north = 0 for both model and truth.",
+  "unit": "in",
+  "rooms": [
+    { "name": "LIVING", "area_sf": 184, "ext": { "W": 96, "S": 144, "SW": 67.882 } },
+    { "name": "ENTRY", "area_sf": 60, "ext": { "S": 60 } },
+    { "name": "DINING", "area_sf": 144, "ext": { "S": 144 } },
+    { "name": "PANTRY", "area_sf": 36, "ext": { "S": 36 } },
+    { "name": "KITCHEN", "area_sf": 116, "ext": { "S": 116, "E": 144 } },
+    { "name": "POWDER", "area_sf": 24, "ext": { "W": 48 } },
+    { "name": "COAT CLOSET", "area_sf": 21.3333, "ext": {} },
+    { "name": "SUITE VESTIBULE", "area_sf": 16, "ext": {} },
+    { "name": "HALL SPUR", "area_sf": 30, "ext": {} },
+    { "name": "PRIMARY BEDROOM", "area_sf": 192, "ext": { "W": 144 } },
+    { "name": "WALK-IN CLOSET", "area_sf": 48, "ext": { "N": 96, "W": 72 } },
+    { "name": "BATH 1", "area_sf": 46, "ext": { "N": 92 } },
+    { "name": "HALL", "area_sf": 96, "ext": {} },
+    { "name": "BATH 2", "area_sf": 36, "ext": {} },
+    { "name": "UTILITY", "area_sf": 48, "ext": {} },
+    { "name": "STORAGE", "area_sf": 12, "ext": {} },
+    { "name": "MUDROOM", "area_sf": 50, "ext": { "E": 72 } },
+    { "name": "BEDROOM 3", "area_sf": 108, "ext": { "N": 108 } },
+    { "name": "STUDY", "area_sf": 96, "ext": { "N": 96 } },
+    { "name": "BEDROOM 2", "area_sf": 156, "ext": { "N": 156, "E": 144 } },
+    { "name": "CLOSET 2", "area_sf": 26.6667, "ext": { "E": 48 } }
+  ],
+  "outdoor": ["COVERED PATIO"],
+  "openings": [
+    { "type": "window", "at": [150, 429], "width": 24 }, { "type": "window", "at": [252, 429], "width": 48 },
+    { "type": "window", "at": [360, 429], "width": 36 }, { "type": "window", "at": [480, 429], "width": 60 },
+    { "type": "window", "at": [96, 3], "width": 72 }, { "type": "window", "at": [207.75, 3], "width": 10 },
+    { "type": "window", "at": [255.75, 3], "width": 10 }, { "type": "window", "at": [336, 3], "width": 72 },
+    { "type": "window", "at": [510, 3], "width": 48 },
+    { "type": "window", "at": [3, 78], "width": 48 }, { "type": "window", "at": [3, 276], "width": 72 }, { "type": "window", "at": [3, 390], "width": 24 },
+    { "type": "window", "at": [573, 218], "width": 12 }, { "type": "window", "at": [573, 354], "width": 48 },
+    { "type": "door", "at": [231.625, 3], "width": 36, "external": true }, { "type": "door", "at": [573, 192], "width": 36, "external": true },
+    { "type": "door", "at": [573, 78], "width": 96, "external": true, "note": "multi-slide door, drawn as jamb marks with a text note only" },
+    { "type": "door", "at": [546, 152], "width": 32 }, { "type": "door", "at": [174, 204], "width": 32 }, { "type": "door", "at": [300, 228], "width": 32 },
+    { "type": "door", "at": [378, 228], "width": 32 }, { "type": "door", "at": [454, 228], "width": 24 }, { "type": "door", "at": [489, 228], "width": 32 },
+    { "type": "door", "at": [252, 280], "width": 32 }, { "type": "door", "at": [360, 280], "width": 32 }, { "type": "door", "at": [444, 280], "width": 32 },
+    { "type": "door", "at": [54, 352], "width": 32 }, { "type": "door", "at": [150, 352], "width": 32 }, { "type": "door", "at": [200, 177.625], "width": 32 },
+    { "type": "door", "at": [412, 48], "width": 30 }, { "type": "door", "at": [452, 48], "width": 32 }, { "type": "door", "at": [43, 152], "width": 30, "note": "sliding leaves" },
+    { "type": "opening", "at": [114, 152], "width": 48 }, { "type": "opening", "at": [231.625, 152], "width": 48 },
+    { "type": "opening", "at": [231.625, 228], "width": 48 }, { "type": "opening", "at": [528, 280], "width": 48 },
+    { "type": "opening", "at": [200, 72], "width": 96 }, { "type": "opening", "at": [264, 72], "width": 96 }
+  ],
+  "adjacent": [
+    ["WALK-IN CLOSET", "BATH 1"], ["WALK-IN CLOSET", "PRIMARY BEDROOM"], ["BATH 1", "PRIMARY BEDROOM"], ["BATH 1", "BEDROOM 3"],
+    ["BEDROOM 3", "STUDY"], ["STUDY", "BEDROOM 2"], ["BEDROOM 3", "HALL"], ["STUDY", "HALL"], ["BEDROOM 2", "HALL"], ["BEDROOM 2", "CLOSET 2"],
+    ["PRIMARY BEDROOM", "BEDROOM 3"], ["PRIMARY BEDROOM", "HALL"], ["PRIMARY BEDROOM", "HALL SPUR"], ["PRIMARY BEDROOM", "POWDER"],
+    ["PRIMARY BEDROOM", "COAT CLOSET"], ["PRIMARY BEDROOM", "SUITE VESTIBULE"],
+    ["HALL", "HALL SPUR"], ["HALL", "BATH 2"], ["HALL", "UTILITY"], ["HALL", "STORAGE"], ["HALL", "MUDROOM"], ["CLOSET 2", "MUDROOM"], ["HALL", "CLOSET 2"],
+    ["POWDER", "COAT CLOSET"], ["COAT CLOSET", "SUITE VESTIBULE"], ["SUITE VESTIBULE", "HALL SPUR"], ["HALL SPUR", "BATH 2"], ["BATH 2", "UTILITY"],
+    ["UTILITY", "STORAGE"], ["STORAGE", "MUDROOM"],
+    ["LIVING", "POWDER"], ["LIVING", "COAT CLOSET"], ["LIVING", "SUITE VESTIBULE"], ["ENTRY", "HALL SPUR"], ["DINING", "BATH 2"], ["DINING", "UTILITY"],
+    ["PANTRY", "UTILITY"], ["PANTRY", "STORAGE"], ["KITCHEN", "STORAGE"], ["KITCHEN", "MUDROOM"], ["LIVING", "ENTRY"], ["ENTRY", "DINING"],
+    ["DINING", "PANTRY"], ["PANTRY", "KITCHEN"]
+  ],
+  "corrections": [
+    { "op": "split", "in": [346, 248.75], "a": [490, 226], "b": [490, 282], "why": "HALL and CLOSET 2 have no wall between them in the drawing; the size tags define CLOSET 2 as the east 6'-8\" of the hall." }
+  ]
+}

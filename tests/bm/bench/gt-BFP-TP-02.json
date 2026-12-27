@@ -1,0 +1,23 @@
+{
+  "file": "BFP-TP-02-clean.dxf",
+  "method": "Manual take-off as for BFP-TP-01. Room areas from size tags; SHOP FLOOR 30'-0\" x 29'-0\". The 12'-0\" receiving door is drawn as a gap with jamb marks and a text note.",
+  "unit": "in",
+  "rooms": [
+    { "name": "RESTROOM", "area_sf": 48, "ext": { "W": 72, "S": 96 } },
+    { "name": "TOOL CRIB", "area_sf": 58.6667, "ext": { "W": 88 } },
+    { "name": "CAD CLASSROOM", "area_sf": 120, "ext": { "W": 180, "N": 96 } },
+    { "name": "SHOP FLOOR", "area_sf": 870, "ext": { "N": 360, "E": 348, "S": 360 } }
+  ],
+  "outdoor": [],
+  "openings": [
+    { "type": "window", "at": [240, 357], "width": 96 }, { "type": "window", "at": [384, 357], "width": 72 },
+    { "type": "window", "at": [216, 3], "width": 48 }, { "type": "window", "at": [3, 264], "width": 60 },
+    { "type": "window", "at": [477, 180], "width": 72 }, { "type": "window", "at": [477, 300], "width": 72 },
+    { "type": "window", "at": [108, 294], "width": 72, "note": "interior window, CAD classroom to shop floor" },
+    { "type": "door", "at": [144, 3], "width": 36, "external": true }, { "type": "door", "at": [48, 357], "width": 36, "external": true },
+    { "type": "door", "at": [360, 3], "width": 144, "external": true, "note": "receiving door, gap with jamb marks and text note only" },
+    { "type": "door", "at": [108, 42], "width": 36 }, { "type": "door", "at": [108, 126], "width": 36 }, { "type": "door", "at": [108, 210], "width": 36 }
+  ],
+  "adjacent": [["RESTROOM", "TOOL CRIB"], ["TOOL CRIB", "CAD CLASSROOM"], ["RESTROOM", "SHOP FLOOR"], ["TOOL CRIB", "SHOP FLOOR"], ["CAD CLASSROOM", "SHOP FLOOR"]],
+  "corrections": []
+}
