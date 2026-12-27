@@ -474,6 +474,7 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     rooms.push({ id: 'R' + Math.round(c[0] * 100).toString(36) + '_' + Math.round(c[1] * 100).toString(36), ring: G.cleanRing(h.ring, 1e-4), holes, labels, columns });
   });
   if (slivers) findings.push({ severity: 'info', code: 'slivers', message: `${slivers} enclosed spaces without a name: under 1.5 m² (cavities between walls, small ducts) and unnamed long strips (ramp or route lines) were not modelled as rooms.`, source: src('-'), resolved: 'auto' });
+  const tags = roomTags();
   const outside: RoomLabel[] = labelText.filter((t) => isName(t) && !rooms.some((r) => G.pointInRing(t.at, r.ring))).map((t) => ({ text: t.text.trim(), at: t.at, ref: t.ref, kind: 'name' }));
 
   // ---------- importer output ----------
@@ -504,9 +505,23 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
   for (const t of outside) findings.push({ severity: 'warning', code: 'label-outside', message: `"${t.text}" is not inside an enclosed room: an outdoor area, or a room whose walls do not close.`, source: src(t.ref) });
   if (!rooms.length) findings.push({ severity: 'error', code: 'no-rooms', message: `${file}: walls were found but they enclose no rooms.`, source: src('-') });
 
-  const arch: ArchFloor = { floorKey, file, units: o.units, layers, thicknesses: modes, bodies, openings, rooms, outside };
+  const arch: ArchFloor = { floorKey, file, units: o.units, layers, thicknesses: modes, bodies, openings, rooms, outside, tags };
   return { rooms: rawRooms, openings: rawOpenings, arch, findings, maxWall: tMax };
 
+  // room-number tags: a text on the name layers that is a room number, or a label whose first line is one; the same number
+  // written twice close together (tag and plain text) counts once
+  function roomTags(): RoomLabel[] {
+    const NUMLINE = /^(?:[A-Z]{0,3}[-.]?)?\d{1,4}(?:[-.]\d{1,3})?[A-Z]?$/i;
+    const out: RoomLabel[] = [];
+    for (const t of P.texts) {
+      if (!t.text || (nameLayerExists ? !NAME_LAYER.test(t.layer) : role(t.layer) === 'annotation' && !/text|txt|note/i.test(t.layer)) || /dim|axis|grid|level/i.test(t.layer)) continue;
+      const first = t.text.split(/\r?\n|\\P/)[0].trim();
+      if (!NUMLINE.test(first) || /^\d{1,2}$/.test(first)) continue;
+      if (out.some((x) => x.text === first && G.dist(x.at, t.at) < 1.5)) continue;
+      out.push({ text: first, at: t.at, ref: t.ref, kind: 'name' });
+    }
+    return out;
+  }
   function empty(): DetectResult { return { rooms: [], openings: [], findings, maxWall: 0, arch: { floorKey, file, units: o.units, layers, thicknesses: [], bodies: [], openings: [], rooms: [], outside: [] } }; }
 }
 

@@ -1,5 +1,5 @@
 // Deterministic 2D/3D geometry used by the building model engine. No estimates: exact polygon arithmetic on source coordinates.
-import pc from 'polygon-clipping';
+import { Clipper64, PolyTree64, ClipType, FillRule, type PolyPath64, type Paths64 } from 'clipper2-ts';
 import type { P2, P3, Top } from './types';
 
 export const EPS = 1e-9;
@@ -100,23 +100,52 @@ export function arcPoints(ctr: P2, r: number, a0: number, sw: number, tol: numbe
   return pts;
 }
 
-// ---------- polygon boolean operations (polygon-clipping, MIT) ----------
+// ---------- polygon boolean operations (Clipper2, Boost licence) ----------
+// Exact integer arithmetic on coordinates scaled to 0.01 mm: no failures on nearly coincident edges (overlapping
+// structural and architectural lines of linked models). An MP is a list of polygons, each [outer, ...holes], rings closed.
 type Ring = [number, number][]; type Poly = Ring[]; export type MP = Poly[];
 const closeRing = (r: P2[]): Ring => { const o = r.map((p) => [p[0], p[1]] as [number, number]); o.push([r[0][0], r[0][1]]); return o; };
 export const toPoly = (rings: P2[][]): Poly => rings.map(closeRing);
 export const mpFromRings = (rings: P2[][]): MP => [toPoly(rings)];
-// polygon-clipping can fail on nearly coincident vertices (curved chords meeting straight faces): retry on coordinates
-// rounded to 0.01 mm, then 0.1 mm, before giving up
-const roundMP = (m: MP, q: number): MP => m.map((pl) => pl.map((r) => r.map(([x, y]) => [Math.round(x / q) * q, Math.round(y / q) * q] as [number, number])));
-function robust(op: (l: MP[]) => MP, l: MP[]): MP {
-  try { return op(l); } catch (e) {
-    for (const q of [1e-5, 1e-4]) { try { return op(l.map((m) => roundMP(m, q))); } catch { /* next grid */ } }
-    throw e;
-  }
+const SC = 1e5;
+const ringArea2 = (r: Ring) => { let a = 0; for (let i = 0; i + 1 < r.length; i++) a += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1]; return a; };
+// outer rings counter-clockwise, holes clockwise: non-zero filling then unions overlapping polygons correctly
+function toPaths(m: MP): Paths64 {
+  const out: Paths64 = [];
+  for (const pl of m) pl.forEach((r, i) => {
+    if (r.length < 4) return;
+    const pts = r.slice(0, -1).map(([x, y]) => ({ x: Math.round(x * SC), y: Math.round(y * SC) }));
+    const ccw = ringArea2(r) > 0;
+    if ((i === 0) !== ccw) pts.reverse();
+    out.push(pts);
+  });
+  return out;
 }
-export function mpUnion(list: MP[]): MP { const l = list.filter((m) => m.length); if (!l.length) return []; return l.length === 1 ? l[0] : robust((x) => pc.union(x[0] as any, ...(x.slice(1) as any)) as MP, l); }
-export const mpIntersect = (a: MP, b: MP): MP => (a.length && b.length ? robust((x) => pc.intersection(x[0] as any, x[1] as any) as MP, [a, b]) : []);
-export const mpDiff = (a: MP, b: MP): MP => (!a.length ? [] : !b.length ? a : robust((x) => pc.difference(x[0] as any, x[1] as any) as MP, [a, b]));
+function fromTree(t: PolyPath64): MP {
+  const out: MP = [];
+  const ring = (n: PolyPath64): Ring => { const p = n.polygon!.map((q) => [q.x / SC, q.y / SC] as [number, number]); p.push([p[0][0], p[0][1]]); return p; };
+  const walk = (n: PolyPath64) => {
+    for (let i = 0; i < n.count; i++) {
+      const o = n.child(i); if (!o.polygon || o.polygon.length < 3) continue;
+      const poly: Poly = [ring(o)];
+      for (let j = 0; j < o.count; j++) { const h = o.child(j); if (h.polygon && h.polygon.length >= 3) poly.push(ring(h)); walk(h); }
+      out.push(poly);
+    }
+  };
+  walk(t);
+  return out;
+}
+function boolOp(ct: ClipType, subj: MP[], clip: MP[]): MP {
+  const c = new Clipper64();
+  c.addSubject(subj.flatMap(toPaths));
+  if (clip.length) c.addClip(clip.flatMap(toPaths));
+  const tree = new PolyTree64();
+  c.execute(ct, FillRule.NonZero, tree);
+  return fromTree(tree);
+}
+export function mpUnion(list: MP[]): MP { const l = list.filter((m) => m.length); if (!l.length) return []; return boolOp(ClipType.Union, l, []); }
+export const mpIntersect = (a: MP, b: MP): MP => (a.length && b.length ? boolOp(ClipType.Intersection, [a], [b]) : []);
+export const mpDiff = (a: MP, b: MP): MP => (!a.length ? [] : !b.length ? a : boolOp(ClipType.Difference, [a], [b]));
 // open rings (without the repeated closing point), outer CCW, holes CW
 export function mpRings(m: MP): P2[][][] {
   return m.map((poly) => poly.map((r, i) => cleanRing(r.slice(0, -1) as P2[], 1e-6, i === 0)));
