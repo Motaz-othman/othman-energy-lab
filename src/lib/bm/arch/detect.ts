@@ -501,6 +501,35 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
       bodies.push({ id: 'GZ' + ++gid, kind: 'closure', ring: band(p, end), layer: '(door in glazed partition)', refs: [s.ref] });
     }
   }
+  // doors hung across a corridor between two continuous walls (fire and smoke doors): no wall ends to pair, so the
+  // opening search above misses them. The closed leaf runs from the hinge towards the swing end that has no leaf panel
+  // drawn; it is carried to the wall it meets (up to 2.2 leaf widths: a double door), only from a hinge on a wall.
+  {
+    const solidNear = (p: P2, tol: number) => [...bgrid.near([p[0] - tol, p[1] - tol, p[0] + tol, p[1] + tol])].some((j) => bodies[j].kind !== 'closure' && inOrOn(p, bodies[j].ring, tol));
+    const band = (a: P2, b: P2, t = 0.03): P2[] => { const dd = G.unit(G.sub(b, a)), n: P2 = [-dd[1] * t, dd[0] * t]; return [G.add(a, n), G.add(b, n), G.sub(b, n), G.sub(a, n)]; };
+    let did = 0;
+    for (const arc of doorArcs) {
+      const sweep = arc.a1 - arc.a0; if (arc.r < 0.3 || arc.r > 1.6 || sweep < 1.2 || sweep > 1.95) continue;
+      const H = arc.c, E = [arc.a0, arc.a1].map((t) => [H[0] + arc.r * Math.cos(t), H[1] + arc.r * Math.sin(t)] as P2);
+      const leaf = (e: P2) => { const u = G.unit(G.sub(e, H)); return doorSegs.some((s) => { const v = G.unit(G.sub(s.b, s.a)); if (Math.abs(G.cross(u, v)) > 0.1) return false;
+        const ta = G.dot(G.sub(s.a, H), u), tb = G.dot(G.sub(s.b, H), u); const off = Math.abs(G.cross(u, G.sub(s.a, H)));
+        return off <= 0.08 && Math.abs(tb - ta) >= 0.6 * arc.r && Math.min(ta, tb) > -0.1 && Math.max(ta, tb) < arc.r + 0.1; }); };
+      // the face the hinge sits on: the closed leaf leaves it square, the open leaf runs along it
+      let face: P2 | null = null, fd = 0.25;
+      for (const j of bgrid.near([H[0] - 0.25, H[1] - 0.25, H[0] + 0.25, H[1] + 0.25])) { if (bodies[j].kind === 'closure') continue; const rg = bodies[j].ring;
+        for (let k = 0; k < rg.length; k++) { const p0 = rg[k], p1 = rg[(k + 1) % rg.length]; if (G.dist(p0, p1) < 0.03) continue; const dd = segDist(H, p0, p1); if (dd < fd) { fd = dd; face = G.unit(G.sub(p1, p0)); } } }
+      if (!face) continue;
+      const c0 = Math.abs(G.dot(G.unit(G.sub(E[0], H)), face)), c1 = Math.abs(G.dot(G.unit(G.sub(E[1], H)), face));
+      let closedEnd: P2;
+      if (c0 < 0.3 && c1 > 0.9) closedEnd = E[0]; else if (c1 < 0.3 && c0 > 0.9) closedEnd = E[1];
+      else { const l0 = leaf(E[0]), l1 = leaf(E[1]); if (l0 === l1) continue; closedEnd = l0 ? E[1] : E[0]; }
+      const u = G.unit(G.sub(closedEnd, H));
+      let hit = -1; for (let t = 0.5 * arc.r; t <= 2.2 * arc.r; t += 0.01) if (solidNear(G.add(H, G.mul(u, t)), 0.005)) { hit = t; break; }
+      if (hit < 0) continue;
+      let back = 0; for (let t = 0; t <= 0.25; t += 0.01) if (solidNear(G.sub(H, G.mul(u, t)), 0.005)) { back = t; break; }
+      bodies.push({ id: 'DX' + ++did, kind: 'closure', ring: band(G.sub(H, G.mul(u, back + 0.01)), G.add(H, G.mul(u, hit + 0.01))), layer: '(door across)', refs: [arc.ref] });
+    }
+  }
   const union = G.mpUnion(bodies.map((b) => G.mpFromRings([G.cleanRing(b.ring, 1e-5)])));
   const polys = G.mpRings(union);
   const holeList: { ring: P2[]; area: number; poly: number }[] = [];
