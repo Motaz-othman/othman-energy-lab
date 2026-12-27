@@ -5,7 +5,7 @@
 // All quantities come from the schedule layer (src/lib/bm/schedule.ts), the single source also used by Excel and gbXML.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CONDITIONING_LABEL, STATUS_LABEL, OPENING_LABEL } from '../../lib/bm/types';
-import { roomHeader, surfaceRow, isConditionedInterior, openingArea, floorSummary, categorySummary, register, confirmItem } from '../../lib/bm/schedule';
+import { roomHeader, surfaceRow, notApplicable, openingArea, floorSummary, categorySummary, register, confirmItem } from '../../lib/bm/schedule';
 import { exportedSurfaces } from '../../lib/bm/gbxml';
 import { categoryById, ALL_CATEGORIES } from '../../lib/bm/classify';
 import { V, St, Tip, Field, NumIn, TextIn, CellNum, CellSel, ColMenu, Th, useStored, sumL, ratioQ, plural, condOptions, BELOW_OPTS, ABOVE_OPTS, GAPS_OPTS } from './bm-ui.jsx';
@@ -313,6 +313,7 @@ export function FloorPanel({ p, answers, floorId, edit, onPick, onOpen, hi }) {
 
 // ======================= room =======================
 const OPT_COLS = [['length', 'Length m'], ['tilt', 'Tilt °'], ['azimuth', 'Azimuth °'], ['gbxml', 'gbXML type'], ['status', 'Boundary status'], ['sid', 'Surface id']];
+const OPEN_COLS = [['windows', 'Glass m²', '', 'window'], ['doors', 'Door m²', '', 'door'], ['passages', 'Open passages m²', 'Openings without a door leaf or glazing', 'passage']];
 const GROUPS = [['wall', 'Walls'], ['floor', 'Floor'], ['top', 'Ceiling / roof']];
 const groupOf = (x) => (x.kind === 'wall' ? 'wall' : x.kind === 'floor' ? 'floor' : 'top');
 export function SpacePanel({ p, s, edit, surf, setSurf }) {
@@ -321,19 +322,19 @@ export function SpacePanel({ p, s, edit, surf, setSurf }) {
   const [props, setProps] = useStored('bm-room-props', false);
   const [cols, setCols] = useStored('bm-room-cols', []);
   const [subs, setSubs] = useStored('bm-room-subtotals', false);
-  const [showInt, setShowInt] = useStored('bm-room-ac-internal', false);
-  const nInt = s.surfaces.filter((x) => isConditionedInterior(p, x)).length;
   const [openRows, setOpenRows] = useState(() => new Set());
   const body = useRef(null);
   const setSp = (k, label) => (v) => edit((a) => { a.spaces[s.id] = { ...(a.spaces[s.id] || {}), [k]: v }; }, `${s.number}: ${label} ${k === 'conditioning' ? CONDITIONING_LABEL[v].toLowerCase() : k === 'category' ? categoryById(v).label.toLowerCase() : v}${k === 'clearHeight' ? ' m' : ''}.`);
   const rows = useMemo(() => {
     const n = { wall: 0, floor: 0, top: 0 };
-    return GROUPS.flatMap(([g]) => s.surfaces.filter((x) => groupOf(x) === g && (showInt || !isConditionedInterior(p, x))).map((x) => {
+    return GROUPS.flatMap(([g]) => s.surfaces.filter((x) => groupOf(x) === g && !notApplicable(p, x)).map((x) => {
       const r = surfaceRow(p, x);
       const pre = g === 'wall' ? 'W' : g === 'floor' ? 'F' : r.name === 'Roof' ? 'R' : 'C';
       return { ...r, g, sid: pre + ++n[g], surface: x };
     }));
-  }, [p, s, showInt]);
+  }, [p, s]);
+  // opening columns only when the room has that kind of opening on a listed surface
+  const oc = OPEN_COLS.filter(([k]) => rows.some((r) => r[k].v > 0));
   useEffect(() => { setOpenRows(new Set()); }, [s.id]);
   useEffect(() => { if (surf) body.current?.querySelector(`tr[data-id="${surf}"]`)?.scrollIntoView({ block: 'nearest' }); }, [surf]);
   const show = (k) => cols.includes(k);
@@ -345,7 +346,7 @@ export function SpacePanel({ p, s, edit, surf, setSurf }) {
   const Num = ({ q, blank }) => <td className="n">{blank && q.v === 0 ? '' : <V q={q} />}</td>;
   const totals = (l, label, cls) => (
     <tr className={cls} key={label}><td colSpan={4}>{label}<span className="bm-cnt">{plural(l.length, 'surface')}</span></td>
-      <Num q={sumL(l.map((r) => r.gross))} /><Num q={sumL(l.map((r) => r.windows))} blank /><Num q={sumL(l.map((r) => r.doors))} blank /><Num q={sumL(l.map((r) => r.passages))} blank /><Num q={sumL(l.map((r) => r.net))} />
+      <Num q={sumL(l.map((r) => r.gross))} />{oc.map(([k]) => <Num key={k} q={sumL(l.map((r) => r[k]))} blank />)}<Num q={sumL(l.map((r) => r.net))} />
       {nOpt > 0 && <td colSpan={nOpt} />}</tr>);
   return (
     <div className="bm-room">
@@ -382,7 +383,7 @@ export function SpacePanel({ p, s, edit, surf, setSurf }) {
       )}
       <div className="bm-sbody" ref={body}>
         <table className="bm-sheet">
-          <thead><tr><th className="id">ID</th><th>Surface</th><th>Exposure / Adjacent</th><th title={plan ? 'True north missing: directions relative to plan up' : ''}>{plan ? 'Plan direction' : 'Orientation'}</th><th className="n">Gross m²</th><th className="n">Glass m²</th><th className="n">Door m²</th><th className="n" title="Openings without a door leaf or glazing">Open passages m²</th><th className="n">Net m²</th>
+          <thead><tr><th className="id">ID</th><th>Surface</th><th>Exposure / Adjacent</th><th title={plan ? 'True north missing: directions relative to plan up' : ''}>{plan ? 'Plan direction' : 'Orientation'}</th><th className="n">Gross m²</th>{oc.map(([k, l, t]) => <th key={k} className="n" title={t}>{l}</th>)}<th className="n">Net m²</th>
             {OPT_COLS.filter(([k]) => show(k)).map(([k, l]) => <th key={k} className={k === 'gbxml' || k === 'status' || k === 'sid' ? '' : 'n'}>{l}</th>)}</tr></thead>
           <tbody>
             {GROUPS.map(([g, label]) => {
@@ -396,7 +397,7 @@ export function SpacePanel({ p, s, edit, surf, setSurf }) {
                       <td>{r.name}{r.note && <> <Tip text={r.note} /></>}</td>
                       <td className={r.boundarySt === 'assumed' ? 'st-assumed' : ''} title={r.boundarySt === 'assumed' ? `Assumed: ${r.boundaryWhy}` : r.adjacentCond}>{r.boundarySt === 'missing' ? <span className="bm-v missing" title={`Missing: ${r.boundaryWhy}`}>missing</span> : r.adjacentRoom ? <>{r.adjacentRoom}<span className={'bm-ctag c-' + r.adjacentShort}>{r.adjacentShort}</span></> : r.boundary}</td>
                       <td>{r.azimuth.st === 'missing' ? <span className="bm-v plan" title="True north missing: direction relative to plan up">{r.orientation}</span> : r.orientation}</td>
-                      <Num q={r.gross} /><Num q={r.windows} blank /><Num q={r.doors} blank /><Num q={r.passages} blank /><Num q={r.net} />
+                      <Num q={r.gross} />{oc.map(([k]) => <Num key={k} q={r[k]} blank />)}<Num q={r.net} />
                       {show('length') && <td className="n">{r.length !== null ? r.length.toFixed(2) : ''}</td>}
                       {show('tilt') && <td className="n">{r.tilt.toFixed(0)}</td>}
                       {show('azimuth') && <td className="n">{r.azimuth.v === null ? <span className="bm-v missing" title="Missing: true north">missing</span> : r.azimuth.v.toFixed(0)}</td>}
@@ -408,7 +409,7 @@ export function SpacePanel({ p, s, edit, surf, setSurf }) {
                       return <tr key={o.id} className="orow" onClick={() => setSurf(r.id)}>
                         <td className="id">{r.sid}.{i + 1}</td><td>{OPENING_LABEL[o.type]}</td>
                         <td title={`${o.source.file} · ${o.source.entity}`}>{o.width.toFixed(2)} × <span className={o.conflict ? 'bm-v conflict' : o.heightSource === 'default' ? 'bm-v assumed' : ''} title={o.conflict ? 'Conflict: ' + o.conflict : o.heightSource === 'default' ? 'Assumed: default opening height' : ''}>{o.height.toFixed(2)}</span> m{o.type === 'window' ? `, sill ${o.sill.toFixed(2)}` : ''}</td><td />
-                        <td className="n" /><td className="n">{o.type === 'window' ? <V q={a} /> : ''}</td><td className="n">{o.type === 'door' ? <V q={a} /> : ''}</td><td className="n">{o.type === 'passage' ? <V q={a} /> : ''}</td><td className="n" />
+                        <td className="n" />{oc.map(([k, , , t]) => <td key={k} className="n">{o.type === t ? <V q={a} /> : ''}</td>)}<td className="n" />
                         {nOpt > 0 && <td colSpan={nOpt} />}</tr>; }) : []),
                   ];
                 }),
@@ -419,7 +420,6 @@ export function SpacePanel({ p, s, edit, surf, setSurf }) {
           <tfoot>
             {totals(env, 'Envelope (outdoor air and ground)', 'tot')}
             {subs && totals(rows, 'All surfaces', 'tot')}
-            {nInt > 0 && <tr className="bm-hidden-int"><td colSpan={9 + nOpt}>{showInt ? 'Internal surfaces between conditioned rooms are listed.' : `${plural(nInt, 'internal surface')} between conditioned rooms not listed (no design heat transfer).`} <button type="button" className="bm-link" onClick={() => setShowInt(!showInt)}>{showInt ? 'Hide them' : 'Show'}</button></td></tr>}
           </tfoot>
         </table>
       </div>

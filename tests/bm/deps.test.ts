@@ -9,7 +9,7 @@ import { readDxf } from '../../src/lib/bm/dxf';
 import { coordinate } from '../../src/lib/bm/coordinate';
 import { buildProject, emptyAnswers, type Answers } from '../../src/lib/bm/build';
 import { essentialQuestions } from '../../src/lib/bm/questions';
-import { buildingSummary, roomQ, surfaceRow, isConditionedInterior, register, confirmItem, requirements, floorSummary, categorySummary, grossFloorArea } from '../../src/lib/bm/schedule';
+import { buildingSummary, roomQ, surfaceRow, notApplicable, register, confirmItem, requirements, floorSummary, categorySummary, grossFloorArea } from '../../src/lib/bm/schedule';
 import { classifySpace } from '../../src/lib/bm/classify';
 import { buildWorkbook } from '../../src/lib/bm/excel';
 import { exportGbxml, verifyRoundTrip } from '../../src/lib/bm/gbxml';
@@ -164,16 +164,16 @@ describe('internal surfaces between conditioned rooms', () => {
     let flagged = 0;
     for (const s of S) for (const x of s.surfaces) {
       const adj = x.adjacentSpaceId ? by(x.adjacentSpaceId) : undefined;
-      const want = x.boundary === 'interior' && !!adj && comfort(s.conditioning) && comfort(adj.conditioning);
-      expect(isConditionedInterior(p, x)).toBe(want);
+      const want = x.boundary === 'adiabatic' || x.boundary === 'interior' && !!adj && comfort(s.conditioning) && comfort(adj.conditioning);
+      expect(notApplicable(p, x)).toBe(want);
       if (want) flagged++;
     }
     expect(flagged).toBeGreaterThan(0);
     // a special (process) neighbour keeps the partition listed
-    const a = emptyAnswers(); const t = S.find((s) => s.surfaces.some((x) => isConditionedInterior(p, x)))!;
-    const w = t.surfaces.find((x) => isConditionedInterior(p, x))!;
+    const a = emptyAnswers(); const t = S.find((s) => s.surfaces.some((x) => notApplicable(p, x)))!;
+    const w = t.surfaces.find((x) => notApplicable(p, x))!;
     a.spaces[w.adjacentSpaceId!] = { conditioning: 'special' } as any;
     const p2 = buildProject(c, a);
-    expect(isConditionedInterior(p2, p2.building.spaces.find((s) => s.id === t.id)!.surfaces.find((x) => x.id === w.id)!)).toBe(false);
+    expect(notApplicable(p2, p2.building.spaces.find((s) => s.id === t.id)!.surfaces.find((x) => x.id === w.id)!)).toBe(false);
   });
 });

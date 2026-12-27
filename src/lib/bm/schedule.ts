@@ -65,25 +65,25 @@ export function orientation(p: Project, s: Surface): { text: string; az: Q } {
   if (p.basis.north === 'missing') return { text: `plan ${s.azimuth.toFixed(0)}°`, az: { v: null, st: 'missing', why: 'true north' } };
   return { text: `${cardinal(s.azimuth)} ${s.azimuth.toFixed(0)}°`, az: q(s.azimuth, 'calculated') };
 }
-
-// one engineering name for kind + exposure (e.g. External wall), instead of a kind and a gbXML type side by side
-export function surfaceName(s: Surface, belowGrade: boolean, adjCond?: Conditioning): string {
-  const b = s.boundary;
-  if (b === 'interior' && adjCond && !isConditioned(adjCond)) return s.kind === 'wall' ? 'Partition to unconditioned' : s.kind === 'floor' ? 'Floor over unconditioned' : 'Ceiling to unconditioned';
-  if (s.kind === 'wall') return ({ exterior: 'External wall', ground: 'Underground wall', interior: 'Internal wall', 'unconditioned-external': 'Wall to unconditioned', adiabatic: 'Adiabatic wall', unresolved: 'Wall' } as Record<Boundary, string>)[b];
-  if (s.kind === 'floor') return ({ exterior: 'Exposed floor', ground: belowGrade ? 'Underground slab' : 'Ground floor', interior: 'Internal floor', 'unconditioned-external': 'Floor over unconditioned', adiabatic: 'Adiabatic floor', unresolved: 'Floor' } as Record<Boundary, string>)[b];
+// one engineering category per surface: External wall, Wall / Floor / Ceiling partition, Roof, Ground floor ...
+// (a partition is any internal surface that stays in the schedule, i.e. one facing a room or area at another condition)
+export function surfaceName(s: Surface, belowGrade: boolean, _adjCond?: Conditioning): string {
+  const b = s.boundary, part = b === 'interior' || b === 'unconditioned-external' || b === 'adiabatic';
+  if (s.kind === 'wall') return part ? 'Wall partition' : ({ exterior: 'External wall', ground: 'Underground wall', unresolved: 'Wall' } as Record<string, string>)[b];
+  if (s.kind === 'floor') return part ? 'Floor partition' : ({ exterior: 'Exposed floor', ground: belowGrade ? 'Underground slab' : 'Ground floor', unresolved: 'Floor' } as Record<string, string>)[b];
   if (s.kind === 'roof' || b === 'exterior') return 'Roof';
-  return ({ ground: 'Ceiling', interior: 'Internal ceiling', 'unconditioned-external': 'Ceiling to unconditioned', adiabatic: 'Adiabatic ceiling', unresolved: 'Ceiling', exterior: 'Roof' } as Record<Boundary, string>)[b];
+  return part ? 'Ceiling partition' : ({ ground: 'Ceiling', unresolved: 'Ceiling' } as Record<string, string>)[b];
 }
-// an internal surface between two comfort-conditioned rooms (air-conditioned or cooled, either side) carries no
-// design heat transfer; it is left out of the room schedule unless the engineer asks for it. Special/process rooms
-// (freezer, cold room), ventilated, unconditioned and excluded neighbours stay listed.
+// not applicable to the room's loads, so not shown in the room schedule: internal surfaces between two
+// comfort-conditioned rooms (air-conditioned or cooled, either side) and adiabatic surfaces. Partitions to special
+// (freezer, cold room), ventilated, unconditioned or excluded rooms stay. gbXML and Excel keep every surface.
 const COMFORT = (c: Conditioning) => c === 'ac' || c === 'cooling';
 export function isConditionedInterior(p: Project, s: Surface): boolean {
   if (s.boundary !== 'interior' || !s.adjacentSpaceId) return false;
   const adj = p.building.spaces.find((x) => x.id === s.adjacentSpaceId);
   return !!adj && COMFORT(spaceOf(p, s.spaceId).conditioning) && COMFORT(adj.conditioning);
 }
+export const notApplicable = (p: Project, s: Surface) => s.boundary === 'adiabatic' || isConditionedInterior(p, s);
 export function surfaceRow(p: Project, s: Surface) {
   const adj = s.adjacentSpaceId ? p.building.spaces.find((x) => x.id === s.adjacentSpaceId) : undefined;
   const sp = spaceOf(p, s.spaceId), fl = floorOf(p, sp);
