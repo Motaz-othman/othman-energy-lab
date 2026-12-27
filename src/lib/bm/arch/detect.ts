@@ -445,8 +445,8 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
       continue;
     }
     const at: P2 = [(op.a[0] + op.b[0]) / 2, (op.a[1] + op.b[1]) / 2], ax = G.unit(G.sub(op.b, op.a));
-    rawOpenings.push({ ref: { file, entity: op.id, layer: '(detected)', note: op.basis }, floorKey, type: op.type === 'window' ? 'window' : 'door', at, dir: ax, width: op.width, note: op.type === 'opening' ? 'opening without door leaf' : undefined });
-    if (op.type === 'opening' && external.has(op.id)) findings.push({ severity: 'warning', code: 'external-gap', message: `Opening ${op.width.toFixed(2)} m wide in an external wall has no door leaf or glazing (${op.basis}); modelled as a door. Confirm its type and height.`, source: src(op.id, op.basis) });
+    rawOpenings.push({ ref: { file, entity: op.id, layer: '(detected)', note: op.basis }, floorKey, type: op.type === 'opening' ? 'passage' : op.type, at, dir: ax, width: op.width });
+    if (op.type === 'opening' && external.has(op.id)) findings.push({ severity: 'warning', code: 'external-gap', message: `Opening ${op.width.toFixed(2)} m wide in an external wall has no door leaf or glazing (${op.basis}); modelled as an open passage. Confirm whether it is a door or open to outdoors, and its height.`, source: src(op.id, op.basis) });
     else if (op.type === 'opening' && op.basis === 'cased opening (jamb marks)') { /* drawn deliberately: nothing to report */ }
     else if (op.type === 'opening' && op.width <= 1.6) findings.push({ severity: 'info', code: 'doorway-no-symbol', message: `Gap ${op.width.toFixed(2)} m wide with no door symbol was closed as a doorway.`, source: src(op.id, op.basis), resolved: 'auto' });
     if (op.type === 'window' && op.width >= 3) findings.push({ severity: 'warning', code: 'wide-glazing', message: `Glazing ${op.width.toFixed(2)} m wide: confirm the head height, or whether it is a full-height curtain wall.`, source: src(op.id, op.basis) });

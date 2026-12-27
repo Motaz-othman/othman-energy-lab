@@ -81,7 +81,7 @@ export default function ModelView({ project, selSpace, selSurface, onPick, floor
         if (!faint) { const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), new THREE.LineBasicMaterial({ color: 0x51606f, transparent: true, opacity: 0.5 })); group.add(e); }
         if (x.kind === 'wall' && x.edge) for (const o of x.openings) {
           const q = openingPolygon(x, o, fl.elevation);
-          const om = new THREE.Mesh(tri(q), new THREE.MeshLambertMaterial({ color: o.type === 'window' ? 0x4dabf7 : 0x82c91e, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+          const om = new THREE.Mesh(tri(q), new THREE.MeshLambertMaterial({ color: o.type === 'window' ? 0x4dabf7 : o.type === 'door' ? 0x82c91e : 0xadb5bd, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
           group.add(om);
         }
         x.vertices.forEach((v) => box.expandByPoint(new THREE.Vector3(...v)));

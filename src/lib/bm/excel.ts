@@ -1,7 +1,7 @@
 // Building Excel workbook (exceljs, MIT). The ExcelJS module is passed in: the browser loads its bundled build on demand,
 // tests use the Node build. Every sheet: units in headers, filters, frozen header row, stable room and surface ids.
 import type { Project } from './types';
-import { CONDITIONING_LABEL } from './types';
+import { CONDITIONING_LABEL, OPENING_LABEL } from './types';
 import { buildingSummary, roomHeader, surfaceRow, spaceLabel, BOUNDARY_LABEL } from './schedule';
 import { exportedSurfaces } from './gbxml';
 import { categoryById } from './classify';
@@ -38,10 +38,11 @@ export function buildWorkbook(ExcelJS: any, p: Project, extra?: { transfer?: { i
   put('Unconditioned / ventilation-only area', sm.unconditionedArea, 'm²'); put('Excluded area (shafts, voids)', sm.excludedArea, 'm²');
   put('Conditioned air volume (clear height)', sm.conditionedAirVolume, 'm³'); put('Conditioned analytical volume (floor to floor)', sm.conditionedShellVolume, 'm³');
   ws.addRow([]);
-  put('External wall, gross', sm.extWallGross, 'm²'); put('Windows', sm.windows, 'm²'); put('External doors', sm.extDoors, 'm²'); put('External wall, net', sm.extWallNet, 'm²');
+  put('External wall, gross', sm.extWallGross, 'm²'); put('Windows', sm.windows, 'm²'); put('External doors', sm.extDoors, 'm²'); put('External open passages', sm.extPassages, 'm²'); put('External wall, net', sm.extWallNet, 'm²');
   put('Window-to-wall ratio', sm.extWallGross ? sm.windows / sm.extWallGross : 0, ''); ws.lastRow!.getCell(2).numFmt = '0.0%';
   put('Roof', sm.roof, 'm²'); put('Ground floor slab', sm.groundFloor, 'm²'); put('Exposed floor', sm.exposedFloor, 'm²'); put('Below-grade walls', sm.undergroundWalls, 'm²');
   put('Internal partitions (each counted once)', sm.partitions, 'm²');
+  put('Windows / doors / open passages (number)', `${sm.count.window} / ${sm.count.door} / ${sm.count.passage}`);
   ws.addRow([]);
   const t = ws.addRow(['Orientation', 'Gross wall m²', 'Windows m²', 'Net wall m²', 'WWR']); t.font = { bold: true };
   ws.getColumn(4).width = 14; ws.getColumn(5).width = 10;
@@ -62,11 +63,11 @@ export function buildWorkbook(ExcelJS: any, p: Project, extra?: { transfer?: { i
   const surfCols: Col[] = [
     { h: 'Room ID', w: 12 }, { h: 'Floor', w: 14 }, { h: 'Room', w: 24 }, { h: 'Surface ID', w: 22 }, { h: 'Surface', w: 9 }, { h: 'gbXML type', w: 15 }, { h: 'Boundary', w: 22 },
     { h: 'Adjacent space', w: 30 }, { h: 'Orientation', w: 10 }, { h: 'Azimuth (°)', w: 9, f: '0.0' }, { h: 'Tilt (°)', w: 8, f: '0.0' },
-    { h: 'Gross (m²)', w: 10, f: N2 }, { h: 'Windows (m²)', w: 10, f: N2 }, { h: 'Doors (m²)', w: 10, f: N2 }, { h: 'Net (m²)', w: 10, f: N2 },
+    { h: 'Gross (m²)', w: 10, f: N2 }, { h: 'Windows (m²)', w: 10, f: N2 }, { h: 'Doors (m²)', w: 10, f: N2 }, { h: 'Open passages (m²)', w: 10, f: N2 }, { h: 'Net (m²)', w: 10, f: N2 },
   ];
   const surfRows = (f: (s: any) => boolean, extraCol?: (s: any) => (string | number)[]) => B.spaces.flatMap((s) => s.surfaces.filter(f).map((x) => {
     const r = surfaceRow(p, x);
-    return [s.id, floorName(s.floorId), spaceLabel(s), x.id, r.kind, r.type, r.boundary, r.adjacent, r.orientation, r.azimuth, r.tilt, r.gross, r.windows, r.doors, r.net, ...(extraCol ? extraCol(x) : [r.note])];
+    return [s.id, floorName(s.floorId), spaceLabel(s), x.id, r.kind, r.type, r.boundary, r.adjacent, r.orientation, r.azimuth, r.tilt, r.gross, r.windows, r.doors, r.passages, r.net, ...(extraCol ? extraCol(x) : [r.note])];
   }));
   const exp = new Set(exportedSurfaces(p).map((s) => s.id));
   sheet('External walls', [...surfCols, { h: 'Note', w: 30 }], surfRows((x) => x.kind === 'wall' && (x.boundary === 'exterior' || x.boundary === 'ground')));
@@ -76,9 +77,9 @@ export function buildWorkbook(ExcelJS: any, p: Project, extra?: { transfer?: { i
   const ops: (string | number)[][] = [];
   for (const s of B.spaces) for (const x of s.surfaces) for (const o of x.openings) {
     const adj = sp(x.adjacentSpaceId);
-    ops.push([o.id, o.type === 'window' ? 'Window' : 'Door', s.id, floorName(s.floorId), spaceLabel(s), x.id, BOUNDARY_LABEL[x.boundary], adj ? spaceLabel(adj) : '', x.azimuth, o.width, o.height, o.sill, o.area, o.heightSource === 'drawing' ? 'Drawing' : o.heightSource === 'user' ? 'Stated' : 'Default (assumption)', exp.has(x.id) ? 'Yes' : 'No (other side)', `${o.source.file} · ${o.source.entity}${o.source.note ? ' · ' + o.source.note : ''}`]);
+    ops.push([o.id, OPENING_LABEL[o.type], s.id, floorName(s.floorId), spaceLabel(s), x.id, BOUNDARY_LABEL[x.boundary], adj ? spaceLabel(adj) : '', x.azimuth, o.width, o.height, o.sill, o.area, o.heightSource === 'drawing' ? 'Drawing' : o.heightSource === 'user' ? 'Stated' : 'Default (assumption)', exp.has(x.id) ? 'Yes' : 'No (other side)', `${o.source.file} · ${o.source.entity}${o.source.note ? ' · ' + o.source.note : ''}`]);
   }
-  sheet('Windows and doors', [{ h: 'Opening ID', w: 12 }, { h: 'Type', w: 8 }, { h: 'Room ID', w: 12 }, { h: 'Floor', w: 14 }, { h: 'Room', w: 24 }, { h: 'Parent surface', w: 22 }, { h: 'Boundary', w: 20 }, { h: 'Adjacent space', w: 22 }, { h: 'Azimuth (°)', w: 9, f: '0.0' }, { h: 'Width (m)', w: 9, f: N3 }, { h: 'Height (m)', w: 9, f: N3 }, { h: 'Sill (m)', w: 8, f: N3 }, { h: 'Area (m²)', w: 9, f: N2 }, { h: 'Height source', w: 18 }, { h: 'Counted in building total', w: 12 }, { h: 'Source', w: 30 }], ops);
+  sheet('Openings', [{ h: 'Opening ID', w: 12 }, { h: 'Type', w: 13 }, { h: 'Room ID', w: 12 }, { h: 'Floor', w: 14 }, { h: 'Room', w: 24 }, { h: 'Parent surface', w: 22 }, { h: 'Boundary', w: 20 }, { h: 'Adjacent space', w: 22 }, { h: 'Azimuth (°)', w: 9, f: '0.0' }, { h: 'Width (m)', w: 9, f: N3 }, { h: 'Height (m)', w: 9, f: N3 }, { h: 'Sill (m)', w: 8, f: N3 }, { h: 'Area (m²)', w: 9, f: N2 }, { h: 'Height source', w: 18 }, { h: 'Counted in building total', w: 12 }, { h: 'Source', w: 30 }], ops);
   sheet('Roofs, floors, ceilings', [...surfCols, { h: 'Counted in building total', w: 12 }, { h: 'Note', w: 30 }], surfRows((x) => x.kind !== 'wall', (x) => [exp.has(x.id) ? 'Yes' : 'No (other side)', x.note || '']));
   sheet('Envelope (all surfaces)', [...surfCols, { h: 'Counted in building total', w: 12 }, { h: 'Physical ID', w: 14 }, { h: 'Note', w: 30 }], surfRows(() => true, (x) => [exp.has(x.id) ? 'Yes' : 'No (other side)', x.physicalId, x.note || '']));
   // findings and assumptions

@@ -3,7 +3,7 @@
 // the rest faces outdoors, or an enclosed undrawn area (unresolved until the user states its condition). Floors/ceilings:
 // exact polygon overlaps with the spaces below/above. Openings are attached to the nearest wall segment of their floor.
 import type { P2, P3, Project, RawFloor, RawRoom, Space, Surface, Floor, Finding, Settings, Top, Boundary, Conditioning, Assumption, Opening } from './types';
-import { DEFAULT_SETTINGS, isConditioned } from './types';
+import { DEFAULT_SETTINGS, isConditioned, OPENING_LABEL } from './types';
 import * as G from './geom';
 import { classifyName, categoryById } from './classify';
 import type { Coordinated } from './coordinate';
@@ -295,7 +295,7 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
         runs.forEach((run, ri) => {
           const t0 = run[0].t0, t1 = run[run.length - 1].t1;
           const tb = [t0, ...run.map((x) => x.t1)];
-          const P = (t: number, z: number): P3 => { const q = G.add(e.a, G.mul(e.u, t)); return [r3(q[0]), r3(q[1]), r3(z)]; };
+          const P = (t: number, z: number): P3 => { const q = G.add(e.a, G.mul(e.u, t)); return [q[0], q[1], z]; };
           const verts: P3[] = [P(t0, z0), P(t1, z0)];
           for (let j = tb.length - 1; j >= 0; j--) verts.push(P(tb[j], Math.min(z1, h(tb[j]))));
           const V = dedupe3(verts);
@@ -368,7 +368,7 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
       const b = aboveB();
       let kk = 0;
       for (const ring of splitHoles(A.rings)) {
-        const V = ring.map((p) => [r3(p[0]), r3(p[1]), r3(G.topZ(A.top, p))] as P3);
+        const V = ring.map((p) => [p[0], p[1], G.topZ(A.top, p)] as P3);
         const nrm = G.newellNormal(V);
         const tid = `${A.id}-T${kk++}`;
         A.surfaces.push({ id: tid, physicalId: tid, spaceId: A.id, kind: b.boundary === 'exterior' ? 'roof' : 'ceiling', boundary: b.boundary, azimuth: r3(trueAz([nrm[0], nrm[1]])), tilt: r3((Math.acos(Math.max(-1, Math.min(1, nrm[2]))) * 180) / Math.PI), vertices: V, grossArea: G.polyArea3(V), openings: [], netArea: G.polyArea3(V), note: b.note });
@@ -404,7 +404,7 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
         if (!best || score < best.score) best = k;
       }
     }
-    if (!best) { unplaced++; F({ severity: 'warning', code: 'opening-unplaced', message: `${o.type === 'window' ? 'Window' : 'Door'} ${o.ref.entity}${o.ref.note ? ' (' + o.ref.note + ')' : ''} is not on a room wall of ${fl.name}; it was not used.`, source: o.ref }); continue; }
+    if (!best) { unplaced++; F({ severity: 'warning', code: 'opening-unplaced', message: `${OPENING_LABEL[o.type]} ${o.ref.entity}${o.ref.note ? ' (' + o.ref.note + ')' : ''} is not on a room wall of ${fl.name}; it was not used.`, source: o.ref }); continue; }
     // pieces along the opening axis (s from -w/2 to w/2): the whole opening on one wall, or, where it runs past the
     // end of that wall on the same face line (a zone boundary without a wall, a corner vertex), divided between the walls
     const ax: P2 = o.dir ? (G.dot(o.dir, best.e.u) < 0 ? [-o.dir[0], -o.dir[1]] : o.dir) : best.e.u, hw = o.width / 2;
@@ -448,12 +448,12 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
       }
     });
     const rooms = [...new Set(pieces.map((pc) => pc.k.A))];
-    if (rooms.length > 1) F({ severity: 'info', code: 'opening-shared', message: `${o.type === 'window' ? 'Window' : 'Door'} ${o.ref.entity} (${o.width.toFixed(2)} m) spans the boundary between ${rooms.map((A) => A.name || A.number).join(' and ')}; its area is divided between them (${pieces.map((pc) => (pc.s1 - pc.s0).toFixed(2)).join(' + ')} m).`, spaceIds: rooms.map((A) => A.id), source: o.ref, resolved: 'auto' });
+    if (rooms.length > 1) F({ severity: 'info', code: 'opening-shared', message: `${OPENING_LABEL[o.type]} ${o.ref.entity} (${o.width.toFixed(2)} m) spans the boundary between ${rooms.map((A) => A.name || A.number).join(' and ')}; its area is divided between them (${pieces.map((pc) => (pc.s1 - pc.s0).toFixed(2)).join(' + ')} m).`, spaceIds: rooms.map((A) => A.id), source: o.ref, resolved: 'auto' });
   }
   if (unplaced) void unplaced;
   for (const A of spaces) for (const s of A.surfaces) s.netArea = Math.max(0, s.grossArea - s.openings.reduce((q, o) => q + o.area, 0));
   if (usedDefaultW) assumptions.push({ id: 'A-win', text: `Window height ${oh.window} m and sill ${oh.sill} m where the drawing gives none`, source: ans.openings?.windowHeight !== undefined ? 'user' : 'default' });
-  if (usedDefaultD) assumptions.push({ id: 'A-door', text: `Door height ${oh.door} m where the drawing gives none`, source: ans.openings?.doorHeight !== undefined ? 'user' : 'default' });
+  if (usedDefaultD) assumptions.push({ id: 'A-door', text: `Door and open passage height ${oh.door} m where the drawing gives none`, source: ans.openings?.doorHeight !== undefined ? 'user' : 'default' });
 
   // ---------- consistency findings ----------
   for (const A of spaces) {
@@ -512,7 +512,9 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
 
   function hSurf(A: Space, kind: 'floor' | 'ceiling' | 'roof', ring: P2[], z: number, boundary: Boundary, adj: Space | undefined, note: string, k: number): Surface {
     const plan = kind === 'floor' ? [...ring].reverse() : ring;      // outward normal: floor down, ceiling/roof up
-    const V = plan.map((p) => [r3(p[0]), r3(p[1]), r3(z)] as P3);
+    // exact vertices: the surface polygon must carry the same area as the room (rounding to 1 mm changed areas of plans
+    // drawn in inches by up to 0.05 %, which the gbXML read-back check correctly rejected)
+    const V = plan.map((p) => [p[0], p[1], z] as P3);
     const area = Math.abs(G.signedArea(ring));
     const id = `${A.id}-${kind === 'floor' ? 'F' : 'C'}${k}`;
     const physicalId = adj && boundary === 'interior' ? 'H' + hashId([A.id, adj.id].sort().join('|') + '|' + r3(z) + '|' + r3(G.centroid(ring)[0]) + ',' + r3(G.centroid(ring)[1])) : id;
@@ -605,9 +607,9 @@ function interiorPoint(rs: P2[][]): P2 {
 function checkOpening(s: Surface, o: Opening, z0: number, F: (f: Omit<Finding, 'id'>) => Finding) {
   const e = s.edge!;
   if (o.t0 < e.t0 - 0.02 || o.t0 + o.width > e.t1 + 0.02)
-    F({ severity: 'warning', code: 'opening-extent', message: `${o.type === 'window' ? 'Window' : 'Door'} ${o.source.entity} (${o.width.toFixed(2)} m) extends beyond its wall segment (${(e.t1 - e.t0).toFixed(2)} m).`, spaceIds: [s.spaceId], source: o.source });
+    F({ severity: 'warning', code: 'opening-extent', message: `${OPENING_LABEL[o.type]} ${o.source.entity} (${o.width.toFixed(2)} m) extends beyond its wall segment (${(e.t1 - e.t0).toFixed(2)} m).`, spaceIds: [s.spaceId], source: o.source });
   if (z0 + o.height > e.z1 + 0.01)
-    F({ severity: 'warning', code: 'opening-height', message: `${o.type === 'window' ? 'Window' : 'Door'} ${o.source.entity}: head at ${(z0 + o.height).toFixed(2)} m is above the wall top ${e.z1.toFixed(2)} m.`, spaceIds: [s.spaceId], source: o.source });
+    F({ severity: 'warning', code: 'opening-height', message: `${OPENING_LABEL[o.type]} ${o.source.entity}: head at ${(z0 + o.height).toFixed(2)} m is above the wall top ${e.z1.toFixed(2)} m.`, spaceIds: [s.spaceId], source: o.source });
   const tot = s.openings.reduce((q, x) => q + x.area, 0);
   if (tot > s.grossArea + 1e-6) F({ severity: 'error', code: 'opening-area', message: `Openings (${tot.toFixed(2)} m²) exceed their wall (${s.grossArea.toFixed(2)} m²).`, spaceIds: [s.spaceId], source: o.source });
 }

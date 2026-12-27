@@ -96,7 +96,7 @@ export function exportGbxml(p: Project): GbxmlResult {
     L.push(`    <PlanarGeometry>\n${loop(s.vertices, '      ')}\n    </PlanarGeometry>`);
     for (const o of s.openings) {
       nOpen++;
-      L.push(`    <Opening id="${esc(o.id + '-' + s.id)}" openingType="${o.type === 'window' ? 'FixedWindow' : 'NonSlidingDoor'}"><Name>${esc(o.source.entity)}</Name><PlanarGeometry>\n${loop(openingPolygon(s, o, f.elevation), '      ')}\n    </PlanarGeometry></Opening>`);
+      L.push(`    <Opening id="${esc(o.id + '-' + s.id)}" openingType="${o.type === 'window' ? 'FixedWindow' : o.type === 'door' ? 'NonSlidingDoor' : 'Air'}"><Name>${esc(o.source.entity)}</Name><PlanarGeometry>\n${loop(openingPolygon(s, o, f.elevation), '      ')}\n    </PlanarGeometry></Opening>`);
     }
     L.push('  </Surface>');
   }
@@ -198,7 +198,7 @@ export function readGbxml(text: string, file: string, bytes: number): RawImport 
       const ctr: P2 = [q.reduce((a, p) => a + p[0], 0) / q.length, q.reduce((a, p) => a + p[1], 0) / q.length];
       const fk = (adjSpace && spaceFloor.get(adjSpace)) || floors[0]?.key;
       const fl = floors.find((f) => f.key === fk)!;
-      const type: 'window' | 'door' = /Door/i.test(o.attrs.openingType || '') ? 'door' : 'window';
+      const ot = o.attrs.openingType || '', type: RawOpening['type'] = /Door/i.test(ot) ? 'door' : /^Air$/i.test(ot) ? 'passage' : 'window';
       openings.push({ ref: { file, entity: o.attrs.id, note: o.attrs.openingType }, floorKey: fk, type, at: ctr, dir, width: Math.max(...ts) - Math.min(...ts), height: Math.max(...zs) - Math.min(...zs), sill: Math.min(...zs) - (fl?.elevation ?? 0) });
     }
   }

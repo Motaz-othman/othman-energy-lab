@@ -28,9 +28,13 @@ export type Boundary =
 
 export type SurfaceKind = 'wall' | 'floor' | 'ceiling' | 'roof';
 
+// open passage: an opening in a wall without a door leaf or glazing (cased opening, archway, open link)
+export type OpeningType = 'window' | 'door' | 'passage';
+export const OPENING_LABEL: Record<OpeningType, string> = { window: 'Window', door: 'Door', passage: 'Open passage' };
+
 export interface Opening {
   id: string;
-  type: 'window' | 'door';
+  type: OpeningType;
   width: number; height: number; sill: number; area: number;
   t0: number;            // position along the parent wall edge (m from edge start)
   source: SourceRef;
@@ -150,7 +154,7 @@ export interface RawRoom {
 }
 export interface RoomLabel { text: string; at: P2; ref: string; kind: 'name' | 'size' }
 export interface RawOpening {
-  ref: SourceRef; floorKey: string; type: 'window' | 'door';
+  ref: SourceRef; floorKey: string; type: OpeningType;
   at: P2; dir?: P2; width: number; height?: number; sill?: number;
   note?: string;
 }

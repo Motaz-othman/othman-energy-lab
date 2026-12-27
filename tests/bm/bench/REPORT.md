@@ -9,10 +9,10 @@ Samples: four instructional floor plans from Big Floor Plans (CC BY 4.0), drawn 
 
 | Plan | Rooms (truth / found / correct) | Precision | Recall | Area error mean / max | Volume error mean / max | Adjacency P / R | Roof | Ground floor | Corrections | Run time |
 |---|---|---|---|---|---|---|---|---|---|---|
-| BFP-TP-01 | 21 / 20 / 19 | 95.0 % | 90.5 % | 0.00 % / 0.00 % | 0.00 % / 0.00 % | 86.0 % / 97.7 % | -0.0 % | -0.0 % | 0 | 354 ms |
-| BFP-TP-02 | 4 / 4 / 4 | 100.0 % | 100.0 % | 0.00 % / 0.00 % | 0.00 % / 0.00 % | 100.0 % / 100.0 % | -0.0 % | -0.0 % | 0 | 39 ms |
-| BFP-TP-03 | 12 / 12 / 12 | 100.0 % | 100.0 % | 0.00 % / 0.00 % | 0.00 % / 0.00 % | 100.0 % / 100.0 % | -0.0 % | -0.0 % | 0 | 38 ms |
-| BFP-TP-04 | 3 / 3 / 3 | 100.0 % | 100.0 % | 0.00 % / 0.00 % | 0.00 % / 0.00 % | 100.0 % / 100.0 % | +0.0 % | +0.0 % | 0 | 14 ms |
+| BFP-TP-01 | 21 / 20 / 19 | 95.0 % | 90.5 % | 0.00 % / 0.00 % | 0.00 % / 0.00 % | 86.0 % / 97.7 % | -0.0 % | -0.0 % | 0 | 894 ms |
+| BFP-TP-02 | 4 / 4 / 4 | 100.0 % | 100.0 % | 0.00 % / 0.00 % | 0.00 % / 0.00 % | 100.0 % / 100.0 % | -0.0 % | -0.0 % | 0 | 16 ms |
+| BFP-TP-03 | 12 / 12 / 12 | 100.0 % | 100.0 % | 0.00 % / 0.00 % | 0.00 % / 0.00 % | 100.0 % / 100.0 % | -0.0 % | -0.0 % | 0 | 50 ms |
+| BFP-TP-04 | 3 / 3 / 3 | 100.0 % | 100.0 % | 0.00 % / 0.00 % | 0.00 % / 0.00 % | 100.0 % / 100.0 % | +0.0 % | +0.0 % | 0 | 9 ms |
 
 All plans: rooms 38 correct of 40 in truth and 39 found (precision 97.4 %, recall 95.0 %); adjacency precision 91.0 %, recall 98.6 %.
 
@@ -20,10 +20,10 @@ External wall area by orientation (gross, m²; truth = room-side length × floor
 
 | Plan | Orientation: truth / model / error |
 |---|---|
-| BFP-TP-01 | N: 41.8 / 41.8 / -0.0 %; E: 31.1 / 31.1 / -0.0 %; S: 38.1 / 38.1 / -0.0 %; SW: 5.2 / 5.2 / +0.1 %; W: 27.4 / 27.4 / -0.0 % |
+| BFP-TP-01 | N: 41.8 / 41.8 / +0.0 %; E: 31.1 / 31.1 / +0.0 %; S: 38.1 / 38.1 / +0.0 %; SW: 5.2 / 5.2 / +0.0 %; W: 27.4 / 27.4 / -0.0 % |
 | BFP-TP-02 | N: 34.7 / 34.7 / +0.0 %; E: 26.5 / 26.5 / +0.0 %; S: 34.7 / 34.7 / +0.0 %; W: 25.9 / 25.9 / +0.0 % |
-| BFP-TP-03 | N: 38.1 / 38.1 / +0.0 %; E: 28.7 / 28.7 / -0.0 %; S: 38.7 / 38.7 / +0.0 %; W: 28.3 / 28.3 / +0.0 % |
-| BFP-TP-04 | N: 20.7 / 20.7 / +0.0 %; E: 7.2 / 7.2 / -0.0 %; S: 20.7 / 20.7 / +0.0 %; W: 7.2 / 7.2 / -0.0 % |
+| BFP-TP-03 | N: 38.1 / 38.1 / +0.0 %; E: 28.7 / 28.7 / +0.0 %; S: 38.7 / 38.7 / -0.0 %; W: 28.3 / 28.3 / +0.0 % |
+| BFP-TP-04 | N: 20.7 / 20.7 / +0.0 %; E: 7.2 / 7.2 / +0.0 %; S: 20.7 / 20.7 / +0.0 %; W: 7.2 / 7.2 / +0.0 % |
 
 Openings detected in the drawing (centre within max(0.3 m, half the width) of the true centre; type: window, door, or opening without a leaf):
 
@@ -41,15 +41,15 @@ Openings detected in the drawing (centre within max(0.3 m, half the width) of th
 | BFP-TP-04 | door | 2 | 2 (100.0 %) | 2 | 0.0 % / 0.0 % | +0.0 % |
 | BFP-TP-04 | opening | 1 | 1 (100.0 %) | 1 | 0.0 % / 0.0 % | +0.0 % |
 
-Openings placed on room walls in the thermal model (exported to Excel and gbXML; an opening without a leaf is modelled as a door; areas against truth width × the same default heights, window 1.5 m, door 2.1 m):
+Openings placed on room walls in the thermal model (exported to Excel and gbXML; an opening without a leaf is an open passage; areas against truth width × the same default heights, window 1.5 m, door 2.1 m):
 
 | Plan | Type | Truth | Located | Type correct | Width error mean / max | Area error |
 |---|---|---|---|---|---|---|
 | BFP-TP-01 | window | 14 | 14 (100.0 %) | 14 | 0.0 % / 0.0 % | -0.0 % |
-| BFP-TP-01 | door | 18 | 18 (100.0 %) | 18 | 0.0 % / 0.0 % | +0.0 % |
+| BFP-TP-01 | door | 18 | 18 (100.0 %) | 17 | 0.0 % / 0.0 % | +0.0 % |
 | BFP-TP-01 | opening | 6 | 6 (100.0 %) | 6 | 0.0 % / 0.0 % | +0.0 % |
 | BFP-TP-02 | window | 7 | 7 (100.0 %) | 7 | 0.0 % / 0.0 % | +0.0 % |
-| BFP-TP-02 | door | 6 | 6 (100.0 %) | 6 | 0.0 % / 0.0 % | -0.0 % |
+| BFP-TP-02 | door | 6 | 6 (100.0 %) | 5 | 0.0 % / 0.0 % | -0.0 % |
 | BFP-TP-03 | window | 5 | 5 (100.0 %) | 5 | 0.0 % / 0.0 % | +0.0 % |
 | BFP-TP-03 | door | 12 | 12 (100.0 %) | 12 | 0.0 % / 0.0 % | -0.0 % |
 | BFP-TP-03 | opening | 4 | 4 (100.0 %) | 4 | 0.0 % / 0.0 % | +0.0 % |
@@ -68,10 +68,10 @@ Rooms not matched, surface classification and findings:
 
 | Plan | Rooms (truth / found / correct) | Precision | Recall | Area error mean / max | Volume error mean / max | Adjacency P / R | Roof | Ground floor | Corrections | Run time |
 |---|---|---|---|---|---|---|---|---|---|---|
-| BFP-TP-01 | 21 / 21 / 21 | 100.0 % | 100.0 % | 0.00 % / 0.00 % | 0.00 % / 0.00 % | 100.0 % / 100.0 % | -0.0 % | -0.0 % | 1 | 158 ms |
-| BFP-TP-02 | 4 / 4 / 4 | 100.0 % | 100.0 % | 0.00 % / 0.00 % | 0.00 % / 0.00 % | 100.0 % / 100.0 % | -0.0 % | -0.0 % | 0 | 21 ms |
-| BFP-TP-03 | 12 / 12 / 12 | 100.0 % | 100.0 % | 0.00 % / 0.00 % | 0.00 % / 0.00 % | 100.0 % / 100.0 % | -0.0 % | -0.0 % | 0 | 39 ms |
-| BFP-TP-04 | 3 / 3 / 3 | 100.0 % | 100.0 % | 0.00 % / 0.00 % | 0.00 % / 0.00 % | 100.0 % / 100.0 % | +0.0 % | +0.0 % | 0 | 14 ms |
+| BFP-TP-01 | 21 / 21 / 21 | 100.0 % | 100.0 % | 0.00 % / 0.00 % | 0.00 % / 0.00 % | 100.0 % / 100.0 % | -0.0 % | -0.0 % | 1 | 334 ms |
+| BFP-TP-02 | 4 / 4 / 4 | 100.0 % | 100.0 % | 0.00 % / 0.00 % | 0.00 % / 0.00 % | 100.0 % / 100.0 % | -0.0 % | -0.0 % | 0 | 23 ms |
+| BFP-TP-03 | 12 / 12 / 12 | 100.0 % | 100.0 % | 0.00 % / 0.00 % | 0.00 % / 0.00 % | 100.0 % / 100.0 % | -0.0 % | -0.0 % | 0 | 57 ms |
+| BFP-TP-04 | 3 / 3 / 3 | 100.0 % | 100.0 % | 0.00 % / 0.00 % | 0.00 % / 0.00 % | 100.0 % / 100.0 % | +0.0 % | +0.0 % | 0 | 8 ms |
 
 All plans: rooms 40 correct of 40 in truth and 40 found (precision 100.0 %, recall 100.0 %); adjacency precision 100.0 %, recall 100.0 %.
 
@@ -79,10 +79,10 @@ External wall area by orientation (gross, m²; truth = room-side length × floor
 
 | Plan | Orientation: truth / model / error |
 |---|---|
-| BFP-TP-01 | N: 41.8 / 41.8 / -0.0 %; E: 31.1 / 31.1 / -0.0 %; S: 38.1 / 38.1 / -0.0 %; SW: 5.2 / 5.2 / +0.1 %; W: 27.4 / 27.4 / -0.0 % |
+| BFP-TP-01 | N: 41.8 / 41.8 / +0.0 %; E: 31.1 / 31.1 / +0.0 %; S: 38.1 / 38.1 / +0.0 %; SW: 5.2 / 5.2 / +0.0 %; W: 27.4 / 27.4 / -0.0 % |
 | BFP-TP-02 | N: 34.7 / 34.7 / +0.0 %; E: 26.5 / 26.5 / +0.0 %; S: 34.7 / 34.7 / +0.0 %; W: 25.9 / 25.9 / +0.0 % |
-| BFP-TP-03 | N: 38.1 / 38.1 / +0.0 %; E: 28.7 / 28.7 / -0.0 %; S: 38.7 / 38.7 / +0.0 %; W: 28.3 / 28.3 / +0.0 % |
-| BFP-TP-04 | N: 20.7 / 20.7 / +0.0 %; E: 7.2 / 7.2 / -0.0 %; S: 20.7 / 20.7 / +0.0 %; W: 7.2 / 7.2 / -0.0 % |
+| BFP-TP-03 | N: 38.1 / 38.1 / +0.0 %; E: 28.7 / 28.7 / +0.0 %; S: 38.7 / 38.7 / -0.0 %; W: 28.3 / 28.3 / +0.0 % |
+| BFP-TP-04 | N: 20.7 / 20.7 / +0.0 %; E: 7.2 / 7.2 / +0.0 %; S: 20.7 / 20.7 / +0.0 %; W: 7.2 / 7.2 / +0.0 % |
 
 Openings detected in the drawing (centre within max(0.3 m, half the width) of the true centre; type: window, door, or opening without a leaf):
 
@@ -100,15 +100,15 @@ Openings detected in the drawing (centre within max(0.3 m, half the width) of th
 | BFP-TP-04 | door | 2 | 2 (100.0 %) | 2 | 0.0 % / 0.0 % | +0.0 % |
 | BFP-TP-04 | opening | 1 | 1 (100.0 %) | 1 | 0.0 % / 0.0 % | +0.0 % |
 
-Openings placed on room walls in the thermal model (exported to Excel and gbXML; an opening without a leaf is modelled as a door; areas against truth width × the same default heights, window 1.5 m, door 2.1 m):
+Openings placed on room walls in the thermal model (exported to Excel and gbXML; an opening without a leaf is an open passage; areas against truth width × the same default heights, window 1.5 m, door 2.1 m):
 
 | Plan | Type | Truth | Located | Type correct | Width error mean / max | Area error |
 |---|---|---|---|---|---|---|
 | BFP-TP-01 | window | 14 | 14 (100.0 %) | 14 | 0.0 % / 0.0 % | -0.0 % |
-| BFP-TP-01 | door | 18 | 18 (100.0 %) | 18 | 0.0 % / 0.0 % | +0.0 % |
+| BFP-TP-01 | door | 18 | 18 (100.0 %) | 17 | 0.0 % / 0.0 % | +0.0 % |
 | BFP-TP-01 | opening | 6 | 6 (100.0 %) | 6 | 0.0 % / 0.0 % | +0.0 % |
 | BFP-TP-02 | window | 7 | 7 (100.0 %) | 7 | 0.0 % / 0.0 % | +0.0 % |
-| BFP-TP-02 | door | 6 | 6 (100.0 %) | 6 | 0.0 % / 0.0 % | -0.0 % |
+| BFP-TP-02 | door | 6 | 6 (100.0 %) | 5 | 0.0 % / 0.0 % | -0.0 % |
 | BFP-TP-03 | window | 5 | 5 (100.0 %) | 5 | 0.0 % / 0.0 % | +0.0 % |
 | BFP-TP-03 | door | 12 | 12 (100.0 %) | 12 | 0.0 % / 0.0 % | -0.0 % |
 | BFP-TP-03 | opening | 4 | 4 (100.0 %) | 4 | 0.0 % / 0.0 % | +0.0 % |

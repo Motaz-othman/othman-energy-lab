@@ -170,7 +170,7 @@ function interpretation(c, p) {
   const plans = c.sources.filter((s) => s.role === 'plan').length, models = c.sources.filter((s) => s.role === 'model').length, secs = c.sources.filter((s) => s.role === 'section/elevation').length;
   const parts = [];
   const src = [plans && plural(plans, 'plan'), models && plural(models, 'model file'), secs && plural(secs, 'section/elevation')].filter(Boolean).join(', ');
-  parts.push(`Read ${src || 'no usable drawing'}: ${c.floors.map((f) => f.name).join(', ') || 'no floors'}; ${plural(c.rooms.length, 'room')}, ${plural(c.openings.filter((o) => o.type === 'window').length, 'window')}, ${plural(c.openings.filter((o) => o.type === 'door').length, 'door')}.`);
+  parts.push(`Read ${src || 'no usable drawing'}: ${c.floors.map((f) => f.name).join(', ') || 'no floors'}; ${plural(c.rooms.length, 'room')}, ${plural(c.openings.filter((o) => o.type === 'window').length, 'window')}, ${plural(c.openings.filter((o) => o.type === 'door').length, 'door')}, ${plural(c.openings.filter((o) => o.type === 'passage').length, 'open passage')}.`);
   const lv = c.floors.filter((f) => f.src.elevation).length;
   if (lv) parts.push(`Levels for ${lv} of ${c.floors.length} floors from ${[...new Set(c.floors.filter((f) => f.src.elevation).map((f) => f.src.elevation.split(':')[0]))].join(', ')}.`);
   if (c.north) parts.push(`True north ${c.north.deg.toFixed(1)}° (${c.north.ref.note || c.north.ref.entity}).`);
@@ -402,7 +402,7 @@ function BuildingPanel({ p, answers, settings, edit }) {
       <div className="bm-grid">
         <table className="bm-kv"><tbody>
           {[['Floors', sm.floors], ['Rooms', sm.rooms], ['Room floor area', f2(sm.grossArea) + ' m²'], ['Conditioned area', f2(sm.conditionedArea) + ' m²'], ['Unconditioned / ventilated', f2(sm.unconditionedArea) + ' m²'], ['Excluded (shafts, voids)', f2(sm.excludedArea) + ' m²'], ['Conditioned air volume', f2(sm.conditionedAirVolume) + ' m³'],
-            ['External wall gross / net', `${f2(sm.extWallGross)} / ${f2(sm.extWallNet)} m²`], ['Windows', f2(sm.windows) + ' m²'], ['Roof', f2(sm.roof) + ' m²'], ['Ground slab', f2(sm.groundFloor) + ' m²'], ['Exposed floor', f2(sm.exposedFloor) + ' m²'], ['Partitions (once)', f2(sm.partitions) + ' m²']].map(([k, v]) => <tr key={k}><th>{k}</th><td>{v}</td></tr>)}
+            ['External wall gross / net', `${f2(sm.extWallGross)} / ${f2(sm.extWallNet)} m²`], ['Windows', f2(sm.windows) + ' m²'], ['External doors', f2(sm.extDoors) + ' m²'], ['External open passages', f2(sm.extPassages) + ' m²'], ['Windows / doors / passages', `${sm.count.window} / ${sm.count.door} / ${sm.count.passage}`], ['Roof', f2(sm.roof) + ' m²'], ['Ground slab', f2(sm.groundFloor) + ' m²'], ['Exposed floor', f2(sm.exposedFloor) + ' m²'], ['Partitions (once)', f2(sm.partitions) + ' m²']].map(([k, v]) => <tr key={k}><th>{k}</th><td>{v}</td></tr>)}
         </tbody></table>
         <table className="bm-tbl"><thead><tr><th>Orientation</th><th>Wall m²</th><th>Window m²</th><th>Net m²</th><th>WWR</th></tr></thead>
           <tbody>{sm.byDir.filter((d) => d.gross > 0).map((d) => <tr key={d.dir}><td>{d.dir}</td><td className="n">{f2(d.gross)}</td><td className="n">{f2(d.windows)}</td><td className="n">{f2(d.net)}</td><td className="n">{(d.wwr * 100).toFixed(1)} %</td></tr>)}</tbody></table>
@@ -476,10 +476,10 @@ function SpacePanel({ p, s, edit, surf, setSurf }) {
         <div><dt>Walls</dt><dd>{f2(tot((r) => r.kind === 'Wall'))} m²</dd></div><div><dt>Top</dt><dd>{s.top.kind === 'flat' ? 'Flat' : 'Sloped plane'}</dd></div>
         <div className="src"><dt>Source</dt><dd>{h.source}{h.labelSource && ` · label ${h.labelSource}`}{h.shaft && ` · vertical shaft ${h.shaft}`}</dd></div>
       </dl>
-      <table className="bm-tbl click"><thead><tr><th>Surface</th><th>Type</th><th>Boundary</th><th>Adjacent</th><th>Orientation</th><th>Tilt</th><th>Gross m²</th><th>Window m²</th><th>Door m²</th><th>Net m²</th></tr></thead>
+      <table className="bm-tbl click"><thead><tr><th>Surface</th><th>Type</th><th>Boundary</th><th>Adjacent</th><th>Orientation</th><th>Tilt</th><th>Gross m²</th><th>Window m²</th><th>Door m²</th><th>Passage m²</th><th>Net m²</th></tr></thead>
         <tbody>{rows.map((r) => <tr key={r.id} className={(r.id === surf ? 'on ' : '') + (r.unresolved ? 'error' : '')} onClick={() => setSurf(r.id === surf ? null : r.id)}>
           <td title={r.id}>{r.kind}</td><td>{r.type}</td><td>{r.boundary}{r.note && <> <Tip text={r.note} /></>}</td><td>{r.adjacent}</td><td>{r.orientation}</td><td className="n">{r.tilt.toFixed(0)}°</td>
-          <td className="n">{f2(r.gross)}</td><td className="n">{r.windows ? f2(r.windows) : ''}</td><td className="n">{r.doors ? f2(r.doors) : ''}</td><td className="n">{f2(r.net)}</td></tr>)}</tbody></table>
+          <td className="n">{f2(r.gross)}</td><td className="n">{r.windows ? f2(r.windows) : ''}</td><td className="n">{r.doors ? f2(r.doors) : ''}</td><td className="n">{r.passages ? f2(r.passages) : ''}</td><td className="n">{f2(r.net)}</td></tr>)}</tbody></table>
       {h.findings.length > 0 && <><h3>Findings</h3><ul className="bm-list">{h.findings.map((f) => <li key={f.id} className={f.severity}>{f.message}</li>)}</ul></>}
     </div>
   );

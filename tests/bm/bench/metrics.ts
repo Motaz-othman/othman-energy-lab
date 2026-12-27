@@ -65,7 +65,8 @@ export function measure(p: Project, openings: FoundOpening[], gt: GT, opts: { ft
       if (best >= 0 && bd <= Math.max(0.3, w / 2)) { used.add(best); return { o, d: list[best], w }; }
       return { o, d: null as FoundOpening | null, w };
     });
-    const tEq = (d: FoundOpening, t: string) => d.type === t || (two && t === 'opening' && d.type === 'door');
+    const tEq = (d: FoundOpening, t: string) => d.type === t || (t === 'opening' && d.type === 'passage');  // model name of a leafless opening
+    void two;
     const H = (t: string) => (t === 'window' ? opts.windowH : opts.doorH);
     const r: Metrics['openings'] = (['window', 'door', 'opening'] as const).map((t) => {
       const L = found.filter((x) => x.o.type === t), F = L.filter((x) => x.d);

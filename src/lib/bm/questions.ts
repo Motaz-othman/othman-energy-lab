@@ -25,7 +25,7 @@ export function essentialQuestions(c: Coordinated, ans: Answers, preview?: Proje
   }
   const noHeight = c.openings.filter((o) => o.height === undefined);
   if (noHeight.length && !ans.openings)
-    q.push({ kind: 'openings', text: `${noHeight.filter((o) => o.type === 'window').length} windows and ${noHeight.filter((o) => o.type === 'door').length} doors have no height in the drawings.`, tip: 'Applied to openings without a height attribute. Windows: head = sill + height.', count: noHeight.length });
+    q.push({ kind: 'openings', text: `${noHeight.filter((o) => o.type === 'window').length} windows and ${noHeight.filter((o) => o.type === 'door').length} doors${noHeight.some((o) => o.type === 'passage') ? ` and ${noHeight.filter((o) => o.type === 'passage').length} open passages` : ''} have no height in the drawings.`, tip: 'Applied to openings without a height attribute. Windows: head = sill + height.', count: noHeight.length });
   return q;
 }
 

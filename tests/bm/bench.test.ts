@@ -8,6 +8,7 @@ import { coordinate } from '../../src/lib/bm/coordinate';
 import { buildProject, emptyAnswers, type Answers } from '../../src/lib/bm/build';
 import { roomKey, type Edit } from '../../src/lib/bm/arch/edit';
 import { DEFAULT_SETTINGS, type P2 } from '../../src/lib/bm/types';
+import { exportGbxml, verifyRoundTrip } from '../../src/lib/bm/gbxml';
 import { measure, type GT, type Metrics, type FoundOpening } from './bench/metrics';
 
 const DIR = path.join(__dirname, 'bench'), REAL = path.join(__dirname, 'real');
@@ -33,6 +34,8 @@ function run(gt: GT, corrected: boolean): Run {
   const ops: FoundOpening[] = (c.arch || []).flatMap((f) => f.openings).map((o) => ({ at: [(o.a[0] + o.b[0]) / 2, (o.a[1] + o.b[1]) / 2], type: o.type, width: o.width }));
   const findings: Record<string, number> = {};
   for (const f of p.findings) findings[f.severity] = (findings[f.severity] || 0) + 1;
+  { // every sample must pass the gbXML write-and-read-back check used by the export
+    const v = verifyRoundTrip(p, exportGbxml(p).xml); if (!v.ok) throw new Error(`gbXML read-back failed for ${gt.file}: ` + JSON.stringify(v.rows.filter((r) => r.diff >= 1e-4))); }
   return { m: measure(p, ops, gt, { ftf: FTF, clear: CLEAR, windowH: DEFAULT_SETTINGS.windowHeight, doorH: DEFAULT_SETTINGS.doorHeight }), ms, edits: edits.length, findings };
 }
 
@@ -68,7 +71,7 @@ describe.skipIf(!gts.length)('Phase A benchmark', () => {
         }
       };
       opTable('Openings detected in the drawing (centre within max(0.3 m, half the width) of the true centre; type: window, door, or opening without a leaf):', 'openings');
-      opTable('Openings placed on room walls in the thermal model (exported to Excel and gbXML; an opening without a leaf is modelled as a door; areas against truth width × the same default heights, window ' + DEFAULT_SETTINGS.windowHeight + ' m, door ' + DEFAULT_SETTINGS.doorHeight + ' m):', 'placed');
+      opTable('Openings placed on room walls in the thermal model (exported to Excel and gbXML; an opening without a leaf is an open passage; areas against truth width × the same default heights, window ' + DEFAULT_SETTINGS.windowHeight + ' m, door ' + DEFAULT_SETTINGS.doorHeight + ' m):', 'placed');
       L.push('', 'Rooms not matched, surface classification and findings:', '');
       for (const { g, [key]: r } of res) {
         const m = r.m;

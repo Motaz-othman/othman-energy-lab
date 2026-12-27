@@ -64,7 +64,7 @@ export default function PlanView({ project, floorId, selSpace, selSurface, onPic
         {sel && sel.kind === 'wall' && sel.openings.map((o) => {
           const v0 = sel.vertices[0], v1 = sel.vertices[1], L = Math.hypot(v1[0] - v0[0], v1[1] - v0[1]), u = [(v1[0] - v0[0]) / L, (v1[1] - v0[1]) / L];
           const a = o.t0 - sel.edge.t0, b = a + o.width;
-          return <line key={o.id} x1={v0[0] + u[0] * a} y1={-(v0[1] + u[1] * a)} x2={v0[0] + u[0] * b} y2={-(v0[1] + u[1] * b)} stroke={o.type === 'window' ? '#1c7ed6' : '#5c940d'} strokeWidth={7 * k} />;
+          return <line key={o.id} x1={v0[0] + u[0] * a} y1={-(v0[1] + u[1] * a)} x2={v0[0] + u[0] * b} y2={-(v0[1] + u[1] * b)} stroke={o.type === 'window' ? '#1c7ed6' : o.type === 'door' ? '#5c940d' : '#868e96'} strokeWidth={7 * k} strokeDasharray={o.type === 'passage' ? `${14 * k} ${8 * k}` : undefined} />;
         })}
       </svg>
       {!layers.length && <p className="bm-note">No original linework for this floor.</p>}
