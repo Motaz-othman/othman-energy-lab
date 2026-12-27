@@ -101,7 +101,7 @@ function reportSpec(){
   const rideMin=c.V*I.reserve*RHO_CP*(I.Tr-I.Ts)*I.eff/3600/I.Q*60;
   const site=FILEWX?`${FILEWX.name} (weather file)`:city().name, sys=(ST.sys||{}).name||I.sys;
   const date=new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
-  return {kicker:'Othman Energy Lab · Peak Shaving Tank',title:'Peak shaving tank sizing',docTitle:'Peak Shaving Tank report',sub:`${esc(site)} · ${date}`,
+  return {kicker:'OEnergy Lab · Peak Shaving Tank',title:'Peak shaving tank sizing',docTitle:'Peak Shaving Tank report',sub:`${esc(site)} · ${date}`,
     blocks:[
       {h:'Results',rows:[['Rated plant power without tank',`${MW(c.Prated0)} MW`],['Rated plant power with tank',`${MW(c.Prated)} MW`],
         ['Peak power reduction',`${MW(c.cut)} MW (${fmt(c.Prated0>0?100*c.cut/c.Prated0:0,1)} %)`],

@@ -3,7 +3,7 @@ const RPT_C={s1:'#2a78d6',s2:'#eb6834',s3:'#1baf7a',s4:'#eda100',grey:'#c9c8c3',
 const RPT_CSS=`
 :root{--bg:#f6f6f4;--surface:#fff;--border:#e3e2de;--text:#0b0b0b;--text2:#52514e;--muted:#6f6e69;--s1:#2a78d6;--s2:#eb6834;--s3:#1baf7a;--s4:#eda100;--grey:#c9c8c3;--grey2:#9f9e99;--good:#1a7f37;--warn:#b26b00;--bad:#c62828;--brand:#0b5cad;--brand-ink:#0a4f95}
 @page{size:A4;margin:14mm 13mm 16mm}
-@page{@bottom-left{content:"Othman Energy Lab · Cooling Plant Selector";font:8pt system-ui,sans-serif;color:#6f6e69}@bottom-right{content:"Page " counter(page) " of " counter(pages);font:8pt system-ui,sans-serif;color:#6f6e69}}
+@page{@bottom-left{content:"OEnergy Lab · Cooling Plant Selector";font:8pt system-ui,sans-serif;color:#6f6e69}@bottom-right{content:"Page " counter(page) " of " counter(pages);font:8pt system-ui,sans-serif;color:#6f6e69}}
 *{box-sizing:border-box}
 html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body{margin:0;background:#e9e9e6;color:var(--text);font:9.5pt/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Helvetica Neue","Segoe UI",Roboto,sans-serif}
@@ -126,11 +126,11 @@ function rptProsCons(M,a,b){
     (x<y?pros:cons).push(t); });
   return {pros,cons:[...cons,...M.notes(a)]};
 }
-const rptHead=(kind,date)=>`<header class="top"><div class="logo">${RPT_LOGO}<span>Othman Energy <b>Lab</b></span></div><div class="meta">${kind}<br>${date}</div></header>`;
+const rptHead=(kind,date)=>`<header class="top"><div class="logo">${RPT_LOGO}<span>OEnergy <b>Lab</b></span></div><div class="meta">${kind}<br>${date}</div></header>`;
 const rptDoc=(title,h,cls)=>`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><style>${RPT_CSS}${RPT_CSS2}</style></head>
 <body class="${cls}"><div class="bar"><button onclick="print()">Save as PDF / Print</button><span>In the print dialog choose “Save as PDF”.</span></div><div class="doc">${window.UNITS?UNITS.html(h):h}</div>
 <script>addEventListener('load',()=>setTimeout(()=>print(),400));<\/script></body></html>`;
-const rptDisc=`<div class="disc">Screening-level study made with the Othman Energy Lab Cooling Plant Selector (oenergylab.com). Results depend on the inputs listed and on typical equipment performance; confirm with vendor selections and a detailed design before procurement.</div>`;
+const rptDisc=`<div class="disc">Screening-level study made with the OEnergy Lab Cooling Plant Selector (oenergylab.com). Results depend on the inputs listed and on typical equipment performance; confirm with vendor selections and a detailed design before procurement.</div>`;
 const RPT_CSS2=`
 .pid{display:inline-block;min-width:22px;padding:0 3px;margin-right:4px;border:1px solid currentColor;font:600 8pt ui-monospace,Consolas,monospace;text-align:center;vertical-align:1px}
 .rec .sub{margin:0 0 8px;color:var(--text2);font-size:8.6pt}

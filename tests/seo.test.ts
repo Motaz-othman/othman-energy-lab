@@ -16,11 +16,11 @@ import { sitemapXml, llmsTxt } from '../scripts/seo/generate.mjs';
 
 const O = 'https://www.oenergylab.com';
 const PAGES: Record<string, { title: string; h1: string; extra?: string; ld?: object[] }> = {
-  '/': { title: 'Home · Othman Energy Lab', h1: 'Energy tools' },
-  '/about/': { title: 'About · Othman Energy Lab', h1: 'About' },
-  '/data-centers/cooling-plant/': { title: 'Cooling Plant Selector · Othman Energy Lab', h1: 'Cooling Plant Selector' },
-  '/data-centers/ride-through-tank/': { title: 'Ride-Through Tank · Othman Energy Lab', h1: 'Ride-Through Tank' },
-  '/hvac/duct-sizing/': { title: 'Duct Sizing Calculator · Othman Energy Lab', h1: 'Duct Sizing Calculator' },
+  '/': { title: 'Home · OEnergy Lab', h1: 'Energy tools' },
+  '/about/': { title: 'About · OEnergy Lab', h1: 'About' },
+  '/data-centers/cooling-plant/': { title: 'Cooling Plant Selector · OEnergy Lab', h1: 'Cooling Plant Selector' },
+  '/data-centers/ride-through-tank/': { title: 'Ride-Through Tank · OEnergy Lab', h1: 'Ride-Through Tank' },
+  '/hvac/duct-sizing/': { title: 'Duct Sizing Calculator · OEnergy Lab', h1: 'Duct Sizing Calculator' },
 };
 
 let dir = '', out = '', vercelPath = '';
@@ -66,7 +66,7 @@ describe('SEO checks: levels', () => {
   });
 
   it('title and description length, extra h1 and optional fields are warnings, never errors', () => {
-    edit('/about/', (h) => h.replace('<title>About · Othman Energy Lab</title>', `<title>${'Very long title '.repeat(8)}</title>`)
+    edit('/about/', (h) => h.replace('<title>About · OEnergy Lab</title>', `<title>${'Very long title '.repeat(8)}</title>`)
       .replace(/content="Description of About[^"]*"/, `content="${'x'.repeat(300)}"`).replace('<h1>About</h1>', '<h1>About</h1><h1>Second</h1>'));
     regenerate();
     const r = check();
@@ -85,7 +85,7 @@ describe('SEO checks: build-blocking errors', () => {
   });
 
   it('duplicate titles and missing descriptions', () => {
-    edit('/about/', (h) => h.replace('About · Othman Energy Lab', 'Home · Othman Energy Lab'));
+    edit('/about/', (h) => h.replace('About · OEnergy Lab', 'Home · OEnergy Lab'));
     edit('/hvac/duct-sizing/', (h) => h.replace(/<meta name="description"[^>]*>/, ''));
     const c = codes(check());
     expect(c.has('title-duplicate')).toBe(true);

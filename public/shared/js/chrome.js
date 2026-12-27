@@ -7,7 +7,7 @@
 //   crumbs  [{ name, href }]  the last one is the current page (no href)
 (function (root) {
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  const NAME = 'Othman Energy Lab';
+  const NAME = 'OEnergy Lab';
   // 512 px source (logo.png) resized to the displayed size (39 CSS px at most): 1x, 2x and 3x WebP
   const LOGO = (s, lazy) => `<img src="/shared/img/logo-80.webp" srcset="/shared/img/logo-40.webp 1x, /shared/img/logo-80.webp 2x, /shared/img/logo-120.webp 3x" width="${s}" height="${s}" alt=""${lazy ? ' loading="lazy"' : ''} decoding="async">`;
   const SEARCH_ICON = '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 7 7"/></svg>';

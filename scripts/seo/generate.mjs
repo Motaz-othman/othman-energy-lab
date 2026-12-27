@@ -30,7 +30,7 @@ export function sitemapXml(pages, dates) {
     `\n</urlset>\n`;
 }
 
-export const pageName = (p) => LLMS_NAME[p.url] || p.h1[0] || p.title.replace(/\s*·\s*Othman Energy Lab$/, '');
+export const pageName = (p) => LLMS_NAME[p.url] || p.h1[0] || p.title.replace(/\s*·\s*OEnergy Lab$/, '');
 
 // one entry per page: [H1](url): meta description; tool pages with an engineering documentation section get an
 // indented line pointing to it (indented lines are not entries and are not checked as such)

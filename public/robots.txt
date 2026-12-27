@@ -1,4 +1,4 @@
-# Othman Energy Lab: all search engines and AI crawlers are welcome
+# OEnergy Lab: all search engines and AI crawlers are welcome
 User-agent: *
 Allow: /
 

@@ -794,7 +794,7 @@ The case was not exported, because it would not represent this model.`); return 
         style={{ '--cfgw': lay.cfgW ? `${lay.cfgW}px` : 'clamp(300px, 22vw, 420px)', '--resw': lay.resW ? `${lay.resW}px` : 'clamp(290px, 22vw, 420px)', '--conh': typeof conHpx === 'number' ? `${conHpx}px` : conHpx }}>
         {/* 1 · application header */}
         <header className="ws-head">
-          <div className="ws-brand"><a href="/">Othman Energy Lab</a><i aria-hidden="true" /><span>Airflow Simulation</span></div>
+          <div className="ws-brand"><a href="/">OEnergy Lab</a><i aria-hidden="true" /><span>Airflow Simulation</span></div>
           <nav className="ws-hnav" aria-label="Application">
             <WsMenu id="project" label="Project" menu={menu} setMenu={setMenu}>
               <button type="button" role="menuitem" onClick={act2(newProject)}>New project</button>
@@ -984,7 +984,7 @@ The case was not exported, because it would not represent this model.`); return 
       <div className={`af-ws af-m${vmax ? ' vmax' : ''}${kbd ? ' kbd' : ''}${mTab === 'view' && !hdrPin ? ' inview' : ''}${mTab === 'view' && !hdrPin && (status.k === 'ok' || status.k === 'idle') && !live?.example && !exLoad ? ' stq' : ''}`} onFocus={(e) => { if (e.target.matches?.('input:not([type=checkbox]):not([type=range]):not([type=file]),select,textarea')) setKbd(true); }} onBlur={() => setKbd(false)}>
         {/* application header */}
         <header className="m-head">
-          <a className="m-brand" href="/" aria-label="Othman Energy Lab home">OEL</a><i aria-hidden="true" /><h2>Airflow Simulation</h2>
+          <a className="m-brand" href="/" aria-label="OEnergy Lab home">OEL</a><i aria-hidden="true" /><h2>Airflow Simulation</h2>
           <button type="button" className="m-ib m-menu" onClick={() => setSheet('menu')} aria-label="Application menu" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></svg></button>
         </header>
 
@@ -1091,7 +1091,7 @@ The case was not exported, because it would not represent this model.`); return 
                 <button type="button" onClick={mItem(() => { setMTab('view'); setConTab('assume'); setDiag(true); })}>Assumptions and limitations</button>
                 <span className="m-lh">Website</span>
                 <a href="/data-centers/">Data center tools</a>
-                <a href="/">Othman Energy Lab home</a>
+                <a href="/">OEnergy Lab home</a>
               </div>}
               {sheet === 'scen' && <div className="ws-scenp m-scenp">
                 <ScenarioBar scen={scen} act={cur.id} setAct={(id) => { setPlacing(null); setAct(id); }} recOf={recOf} savedOf={savedOf} cmp={cmp} setCmp={setCmp} onAdd={onAdd} onDup={onDup} onRename={onRename} onDelete={onDelete} onType={onType} busy={busy} onRunMissing={() => { setSheet(null); setMTab('view'); onRunMissing(); }}>
@@ -2324,7 +2324,7 @@ async function openReport(list, active, sys, meta, opts = {}) {
   const fig = (n, t, src) => `<figure><img alt="${esc(t)}" src="${src}"><figcaption>Figure ${n}. ${esc(t)}</figcaption></figure>`;
   const uTl = uT.label, tF = (c) => `${fmtN(uT.fromSI(c), 1)} ${uTl}`;
   const hist = meta.history.length ? meta.history : [{ rev: meta.rev || '–', date, desc: 'Issue', by: meta.by || '' }];
-  const coverHtml = `<section class="cover"><div class="sub">Othman Energy Lab · oenergylab.com</div><h1>Data Hall Airflow Simulation</h1><div class="sub" style="font-size:16px">CFD screening report${full ? '' : ' (summary)'}${meta.project ? ` – ${esc(meta.project)}` : ''}</div>
+  const coverHtml = `<section class="cover"><div class="sub">OEnergy Lab · oenergylab.com</div><h1>Data Hall Airflow Simulation</h1><div class="sub" style="font-size:16px">CFD screening report${full ? '' : ' (summary)'}${meta.project ? ` – ${esc(meta.project)}` : ''}</div>
 <table class="kv"><tbody>${coverRows(meta).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</tbody></table>
 <div class="disc"><b>${esc(REPORT_FOOT)}.</b> ${esc(REPORT_NOTE.replace(/^Screening model[^.]*\.\s*/, ''))} ${list.length} scenario(s): ${list.map((x) => esc(x.s.name)).join(', ')}.${list.some((x) => x.rec?.example) ? ' Results marked as the worked example are a precomputed run of the same solver with identical inputs.' : ''}</div>
 <div class="rh"><h3>Revision history</h3>${tb(hist.map((h) => [h.rev, h.date, h.desc, h.by]), ['Rev', 'Date', 'Description', 'Prepared by'])}</div></section>`;

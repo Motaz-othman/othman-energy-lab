@@ -29,7 +29,7 @@ const thumb = (href: string) => {
   for (const ext of ['svg', 'webp']) if (fs.existsSync(`public/shared/img/tools/${slug}.${ext}`)) return `/shared/img/tools/${slug}.${ext}`;
   return '/shared/img/tools/tool.svg';
 };
-const title = 'Engineering tools and simulations · Othman Energy Lab';
+const title = 'Engineering tools and simulations · OEnergy Lab';
 const desc = `All ${tools.length} free engineering tools of the lab, by discipline: data center cooling simulation, airflow, tank sizing, duct sizing and cooling plant benchmarks.`;
 const FILTER_JS = `(() => {
   const tabs = [...document.querySelectorAll('.dtabs button')], kind = document.getElementById('kind'), discs = [...document.querySelectorAll('.disc')],

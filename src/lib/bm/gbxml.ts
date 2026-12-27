@@ -101,7 +101,7 @@ export function exportGbxml(p: Project): GbxmlResult {
     L.push('  </Surface>');
   }
   L.push('  </Campus>');
-  L.push(`  <DocumentHistory><ProgramInfo id="oel-bm"><CompanyName>Othman Energy Lab</CompanyName><ProductName>AI Building Model and Area Schedule Generator</ProductName><Version>Stage 1 beta</Version><Platform>Web browser</Platform></ProgramInfo><CreatedBy programId="oel-bm" date="${new Date().toISOString().slice(0, 19)}" personId="user"/><PersonInfo id="user"><FirstName>OEL</FirstName><LastName>User</LastName></PersonInfo></DocumentHistory>`);
+  L.push(`  <DocumentHistory><ProgramInfo id="oel-bm"><CompanyName>OEnergy Lab</CompanyName><ProductName>AI Building Model and Area Schedule Generator</ProductName><Version>Stage 1 beta</Version><Platform>Web browser</Platform></ProgramInfo><CreatedBy programId="oel-bm" date="${new Date().toISOString().slice(0, 19)}" personId="user"/><PersonInfo id="user"><FirstName>OEL</FirstName><LastName>User</LastName></PersonInfo></DocumentHistory>`);
   L.push('</gbXML>');
 
   // what the target software receives differently (reported, never hidden)

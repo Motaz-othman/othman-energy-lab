@@ -59,7 +59,7 @@
     if(spec.foot){ const ls=wrap(enc(plain(spec.foot)),false,8.5,Wd); room(ls.length*12+16); y-=14; ls.forEach((ln,i)=>text(ln,L,y-i*12,false,8.5,'ink2')); }
     pages.push(ops);
     // footer on every page
-    const N=pages.length, brand=enc('Othman Energy Lab · oenergylab.com');
+    const N=pages.length, brand=enc('OEnergy Lab · oenergylab.com');
     pages.forEach((p,i)=>{ const pg=enc(`Page ${i+1} of ${N}`);
       p.push(`${C.rule} RG 0.6 w ${L} 46 m ${(L+Wd).toFixed(2)} 46 l S`);
       p.push(`BT /F1 8 Tf ${C.ink2} rg ${L} 34 Td (${esc(brand)}) Tj ET`);
@@ -71,7 +71,7 @@
     obj[2]=`<< /Type /Pages /Kids [${kids}] /Count ${N} >>`;
     obj[3]='<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
     obj[4]='<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
-    obj[5]=`<< /Title (${esc(enc(spec.docTitle||spec.title||'Report'))}) /Author (Othman Energy Lab) /Producer (Othman Energy Lab) /CreationDate (${date}) >>`;
+    obj[5]=`<< /Title (${esc(enc(spec.docTitle||spec.title||'Report'))}) /Author (OEnergy Lab) /Producer (OEnergy Lab) /CreationDate (${date}) >>`;
     pages.forEach((p,i)=>{ const s=p.join('\n');
       obj[6+2*i]=`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${7+2*i} 0 R >>`;
       obj[7+2*i]=`<< /Length ${s.length} >>\nstream\n${s}\nendstream`; });

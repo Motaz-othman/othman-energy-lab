@@ -269,13 +269,13 @@ const head=(title,desc,url,ld,root)=>`<!DOCTYPE html>
 ${GA}
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(title)} · Othman Energy Lab</title>
+<title>${esc(title)} · OEnergy Lab</title>
 <meta name="description" content="${esc(desc)}">
 <link rel="icon" href="${root}shared/img/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="${root}shared/img/apple-touch-icon.png">
 <meta name="theme-color" content="#0f1b2d">
 <meta property="og:type" content="article">
-<meta property="og:site_name" content="Othman Energy Lab">
+<meta property="og:site_name" content="OEnergy Lab">
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(desc)}">
 <meta property="og:url" content="${url}">
