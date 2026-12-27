@@ -19,7 +19,6 @@ const ACCEPT = '.dxf,.dwg,.ifc,.xml,.gbxml';
 const f2 = (x) => (Number.isFinite(x) ? x.toFixed(2) : '–');
 const fq = (x, d = 2) => (x.v === null ? 'missing' : x.v.toFixed(d));   // text form of a quantity for messages
 
-const SAMPLES = [['BFP-TP-01-clean.dxf', 'House'], ['BFP-TP-02-clean.dxf', 'Trades bay'], ['BFP-TP-03-clean.dxf', 'Café'], ['BFP-TP-04-clean.dxf', 'Tiny house']];
 const UNIT_OPTS = [[0.001, 'Millimetres'], [0.01, 'Centimetres'], [1, 'Metres'], [0.0254, 'Inches'], [0.3048, 'Feet']];
 
 function download(name, data, type) {
@@ -217,7 +216,6 @@ function Upload({ files, setFiles, note, setNote, onSubmit, ai, setAi }) {
         </div>
       </div>
       <p className="bm-privacy">Files are processed in your browser and are not uploaded. <span className="bm-lic">DWG reading: <a href="https://github.com/mlightcad/libredwg-web/tree/v0.10.1" target="_blank" rel="noopener">LibreDWG (libredwg-web 0.10.1)</a>, <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener">GPL-3.0</a>, loaded as a separate module only when a DWG is attached.</span></p>
-      <p className="bm-samples">Sample plans: {SAMPLES.map(([f, t], i) => <span key={f}>{i ? ' · ' : ''}<a href={'/hvac/building-model/samples/' + f} download>{t}</a></span>)} <Tip text="DXF plans without room boundaries, used in the Phase A benchmark. Big Floor Plans, CC BY 4.0 (bigfloorplans.com). Download, then attach." /></p>
     </form>
   );
 }
