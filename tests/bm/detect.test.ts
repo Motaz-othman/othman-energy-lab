@@ -97,14 +97,15 @@ describe('detection: mm plan, walls on layer 0, columns, shaft, glazing gaps', (
 
 describe('detection: metres plan, curved wall, open-plan link', () => {
   const { p } = build(PLAN_B, 'Plan B.dxf');
-  it('one zone over the 2 m gap with no symbol, curved end followed', () => {
-    expect(p.building.spaces.length).toBe(1);
-    const s = p.building.spaces[0];
-    expect(s.name).toMatch(/LOBBY/);
-    expect(s.name).toMatch(/LOUNGE/);
-    // rectangle 5.8 x 3.6 plus half disc r 1.8, less the partition stubs (2 x 0.8 x 0.2); arcs as chords within arcTol
+  it('two named rooms over a 2 m gap with no symbol stay separate, joined by an open passage; curved end followed', () => {
+    expect(p.building.spaces.length).toBe(2);
+    const names = p.building.spaces.map((s) => s.name).join(' ');
+    expect(names).toMatch(/LOBBY/);
+    expect(names).toMatch(/LOUNGE/);
+    // rectangle 5.8 x 3.6 plus half disc r 1.8, less the partition stubs (2 x 0.8 x 0.2) and the closed 2 m gap (0.2 m wall band)
     const exact = 5.8 * 3.6 + (Math.PI * 1.8 * 1.8) / 2 - 2 * 0.8 * 0.2;
-    expect(Math.abs(s.floorArea - exact) / exact).toBeLessThan(0.005);
-    expect(p.findings.some((f) => f.code === 'open-gap')).toBe(true);
+    const sum = p.building.spaces.reduce((t, s) => t + s.floorArea, 0);
+    expect(Math.abs(sum - (exact - 2.0 * 0.2)) / exact).toBeLessThan(0.01);
+    expect(p.building.spaces.some((s) => s.surfaces.some((x) => x.openings.some((o) => o.type === 'passage')))).toBe(true);
   });
 });

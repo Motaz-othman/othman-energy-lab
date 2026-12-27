@@ -145,10 +145,10 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
       for (const p of pr) if (softPref(p.d, o.pref) > 0.5) { for (const i of [p.i, p.j]) if (!used.has(i)) { used.add(i); paired += G.dist(P.segs[i].a, P.segs[i].b); } }
       L.pairShare = L.length ? paired / L.length : 0;
       // walls on an unnamed layer: taken by their parallel-line pattern; next to named wall layers only when the layer is a
-      // substantial share of the drawing (>= the named wall length) or almost entirely paired lines (>= 90 %, >= 20 m),
+      // substantial share of the drawing (>= the named wall length) or mostly paired lines (>= 80 %, >= 20 m),
       // so stray paired lines do not become walls
       const namedWall = layers.filter((x) => x.role === "wall" && x.basis === "name").reduce((s, x) => s + x.length, 0);
-      if (L.pairShare >= 0.6 && L.length >= 10 && (!namedWall || (L.pairShare >= 0.7 && L.length >= namedWall) || (L.pairShare >= 0.9 && L.length >= 20))) { L.role = "wall"; L.basis = "geometry"; }
+      if (L.pairShare >= 0.6 && L.length >= 10 && (!namedWall || (L.pairShare >= 0.7 && L.length >= namedWall) || (L.pairShare >= 0.8 && L.length >= 20))) { L.role = "wall"; L.basis = "geometry"; }
     }
   }
   const wallLayers = layers.filter((l) => l.role === 'wall');
@@ -351,7 +351,7 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
   // a free end facing a wall face (door next to a cross wall)
   ends.forEach((e, i) => {
     if (usedEnd.has(i)) return;
-    const reach = 3.2;
+    const reach = 8;   // beyond 3.2 m only with a door or glazing in the gap (a glazed partition with a door)
     let best: { g: number; p: P2; q: P2; body: number } | null = null;
     const far = G.add(e.mid, G.mul(e.n, reach));
     for (const j of bgrid.near(bbox([e.a, e.b, far]))) {
@@ -378,15 +378,32 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     if (blocked(quad, [e.body, best.body])) return;
     const k = classify(quad, [e.a, e.b, best.p, best.q], best.g);
     if (k.type === 'opening' && k.basis !== 'cased opening (jamb marks)' && best.g > 1.05) return;   // a wall stopping short of a wall: no evidence of an opening
+    if (best.g > 3.2 && k.type === 'opening') return;
     usedEnd.add(i);
     openings.push({ id: 'G' + ++oid, ...k, a: e.mid, b: [(best.p[0] + best.q[0]) / 2, (best.p[1] + best.q[1]) / 2], width: best.g, thickness: e.l, closed: true });
     closures.push(quad); closureOf.push(openings.length - 1);
   });
-  // 5 rooms. First with every gap closed; a wide gap without a symbol between two rooms is an open-plan link and is
+  const NAME_LAYER = /(iden|room|name|area|rm-?name|space)/i;
+  const nameLayerExists = P.texts.some((t) => NAME_LAYER.test(t.layer) && !/dim/i.test(t.layer));
+  const labelText = P.texts.filter((t) => t.text && !/dim/i.test(t.layer) && role(t.layer) !== 'furniture');
+  const isSize = (s: string) => SIZE_RX.test(s) && !/[a-z]{3,}/i.test(s.replace(SIZE_RX, '')) || AREA_RX.test(s) && s.replace(AREA_RX, '').trim().length < 3;
+  // a name: letters, not a size or level mark; a leading room-number line (tag) does not count towards its length
+  const nameLike = (t: PText) => {
+    const s = t.text.trim().replace(/^[A-Z]{0,3}[-.]?\d{1,4}[A-Z]?\s*\n/i, '');
+    if ((s.match(/[A-Za-z؀-ۿ]/g) || []).length < 2 || isSize(s) || s.length > 60 || s.split(/\s+/).length > 8) return false;
+    return !/\b(FFL|SSL|TOS|TOW|FL)\b/i.test(s) && !/^[+±-]?\s?\d/.test(s) && !/^(TRENCH|PIT|RAMP|SLOPE|OPENING ABOVE|MATCH ?LINE|ROUTE)\b/i.test(s);
+  };
+  const isName = (t: PText) => nameLike(t) && (nameLayerExists ? NAME_LAYER.test(t.layer) : true);
+  // a room with no label on the name layers may still carry a plain name text (shafts, plant, rooms without a tag)
+  const fallbackName = (t: PText) => { const b = t.layer.replace(/^.*\$0\$/, ''); return nameLike(t) && !/axis|grid|dim|level|lvl/i.test(b) && (role(t.layer) !== 'annotation' || /text|txt|note/i.test(b)); };
+  // 5 rooms. First with every gap closed; a wide gap without a symbol between two rooms is an open-plan link (unless both
+  // rooms carry their own name) and is
   // opened again; in an external wall it stays closed as an opening (overhead door, missing window …).
   const solid = bodies.map((b) => G.mpFromRings([G.cleanRing(b.ring, 1e-5)]));
   const holesOf = (mp: G.MP) => G.mpRings(mp).flatMap((rs) => rs.slice(1)).filter((h) => Math.abs(G.signedArea(h)) >= 0.3);
   const first = holesOf(G.mpUnion([...solid, ...closures.map((q) => G.mpFromRings([q]))]));
+  const roomNames = P.texts.filter((t) => t.text && isName(t));
+  const tagged = (h: P2[]) => roomNames.some((t) => G.pointInRing(t.at, h));
   const reopen = new Set<number>(), external = new Set<string>();
   closures.forEach((q, ci) => {
     const op = openings[closureOf[ci]];
@@ -397,9 +414,33 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     const s1 = side(G.add(mid, G.mul(nn, off))), s2 = side(G.add(mid, G.mul(nn, -off)));
     if (s1 < 0 || s2 < 0) { external.add(op.id); return; }
     if (op.width <= 1.6 || op.basis === 'cased opening (jamb marks)') return;
+    // two rooms each with their own name on the drawing are separate rooms: the gap stays closed as a passage between them
+    if (s1 !== s2 && tagged(first[s1]) && tagged(first[s2])) return;
     if (s1 !== s2) { reopen.add(ci); op.closed = false; }
   });
   closures.forEach((q, i) => { if (!reopen.has(i)) bodies.push({ id: 'C' + (i + 1), kind: 'closure', ring: G.cleanRing(q, 1e-5), layer: '(opening)', refs: [] }); });
+  // glazed partitions (office fronts): glass lines outside any wall opening separate rooms; a door between two glass runs,
+  // or between glass and a wall, closes the front. Used for the room outlines only (windows and doors are found above).
+  {
+    const inClosure = (p: P2) => closures.some((q) => inOrOn(p, q, 0.02));
+    const band = (a: P2, b: P2, t = 0.03): P2[] => { const d = G.unit(G.sub(b, a)), n: P2 = [-d[1] * t, d[0] * t]; return [G.add(a, n), G.add(b, n), G.sub(b, n), G.sub(a, n)]; };
+    const free = glazSegs.filter((s) => G.dist(s.a, s.b) >= 0.3 && !inClosure([(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2]));
+    let gid = 0;
+    for (const s of free) bodies.push({ id: 'GZ' + ++gid, kind: 'closure', ring: band(s.a, s.b), layer: '(glazed partition)', refs: [s.ref] });
+    // door gaps along a glass run: from each glass end, along the run, up to 2.0 m to the next glass line or wall, with a
+    // door swing centred near the gap
+    for (const s of free) for (const [p, q] of [[s.a, s.b], [s.b, s.a]] as [P2, P2][]) {
+      const d = G.unit(G.sub(p, q));
+      let best = Infinity;
+      for (const o of free) if (o !== s) for (const e of [o.a, o.b]) { const v = G.sub(e, p), t = G.dot(v, d); if (t > 0.05 && t <= 2.0 && Math.abs(G.cross(d, v)) < 0.08) best = Math.min(best, t); }
+      for (const j of bgrid.near(bbox([p, G.add(p, G.mul(d, 2.0))]))) { if (bodies[j].kind === 'column' || bodies[j].kind === 'closure') continue;
+        for (let t = 0.05; t <= 2.0; t += 0.05) if (inOrOn(G.add(p, G.mul(d, t)), bodies[j].ring, 0.01)) { best = Math.min(best, t); break; } }
+      if (!Number.isFinite(best) || best < 0.1) continue;
+      const end = G.add(p, G.mul(d, best)), mid = G.add(p, G.mul(d, best / 2));
+      if (!doorArcs.some((a) => G.dist(a.c, mid) <= best / 2 + 0.15 && a.r >= 0.35 * best && a.r <= 1.15 * best)) continue;
+      bodies.push({ id: 'GZ' + ++gid, kind: 'closure', ring: band(p, end), layer: '(door in glazed partition)', refs: [s.ref] });
+    }
+  }
   const union = G.mpUnion(bodies.map((b) => G.mpFromRings([G.cleanRing(b.ring, 1e-5)])));
   const polys = G.mpRings(union);
   const holeList: { ring: P2[]; area: number; poly: number }[] = [];
@@ -411,19 +452,6 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     holeList.forEach((h, hi) => { if (h.poly !== pi && h.area < ba && G.pointInRing(p0, h.ring)) { best = hi; ba = h.area; } });
     if (best >= 0) islandsOf[best].push(pi);
   });
-  const NAME_LAYER = /(iden|room|name|area|rm-?name|space)/i;
-  const nameLayerExists = P.texts.some((t) => NAME_LAYER.test(t.layer) && !/dim/i.test(t.layer));
-  const labelText = P.texts.filter((t) => t.text && !/dim/i.test(t.layer) && role(t.layer) !== 'furniture');
-  const isSize = (s: string) => SIZE_RX.test(s) && !/[a-z]{3,}/i.test(s.replace(SIZE_RX, '')) || AREA_RX.test(s) && s.replace(AREA_RX, '').trim().length < 3;
-  // a name: letters, not a size or level mark; a leading room-number line (tag) does not count towards its length
-  const nameLike = (t: PText) => {
-    const s = t.text.trim().replace(/^[A-Z]{0,3}[-.]?\d{1,4}[A-Z]?\s*\n/i, '');
-    if ((s.match(/[A-Za-z؀-ۿ]/g) || []).length < 2 || isSize(s) || s.length > 60 || s.split(/\s+/).length > 8) return false;
-    return !/\b(FFL|SSL|TOS|TOW|FL)\b/i.test(s) && !/^[+±-]?\s?\d/.test(s);
-  };
-  const isName = (t: PText) => nameLike(t) && (nameLayerExists ? NAME_LAYER.test(t.layer) : true);
-  // a room with no label on the name layers may still carry a plain name text (shafts, plant, rooms without a tag)
-  const fallbackName = (t: PText) => { const b = t.layer.replace(/^.*\$0\$/, ''); return nameLike(t) && !/axis|grid|dim|level|lvl/i.test(b) && (role(t.layer) !== 'annotation' || /text|txt|note/i.test(b)); };
   const rooms: ArchRoom[] = [];
   let slivers = 0;
   holeList.forEach((h, hi) => {
@@ -436,6 +464,8 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     if (!named.length && nameLayerExists) named = labelText.filter((t) => inRoom(t.at) && fallbackName(t));
     // an unlabelled sliver (wall cavity, small duct space between walls) is not a room
     if (!named.length && h.area < 1.5) { slivers++; return; }
+    // an unnamed long strip between parallel lines (ramp edges, route lines, trenches) is not a room
+    { const per = G.perimeter(h.ring), wd = (2 * h.area) / per; if (!named.length && wd < 1.3 && per / 2 > 15) { slivers++; return; } }
     const labels: RoomLabel[] = [
       ...named.map((t) => ({ text: t.text.trim(), at: t.at, ref: t.ref, kind: 'name' as const })),
       ...P.texts.filter((t) => role(t.layer) !== 'furniture' && inRoom(t.at) && isSize(t.text)).map((t) => ({ text: t.text.trim(), at: t.at, ref: t.ref, kind: 'size' as const })),
@@ -443,7 +473,7 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     const c = G.centroid(h.ring);
     rooms.push({ id: 'R' + Math.round(c[0] * 100).toString(36) + '_' + Math.round(c[1] * 100).toString(36), ring: G.cleanRing(h.ring, 1e-4), holes, labels, columns });
   });
-  if (slivers) findings.push({ severity: 'info', code: 'slivers', message: `${slivers} enclosed spaces under 1.5 m² without a name (cavities between walls, small ducts) were not modelled as rooms.`, source: src('-'), resolved: 'auto' });
+  if (slivers) findings.push({ severity: 'info', code: 'slivers', message: `${slivers} enclosed spaces without a name: under 1.5 m² (cavities between walls, small ducts) and unnamed long strips (ramp or route lines) were not modelled as rooms.`, source: src('-'), resolved: 'auto' });
   const outside: RoomLabel[] = labelText.filter((t) => isName(t) && !rooms.some((r) => G.pointInRing(t.at, r.ring))).map((t) => ({ text: t.text.trim(), at: t.at, ref: t.ref, kind: 'name' }));
 
   // ---------- importer output ----------
