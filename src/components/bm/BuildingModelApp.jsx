@@ -55,7 +55,7 @@ export default function BuildingModelApp() {
   const bufs = useRef([]);
   const say = (m) => setMsgs((l) => [...l, { id: Math.random().toString(36).slice(2), ...m }]);
 
-  useEffect(() => { fetch('/api/bm-ai', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : { enabled: false })).then((d) => setAi((a) => ({ ...a, enabled: !!d.enabled }))).catch(() => {}); }, []);
+  useEffect(() => { fetch('/api/bm-ai/', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : { enabled: false })).then((d) => setAi((a) => ({ ...a, enabled: !!d.enabled }))).catch(() => {}); }, []);
 
   async function importFiles(list, sc = scales) {
     const fs = await Promise.all(list.map(async (f) => ({ name: f.name, buf: f.buf ? f.buf.slice(0) : await f.arrayBuffer() })));
@@ -93,7 +93,7 @@ export default function BuildingModelApp() {
   async function askAi(message, c, a, p, initial = false) {
     try {
       const rooms = (p ? p.building.spaces.map((s) => ({ id: s.id, number: s.number, name: s.name, category: s.category })) : c.rooms.map((r, i) => ({ id: 'r' + i, number: r.number, name: r.name, category: '' })));
-      const res = await fetch('/api/bm-ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ consent: true, message, rooms, floors: c.floors.map((f) => ({ key: f.key, name: f.name, elevation: f.elevation ?? null, floorToFloor: f.floorToFloor ?? null })), questions: questions.map((q) => q.kind) }) });
+      const res = await fetch('/api/bm-ai/', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ consent: true, message, rooms, floors: c.floors.map((f) => ({ key: f.key, name: f.name, elevation: f.elevation ?? null, floorToFloor: f.floorToFloor ?? null })), questions: questions.map((q) => q.kind) }) });
       const d = await res.json();
       if (!res.ok) { say({ role: 'checker', text: d.error || 'AI request failed.', error: true }); return a; }
       const out = d.result, na = structuredClone(a);
