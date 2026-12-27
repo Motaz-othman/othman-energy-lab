@@ -5,7 +5,7 @@
 // All quantities come from the schedule layer (src/lib/bm/schedule.ts), the single source also used by Excel and gbXML.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CONDITIONING_LABEL, STATUS_LABEL, OPENING_LABEL } from '../../lib/bm/types';
-import { roomHeader, surfaceRow, openingArea, floorSummary, categorySummary, register, confirmItem } from '../../lib/bm/schedule';
+import { roomHeader, surfaceRow, isConditionedInterior, openingArea, floorSummary, categorySummary, register, confirmItem } from '../../lib/bm/schedule';
 import { exportedSurfaces } from '../../lib/bm/gbxml';
 import { categoryById, ALL_CATEGORIES } from '../../lib/bm/classify';
 import { V, St, Tip, Field, NumIn, TextIn, CellNum, CellSel, ColMenu, Th, useStored, sumL, ratioQ, plural, condOptions, BELOW_OPTS, ABOVE_OPTS, GAPS_OPTS } from './bm-ui.jsx';
@@ -321,17 +321,19 @@ export function SpacePanel({ p, s, edit, surf, setSurf }) {
   const [props, setProps] = useStored('bm-room-props', false);
   const [cols, setCols] = useStored('bm-room-cols', []);
   const [subs, setSubs] = useStored('bm-room-subtotals', false);
+  const [showInt, setShowInt] = useStored('bm-room-ac-internal', false);
+  const nInt = s.surfaces.filter((x) => isConditionedInterior(p, x)).length;
   const [openRows, setOpenRows] = useState(() => new Set());
   const body = useRef(null);
   const setSp = (k, label) => (v) => edit((a) => { a.spaces[s.id] = { ...(a.spaces[s.id] || {}), [k]: v }; }, `${s.number}: ${label} ${k === 'conditioning' ? CONDITIONING_LABEL[v].toLowerCase() : k === 'category' ? categoryById(v).label.toLowerCase() : v}${k === 'clearHeight' ? ' m' : ''}.`);
   const rows = useMemo(() => {
     const n = { wall: 0, floor: 0, top: 0 };
-    return GROUPS.flatMap(([g]) => s.surfaces.filter((x) => groupOf(x) === g).map((x) => {
+    return GROUPS.flatMap(([g]) => s.surfaces.filter((x) => groupOf(x) === g && (showInt || !isConditionedInterior(p, x))).map((x) => {
       const r = surfaceRow(p, x);
       const pre = g === 'wall' ? 'W' : g === 'floor' ? 'F' : r.name === 'Roof' ? 'R' : 'C';
       return { ...r, g, sid: pre + ++n[g], surface: x };
     }));
-  }, [p, s]);
+  }, [p, s, showInt]);
   useEffect(() => { setOpenRows(new Set()); }, [s.id]);
   useEffect(() => { if (surf) body.current?.querySelector(`tr[data-id="${surf}"]`)?.scrollIntoView({ block: 'nearest' }); }, [surf]);
   const show = (k) => cols.includes(k);
@@ -417,6 +419,7 @@ export function SpacePanel({ p, s, edit, surf, setSurf }) {
           <tfoot>
             {totals(env, 'Envelope (outdoor air and ground)', 'tot')}
             {subs && totals(rows, 'All surfaces', 'tot')}
+            {nInt > 0 && <tr className="bm-hidden-int"><td colSpan={9 + nOpt}>{showInt ? 'Internal surfaces between conditioned rooms are listed.' : `${plural(nInt, 'internal surface')} between conditioned rooms not listed (no design heat transfer).`} <button type="button" className="bm-link" onClick={() => setShowInt(!showInt)}>{showInt ? 'Hide them' : 'Show'}</button></td></tr>}
           </tfoot>
         </table>
       </div>

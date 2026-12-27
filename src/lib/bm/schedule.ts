@@ -75,6 +75,15 @@ export function surfaceName(s: Surface, belowGrade: boolean, adjCond?: Condition
   if (s.kind === 'roof' || b === 'exterior') return 'Roof';
   return ({ ground: 'Ceiling', interior: 'Internal ceiling', 'unconditioned-external': 'Ceiling to unconditioned', adiabatic: 'Adiabatic ceiling', unresolved: 'Ceiling', exterior: 'Roof' } as Record<Boundary, string>)[b];
 }
+// an internal surface between two comfort-conditioned rooms (air-conditioned or cooled, either side) carries no
+// design heat transfer; it is left out of the room schedule unless the engineer asks for it. Special/process rooms
+// (freezer, cold room), ventilated, unconditioned and excluded neighbours stay listed.
+const COMFORT = (c: Conditioning) => c === 'ac' || c === 'cooling';
+export function isConditionedInterior(p: Project, s: Surface): boolean {
+  if (s.boundary !== 'interior' || !s.adjacentSpaceId) return false;
+  const adj = p.building.spaces.find((x) => x.id === s.adjacentSpaceId);
+  return !!adj && COMFORT(spaceOf(p, s.spaceId).conditioning) && COMFORT(adj.conditioning);
+}
 export function surfaceRow(p: Project, s: Surface) {
   const adj = s.adjacentSpaceId ? p.building.spaces.find((x) => x.id === s.adjacentSpaceId) : undefined;
   const sp = spaceOf(p, s.spaceId), fl = floorOf(p, sp);
