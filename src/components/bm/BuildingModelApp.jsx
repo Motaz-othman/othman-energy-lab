@@ -338,9 +338,9 @@ function Workspace({ project, chat, ai, setAi, onSend, edit, answers, settings, 
             {open.has('B') && p.building.floors.map((f) => (
               <div key={f.id}>
                 <button type="button" className={'t1' + (sel.type === 'floor' && sel.id === f.id ? ' on' : '')} onClick={() => { if (sel.type === 'floor' && sel.id === f.id) toggle(f.id); else openFloor(f.id); }}><b>{open.has(f.id) ? '▾' : '▸'}</b>{f.name}</button>
-                {open.has(f.id) && p.building.spaces.filter((s) => s.floorId === f.id).sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true })).map((s) => (
+                {open.has(f.id) && p.building.spaces.filter((s) => s.floorId === f.id).sort((a, b) => (!a.name - !b.name) || a.number.localeCompare(b.number, undefined, { numeric: true })).map((s) => (
                   <button type="button" key={s.id} className={'t2' + (space?.id === s.id ? ' on' : '') + (s.findings.some((id) => p.findings.find((x) => x.id === id)?.severity === 'error') ? ' bad' : '')} onClick={() => pickSpace(s.id)}>
-                    {s.number}{s.name ? ' ' + s.name : ''}</button>))}
+                    {s.number} {s.name || <span className="bm-unnamed" title="No room name in the drawing: name it in the room or floor schedule">Unnamed space</span>}</button>))}
               </div>))}
           </nav>
           <div className="bm-main" ref={main}>

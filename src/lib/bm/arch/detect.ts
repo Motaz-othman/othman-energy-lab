@@ -411,28 +411,39 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     holeList.forEach((h, hi) => { if (h.poly !== pi && h.area < ba && G.pointInRing(p0, h.ring)) { best = hi; ba = h.area; } });
     if (best >= 0) islandsOf[best].push(pi);
   });
-  const nameLayerExists = P.texts.some((t) => /(iden|room|name|area|rm-?name|space)/i.test(t.layer) && !/dim/i.test(t.layer));
+  const NAME_LAYER = /(iden|room|name|area|rm-?name|space)/i;
+  const nameLayerExists = P.texts.some((t) => NAME_LAYER.test(t.layer) && !/dim/i.test(t.layer));
   const labelText = P.texts.filter((t) => t.text && !/dim/i.test(t.layer) && role(t.layer) !== 'furniture');
   const isSize = (s: string) => SIZE_RX.test(s) && !/[a-z]{3,}/i.test(s.replace(SIZE_RX, '')) || AREA_RX.test(s) && s.replace(AREA_RX, '').trim().length < 3;
-  const isName = (t: PText) => {
-    const s = t.text.trim();
-    if (!/[A-Za-z؀-ۿ]/.test(s) || isSize(s) || s.length > 40 || s.split(/\s+/).length > 5) return false;
-    return nameLayerExists ? /(iden|room|name|area|rm-?name|space)/i.test(t.layer) : true;
+  // a name: letters, not a size or level mark; a leading room-number line (tag) does not count towards its length
+  const nameLike = (t: PText) => {
+    const s = t.text.trim().replace(/^[A-Z]{0,3}[-.]?\d{1,4}[A-Z]?\s*\n/i, '');
+    if ((s.match(/[A-Za-z؀-ۿ]/g) || []).length < 2 || isSize(s) || s.length > 60 || s.split(/\s+/).length > 8) return false;
+    return !/\b(FFL|SSL|TOS|TOW|FL)\b/i.test(s) && !/^[+±-]?\s?\d/.test(s);
   };
+  const isName = (t: PText) => nameLike(t) && (nameLayerExists ? NAME_LAYER.test(t.layer) : true);
+  // a room with no label on the name layers may still carry a plain name text (shafts, plant, rooms without a tag)
+  const fallbackName = (t: PText) => { const b = t.layer.replace(/^.*\$0\$/, ''); return nameLike(t) && !/axis|grid|dim|level|lvl/i.test(b) && (role(t.layer) !== 'annotation' || /text|txt|note/i.test(b)); };
   const rooms: ArchRoom[] = [];
+  let slivers = 0;
   holeList.forEach((h, hi) => {
     if (h.area < 0.3) return;
     const isl = islandsOf[hi].map((pi) => polys[pi]);
     const holes = isl.filter((rs) => Math.abs(G.signedArea(rs[0])) >= 2).map((rs) => G.cleanRing(rs[0], 1e-4, false));
     const columns = isl.filter((rs) => Math.abs(G.signedArea(rs[0])) < 2).map((rs) => rs[0]);
     const inRoom = (p: P2) => G.pointInRing(p, h.ring) && !holes.some((x) => G.pointInRing(p, x));
+    let named = labelText.filter((t) => inRoom(t.at) && isName(t));
+    if (!named.length && nameLayerExists) named = labelText.filter((t) => inRoom(t.at) && fallbackName(t));
+    // an unlabelled sliver (wall cavity, small duct space between walls) is not a room
+    if (!named.length && h.area < 1.5) { slivers++; return; }
     const labels: RoomLabel[] = [
-      ...labelText.filter((t) => inRoom(t.at) && isName(t)).map((t) => ({ text: t.text.trim(), at: t.at, ref: t.ref, kind: 'name' as const })),
+      ...named.map((t) => ({ text: t.text.trim(), at: t.at, ref: t.ref, kind: 'name' as const })),
       ...P.texts.filter((t) => role(t.layer) !== 'furniture' && inRoom(t.at) && isSize(t.text)).map((t) => ({ text: t.text.trim(), at: t.at, ref: t.ref, kind: 'size' as const })),
     ];
     const c = G.centroid(h.ring);
     rooms.push({ id: 'R' + Math.round(c[0] * 100).toString(36) + '_' + Math.round(c[1] * 100).toString(36), ring: G.cleanRing(h.ring, 1e-4), holes, labels, columns });
   });
+  if (slivers) findings.push({ severity: 'info', code: 'slivers', message: `${slivers} enclosed spaces under 1.5 m² without a name (cavities between walls, small ducts) were not modelled as rooms.`, source: src('-'), resolved: 'auto' });
   const outside: RoomLabel[] = labelText.filter((t) => isName(t) && !rooms.some((r) => G.pointInRing(t.at, r.ring))).map((t) => ({ text: t.text.trim(), at: t.at, ref: t.ref, kind: 'name' }));
 
   // ---------- importer output ----------
@@ -500,7 +511,11 @@ export function nameRoom(r: RawRoom) {
   const nm = labels.filter((l) => l.kind === 'name').sort((a, b) => b.at[1] - a.at[1] || a.at[0] - b.at[0]);
   if (nm.length) { const L = parseLabel(nm.map((l) => l.text)); r.number = L.number;
     // several labels in one room: names joined (each label parsed on its own, so tag numbers stay out of the name)
-    r.name = nm.length > 1 ? nm.map((l) => parseLabel([l.text]).name).filter(Boolean).join(' / ') || undefined : L.name; r.labelRef = { file: r.ref.file, entity: nm.map((l) => l.ref).join(','), layer: 'label' }; }
+    // the same name written twice (a tag and a plain text, or with different spacing) is listed once
+    const key = (s: string) => s.replace(/[^A-Za-z0-9؀-ۿ]/g, '').toUpperCase();
+    const parts = nm.map((l) => parseLabel([l.text]).name).filter((s): s is string => !!s);
+    const uniq = parts.filter((s, i) => !parts.some((o, j) => j !== i && key(o).includes(key(s)) && (key(o) !== key(s) || j < i)));
+    r.name = nm.length > 1 ? uniq.join(' / ') || undefined : L.name; r.labelRef = { file: r.ref.file, entity: nm.map((l) => l.ref).join(','), layer: 'label' }; }
   else { r.name = undefined; r.number = undefined; r.labelRef = undefined; }
   const sz = labels.filter((l) => l.kind === 'size');
   r.nominal = undefined;

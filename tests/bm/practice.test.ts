@@ -31,3 +31,13 @@ describe('room boundaries in practice drawings', () => {
     expect(r.findings.some((f) => f.code === 'room-outlines-too-small')).toBe(true);
   });
 });
+
+import { nameRoom } from '../../src/lib/bm/arch/detect';
+describe('room names from several labels', () => {
+  const room = (texts: string[]) => { const r: any = { ref: { file: 'p', entity: 'x' }, floorKey: 'f', ring: [], labels: texts.map((text, i) => ({ text, at: [0, -i], ref: 'r' + i, kind: 'name' })) }; nameRoom(r); return r; };
+  it('keeps the tag number out of the name and lists a repeated name once', () => {
+    expect(room(['HK-005\nSTAFF REPORT / BREAK ROOM', 'STAFF REPORT / BREAK ROOM'])).toMatchObject({ number: 'HK-005', name: 'STAFF REPORT / BREAK ROOM' });
+    expect(room(['KH-001\nDININGTERRACE', 'DINING TERRACE ( OPEN TO ABOVE)']).name).toBe('DINING TERRACE ( OPEN TO ABOVE)');
+    expect(room(['ST TLT', 'LOST & FOUND', 'ST TLT']).name).toBe('ST TLT / LOST & FOUND');
+  });
+});

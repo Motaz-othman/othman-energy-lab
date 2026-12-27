@@ -305,3 +305,4 @@
 .bm-sheet td.chg .bm-csel{max-width:150px;width:auto}
 @media (max-width:1500px){.bm-body{grid-template-columns:190px 1fr}.bm-tree .t2{padding-left:36px}}
 .bm-app .bm-fsel{max-width:150px}.bm-app .bm-filter{width:96px}
+.bm-tree .bm-unnamed{font-style:italic}
