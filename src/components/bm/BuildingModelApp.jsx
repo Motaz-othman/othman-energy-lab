@@ -11,6 +11,7 @@ import { DEFAULT_SETTINGS } from '../../lib/bm/types';
 import { buildingSummary, requirements, outstanding } from '../../lib/bm/schedule';
 import { exportGbxml, verifyRoundTrip } from '../../lib/bm/gbxml';
 import { Tip, plural, num, COND_OPTS } from './bm-ui.jsx';
+import { FILE_LIMIT_BYTES } from '../../lib/bm/limits';
 import { BuildingPanel, FloorPanel, SpacePanel } from './BuildingSheets.jsx';
 import PlanView from './PlanView.jsx';
 const ModelView = lazy(() => import('./ModelView.jsx'));
@@ -59,8 +60,11 @@ export default function BuildingModelApp() {
   useEffect(() => { fetch('/api/bm-ai/', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : { enabled: false })).then((d) => setAi((a) => ({ ...a, enabled: !!d.enabled }))).catch(() => {}); }, []);
 
   async function importFiles(list, sc = scales) {
-    const fs = await Promise.all(list.map(async (f) => ({ name: f.name, buf: f.buf ? f.buf.slice(0) : await f.arrayBuffer() })));
-    bufs.current = fs.map((f) => ({ name: f.name, buf: f.buf.slice(0) }));
+    // checked before anything is read; the File objects are kept (read again from disk when units change), not copies
+    const total = list.reduce((t, f) => t + f.size, 0);
+    if (total > FILE_LIMIT_BYTES) throw new Error(`The files total ${(total / 1e6).toFixed(0)} MB; at most ${FILE_LIMIT_BYTES / 1e6} MB can be read in one go in the browser.`);
+    const fs = await Promise.all(list.map(async (f) => ({ name: f.name, buf: await f.arrayBuffer() })));
+    bufs.current = list;
     const r = await call({ type: 'import', files: fs, scales: sc }, fs.map((f) => f.buf));
     return r.coordinated;
   }
@@ -210,7 +214,7 @@ function Upload({ files, setFiles, note, setNote, onSubmit, ai, setAi }) {
         <div className="bm-boxbar">
           <button type="button" className="bm-attach" onClick={() => input.current.click()} aria-label="Attach drawings">＋ Attach</button>
           <input ref={input} type="file" multiple accept={ACCEPT} hidden onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
-          <span className="bm-formats">DXF · DWG · IFC · gbXML <Tip text="DXF: ASCII, one floor per file; rooms as closed polylines on a ROOM/SPACE/AREA layer, or walls the detector can close; windows and doors as blocks; sections with level marks (FFL +3.500) give heights. IFC 2x3/IFC4 with IfcSpace. gbXML 0.37 or later. Revit (RVT is not read): File → Export → gbXML with Use Room/Space Volumes and export category Rooms; or File → Export → IFC, IFC4 Reference View or IFC2x3 Coordination View 2.0, Space boundaries 1st Level, rooms exported. Rooms must be placed and bounded. DWG: AutoCAD 2018 format only (written by AutoCAD 2018 and later), converted to DXF in your browser with LibreDWG; older DWG files are refused, save them as 2018 DWG or DXF. PDF is not read." /></span>
+          <span className="bm-formats">DXF · DWG · IFC · gbXML <Tip text="DXF: ASCII, one floor per file; rooms as closed polylines on a ROOM/SPACE/AREA layer, or walls the detector can close; windows and doors as blocks; sections with level marks (FFL +3.500) give heights. IFC 2x3/IFC4 with IfcSpace. gbXML 0.37 or later. Revit (RVT is not read): File → Export → gbXML with Use Room/Space Volumes and export category Rooms; or File → Export → IFC, IFC4 Reference View or IFC2x3 Coordination View 2.0, Space boundaries 1st Level, rooms exported. Rooms must be placed and bounded. DWG: AutoCAD 2018 format only (written by AutoCAD 2018 and later), converted to DXF in your browser with LibreDWG; older DWG files are refused, save them as 2018 DWG or DXF. Size: up to 500 MB in total; a DWG up to 40 MB (larger drawings: save as DXF, which is read up to 500 MB). PDF is not read." /></span>
           {ai.enabled && <label className="bm-consent"><input type="checkbox" checked={ai.consent} onChange={(e) => setAi({ ...ai, consent: e.target.checked })} /> Use AI <Tip text="Sends room numbers, names and your messages to the AI provider (Anthropic). Drawings and geometry are never sent." /></label>}
           <button type="submit" className="bm-primary" disabled={!files.length}>Submit</button>
         </div>

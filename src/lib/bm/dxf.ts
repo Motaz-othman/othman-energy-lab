@@ -29,13 +29,48 @@ const LEVEL_TXT = /(?:^|\b)(FFL|SSL|TOS|FL|LVL|LEVEL|EL|ELEV|T\.?O\.?S\.?|F\.?F\
 
 const UNIT_SCALE: Record<number, [number, string]> = { 1: [0.0254, 'inches'], 2: [0.3048, 'feet'], 4: [0.001, 'millimetres'], 5: [0.01, 'centimetres'], 6: [1, 'metres'], 14: [0.1, 'decimetres'] };
 
-function pairs(text: string): Pair[] {
-  const lines = text.split(/\r\n|\r|\n/);
-  const out: Pair[] = [];
-  for (let i = 0; i + 1 < lines.length; i += 2) {
-    const c = parseInt(lines[i].trim(), 10);
-    if (Number.isNaN(c)) { i -= 1; continue; }   // tolerate a stray blank line
-    out.push([c, lines[i + 1]]);
+// DXF read line by line from the bytes (no whole-file string, no line array), so files of several hundred MB fit in a
+// browser tab; only what the reader uses is kept: the HEADER, BLOCKS and ENTITIES sections, and in BLOCKS and ENTITIES
+// only the entity types read below (dimensions, hatches, splines, viewports, tables and objects are skipped)
+const KEEP_SEC = new Set(['HEADER', 'BLOCKS', 'ENTITIES']);
+const KEEP_ENT = new Set(['LINE', 'ARC', 'CIRCLE', 'LWPOLYLINE', 'POLYLINE', 'VERTEX', 'SEQEND', 'INSERT', 'ATTRIB', 'TEXT', 'MTEXT', 'BLOCK', 'ENDBLK']);
+const utf8 = new TextDecoder('utf-8');
+function lineAt(b: Uint8Array, s: number, e: number): string {
+  if (e > s && b[e - 1] === 13) e--;   // CRLF; spaces are kept (MTEXT chunks join on them)
+  let ascii = true; for (let k = s; k < e; k++) if (b[k] > 127) { ascii = false; break; }
+  if (!ascii) return utf8.decode(b.subarray(s, e));
+  let out = ''; for (let k = s; k < e; k += 8192) out += String.fromCharCode.apply(null, b.subarray(k, Math.min(e, k + 8192)) as unknown as number[]);
+  return out;
+}
+function readSections(src: string | Uint8Array): Record<string, Pair[]> {
+  const b = typeof src === 'string' ? new TextEncoder().encode(src) : src;
+  const out: Record<string, Pair[]> = {};
+  let p = 0;
+  const n = b.length;
+  const eol = () => { const e = b.indexOf(10, p); return e < 0 ? n : e; };
+  let sec: string | null = null, cur: Pair[] | null = null, keepEnt = true, pendingSection = false;
+  while (p < n) {
+    // group code: parsed from the bytes (a non-numeric line is a stray blank line and is skipped)
+    let e = eol(), k = p, c = 0, dig = 0, neg = false;
+    while (k < e && (b[k] === 32 || b[k] === 9)) k++;
+    if (b[k] === 45) { neg = true; k++; }
+    while (k < e && b[k] >= 48 && b[k] <= 57) { c = c * 10 + b[k] - 48; k++; dig++; }
+    p = e + 1;
+    if (!dig) continue;
+    if (neg) c = -c;
+    if (p > n) break;
+    e = eol();
+    const want = c === 0 || (c === 2 && pendingSection) || (cur !== null && keepEnt);
+    const v = want ? lineAt(b, p, e) : '';
+    p = e + 1;
+    if (c === 0) {
+      const t = v.trim();
+      if (t === 'SECTION') { pendingSection = true; sec = null; cur = null; continue; }
+      if (t === 'ENDSEC') { sec = null; cur = null; continue; }
+      if (t === 'EOF') break;
+      keepEnt = sec === 'HEADER' || KEEP_ENT.has(t);
+    } else if (c === 2 && pendingSection) { pendingSection = false; sec = v.trim(); cur = KEEP_SEC.has(sec) ? (out[sec] = []) : null; keepEnt = true; continue; }
+    if (cur && keepEnt) cur.push([c, v]);
   }
   return out;
 }
@@ -68,20 +103,6 @@ function entities(ps: Pair[]): Ent[] {
   return grouped;
 }
 
-interface Section { name: string; ps: Pair[] }
-function sections(ps: Pair[]): Section[] {
-  const out: Section[] = [];
-  for (let i = 0; i < ps.length; i++) {
-    if (ps[i][0] === 0 && ps[i][1].trim() === 'SECTION' && ps[i + 1]?.[0] === 2) {
-      const name = ps[i + 1][1].trim(), start = i + 2;
-      let j = start;
-      while (j < ps.length && !(ps[j][0] === 0 && ps[j][1].trim() === 'ENDSEC')) j++;
-      out.push({ name, ps: ps.slice(start, j) });
-      i = j;
-    }
-  }
-  return out;
-}
 function headerVars(ps: Pair[]): Record<string, Pair[]> {
   const v: Record<string, Pair[]> = {};
   let k = '';
@@ -151,15 +172,15 @@ function expand(v: { p: P2; b: number }[], closed: boolean, tol: number): P2[] {
 
 export interface DxfResult extends RawImport { unitsStated: boolean; unitName: string; scale: number }
 
-export function readDxf(text: string, file: string, floorKey: string, opts: { arcTol: number; bytes: number; scale?: number; wallPref?: [number, number] }): DxfResult {
+export function readDxf(text: string | Uint8Array, file: string, floorKey: string, opts: { arcTol: number; bytes: number; scale?: number; wallPref?: [number, number] }): DxfResult {
   const findings: RawImport['findings'] = [];
-  if (text.startsWith('AutoCAD Binary DXF')) throw new Error(`${file}: binary DXF is not read. Save it as ASCII DXF (any release).`);
-  const ps = pairs(text);
-  const secs = sections(ps);
-  if (!secs.length) throw new Error(`${file}: not a DXF file (no SECTION found).`);
-  const hdr = headerVars(secs.find((s) => s.name === 'HEADER')?.ps || []);
-  const blk = blocks(secs.find((s) => s.name === 'BLOCKS')?.ps || []);
-  const ents = entities(secs.find((s) => s.name === 'ENTITIES')?.ps || []);
+  const head = typeof text === 'string' ? text.slice(0, 18) : String.fromCharCode(...text.subarray(0, 18));
+  if (head.startsWith('AutoCAD Binary DXF')) throw new Error(`${file}: binary DXF is not read. Save it as ASCII DXF (any release).`);
+  const secs = readSections(text);
+  if (!Object.keys(secs).length) throw new Error(`${file}: not a DXF file (no SECTION found).`);
+  const hdr = headerVars(secs.HEADER || []);
+  const blk = blocks(secs.BLOCKS || []);
+  const ents = entities(secs.ENTITIES || []);
   const insUnits = hdr.$INSUNITS ? num(hdr.$INSUNITS, 70) : 0;
   const unitsStated = !!UNIT_SCALE[insUnits];
   let [scale, unitName] = UNIT_SCALE[insUnits] || [0, 'unitless'];

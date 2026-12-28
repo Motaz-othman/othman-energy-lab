@@ -32,7 +32,7 @@ async function lib() {
 
 // LibreDWG returns 0 on success, a value below 128 for recoverable issues (unknown objects skipped) and 128 or more
 // for a critical error; a DXF that it could not write is a failure either way
-export async function dwgToDxf(buf: ArrayBuffer, file: string): Promise<{ text: string; skipped: boolean }> {
+export async function dwgToDxf(buf: ArrayBuffer, file: string): Promise<{ bytes: Uint8Array; skipped: boolean }> {
   const w = await lib();
   const inp = '/in.dwg', out = '/out.dxf';
   try {
@@ -40,10 +40,16 @@ export async function dwgToDxf(buf: ArrayBuffer, file: string): Promise<{ text: 
     const err: number = w.dwg_write_dxf(inp, out);
     const ok = w.FS.analyzePath(out, false).exists;
     if (err >= 128 || !ok) throw new Error(`${file}: the DWG could not be converted (LibreDWG error ${err}). Save it as DXF from your CAD program and upload the DXF.`);
-    const text = new TextDecoder('utf-8').decode(w.FS.readFile(out));
-    if (!/\bENTITIES\b/.test(text)) throw new Error(`${file}: the DWG converted without any drawing entities. Save it as DXF from your CAD program and upload the DXF.`);
-    return { text, skipped: err > 0 };
+    const bytes: Uint8Array = w.FS.readFile(out);   // kept as bytes: the DXF reader works line by line on them
+    if (!hasEntities(bytes)) throw new Error(`${file}: the DWG converted without any drawing entities. Save it as DXF from your CAD program and upload the DXF.`);
+    return { bytes, skipped: err > 0 };
   } finally {
     for (const f of [inp, out]) if (w.FS.analyzePath(f, false).exists) w.FS.unlink(f);
   }
+}
+
+const ENT = [69, 78, 84, 73, 84, 73, 69, 83];   // ENTITIES
+function hasEntities(b: Uint8Array): boolean {
+  for (let i = b.indexOf(69); i >= 0 && i + ENT.length <= b.length; i = b.indexOf(69, i + 1)) { let k = 1; while (k < ENT.length && b[i + k] === ENT[k]) k++; if (k === ENT.length) return true; }
+  return false;
 }
