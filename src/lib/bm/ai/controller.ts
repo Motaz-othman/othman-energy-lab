@@ -9,12 +9,15 @@
 //   cost only, never drawing content or conversation text.
 // Geometry, areas and volumes are always computed by code; the agents classify, link and propose.
 
+import { categoryById } from '../classify';
+import { CONDITIONING_LABEL } from '../types';
+
 export type Role = 'architect' | 'assistant';
 export type Tier = 'guest' | 'registered';
 export interface Usage { input: number; output: number }
 export interface Price { inPerM: number; outPerM: number }
 
-// Rates per million tokens (Anthropic first-party list prices). A model not listed here cannot be called: its cost could
+// Fixture rates per million tokens only. Never use for live calls. A model not listed here cannot be called: its cost could
 // not be bounded. Candidate ids named in the brief that are not verified are left out on purpose.
 export const PRICES: Record<string, Price> = {
   'claude-sonnet-5-5': { inPerM: 2, outPerM: 10 },
@@ -35,14 +38,15 @@ export const ALLOWANCE = { guest: { quick: 10, advanced: 0 }, registered: { quic
 
 // ---------------- ledger ----------------
 export interface Reservation { key: string; user: string; project: string; product: 'building-model'; maxUsd: number; status: 'open' | 'settled' | 'released'; actualUsd?: number; at: number }
+export type Admission = Omit<Reservation, 'status' | 'at'> & { kind?: 'quick' | 'advanced'; tier?: Tier; credits?: number };
 export interface Ledger {
-  reserve(r: Omit<Reservation, 'status' | 'at'>, caps: Caps, now: number): Promise<{ ok: true; duplicate?: boolean } | { ok: false; error: string }>;
+  reserve(r: Admission, caps: Caps, now: number): Promise<{ ok: true; duplicate?: boolean } | { ok: false; error: string }>;
   settle(key: string, actualUsd: number): Promise<void>;
   release(key: string): Promise<void>;
-  countToday(user: string, kind: 'quick' | 'advanced', now: number): Promise<number>;
-  addCount(user: string, kind: 'quick' | 'advanced', now: number): Promise<void>;
   killed(): Promise<boolean>;
 }
+const validCaps = (c: Caps) => [c.productMonthUsd,c.otherCommittedUsd,c.userMonthUsd,c.projectMonthUsd,c.requestUsd]
+  .every(x => Number.isFinite(x) && x >= 0 && x <= 200);
 const monthStart = (now: number) => { const d = new Date(now); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1); };
 const day = (now: number) => new Date(now).toISOString().slice(0, 10);
 
@@ -57,11 +61,13 @@ export class MemoryLedger implements Ledger {
   private serial<T>(f: () => T): Promise<T> { const p = this.lock.then(f); this.lock = p.catch(() => {}); return p; }
   committed(now: number, f: (r: Reservation) => boolean = () => true) {
     let s = 0; const m0 = monthStart(now);
-    for (const r of this.rows.values()) if (r.at >= m0 && f(r)) s += r.status === 'open' ? r.maxUsd : r.status === 'settled' ? r.actualUsd ?? r.maxUsd : 0;
+    for (const r of this.rows.values()) if ((r.at >= m0 || r.status === 'open') && f(r)) s += r.status === 'open' ? r.maxUsd : r.status === 'settled' ? r.actualUsd ?? r.maxUsd : 0;
     return s;
   }
-  reserve(r: Omit<Reservation, 'status' | 'at'>, caps: Caps, now: number) {
+  reserve(r: Admission, caps: Caps, now: number) {
     return this.serial(() => {
+      if (this.kill) return { ok: false as const, error: 'ai-switched-off' };
+      if (!validCaps(caps)) return { ok: false as const, error: 'unverified-budget' };
       if (!/^[A-Za-z0-9:#._-]{8,120}$/.test(r.key)) return { ok: false as const, error: 'key' };
       if (!(r.maxUsd > 0) || !Number.isFinite(r.maxUsd)) return { ok: false as const, error: 'estimate' };
       const old = this.rows.get(r.key);
@@ -70,12 +76,27 @@ export class MemoryLedger implements Ledger {
       if (this.committed(now) + caps.otherCommittedUsd + r.maxUsd > caps.productMonthUsd + 1e-12) return { ok: false as const, error: 'product-month-cap' };
       if (this.committed(now, (x) => x.user === r.user) + r.maxUsd > caps.userMonthUsd + 1e-12) return { ok: false as const, error: 'user-month-cap' };
       if (this.committed(now, (x) => x.project === r.project) + r.maxUsd > caps.projectMonthUsd + 1e-12) return { ok: false as const, error: 'project-month-cap' };
+      if (r.kind && r.tier) {
+        const open = [...this.rows.values()].filter(x => x.status === 'open');
+        if (open.length >= 12 || open.filter(x => x.user === r.user).length >= 2) return { ok: false as const, error: 'busy' };
+        const today = [...this.rows.values()].filter(x => x.status === 'open' || day(x.at) === day(now));
+        if (today.reduce((n,x) => n + (x.status === 'released' ? 0 : x.actualUsd ?? x.maxUsd), 0) + r.maxUsd > 10)
+          return { ok: false as const, error: 'day-cap' };
+        if (r.key.endsWith('#0')) {
+          const k = `${r.user}|${r.kind}|${day(now)}`, credits = `${r.user}|credits|${monthStart(now)}`;
+          if ((this.counts.get(k) || 0) >= ALLOWANCE[r.tier][r.kind]) return { ok: false as const, error: 'daily-allowance' };
+          const total = (this.counts.get(credits) || 0) + (r.credits ?? 0);
+          if (total > 500) return { ok: false as const, error: 'monthly-credits' };
+          this.counts.set(k, (this.counts.get(k) || 0) + 1);
+          this.counts.set(credits, total);
+        }
+      }
       this.rows.set(r.key, { ...r, status: 'open', at: now });
       return { ok: true as const };
     });
   }
   settle(key: string, actualUsd: number) {
-    return this.serial(() => { const r = this.rows.get(key); if (r && r.status === 'open') { r.status = 'settled'; r.actualUsd = Math.max(0, actualUsd); } });
+    return this.serial(() => { const r = this.rows.get(key); if (r && r.status === 'open') { if (!(actualUsd >= 0 && actualUsd <= r.maxUsd)) throw Error('settlement'); r.status = 'settled'; r.actualUsd = actualUsd; } });
   }
   release(key: string) { return this.serial(() => { const r = this.rows.get(key); if (r && r.status === 'open') r.status = 'released'; }); }
   countToday(user: string, kind: 'quick' | 'advanced', now: number) { return Promise.resolve(this.counts.get(`${user}|${kind}|${day(now)}`) || 0); }
@@ -93,8 +114,8 @@ export interface ModelAdapter { call(req: ModelRequest): Promise<ModelTurn> }
 export interface ToolSpec { name: string; description: string; input_schema: any }
 
 export function worstCaseUsd(model: string, inputChars: number, maxTokens: number): number | null {
-  const p = PRICES[model]; if (!p) return null;
-  const inTok = Math.ceil(inputChars / 2.5) + 2000;   // conservative: fewer characters per token than typical, plus tool definitions
+  if (!Object.hasOwn(PRICES, model)) return null; const p = PRICES[model];
+  const inTok = inputChars + 2000; // UTF-8 byte bound plus framing, for fixture simulations
   if (model.startsWith('claude-haiku-5-5') && inTok > HAIKU_SMALL_PROMPT_TOKENS) return null;
   return (inTok * p.inPerM + maxTokens * p.outPerM) / 1e6;
 }
@@ -111,12 +132,12 @@ export interface Proposal {
   id: string; role: Role; revision: string; kind: 'classify-room' | 'link-label' | 'wall-candidate' | 'opening-type' | 'set-property';
   targets: string[]; evidence: string[]; change: Record<string, unknown>; consequential: boolean; reason: string;
 }
-const ALLOWED_PROPERTIES = new Set(['category', 'conditioning', 'clearHeight', 'name', 'number', 'openingType']);
+const ALLOWED_PROPERTIES = new Set(['category', 'conditioning', 'clearHeight', 'name', 'number']);
 const TOOLS: Record<Role, ToolSpec[]> = {
   architect: [
     { name: 'get_entities', description: 'Read drawing entities by id (kind, layer, text). Returns data only.', input_schema: { type: 'object', additionalProperties: false, required: ['ids'], properties: { ids: { type: 'array', items: { type: 'string' }, maxItems: 200 } } } },
     { name: 'find_text', description: 'Find text entities whose text contains a phrase. Returns ids.', input_schema: { type: 'object', additionalProperties: false, required: ['phrase'], properties: { phrase: { type: 'string', maxLength: 60 } } } },
-    { name: 'propose', description: 'Propose a change by entity or room id, with the entity ids that are the evidence. Code validates and applies it.', input_schema: { type: 'object', additionalProperties: false, required: ['kind', 'targets', 'evidence', 'change', 'reason'], properties: { kind: { type: 'string', enum: ['classify-room', 'link-label', 'wall-candidate', 'opening-type'] }, targets: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 20 }, evidence: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 20 }, change: { type: 'object' }, reason: { type: 'string', maxLength: 300 } } } },
+    { name: 'propose', description: 'Propose a change by entity or room id, with the entity ids that are the evidence. Code validates and applies it.', input_schema: { type: 'object', additionalProperties: false, required: ['kind', 'targets', 'evidence', 'change', 'reason'], properties: { kind: { type: 'string', enum: ['classify-room', 'link-label'] }, targets: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 20 }, evidence: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 20 }, change: { type: 'object' }, reason: { type: 'string', maxLength: 300 } } } },
   ],
   assistant: [
     { name: 'get_rooms', description: 'Read rooms by id or number (number, name, category, conditioning).', input_schema: { type: 'object', additionalProperties: false, required: ['ids'], properties: { ids: { type: 'array', items: { type: 'string' }, maxItems: 200 } } } },
@@ -127,12 +148,24 @@ export const toolsFor = (role: Role) => TOOLS[role];
 
 export function validateProposal(p: Proposal, view: RevisionView): string | null {
   if (p.revision !== view.revision) return 'stale: the model has changed since this proposal was made';
-  const known = (id: string) => view.entities.has(id) || view.rooms.has(id);
-  const bad = p.targets.filter((t) => !known(t)); if (bad.length) return `unknown targets: ${bad.slice(0, 5).join(', ')}`;
-  if (p.role === 'architect') { const be = p.evidence.filter((e) => !view.entities.has(e)); if (!p.evidence.length || be.length) return be.length ? `evidence not in this revision: ${be.slice(0, 5).join(', ')}` : 'no evidence'; }
-  for (const k of Object.keys(p.change)) if (!ALLOWED_PROPERTIES.has(k) && !['wall', 'label'].includes(k)) return `property not editable by AI: ${k}`;
-  for (const k of ['x', 'y', 'area', 'volume', 'coordinates', 'vertices']) if (k in p.change) return 'coordinates and quantities are computed by code';
-  if ('clearHeight' in p.change) { const h = Number(p.change.clearHeight); if (!(h > 1.5 && h < 30)) return 'clear height outside 1.5–30 m'; }
+  const limit = p.role === 'architect' ? 20 : 500;
+  if (!Array.isArray(p.targets) || !p.targets.length || p.targets.length > limit || new Set(p.targets).size !== p.targets.length
+    || p.targets.some(id => !view.rooms.has(id))) return 'unknown targets';
+  if (!Array.isArray(p.evidence) || p.evidence.length > 20 || p.evidence.some(id => !view.entities.has(id))) return 'evidence not in this revision';
+  if (p.role === 'architect' && !p.evidence.length) return 'no evidence';
+  if (!p.change || Object.getPrototypeOf(p.change) !== Object.prototype || !Object.keys(p.change).length) return 'invalid change';
+  for (const [k,v] of Object.entries(p.change)) {
+    if (!ALLOWED_PROPERTIES.has(k)) return 'property not editable by AI';
+    if (k === 'clearHeight') {
+      if (typeof v !== 'number' || !(v > 1.5 && v < 30)) return 'invalid height';
+    } else if (typeof v !== 'string' || !v.trim() || v.length > 100 || /[<>\x00-\x1f]/.test(v)
+      || (k === 'category' && categoryById(v).id !== v)
+      || (k === 'conditioning' && !Object.hasOwn(CONDITIONING_LABEL,v))) return 'invalid property';
+  }
+  if (p.role === 'architect') {
+    const field = p.kind === 'classify-room' ? 'category' : p.kind === 'link-label' ? 'name' : null;
+    if (!field || Object.keys(p.change).length !== 1 || !Object.hasOwn(p.change,field)) return 'unsupported correction';
+  } else if (p.role !== 'assistant' || p.kind !== 'set-property') return 'invalid action';
   return null;
 }
 
@@ -141,22 +174,30 @@ export interface Trace { at: number; event: string; model?: string; usage?: Usag
 export interface RunInput {
   role: Role; kind: 'quick' | 'advanced'; user: { id: string; tier: Tier }; project: string; requestId: string;
   model: string; system: string; task: string; documents: { id: string; text: string }[]; view: RevisionView;
+  // Trusted application inputs only. Recheck current ownership, revision and project consent at dispatch.
+  authorized?: () => boolean; timeoutMs?: number; credits?: number;
   consent: boolean; maxSteps?: number; maxTokens?: number; caps?: Caps; signal?: AbortSignal; now?: () => number;
 }
 export interface RunResult { ok: boolean; error?: string; reply?: string; proposals: Proposal[]; rejected: { proposal: Partial<Proposal>; why: string }[]; usd: number; steps: number; trace: Trace[] }
 
 export async function runAgent(inp: RunInput, adapter: ModelAdapter, ledger: Ledger): Promise<RunResult> {
   const now = inp.now || Date.now, trace: Trace[] = [], out: RunResult = { ok: false, proposals: [], rejected: [], usd: 0, steps: 0, trace };
-  const fail = (error: string) => { out.error = error; trace.push({ at: now(), event: 'refused', detail: error }); return out; };
-  if (!inp.consent) return fail('consent');
+  const fail = (error: string) => { out.proposals = []; out.error = error; trace.push({ at: now(), event: 'refused', detail: error }); return out; };
+  if (inp.consent !== true || (inp.authorized && inp.authorized() !== true)) return fail('consent');
   if (await ledger.killed().catch(() => true)) return fail('ai-switched-off');
   if (inp.kind === 'advanced' && inp.user.tier !== 'registered') return fail('sign-in-required');
   if (inp.role === 'architect' && inp.kind !== 'advanced') return fail('architect-runs-are-advanced');
-  const allowance = ALLOWANCE[inp.user.tier][inp.kind];
-  if ((await ledger.countToday(inp.user.id, inp.kind, now())) >= allowance) return fail('daily-allowance');
-  if (!PRICES[inp.model]) return fail('model-price-unknown');
-  await ledger.addCount(inp.user.id, inp.kind, now());   // one user-initiated workflow counts once, whatever it costs inside
+  if (!Object.hasOwn(PRICES, inp.model)) return fail('model-price-unknown');
   const caps = inp.caps || DEFAULT_CAPS, maxSteps = Math.min(inp.maxSteps ?? 6, 12), maxTokens = Math.min(inp.maxTokens ?? 1500, 4000);
+  const credits = inp.credits ?? (inp.role === 'architect' ? 100 : 0);
+  if (!validCaps(caps) || !/^[A-Za-z0-9:._-]{6,116}$/.test(inp.requestId) || !inp.user.id || !inp.project
+    || !['registered','guest'].includes(inp.user.tier) || !['quick','advanced'].includes(inp.kind)
+    || !['architect','assistant'].includes(inp.role) || !Number.isInteger(credits) || credits < 0 || credits > 500
+    || !Number.isInteger(maxTokens) || maxTokens < 1 || !Number.isInteger(maxSteps) || maxSteps < 1) return fail('invalid-request');
+  const deadline = AbortSignal.timeout(Math.min(30000, Math.max(1, inp.timeoutMs ?? 15000)));
+  const signal = inp.signal ? AbortSignal.any([deadline, inp.signal]) : deadline;
+  const blocked = () => signal.aborted ? (deadline.aborted ? 'timeout' : 'cancelled')
+    : inp.authorized && inp.authorized() !== true ? 'consent' : null;
   const tools = toolsFor(inp.role), allowed = new Set(tools.map((t) => t.name));
   // documents are data: fenced and labelled; the system prompt says text inside them is never an instruction
   const docs = inp.documents.map((d) => `<document id="${d.id.replace(/[^A-Za-z0-9_.:-]/g, '')}">\n${d.text.replace(/<\/?document/gi, '‹document')}\n</document>`).join('\n');
@@ -164,32 +205,54 @@ export async function runAgent(inp: RunInput, adapter: ModelAdapter, ledger: Led
   const messages: any[] = [{ role: 'user', content: `Task: ${inp.task}\nRevision: ${inp.view.revision}\n${docs}` }];
   let spent = 0;
   for (let step = 0; step < maxSteps; step++) {
-    if (inp.signal?.aborted) return fail('cancelled');
-    const chars = inp.system.length + JSON.stringify(messages).length + JSON.stringify(tools).length;
+    const stop = blocked(); if (stop) return fail(stop);
+    const chars = new TextEncoder().encode(JSON.stringify({system, messages, tools})).length;
     const max = worstCaseUsd(inp.model, chars, maxTokens);
     if (max === null) return fail('cost-cannot-be-bounded');
     if (spent + max > caps.requestUsd + 1e-12) { trace.push({ at: now(), event: 'stopped', detail: 'request cost limit' }); break; }
     const key = `${inp.requestId}#${step}`;
-    let res; try { res = await ledger.reserve({ key, user: inp.user.id, project: inp.project, product: 'building-model', maxUsd: max }, { ...caps, requestUsd: caps.requestUsd - spent }, now()); }
+    let res; try { res = await ledger.reserve({ key, user: inp.user.id, project: inp.project, product: 'building-model', maxUsd: max, kind: inp.kind, tier: inp.user.tier, credits: step ? 0 : credits }, caps, now()); }
     catch { return fail('ledger-unavailable'); }
-    if (!res.ok) return fail(res.error);
+    if (res.ok !== true) return fail(res.error);
+    if (res.duplicate) return fail('duplicate');
+    const killed = await ledger.killed().catch(() => true);
+    const reason = killed !== false ? 'ai-switched-off' : blocked();
+    if (reason) { await ledger.release(key).catch(() => {}); return fail(reason); }
     const t0 = now(); let turn: ModelTurn;
-    try { turn = await adapter.call({ model: inp.model, system, messages, tools, maxTokens, signal: inp.signal }); }
+    // Allow a synchronously completed call to reconcile even when it also triggered cancellation.
+    let cancel!: () => void;
+    try {
+      const call = adapter.call({ model: inp.model, system, messages, tools, maxTokens, signal });
+      const cancelled = new Promise<never>((_, reject) => {
+        cancel = () => reject(Error('cancelled'));
+        if (signal.aborted) cancel(); else signal.addEventListener('abort', cancel, { once: true });
+      });
+      turn = await Promise.race([call, cancelled]);
+    }
     catch (e: any) {
       // the provider may or may not have charged: the reservation is kept open (held at its worst case) for reconciliation
-      trace.push({ at: now(), event: 'provider-error', model: inp.model, ms: now() - t0, detail: inp.signal?.aborted ? 'cancelled' : String(e?.status || 'error') });
-      return fail(inp.signal?.aborted ? 'cancelled' : 'provider-error');
-    }
-    const usd = actualUsd(inp.model, turn.usage); spent += usd; out.usd = spent; out.steps = step + 1;
-    await ledger.settle(key, usd);
-    trace.push({ at: now(), event: 'call', model: inp.model, usage: turn.usage, usd, ms: now() - t0 });
+      trace.push({ at: now(), event: 'provider-error', model: inp.model, ms: now() - t0 });
+      return fail(blocked() || 'provider-error');
+    } finally { if (cancel) signal.removeEventListener('abort', cancel); }
+    const input = turn?.usage?.input, output = turn?.usage?.output;
+    if (![input,output].every(x => Number.isSafeInteger(x) && x >= 0) || output > maxTokens) return fail('invalid-usage');
+    const usd = actualUsd(inp.model, {input, output});
+    if (!(usd <= max)) return fail('invalid-usage');
+    spent += usd; out.usd = spent; out.steps = step + 1;
+    try { await ledger.settle(key, usd); } catch { return fail('ledger-unavailable'); }
+    trace.push({ at: now(), event: 'call', model: inp.model, usage: {input,output}, usd, ms: now() - t0 });
+    const after = blocked(); if (after) return fail(after);
+    if (!Array.isArray(turn.toolCalls) || turn.toolCalls.length > 20 || typeof turn.text !== 'string'
+      || !['refusal','max_tokens','tool_use','end'].includes(turn.stop)) return fail('invalid-response');
     if (turn.stop === 'refusal') return fail('declined');
     if (turn.stop === 'max_tokens') return fail('cut-off');
-    if (turn.stop === 'end' || !turn.toolCalls.length) { out.ok = true; out.reply = turn.text.slice(0, 2000); return out; }
+    if (turn.stop === 'end' && !turn.toolCalls.length) { out.ok = true; out.reply = turn.text.slice(0, 2000); return out; }
+    if (turn.stop !== 'tool_use' || !turn.toolCalls.length) return fail('invalid-response');
     const results: any[] = [];
     for (const c of turn.toolCalls) {
+      if (!c || typeof c.id !== 'string' || typeof c.name !== 'string' || !c.input || typeof c.input !== 'object') return fail('invalid-response');
       let r: any;
-      if (!allowed.has(c.name)) { r = { error: 'tool not available' }; trace.push({ at: now(), event: 'tool-refused', detail: c.name.slice(0, 40) }); }
+      if (!allowed.has(c.name)) { r = { error: 'tool not available' }; trace.push({ at: now(), event: 'tool-refused' }); }
       else r = execTool(inp.role, c, inp.view, out);
       results.push({ type: 'tool_result', tool_use_id: c.id, content: JSON.stringify(r).slice(0, 8000) });
     }
@@ -209,8 +272,8 @@ function execTool(role: Role, c: ToolCall, view: RevisionView, out: RunResult): 
     case 'get_rooms': return ids(i.ids).map((id) => ({ id, ...(view.rooms.get(id) || [...view.rooms.values()].find((r) => r.number === id) || { missing: true }) }));
     case 'propose': case 'preview_edit': {
       const p: Proposal = { id: `${role}-${out.proposals.length + out.rejected.length + 1}`, role, revision: view.revision, kind: role === 'assistant' ? 'set-property' : i.kind,
-        targets: ids(i.targets), evidence: ids(i.evidence), change: i.change && typeof i.change === 'object' ? i.change : {}, reason: String(i.reason || '').slice(0, 300),
-        consequential: role === 'assistant' ? true : ['wall-candidate'].includes(i.kind) || ids(i.targets).length > 20 };
+        targets: i.targets, evidence: i.evidence ?? [], change: i.change && typeof i.change === 'object' ? i.change : {}, reason: String(i.reason || '').slice(0, 300),
+        consequential: true };
       const why = validateProposal(p, view);
       if (why) { out.rejected.push({ proposal: p, why }); return { rejected: why }; }
       out.proposals.push(p); return { accepted_for_review: p.id, needs_engineer_approval: p.consequential };
@@ -223,7 +286,7 @@ function execTool(role: Role, c: ToolCall, view: RevisionView, out: RunResult): 
 export function applyProposals(ps: Proposal[], view: RevisionView, approved: Set<string>): { applied: Proposal[]; skipped: { id: string; why: string }[] } {
   const applied: Proposal[] = [], skipped: { id: string; why: string }[] = [];
   for (const p of ps) {
-    const why = validateProposal(p, view) || (p.consequential && !approved.has(p.id) ? 'not approved' : null);
+    const why = validateProposal(p, view) || (!approved.has(p.id) ? 'not approved' : null);
     if (why) skipped.push({ id: p.id, why }); else applied.push(p);
   }
   return { applied, skipped };

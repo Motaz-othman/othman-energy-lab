@@ -1,5 +1,5 @@
 // AI gateway for the Building Model tool (server side; the API key never reaches the browser).
-// OFF unless BM_AI_ENABLED=1 and ANTHROPIC_API_KEY are set (spending needs the owner's approval).
+// Legacy route disabled until the authenticated durable ledger integration is verified.
 // Privacy: receives only room numbers, names, proposed categories, open questions and the user's instruction. No drawing,
 // coordinates or geometry are ever sent. The browser sends nothing unless the user has ticked consent.
 // Spend controls: one bounded call per request (input ≤ 16 KB, max_tokens 2000, low effort), per-IP and per-instance daily
@@ -7,7 +7,8 @@
 import Anthropic from '@anthropic-ai/sdk';
 
 const MODEL = process.env.BM_AI_MODEL || 'claude-opus-5-5';
-const enabled = () => process.env.BM_AI_ENABLED === '1' && !!process.env.ANTHROPIC_API_KEY;
+// The legacy in-memory limiter cannot authorize paid V1 requests.
+const enabled = () => false;
 const perIp = new Map<string, { day: string; n: number }>();
 let global = { day: '', n: 0 };
 const today = () => new Date().toISOString().slice(0, 10);
