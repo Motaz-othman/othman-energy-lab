@@ -9,6 +9,8 @@ it('admits workflows atomically, maintains holds and counters on disk, and never
   let db=new PGlite(path);
   try {
     await db.exec(readFileSync('db/bm/0001_bm_ai_ledger.sql','utf8'));
+    await db.exec('create role anon; create role authenticated; create role service_role;');
+    await db.exec(readFileSync('db/bm/0004_bm_admission.sql','utf8'));
     let ledger=new PostgresLedger(db);
     const inp:RunInput={role:'assistant',kind:'quick',user:{id:'owner',tier:'registered'},project:'p1',
       requestId:'same-req',model:'claude-haiku-5-5',system:'',task:'',documents:[],
