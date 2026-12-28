@@ -11,13 +11,15 @@ import { DEFAULT_SETTINGS } from '../../lib/bm/types';
 import { buildingSummary, requirements, outstanding } from '../../lib/bm/schedule';
 import { exportGbxml, verifyRoundTrip } from '../../lib/bm/gbxml';
 import { Tip, plural, num, COND_OPTS } from './bm-ui.jsx';
-import { FILE_LIMIT_BYTES } from '../../lib/bm/limits';
+import Calibration from "./Calibration.jsx";
+import { checkBatch, IMPORT_HINT } from '../../lib/bm/limits';
 import { serializeProject, parseProject, PROJECT_EXT } from '../../lib/bm/projectfile';
 import { BuildingPanel, FloorPanel, SpacePanel } from './BuildingSheets.jsx';
+import {ModelNavigation,Viewer} from './ModelNavigation.jsx';
 import PlanView from './PlanView.jsx';
 const ModelView = lazy(() => import('./ModelView.jsx'));
 
-const ACCEPT = '.dxf,.dwg,.ifc,.xml,.gbxml,.oelbm';
+const ACCEPT = '.pdf,.dxf,.dwg,.ifc,.xml,.gbxml,.oelbm';
 const f2 = (x) => (Number.isFinite(x) ? x.toFixed(2) : '–');
 const fq = (x, d = 2) => (x.v === null ? 'missing' : x.v.toFixed(d));   // text form of a quantity for messages
 
@@ -43,6 +45,7 @@ function useWorker() {
   useEffect(() => { start(); return () => ref.current?.terminate(); }, []);
   const call = (msg, transfer, onProgress) => new Promise((res, rej) => { const id = ++seq.current; pending.current.set(id, { res, rej, onProgress }); ref.current.postMessage({ ...msg, id }, transfer || []); });
   // stop before the next drawing (drawings already read are kept)
+  call.signal = (type,value) => { for (const id of pending.current.keys()) ref.current.postMessage({id,type,value}); };
   call.cancel = () => { for (const id of pending.current.keys()) ref.current.postMessage({ type: 'cancel', target: id }); };
   // stop now: the worker is replaced; the current import is abandoned
   call.stopNow = () => { ref.current?.terminate(); for (const [, p] of pending.current) p.rej(new Error('Reading stopped. Nothing from this import was kept; add the drawings again, a few at a time if one is very large.')); pending.current.clear(); start(); };
@@ -65,6 +68,8 @@ export default function BuildingModelApp() {
   const [ai, setAi] = useState({ enabled: false, consent: false });
   const [scales, setScales] = useState({});
   const [nav, setNav] = useState(null);              // navigation request from the assistant panel (e.g. open the register)
+  const [sheet,setSheet]=useState(null), [paused,setPaused]=useState(false);
+  const [pref,setPref]=useState('');
   const bufs = useRef([]);
   const say = (m) => setMsgs((l) => [...l, { id: Math.random().toString(36).slice(2), ...m }]);
 
@@ -72,11 +77,11 @@ export default function BuildingModelApp() {
 
   async function importFiles(list, sc = scales) {
     // checked before anything is read; the File objects are kept (read again from disk when units change), not copies
-    const total = list.reduce((t, f) => t + f.size, 0);
-    if (total > FILE_LIMIT_BYTES) throw new Error(`The files total ${(total / 1e6).toFixed(total > FILE_LIMIT_BYTES * 0.98 ? 1 : 0)} MB; at most ${FILE_LIMIT_BYTES / 1e6} MB can be read in one go in the browser. Read the floors in smaller groups, or save very large drawings as one floor per file.`);
+    checkBatch(list);
+    setPaused(false);
     // the File handles go to the worker (no bytes copied); it reads one drawing at a time
     bufs.current = list;
-    const r = await call({ type: 'import', files: list.map((f) => ({ name: f.name, file: f })), scales: sc }, [], (p) => setBusy(`Reading drawing ${p.index + 1} of ${p.total}: ${p.file} (${(p.bytes / 1e6).toFixed(p.bytes < 1e7 ? 1 : 0)} MB)…`));
+    const r = await call({ type: 'import', files: list.map((f) => ({ name: f.name, file: f })), scales: sc, pref: Number(pref)>0?[Number(pref)*.0008,Number(pref)*.0012]:settings.wallPref }, [], (p) => p.sheet ? setSheet(p.sheet) : setBusy(`Reading drawing ${p.index + 1} of ${p.total}: ${p.file} (${(p.bytes / 1e6).toFixed(p.bytes < 1e7 ? 1 : 0)} MB)…`));
     return r.coordinated;
   }
   async function rebuild(c, a, s = settings) {
@@ -85,16 +90,17 @@ export default function BuildingModelApp() {
     return r;
   }
 
-  async function submit(e) {
-    e.preventDefault();
-    if (!files.length) return;
-    const proj = files.filter((f) => f.name.toLowerCase().endsWith(PROJECT_EXT));
-    if (proj.length) return openProject(proj[0], files.length > 1);
+  async function submit(e,filesOverride) {
+    e?.preventDefault();
+    const filesToUse=filesOverride||files;
+    if (!filesToUse.length) return;
+    const proj = filesToUse.filter((f) => f.name.toLowerCase().endsWith(PROJECT_EXT));
+    if (proj.length) return openProject(proj[0], filesToUse.length > 1);
     setPhase('reading');
-    say({ role: 'user', text: note.trim() || '', files: files.map((f) => f.name) });
+    say({ role: 'user', text: note.trim() || '', files: filesToUse.map((f) => f.name) });
     setBusy('Reading drawings…'); setStopping(false);
     try {
-      const c = await importFiles(files);
+      const c = await importFiles(filesToUse);
       setRaw(c);
       if (!c.rooms.length) {
         say({ role: 'checker', text: interpretation(c, null), errors: c.errors });
@@ -152,17 +158,32 @@ export default function BuildingModelApp() {
 
   // every change (an answer, a schedule edit, a setting) recalculates from the coordinated drawings already read:
   // no re-extraction. A short note reports what was settled.
-  async function edit(fn, label) {
-    const a = structuredClone(answers); const s = { ...settings };
-    fn(a, s);
-    setAnswers(a); setSettings(s);
+  const history=useRef({past:[],future:[]}),changing=useRef(false);
+  async function edit(fn,label,direction){
+    if(changing.current||busy) return;
+    const h=history.current;
+    const from=direction==='undo'?h.past:h.future;
+    if(direction&&!from.length)return;
+    const state=direction?from.at(-1):{a:structuredClone(answers),s:{...settings}};
+    const {a,s}=state;
+    if(fn) fn(a,s);
+    changing.current=true;
     setBusy('Recalculating…');
-    const before = project ? outstanding(project) : [];
     try {
-      const r = await rebuild(raw, a, s);
-      if (label) { say({ role: 'user', text: label }); say({ role: 'checker', text: recalcText(before, outstanding(r.project), r.project) }); }
-    } catch (err) { say({ role: 'checker', text: err.message, error: true }); }
-    setBusy('');
+      const r=await call({type:'build',coordinated:raw,answers:a,settings:s,name:project.building.name});
+      if(!direction && a.edits?.length> (answers.edits?.length||0)){
+        if(r.project.corrections?.count!==a.edits.length || !r.project.building.spaces.length) throw Error('Correction rejected. Check the boundary and choose a valid outline.');
+        const area=b=>b.spaces.reduce((sum,x)=>sum+x.floorArea,0).toFixed(2);
+        if(!window.confirm(label+'\nRooms '+project.building.spaces.length+' → '+r.project.building.spaces.length+
+          '\nArea '+area(project.building)+' → '+area(r.project.building)+' m². Check adjoining rooms after applying.'))return;
+      }
+      if(direction)from.pop();else h.future.length=0;
+      const dest=direction==='undo'?h.future:h.past;
+      dest.push({a:answers,s:settings});if(dest.length>20)dest.shift();
+      setAnswers(a);setSettings(s);setProject(r.project);setQuestions(r.questions);
+      if(label) say({role:'checker',text:label+' '+recalcText(outstanding(project),outstanding(r.project),r.project)});
+    } catch(err){say({role:'checker',text:err.message,error:true});window.alert(err.message);}
+    finally{changing.current=false;setBusy('');}
   }
   // drawing units are the one answer that changes the geometry itself: the drawings are read again at the new scale
   async function setUnits(unit, fileList) {
@@ -190,14 +211,23 @@ export default function BuildingModelApp() {
     setBusy('');
   }
 
-  if (phase === 'upload') return <Upload files={files} setFiles={setFiles} note={note} setNote={setNote} onSubmit={submit} ai={ai} setAi={setAi} />;
+  if(sheet) return <Calibration sheet={sheet} finish={v=>{call.signal('scale',v);setSheet(null);}}/>;
+  if (phase === 'upload') return <Upload pref={pref} setPref={setPref} sample={async name=>{
+    try {
+      const r=await fetch('/hvac/building-model/samples/'+name);
+      if(!r.ok) throw Error('Sample unavailable');
+      await submit(null,[new File([await r.blob()],name)]);
+    }catch(e){window.alert(e.message);}
+  }} files={files} setFiles={setFiles} note={note} setNote={setNote} onSubmit={submit} ai={ai} setAi={setAi} />;
   const chat = (
     <Chat msgs={msgs} busy={busy} stopping={stopping} onStop={busy.startsWith('Reading drawing') ? () => { if (stopping) call.stopNow(); else { setStopping(true); call.cancel(); } } : null}>
       {phase === 'workspace' && project && <OpenItems questions={questions} edit={edit} setUnits={setUnits} disabled={!!busy} onReview={() => setNav({ t: Date.now(), tab: 'assumptions' })} />}
     </Chat>
   );
-  if (phase !== 'workspace' || !project) return <div className="bm-chatonly">{chat}</div>;
-  return <Workspace onSave={saveProject} project={project} chat={chat} ai={ai} setAi={setAi} onSend={workspaceMessage} edit={edit} answers={answers} settings={settings} say={say} busy={busy} nav={nav} />;
+  if (phase !== 'workspace' || !project) return <div className="bm-chatonly">{chat}
+    {!busy?<button className="bm-primary" onClick={()=>setPhase('upload')}>Back to drawings</button>:
+    busy.startsWith('Reading drawing') && !stopping && <button onClick={()=>{call.signal(paused?'resume':'pause');setPaused(!paused);}}>{paused?'Resume':'Pause after drawing'}</button>}</div>;
+  return <Workspace canUndo={!!history.current.past.length} canRedo={!!history.current.future.length} partial={raw.errors||[]} onSave={saveProject} project={project} chat={chat} ai={ai} setAi={setAi} onSend={workspaceMessage} edit={edit} answers={answers} settings={settings} say={say} busy={busy} nav={nav} />;
 }
 
 function interpretation(c, p) {
@@ -232,7 +262,7 @@ function recalcText(before, after, p) {
 }
 
 // ---------------- step 1 ----------------
-function Upload({ files, setFiles, note, setNote, onSubmit, ai, setAi }) {
+function Upload({ pref,setPref,sample,files, setFiles, note, setNote, onSubmit, ai, setAi }) {
   const input = useRef(null);
   const [over, setOver] = useState(false);
   const add = (list) => { const arr = [...list]; setFiles((f) => [...f, ...arr.filter((x) => !f.some((y) => y.name === x.name && y.size === x.size))]); };   // copy first: the FileList empties when the input is reset
@@ -241,15 +271,22 @@ function Upload({ files, setFiles, note, setNote, onSubmit, ai, setAi }) {
       onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); add(e.dataTransfer.files); }}>
       <h1>Upload your architectural drawings.</h1>
       <div className="bm-box">
-        <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={4} placeholder="Instructions (optional)" aria-label="Instructions (optional)" />
+        <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={4} placeholder={ai.enabled?"Instructions (optional)":"Optional project note · AI is off"} aria-label="Instructions (optional)" />
         {!!files.length && <ul className="bm-chips">{files.map((f) => <li key={f.name + f.size}>{f.name}<button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles((l) => l.filter((x) => x !== f))}>×</button></li>)}</ul>}
         <div className="bm-boxbar">
           <button type="button" className="bm-attach" onClick={() => input.current.click()} aria-label="Attach drawings">＋ Attach</button>
           <input ref={input} type="file" multiple accept={ACCEPT} hidden onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
-          <span className="bm-formats">DXF · DWG · IFC · gbXML <Tip text="DXF: ASCII, one floor per file; rooms as closed polylines on a ROOM/SPACE/AREA layer, or walls the detector can close; windows and doors as blocks; sections with level marks (FFL +3.500) give heights. IFC 2x3/IFC4 with IfcSpace. gbXML 0.37 or later. Revit (RVT is not read): File → Export → gbXML with Use Room/Space Volumes and export category Rooms; or File → Export → IFC, IFC4 Reference View or IFC2x3 Coordination View 2.0, Space boundaries 1st Level, rooms exported. Rooms must be placed and bounded. DWG: AutoCAD 2018 format only (written by AutoCAD 2018 and later), converted to DXF in your browser with LibreDWG; older DWG files are refused, save them as 2018 DWG or DXF. A saved project (.oelbm) reopens here without the drawings. Size: up to 500 MB in total; a DWG up to 40 MB (larger drawings: save as DXF, which is read up to 500 MB). PDF is not read." /></span>
+          <span className="bm-formats">DXF · DWG · IFC · gbXML · PDF <Tip text={`DXF: ASCII, one floor per file; rooms as closed polylines on a ROOM/SPACE/AREA layer, or walls the detector can close; windows and doors as blocks; sections with level marks (FFL +3.500) give heights. IFC 2x3/IFC4 with IfcSpace. gbXML 0.37 or later. Revit (RVT is not read): File → Export → gbXML with Use Room/Space Volumes and export category Rooms; or File → Export → IFC, IFC4 Reference View or IFC2x3 Coordination View 2.0, Space boundaries 1st Level, rooms exported. Rooms must be placed and bounded. DWG: AutoCAD 2018 format only (written by AutoCAD 2018 and later), converted to DXF in your browser with LibreDWG; older DWG files are refused, save them as 2018 DWG or DXF. A saved project (.oelbm) reopens here without the drawings. ${IMPORT_HINT} Vector PDF only. Check the scale on each page.`}/></span>
           {ai.enabled && <label className="bm-consent"><input type="checkbox" checked={ai.consent} onChange={(e) => setAi({ ...ai, consent: e.target.checked })} /> Use AI <Tip text="Sends room numbers, names and your messages to the AI provider (Anthropic). Drawings and geometry are never sent." /></label>}
           <button type="submit" className="bm-primary" disabled={!files.length}>Submit</button>
         </div>
+      </div>
+      <details className="bm-options"><summary>Import settings</summary>
+        <label>Preferred wall thickness (mm) <input type="number" min="1" value={pref} onChange={e=>setPref(e.target.value)} placeholder="Automatic"/></label>
+      </details>
+      <div className="bm-samples">Try a sample
+        {[['Café · DXF','BFP-TP-03-clean.dxf'],['Office · IFC','Office.ifc'],['Suite · PDF','Suite.pdf']].map(([label,name])=><button key={name} type="button" onClick={()=>sample(name)}>{label}</button>)}
+        <a href="/hvac/building-model/samples/ATTRIBUTION.txt" target="_blank" rel="noopener">Credits</a>
       </div>
       <p className="bm-privacy">Files are processed in your browser and are not uploaded. <span className="bm-lic">DWG reading: <a href="https://github.com/mlightcad/libredwg-web/tree/v0.10.1" target="_blank" rel="noopener">LibreDWG (libredwg-web 0.10.1)</a>, <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener">GPL-3.0</a>, loaded as a separate module only when a DWG is attached.</span></p>
     </form>
@@ -299,14 +336,24 @@ function OpenItems({ questions, edit, setUnits, disabled, onReview }) {
 }
 
 // ---------------- workspace ----------------
-function Workspace({ onSave, project, chat, ai, setAi, onSend, edit, answers, settings, say, busy, nav }) {
+function Workspace({ canUndo,canRedo,partial,onSave, project, chat, ai, setAi, onSend, edit, answers, settings, say, busy, nav }) {
   const p = project;
   const [sel, setSel] = useState({ type: 'building' });
+  const [assistant,setAssistant]=useState(false);
+  const [treeWidth,setTreeWidth]=useState(18);
+  const [checks,setChecks]=useState(false);
+  const issues=new Map();
+  for(const f of p.findings) if(f.severity!=='info' && !f.resolved){
+    if(!issues.has(f.code)) issues.set(f.code,[]);
+    issues.get(f.code).push(f);
+  }
+  const incomplete=()=>partial.length>0&&!window.confirm('Preliminary export. Some drawings were not processed.\n'+partial.join('\n')+'\nExport completed rooms only?');
+  const views=useRef(new Map());
   const [bTab, setBTab] = useState('floors');
   const [surf, setSurf] = useState(null);
   const [hi, setHi] = useState(null);                 // room highlighted from the floor schedule
   const [planFloor, setPlanFloor] = useState(null);
-  const [open, setOpen] = useState(() => new Set(['B', ...p.building.floors.map((f) => f.id)]));
+  const [open, setOpen] = useState(() => new Set(['B', ...p.building.floors.slice(0,p.building.spaces.length>300?1:undefined).map((f) => f.id)]));
   const [view, setView] = useState('drawing');
   const [text, setText] = useState('');
   const space = sel.type === 'space' ? p.building.spaces.find((s) => s.id === sel.id) : null;
@@ -316,8 +363,8 @@ function Workspace({ onSave, project, chat, ai, setAi, onSend, edit, answers, se
   const cnt = (s) => out.filter((o) => o.st === s).length;
   useEffect(() => { if (sel.type === 'space' && !space) setSel({ type: 'building' }); }, [p]);
   useEffect(() => { if (nav) { setSel({ type: 'building' }); setBTab(nav.tab); } }, [nav]);
-  const pickSpace = (id) => { setSel({ type: 'space', id }); setSurf(null); };
-  const openFloor = (id) => { setSel({ type: 'floor', id }); setHi(null); setOpen((s) => new Set([...s, id])); };
+  const pickSpace = (id) => { const f=p.building.spaces.find(r=>r.id===id)?.floorId;setOpen(o=>new Set([...o,'B',f]));setPlanFloor(f);setSel({ type: 'space', id }); setSurf(null); };
+  const openFloor = (id) => { setSurf(null);setPlanFloor(id);setSel({ type: 'floor', id }); setHi(null); setOpen((s) => new Set([...s, id])); };
   // schedule / drawing divider: share of the right-hand workspace given to the schedule (default 55 %)
   const main = useRef(null);
   const [split, setSplit] = useState(() => { const x = parseFloat(localStorage.getItem('bm-split')); return x > 0.1 && x < 0.9 ? x : 0.55; });
@@ -330,6 +377,7 @@ function Workspace({ onSave, project, chat, ai, setAi, onSend, edit, answers, se
   const planPick = (id) => (sel.type === 'floor' ? setHi(id) : pickSpace(id));
 
   async function exportExcel() {
+    if(incomplete())return;
     const ExcelJS = (await import('exceljs/dist/exceljs.min.js')).default;
     const { buildWorkbook } = await import('../../lib/bm/excel');
     const g = exportGbxml(p);
@@ -339,6 +387,7 @@ function Workspace({ onSave, project, chat, ai, setAi, onSend, edit, answers, se
     say({ role: 'checker', text: `Excel exported: ${plural(p.building.spaces.length, 'room')}, ${plural(p.building.spaces.reduce((s, x) => s + x.surfaces.length, 0), 'room-side surface')}.${out.length ? ` ${plural(out.length, 'open item')} in the "Assumptions register" sheet; assumed cells yellow, missing amber, conflicts red.` : ' Nothing is open.'}` });
   }
   function exportXml() {
+    if(incomplete())return;
     if (!gb.ready) { say({ role: 'checker', text: 'gbXML waits for the following (assumed values do not block it). The Excel schedule can be exported meanwhile.', table: gb.blockers.slice(0, 12).map((b) => [b]), error: true }); return; }
     const g = exportGbxml(p), v = verifyRoundTrip(p, g.xml);
     if (!v.ok) { say({ role: 'checker', text: 'gbXML not exported: the read-back check did not reproduce the model quantities.', table: v.rows.map((r) => [r.check, f2(r.model), f2(r.gbxml)]), error: true }); return; }
@@ -348,8 +397,8 @@ function Workspace({ onSave, project, chat, ai, setAi, onSend, edit, answers, se
   }
   const toggle = (k) => setOpen((s) => { const n = new Set(s); n.has(k) ? n.delete(k) : n.add(k); return n; });
   return (
-    <div className="bm-ws">
-      <aside className="bm-left">
+    <div className={'bm-ws'+(assistant?'':' bm-wide')} style={{'--tree':treeWidth+'%'}}>
+      <aside className="bm-left" hidden={!assistant}>
         {chat}
         <form className="bm-compose" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onSend(text.trim()); setText(''); } }}>
           {ai.enabled ? <>
@@ -360,7 +409,12 @@ function Workspace({ onSave, project, chat, ai, setAi, onSend, edit, answers, se
       </aside>
       <section className="bm-right">
         <div className="bm-top">
-          <button type="button" onClick={() => { setSel({ type: 'building' }); setView('model'); }}>Building model view</button>
+          <button aria-expanded={assistant} onClick={()=>setAssistant(!assistant)}>Review</button>
+          <button aria-expanded={checks} onClick={()=>setChecks(!checks)}>Model Check ({issues.size})</button>
+          {space && <button onClick={()=>openFloor(space.floorId)}>← Floor</button>}
+          <button disabled={!canUndo||!!busy} onClick={()=>edit(null,'Undo','undo')}>Undo</button>
+          <button disabled={!canRedo||!!busy} onClick={()=>edit(null,'Redo','redo')}>Redo</button>
+          {partial.length>0&&<button className="bm-issues" onClick={()=>setAssistant(true)}>Partial import</button>}
           <span className="bm-sp" />
           {out.length > 0 && <button type="button" className={'bm-outst' + (cnt('missing') || cnt('conflict') ? ' warn' : '')} onClick={() => { setSel({ type: 'building' }); setBTab('assumptions'); }} title="Open the assumptions register">
             {[cnt('missing') && `${cnt('missing')} missing`, cnt('conflict') && `${cnt('conflict')} conflict${cnt('conflict') > 1 ? 's' : ''}`, cnt('assumed') && `${cnt('assumed')} assumed`].filter(Boolean).join(' · ')}</button>}
@@ -368,32 +422,29 @@ function Workspace({ onSave, project, chat, ai, setAi, onSend, edit, answers, se
           <button type="button" className="bm-primary" onClick={exportExcel}>Export Building Excel</button>
           <button type="button" className={'bm-primary' + (gb.ready ? '' : ' wait')} onClick={exportXml} title={gb.ready ? '' : 'Needs: ' + gb.blockers.join(' ')}>Export gbXML</button>
         </div>
+        {checks&&<div className="bm-findings">
+          {issues.size===0 && <span>No open findings</span>}
+          {[...issues].map(([code,list])=><details key={code}><summary>{code.replaceAll('-',' ')} ({list.length})</summary>
+          {list.map(x=><div key={x.id}>{x.message} {x.spaceIds?.map(id=><button className="bm-link" key={id} onClick={()=>{pickSpace(id);setSurf(x.surfaceIds?.[0]);setView('drawing');setChecks(false);}}>Locate {p.building.spaces.find(s=>s.id===id)?.number}</button>)}</div>)}</details>)}
+        </div>}
         <div className="bm-body">
-          <nav className="bm-tree" aria-label="Building">
-            <button type="button" className={'t0' + (sel.type === 'building' ? ' on' : '')} onClick={() => { setSel({ type: 'building' }); toggle('B'); }}><b>{open.has('B') ? '▾' : '▸'}</b>{p.building.name}</button>
-            {open.has('B') && p.building.floors.map((f) => (
-              <div key={f.id}>
-                <button type="button" className={'t1' + (sel.type === 'floor' && sel.id === f.id ? ' on' : '')} onClick={() => { if (sel.type === 'floor' && sel.id === f.id) toggle(f.id); else openFloor(f.id); }}><b>{open.has(f.id) ? '▾' : '▸'}</b>{f.name}</button>
-                {open.has(f.id) && p.building.spaces.filter((s) => s.floorId === f.id).sort((a, b) => (!a.name - !b.name) || a.number.localeCompare(b.number, undefined, { numeric: true })).map((s) => (
-                  <button type="button" key={s.id} className={'t2' + (space?.id === s.id ? ' on' : '') + (s.findings.some((id) => p.findings.find((x) => x.id === id)?.severity === 'error') ? ' bad' : '')} onClick={() => pickSpace(s.id)}>
-                    {s.number} {s.name || <span className="bm-unnamed" title="No room name in the drawing: name it in the room or floor schedule">Unnamed space</span>}</button>))}
-              </div>))}
-          </nav>
+          <ModelNavigation {...{p,space,open,toggle,pickSpace,openFloor,sel}} home={()=>setSel({type:'building'})}/>
+          <input className="bm-tree-size" title="Navigation width" aria-label="Navigation width" type="range" min="14" max="35" value={treeWidth} onChange={e=>setTreeWidth(+e.target.value)}/>
           <div className="bm-main" ref={main}>
             <div className="bm-sched room" style={view === 'hide' ? undefined : { flex: '0 0 ' + (split * 100).toFixed(1) + '%' }}>
               {sel.type === 'building' && <BuildingPanel p={p} answers={answers} settings={settings} edit={edit} tab={bTab} setTab={setBTab} openFloor={openFloor} pickFloor={setPlanFloor} openSpace={pickSpace} />}
-              {sel.type === 'floor' && <FloorPanel p={p} answers={answers} floorId={sel.id} edit={edit} onPick={setHi} onOpen={pickSpace} hi={hi} />}
+              {(sel.type === 'floor'||space) && <div style={{display:space?'none':'contents'}}><FloorPanel p={p} answers={answers} floorId={floorId} edit={edit} onPick={setHi} onOpen={pickSpace} hi={hi} /></div>}
               {space && <SpacePanel p={p} s={space} edit={edit} surf={surf} setSurf={setSurf} />}
             </div>
             {view !== 'hide' && <div className="bm-split" role="separator" aria-orientation="horizontal" aria-label="Resize schedule and drawing" aria-valuenow={Math.round(split * 100)} aria-valuemin={15} aria-valuemax={85} tabIndex={0} onPointerDown={drag} onDoubleClick={() => setSplitS(0.55)} onKeyDown={(e) => { if (e.key === 'ArrowUp') setSplitS(split - 0.03); if (e.key === 'ArrowDown') setSplitS(split + 0.03); }} />}
-            <div className="bm-view">
+            <Viewer>
               <div className="bm-tabs" role="tablist">
                 {[['drawing', 'Drawing'], ['model', '3D model'], ['hide', 'Hide']].map(([v, l]) => <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}>{l}</button>)}
                 <span className="bm-floorname">{p.building.floors.find((f) => f.id === floorId)?.name}</span>
               </div>
-              {view === 'drawing' && <PlanView onNorth={(v) => edit((a) => { a.north = v; }, `True north ${v}° clockwise from plan up.`)} project={p} floorId={floorId} selSpace={space?.id || (sel.type === 'floor' ? hi : null)} selSurface={surf} onPick={planPick} />}
+              {view === 'drawing' && <PlanView views={views} onCorrection={(op,label)=>edit(a=>{(a.edits||=[]).push({...op,t:Date.now()});},label)} onNorth={(v) => edit((a) => { a.north = v; }, `True north ${v}° clockwise from plan up.`)} project={p} floorId={floorId} selSpace={space?.id || (sel.type === 'floor' ? hi : null)} selSurface={surf} onPick={planPick} />}
               {view === 'model' && <Suspense fallback={<p className="bm-note">Loading 3D view…</p>}><ModelView project={p} selSpace={space?.id || (sel.type === 'floor' ? hi : null)} selSurface={surf} onPick={pickSurface} floorOnly={false} /></Suspense>}
-            </div>
+            </Viewer>
           </div>
         </div>
       </section>

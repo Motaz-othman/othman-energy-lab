@@ -42,6 +42,7 @@ async function run(){
   const before=JSON.stringify(p);
   const {xml}=exportGbxml(p);
   const data=await buildWorkbook(ExcelJS,p,{answers:ans}).xlsx.writeBuffer();
+  if(xml.includes('SurfaceReferenceLocation=')) throw Error('Invalid gbXML 0.37 attribute');
   if(JSON.stringify(p)!==before) throw Error('export mutated the model');
   const errors=x=>verifyRoundTrip(p,x).rows.filter(r=>!(r.diff<1e-4));
   const bad=fs.readFileSync(0,'utf8');

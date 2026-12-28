@@ -5,7 +5,7 @@ import type { P2, RawRoom, RawImport } from '../types';
 import * as G from '../geom';
 import { nameRoom, roomFindings } from './detect';
 
-export type Edit = { t: number } & (
+export type Edit = { t: number; anchor?: P2; next?: P2 } & (
   | { op: 'move'; room: string; ring: number; i: number; to: P2 }
   | { op: 'insert'; room: string; ring: number; i: number; at: P2 }   // new vertex after index i
   | { op: 'remove'; room: string; ring: number; i: number }
@@ -31,11 +31,23 @@ export function applyEdits(input: RawRoom[], edits: Edit[] | undefined): EditRes
     if (e.op === 'move' || e.op === 'insert' || e.op === 'remove') {
       const r = find(e.room); if (!r) { fail('room not found'); continue; }
       const ring = ringOf(r, e.ring); if (!ring || e.i < 0 || e.i >= ring.length) { fail('vertex not found'); continue; }
+      // Display rings may be cleaned or reversed. Resolve the original vertex by
+      // coordinate so a saved correction cannot silently move a different point.
+      let i=e.i;
+      if(e.anchor){
+        i=ring.findIndex(v=>G.dist(v,e.anchor!)<1e-5);
+        if(i<0){ fail('vertex changed');continue; }
+        if(e.op==='insert'&&e.next){
+          const prev=(i+ring.length-1)%ring.length;
+          if(G.dist(ring[prev],e.next)<1e-5)i=prev;
+          else if(G.dist(ring[(i+1)%ring.length],e.next)>=1e-5){ fail('edge changed'); continue; }
+        }
+      }
       const next = ring.map((p) => [p[0], p[1]] as P2);
-      if (e.op === 'move') next[e.i] = [e.to[0], e.to[1]];
-      else if (e.op === 'insert') next.splice(e.i + 1, 0, [e.at[0], e.at[1]]);
-      else { if (next.length <= 3) { fail('a room needs three vertices'); continue; } next.splice(e.i, 1); }
-      if (G.selfIntersects(next)) { fail('the outline would cross itself'); continue; }
+      if (e.op === 'move') next[i] = [e.to[0], e.to[1]];
+      else if (e.op === 'insert') next.splice(i + 1, 0, [e.at[0], e.at[1]]);
+      else { if (next.length <= 3) { fail('a room needs three vertices'); continue; } next.splice(i, 1); }
+      if (Math.abs(G.signedArea(next))<0.05 || G.selfIntersects(next)) { fail('the outline would cross itself'); continue; }
       setRing(r, e.ring, next); touched.add(roomKey(r)); applied++;
     } else if (e.op === 'split') {
       const r = find(e.room); if (!r) { fail('room not found'); continue; }

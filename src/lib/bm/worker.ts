@@ -18,8 +18,9 @@ async function ifcLib() {
   await ifcApi.Init(() => wasm, true);
 }
 
-import { FILE_LIMIT_BYTES, DWG_LIMIT_BYTES, MAX_FILES } from './limits';
-const LIMIT = { files: MAX_FILES, bytes: FILE_LIMIT_BYTES };
+import { FILE_LIMIT_BYTES, DWG_LIMIT_BYTES, checkBatch, checkMemory } from './limits';
+const calibration = new Map<number,(v:number|null)=>void>();
+const paused = new Set<number>();
 // One drawing at a time: each file is read from disk only when its turn comes and its bytes are dropped after extraction,
 // so peak memory is one drawing, not the whole set. 'cancel' stops before the next drawing; drawings already read are kept.
 const cancelled = new Set<number>();
@@ -27,12 +28,14 @@ const sizeOf = (f: { buf?: ArrayBuffer; file?: Blob }) => (f.buf ? f.buf.byteLen
 
 self.onmessage = async (ev: MessageEvent) => {
   const { id, type } = ev.data;
-  if (type === 'cancel') { cancelled.add(ev.data.target); return; }
+  if (type === 'scale') { calibration.get(id)?.(ev.data.value); calibration.delete(id); return; }
+  if (type === 'pause') { paused.add(id); return; }
+  if (type === 'resume') { paused.delete(id); return; }
+  if (type === 'cancel') { cancelled.add(ev.data.target); paused.delete(ev.data.target); calibration.get(ev.data.target)?.(null); calibration.delete(ev.data.target); return; }
   try {
     if (type === 'import') {
       const files: { name: string; buf?: ArrayBuffer; file?: Blob }[] = ev.data.files;
-      if (files.length > LIMIT.files) throw new Error(`At most ${LIMIT.files} files per building.`);
-      if (files.reduce((s, f) => s + sizeOf(f), 0) > LIMIT.bytes) throw new Error(`Files exceed ${FILE_LIMIT_BYTES / 1e6} MB in total.`);
+      checkBatch(files.map(f=>({name:f.name,size:sizeOf(f)})));
       const parts: RawImport[] = [];
       const conditions: Record<string, string> = {};
       const errors: string[] = [];
@@ -40,32 +43,44 @@ self.onmessage = async (ev: MessageEvent) => {
       const skipped: string[] = [];
       for (let k = 0; k < files.length; k++) {
         const src = files[k];
+        await new Promise(r=>setTimeout(r,10));
+        while(paused.has(id)) await new Promise(r=>setTimeout(r,100));
         if (cancelled.has(id)) { skipped.push(src.name); continue; }
         (self as any).postMessage({ id, progress: { index: k, total: files.length, file: src.name, bytes: sizeOf(src) } });
         const ext = src.name.toLowerCase().split('.').pop();
         const t0 = performance.now(); let t1 = t0, ok = false;
         try {
+          if(ext==='dwg' && sizeOf(src)>DWG_LIMIT_BYTES) throw Error(src.name+' exceeds the DWG limit of '+DWG_LIMIT_BYTES/1e6+' MB. Save as DXF.');
+          checkMemory(src.name,sizeOf(src),(performance as any).memory);
           const f = { name: src.name, buf: src.buf || (await src.file!.arrayBuffer()) };
           t1 = performance.now();
-          if (ext === 'dxf') { parts.push(readDxf(new Uint8Array(f.buf), f.name, f.name, { arcTol: DEFAULT_SETTINGS.arcTol, bytes: f.buf.byteLength, scale: ev.data.scales?.[f.name] })); }
+          if (ext === 'dxf') { parts.push(readDxf(new Uint8Array(f.buf), f.name, f.name, { wallPref: ev.data.pref, arcTol: DEFAULT_SETTINGS.arcTol, bytes: f.buf.byteLength, scale: ev.data.scales?.[f.name] })); }
           else if (ext === 'dwg') {
             const v = dwgVersion(f.buf);
             if (!v?.accepted) throw new Error(dwgRejection(f.name, v));
             if (f.buf.byteLength > DWG_LIMIT_BYTES) throw new Error(`${f.name}: the DWG is ${(f.buf.byteLength / 1e6).toFixed(0)} MB; DWG files are converted in the browser up to ${DWG_LIMIT_BYTES / 1e6} MB (conversion needs about 85 times the file size in memory). Save the plan as DXF from your CAD program; DXF is read up to ${FILE_LIMIT_BYTES / 1e6} MB.`);
             const d = await dwgToDxf(f.buf, f.name);
-            const r = readDxf(d.bytes, f.name, f.name, { arcTol: DEFAULT_SETTINGS.arcTol, bytes: f.buf.byteLength, scale: ev.data.scales?.[f.name] });
+            const r = readDxf(d.bytes, f.name, f.name, { wallPref: ev.data.pref, arcTol: DEFAULT_SETTINGS.arcTol, bytes: f.buf.byteLength, scale: ev.data.scales?.[f.name] });
             r.findings.push({ severity: 'info', code: 'dwg-converted', message: `${f.name}: DWG (${v.label}) converted to DXF in the browser with LibreDWG${d.skipped ? '; some objects it does not support were skipped' : ''}. Check the extracted drawing against the original.`, source: { file: f.name, entity: 'DWG' } } as any);
             parts.push(r);
           }
           else if (ext === 'xml' || ext === 'gbxml') { const r = readGbxml(new TextDecoder('utf-8').decode(f.buf), f.name, f.buf.byteLength); Object.assign(conditions, r.conditions); parts.push(r); }
+          else if (ext === 'pdf') {
+            const {readPdf}=await import('./pdf');
+            const result=await readPdf(f.buf,f.name,sheet=>new Promise(resolve=>{
+              calibration.set(id,resolve); self.postMessage({id,progress:{sheet}});
+            }),()=>cancelled.has(id),ev.data.pref);
+            parts.push(...result.parts); errors.push(...result.errors);
+            if (!result.parts.length) continue;
+          }
           else if (ext === 'ifc') { await ifcLib(); parts.push(readIfc(W, ifcApi, new Uint8Array(f.buf), f.name)); }
-          else { errors.push(`${f.name}: not read. Supported: DXF, DWG (AutoCAD 2018 format), IFC, gbXML (.xml).`); continue; }
+          else { errors.push(`${f.name}: not read. Supported: vector PDF, DXF, DWG (AutoCAD 2018 format), IFC, gbXML (.xml).`); continue; }
           ok = true;
         } catch (e: any) { errors.push(e instanceof RangeError || /out of memory|allocation failed|Array buffer allocation/i.test(e?.message || '') ? `${src.name}: the browser ran out of memory reading this file. Close other tabs and try again, or split the drawing (one floor per file).` : e?.message || String(e)); }
         finally { stats.push({ file: src.name, bytes: sizeOf(src), readMs: Math.round(t1 - t0), parseMs: Math.round(performance.now() - t1), ok }); src.buf = undefined; }
       }
       if (skipped.length) errors.push(`Stopped before ${skipped.join(', ')}: not read. Add them again to continue; the drawings already read are kept.`);
-      cancelled.delete(id);
+      cancelled.delete(id); paused.delete(id);
       const c: Coordinated & { conditions?: Record<string, string>; errors?: string[] } = coordinate(parts);
       c.conditions = conditions; c.errors = errors; (c as any).stats = stats; (c as any).skipped = skipped;
       (self as any).postMessage({ id, ok: true, coordinated: c });

@@ -2,6 +2,8 @@
 // Click a room to select it; the selected surface is drawn heavier (walls as their plan edge, slabs as their polygon).
 import { useMemo, useRef, useState, useEffect } from 'react';
 
+import {measurement,closest,nearestEdge} from '../../lib/bm/measure';
+const sourceKey=s=>s.source.file+'|'+s.source.entity;
 const COND_FILL = { ac: '#dbe9f6', cooling: '#d5eef0', ventilated: '#eef1d9', unconditioned: '#eceef1', excluded: '#f3e4e4' };
 
 // North arrow: always shown; drag to turn it (0.5° steps) or click to type the angle. The plan itself never rotates;
@@ -29,7 +31,7 @@ function NorthArrow({ north, status, onNorth }) {
   );
 }
 
-export default function PlanView({ project, floorId, selSpace, selSurface, onPick, onNorth }) {
+export default function PlanView({ project, floorId, selSpace, selSurface, onPick, onNorth, views, onCorrection }) {
   const [mode, setMode] = useState('both');
   const svg = useRef(null);
   const spaces = project.building.spaces.filter((s) => s.floorId === floorId);
@@ -43,15 +45,50 @@ export default function PlanView({ project, floorId, selSpace, selSurface, onPic
     const m = Math.max(x1 - x0, y1 - y0) * 0.06 + 0.5;
     return [x0 - m, y0 - m, x1 + m, y1 + m];
   }, [project, floorId]);
-  const [vb, setVb] = useState(null);
-  useEffect(() => setVb(null), [floorId, project]);
+  const [vb, update] = useState(()=>views?.current.get(floorId));
+  const setVb=v=>{views?.current.set(floorId,v);update(v);};
+  const [tool,choose]=useState(''),[marks,mark]=useState([]),[overlay,setOverlay]=useState(false);
+  const selected=spaces.find(s=>s.id===selSpace);
+  const geometry=project.architecture?.find(a=>a.floorKey===floorId);
+  useEffect(()=>{update(views?.current.get(floorId));mark([]);choose('');},[floorId]);
+  useEffect(()=>{mark([]);},[selSpace,project]);
+  const snaps=useMemo(()=>[...spaces.flatMap(s=>s.rings[0]),...layers.flatMap(l=>l.segs.flatMap(g=>[g.a,g.b]))],[project,floorId]);
   const view = vb || [bb[0], -bb[3], bb[2] - bb[0], bb[3] - bb[1]];
   const k = view[2] / 900;   // metres per screen px (approx.)
   const P = (p) => `${p[0]},${-p[1]}`;
   const ring = (r) => 'M' + r.map(P).join('L') + 'Z';
   const sel = selSurface && project.building.spaces.flatMap((s) => s.surfaces).find((x) => x.id === selSurface);
   const drag = useRef(null);
-  const toLocal = (e) => { const r = svg.current.getBoundingClientRect(); return [view[0] + ((e.clientX - r.left) / r.width) * view[2], view[1] + ((e.clientY - r.top) / r.height) * view[3]]; };
+  const toLocal=e=>{
+    const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.current.getScreenCTM().inverse());
+    return [p.x,p.y];
+  };
+  const act=e=>{
+    if(!tool||drag.current?.moved)return;
+    const [x,y]=toLocal(e),p=[x,-y],tol=8/svg.current.getScreenCTM().a;
+    const near=closest(p,snaps),at=near.distance<tol?snaps[near.index]:p;
+    if(['distance','area','angle'].includes(tool)){
+      const limit=tool==='distance'?2:tool==='angle'?3:Infinity;
+      mark(marks.length>=limit?[at]:[...marks,at]);return;
+    }
+    if(!selected)return;
+    const r=selected.rings[0],room=sourceKey(selected);
+    const apply=op=>{choose('');mark([]);onCorrection(op,tool+' · '+selected.number+' '+selected.name);};
+    if(tool==='merge'){
+      const other=spaces.find(s=>s.id===e.target.dataset.space);
+      if(other && other!==selected) apply({op:'merge',rooms:[room,sourceKey(other)]});
+      return;
+    }
+    if(tool==='split'){
+      if(!marks.length) mark([at]);else apply({op:'split',room,a:marks[0],b:at});
+      return;
+    }
+    const nearCorner=closest(p,r);
+    if(tool==='move'&&!marks.length){if(nearCorner.distance<tol)mark([r[nearCorner.index]]);return;}
+    if(tool==='remove'&&nearCorner.distance>=tol)return;
+    const i=tool==='insert'?nearestEdge(p,r):tool==='move'?closest(marks[0],r).index:nearCorner.index;
+    apply({op:tool,room,ring:0,i,anchor:r[i],next:r[(i+1)%r.length],...(tool==='move'?{to:at}:tool==='insert'?{at}:{})});
+  };
   const wheel = (e) => { e.preventDefault(); const [mx, my] = toLocal(e); const f = e.deltaY > 0 ? 1.15 : 1 / 1.15; setVb([mx - (mx - view[0]) * f, my - (my - view[1]) * f, view[2] * f, view[3] * f]); };
   useEffect(() => { const el = svg.current; if (!el) return; el.addEventListener('wheel', wheel, { passive: false }); return () => el.removeEventListener('wheel', wheel); });
   const segCount = layers.reduce((s, l) => s + l.segs.length, 0);
@@ -66,13 +103,27 @@ export default function PlanView({ project, floorId, selSpace, selSurface, onPic
         </span>
         <button type="button" className="bm-link" onClick={() => setVb(null)}>Fit</button>
       </div>
-      <svg ref={svg} viewBox={view.join(' ')} preserveAspectRatio="xMidYMid meet"
+      <div className="bm-measure">
+        <select aria-label="Drawing tools" value={tool} onChange={e=>{mark([]);choose(e.target.value);}}>
+          <option value="">Select / pan</option>
+          <option value="distance">Distance</option><option value="area">Area</option><option value="angle">Angle</option>
+          <optgroup label="Select a room first" disabled={!selected}>
+            <option value="split">Split · two points</option><option value="merge">Merge · select neighbour</option>
+            <option value="move">Move · corner then target</option><option value="insert">Add corner</option>
+            <option value="remove">Remove corner</option><option value="delete">Delete room</option>
+          </optgroup>
+        </select>
+        {tool==='delete'&&selected&&<button onClick={()=>{choose('');onCorrection({op:'delete',room:sourceKey(selected)},'Delete '+selected.number+' '+selected.name);}}>Delete room</button>}
+        {geometry&&<label><input type="checkbox" checked={overlay} onChange={()=>setOverlay(!overlay)}/> Walls and openings</label>}
+        {!!tool&&<><output>{measurement(tool,marks)}</output><button className="bm-link" onClick={()=>{mark([]);choose('');}}>Done</button></>}
+      </div>
+      <svg onClick={act} ref={svg} viewBox={view.join(' ')} preserveAspectRatio="xMidYMid meet"
         onMouseDown={(e) => { drag.current = { x: e.clientX, y: e.clientY, v: view, moved: false }; }}
         onMouseMove={(e) => { const d = drag.current; if (!d) return; const r = svg.current.getBoundingClientRect(); const dx = ((e.clientX - d.x) / r.width) * d.v[2], dy = ((e.clientY - d.y) / r.height) * d.v[3]; if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 3) d.moved = true; setVb([d.v[0] - dx, d.v[1] - dy, d.v[2], d.v[3]]); }}
         onMouseUp={() => { setTimeout(() => { drag.current = null; }, 0); }} onMouseLeave={() => { drag.current = null; }}>
         {mode !== 'original' && spaces.map((s) => (
           <path key={s.id} d={s.rings.map(ring).join(' ')} fillRule="evenodd" fill={COND_FILL[s.conditioning]} stroke={s.id === selSpace ? '#0b5cad' : '#7d8fa0'} strokeWidth={(s.id === selSpace ? 2.2 : 0.8) * k}
-            onClick={() => { if (!drag.current?.moved) onPick(s.id); }} style={{ cursor: 'pointer' }}>
+            data-space={s.id} onClick={() => { if (!tool&&!drag.current?.moved) onPick(s.id); }} style={{ cursor: 'pointer' }}>
             <title>{[s.number, s.name].filter(Boolean).join(' ')} · {s.floorArea.toFixed(2)} m²</title>
           </path>
         ))}
@@ -91,6 +142,15 @@ export default function PlanView({ project, floorId, selSpace, selSurface, onPic
           const a = o.t0 - sel.edge.t0, b = a + o.width;
           return <line key={o.id} x1={v0[0] + u[0] * a} y1={-(v0[1] + u[1] * a)} x2={v0[0] + u[0] * b} y2={-(v0[1] + u[1] * b)} stroke={o.type === 'window' ? '#1c7ed6' : o.type === 'door' ? '#5c940d' : '#868e96'} strokeWidth={7 * k} strokeDasharray={o.type === 'passage' ? `${14 * k} ${8 * k}` : undefined} />;
         })}
+        <g pointerEvents="none">
+          {overlay&&geometry&&<>
+            <path d={geometry.bodies.map(b=>ring(b.ring)).join(' ')} fill="#64748b" fillOpacity=".35"/>
+            {geometry.openings.map(o=><line key={o.id} x1={o.a[0]} y1={-o.a[1]} x2={o.b[0]} y2={-o.b[1]} stroke={o.type==='window'?'#0074cc':o.type==='door'?'#488242':'#cd6200'} strokeWidth={5*k}/>)}
+          </>}
+          {selected&&['move','remove','insert','split'].includes(tool)&&selected.rings[0].map(([x,y],i)=><circle key={i} cx={x} cy={-y} r={5*k} fill="#0b5cad"/>)}
+          {marks.length>1&&<path d={'M'+marks.map(P).join('L')+(tool==='area'?'Z':'')} fill={tool==='area'?'#cf612533':'none'} stroke="#be4b18" strokeWidth={3*k}/>}
+          {marks.map(([x,y],i)=><circle key={i} cx={x} cy={-y} r={6*k} fill="#be4b18"/>)}
+        </g>
       </svg>
       {onNorth && <NorthArrow north={project.north.deg} status={project.basis.north} onNorth={onNorth} />}
       {!layers.length && <p className="bm-note">No original linework for this floor.</p>}

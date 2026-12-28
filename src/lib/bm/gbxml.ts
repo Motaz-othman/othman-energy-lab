@@ -62,7 +62,7 @@ export function exportGbxml(p: Project): GbxmlResult {
   let nOpen = 0, nCurved = 0;
   const L: string[] = [];
   L.push('<?xml version="1.0" encoding="UTF-8"?>');
-  L.push('<gbXML xmlns="http://www.gbxml.org/schema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" temperatureUnit="C" lengthUnit="Meters" areaUnit="SquareMeters" volumeUnit="CubicMeters" useSIUnitsForResults="true" version="0.37" SurfaceReferenceLocation="Interior">');
+  L.push('<gbXML xmlns="http://www.gbxml.org/schema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" temperatureUnit="C" lengthUnit="Meters" areaUnit="SquareMeters" volumeUnit="CubicMeters" useSIUnitsForResults="true" version="0.37">');
   L.push(`  <Campus id="campus-${esc(p.id)}">`);
   L.push(`    <Name>${esc(p.name)}</Name>`);
   L.push(`    <Description>${esc(notes[0].detail)} Preliminary export.</Description>`);
@@ -125,7 +125,7 @@ export function exportGbxml(p: Project): GbxmlResult {
   for (const s of B.spaces) if (s.conditioning === 'excluded' || s.conditioning === 'special')
     notes.push({ item: s.id, detail: `${CONDITIONING_LABEL[s.conditioning]} mapped to ${COND[s.conditioning]}. Review in the receiving tool.` });
   notes.push({ item: 'Air volume', detail: 'gbXML carries the analytical (floor-to-floor) volume. The clear-height air volume is in each space Description and in the Excel schedule.' });
-  notes.push({ item: 'Wall reference', detail: 'Walls are at the room-side face (SurfaceReferenceLocation="Interior"). Partition thickness is not represented.' });
+  notes.push({ item: 'Wall reference', detail: 'Walls are at the room-side face. Partition thickness is not represented.' });
   notes.push({ item: 'Constructions', detail: 'No construction or material data (outside Stage 1). Assign constructions in the target software.' });
   return { xml: L.join('\n'), notes, surfaces: exp.length, openings: nOpen };
 }

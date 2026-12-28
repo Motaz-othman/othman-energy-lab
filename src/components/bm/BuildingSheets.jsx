@@ -245,7 +245,7 @@ export function FloorPanel({ p, answers, floorId, edit, onPick, onOpen, hi }) {
     body.push(
       <tr key={s.id} data-id={s.id} className={'srow' + (sel.has(s.id) ? ' sel' : '') + (hi === s.id ? ' on' : '')} onClick={(e) => click(e, r, i)} onDoubleClick={() => onOpen(s.id)}>
         <td className="ck"><input type="checkbox" aria-label={`Select ${s.number}`} checked={sel.has(s.id)} onClick={(e) => e.stopPropagation()} onChange={(e) => { setSel((s0) => { const x = new Set(s0); e.target.checked ? x.add(s.id) : x.delete(s.id); return x; }); anchor.current = i; }} /></td>
-        <td className="id">{s.number}</td>
+        <td className="id"><button className="bm-link" onClick={e=>{e.stopPropagation();onOpen(s.id);}}>{s.number}</button></td>
         <td><TextIn className={'bm-cin st-' + s.st.name} value={s.name} onCommit={(v) => setRoom(s.id, 'name', v, `${s.number}: name ${v}.`)} onPasteMany={(vals) => pasteDown(s.id, 'name', vals, (x) => x)} /></td>
         <td><CellSel value={s.category} st={s.st.category} options={catOptions} label={`${s.number} category`} title={(s.review?.length ? 'Review: ' + s.review.join('; ') + '. ' : '') + STATUS_LABEL[s.st.category]} onChange={(v) => setRoom(s.id, 'category', v, `${s.number}: category ${categoryById(v).label.toLowerCase()}.`)} />{s.review?.length ? <span className="bm-rv" title={'Review: ' + s.review.join('; ')}>?</span> : null}</td>
         <td><CellSel value={s.conditioning} st={s.st.conditioning} options={condOptions} label={`${s.number} conditioning`} onChange={(v) => setRoom(s.id, 'conditioning', v, `${s.number}: ${CONDITIONING_LABEL[v].toLowerCase()}.`)} /></td>

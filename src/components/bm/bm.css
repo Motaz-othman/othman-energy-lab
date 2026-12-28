@@ -309,3 +309,32 @@
 @media (max-width:1500px){.bm-body{grid-template-columns:190px 1fr}.bm-tree .t2{padding-left:36px}}
 .bm-app .bm-fsel{max-width:150px}.bm-app .bm-filter{width:96px}
 .bm-tree .bm-unnamed{font-style:italic}
+.bm-options,.bm-samples{margin:12px auto;font-size:14px}
+.bm-samples{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:10px}
+.bm-samples button,.bm-cal button:not(.bm-primary){background:#fff;border:1px solid var(--rule);padding:5px 10px;cursor:pointer}
+.bm-cal{background:white;max-width:980px;padding:20px;margin:auto}
+.bm-cal svg{display:block;width:100%;height:52vh;cursor:crosshair;margin:12px 0;background:#f6f9fc}
+.bm-app .bm-left[hidden]{display:none}
+.bm-ws.bm-wide{grid-template-columns:minmax(0,1fr)}
+.bm-top{flex-wrap:wrap}
+.bm-top button:disabled{opacity:.45}
+.bm-body{position:relative;grid-template-columns:minmax(165px,var(--tree)) minmax(0,1fr)}
+.bm-tree{display:flex;flex-direction:column;padding:6px 0 25px}
+.bm-tree>input,.bm-tree>select{margin:2px 6px;max-width:calc(100% - 12px)}
+.bm-tree button{height:28px}
+.bm-tree .t2{padding-left:26px}
+.bm-branch{display:flex}
+.bm-branch button:first-child{width:26px;flex:none;text-align:center}
+.bm-branch button+button{min-width:0;padding-left:0}
+.bm-app .bm-tree-size{position:absolute;left:1%;bottom:0;width:calc(var(--tree) - 2%);height:16px;min-height:0;accent-color:#8da1b5}
+.bm-findings{max-height:24vh;overflow:auto;padding:6px 12px;background:#fffcef;border-bottom:1px solid var(--rule)}
+.bm-view{position:relative}
+.bm-pop{position:absolute;top:5px;right:8px;color:var(--acc);background:white;border:0;cursor:pointer}
+.bm-view .bm-tabs{padding-right:100px}
+.bm-dock>.bm-view{min-height:120px;flex:1 1 0}
+.bm-chatonly{align-items:center;flex-direction:column}
+.bm-chatonly .bm-chat{max-height:80%;overflow:auto}
+@media(max-width:850px){.bm-tree-size{display:none}.bm-tree{height:160px;flex:none;padding-bottom:0}.bm-top{gap:3px}.bm-viewbar{flex-wrap:wrap}}
+.bm-measure{display:flex;align-items:center;gap:12px;padding:2px 9px;font-size:13px;flex-wrap:wrap}
+.bm-measure label{display:flex;align-items:center;gap:4px}
+.bm-measure output{font-weight:600}
