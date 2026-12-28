@@ -665,7 +665,12 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
       if (out.some((x) => x.text === first && G.dist(x.at, t.at) < 1.5)) continue;
       out.push({ text: first, at: t.at, ref: t.ref, kind: 'name' });
     }
-    return out;
+    if (nameLayerExists) return out;
+    // no room-name layer: numbers on general text layers count only as a numbering scheme (three or more of the same form,
+    // e.g. 101, 102, 103), not one-off sheet numbers, levels or dates
+    const shape = (t: string) => t.toUpperCase().replace(/\d/g, '9');
+    const n = new Map<string, number>(); for (const t of out) n.set(shape(t.text), (n.get(shape(t.text)) || 0) + 1);
+    return out.filter((t) => (n.get(shape(t.text)) || 0) >= 3);
   }
   function empty(): DetectResult { return { rooms: [], openings: [], findings, maxWall: 0, arch: { floorKey, file, units: o.units, layers, thicknesses: [], bodies: [], openings: [], rooms: [], outside: [] } }; }
 }

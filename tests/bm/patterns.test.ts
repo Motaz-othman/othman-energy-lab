@@ -148,3 +148,11 @@ describe('room numbers with nothing drawn between them', () => {
     expect(f.message).toMatch(/GF201, GF202|GF202, GF201/);
   });
 });
+
+describe('numbers on a sheet without a room-name layer', () => {
+  // a roof plan: sheet number, scale code, a level and a date on general text layers are not room numbers
+  const plan = dxf({ rooms: [], lines: shell(0, 0, 8000, 5000), texts: [T([2000, 2500], 'AR601', 'A-ANNO-NOTE'), T([4000, 2500], '177.80', 'A-ANNO-NOTE'), T([6000, 2500], 'NOV.2023', 'A-ANNO-TEXT'), T([6000, 1500], 'A0', 'G-ANNO-TEXT')] });
+  it('are not taken as room tags', () => { expect(read(plan).arch![0].tags!.length).toBe(0); });
+  const numbered = dxf({ rooms: [], lines: [...shell(0, 0, 9000, 4000), ...wall([3000, 150], [3000, 3850], 200), ...wall([6000, 150], [6000, 3850], 200)], texts: [T([1500, 2000], '101', 'A-ANNO-TEXT'), T([4500, 2000], '102', 'A-ANNO-TEXT'), T([7500, 2000], '103', 'A-ANNO-TEXT')] });
+  it('a numbering scheme on a general text layer still counts', () => { expect(read(numbered).arch![0].tags!.map((t) => t.text).sort()).toEqual(['101', '102', '103']); });
+});
