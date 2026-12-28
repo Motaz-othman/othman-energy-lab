@@ -4,7 +4,8 @@
 // Nothing blocks the workspace: the assumptions register lists every assumed, missing or conflicting item for
 // individual or bulk confirmation. Each edit recalculates the model without re-reading the drawings.
 // All drawing processing runs in a browser worker (src/lib/bm/worker.ts); nothing is uploaded. The optional AI step
-// (api/bm-ai) receives room names and the user's message only, after explicit consent, and only when the server enables it.
+// (api/bm-v1/ai) receives room numbers, names, categories, areas, heights, label texts (recognition) and the user's message,
+// after explicit consent, only when the server enables it; AI proposals change nothing until the engineer approves them.
 import { useMemo, useEffect, useRef, useState, lazy, Suspense } from 'react';
 import { emptyAnswers } from '../../lib/bm/build';
 import { DEFAULT_SETTINGS } from '../../lib/bm/types';
@@ -19,12 +20,15 @@ import { serializeProject, parseProject, PROJECT_EXT } from '../../lib/bm/projec
 import { BuildingPanel, FloorPanel, SpacePanel } from './BuildingSheets.jsx';
 import {ModelNavigation,Viewer} from './ModelNavigation.jsx';
 import PlanView from './PlanView.jsx';
+import { useAccount, SignIn, CloudProjects, Proposals } from './Cloud.jsx';
+import { buildRequest, payloadSummary, viewOf, applyApproved } from '../../lib/bm/ai/client';
 const ModelView = lazy(() => import('./ModelView.jsx'));
 
 const ACCEPT = '.pdf,.dxf,.dwg,.ifc,.xml,.gbxml,.oelbm';
 const f2 = (x) => (Number.isFinite(x) ? x.toFixed(2) : '–');
 const fq = (x, d = 2) => (x.v === null ? 'missing' : x.v.toFixed(d));   // text form of a quantity for messages
 
+const AI_TIP = 'Sends room numbers, names, categories, floor areas and clear heights, your message and, for label checks, the label texts found in each room to the AI provider (Anthropic) through this site. Drawings, linework and coordinates are never sent. AI proposals change nothing until you approve them. Questions work without an account (small daily allowance); label checks need sign-in.';
 const UNIT_OPTS = [[0.001, 'Millimetres'], [0.01, 'Centimetres'], [1, 'Metres'], [0.0254, 'Inches'], [0.3048, 'Feet']];
 
 function download(name, data, type) {
@@ -73,9 +77,11 @@ export default function BuildingModelApp() {
   const [sheet,setSheet]=useState(null), [paused,setPaused]=useState(false);
   const [pref,setPref]=useState('');
   const bufs = useRef([]);
+  const user = useAccount();
+  const [cloudRow, setCloudRow] = useState(null);     // the cloud project this model was opened from or saved to
   const say = (m) => setMsgs((l) => [...l, { id: Math.random().toString(36).slice(2), ...m }]);
 
-  useEffect(() => { fetch('/api/bm-ai/', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : { enabled: false })).then((d) => setAi((a) => ({ ...a, enabled: !!d.enabled }))).catch(() => {}); }, []);
+  useEffect(() => { fetch('/api/bm-v1/ai/', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : { enabled: false })).then((d) => setAi((a) => ({ ...a, enabled: !!d.enabled }))).catch(() => {}); }, []);
 
   async function importFiles(list, sc = scales) {
     // checked before anything is read; the File objects are kept (read again from disk when units change), not copies
@@ -110,52 +116,60 @@ export default function BuildingModelApp() {
         say({ role: 'checker', text: `No rooms were found, so no model can be built. ${why.length ? why.slice(0, 3).join(' ') : 'DXF plans need room boundaries (closed polylines on a ROOM, SPACE or AREA layer) or walls the detector can close; IFC files need IfcSpace elements; gbXML needs Space geometry.'}`, error: true });
         setBusy(''); return;
       }
-      let a = emptyAnswers();
-      if (note.trim() && ai.enabled && ai.consent) a = await askAi(note.trim(), c, a, null);
+      const a = emptyAnswers();
       setBusy('Building model…');
       const r = await rebuild(c, a);
       setAnswers(a);
       say({ role: 'checker', text: interpretation(c, r.project), errors: c.errors });
       say({ role: 'checker', text: readyText(r.project) });
       if (note.trim() && !(ai.enabled && ai.consent)) say({ role: 'checker', text: 'Your instructions are kept with the project. AI interpretation is off, so they were not applied automatically.' });
-      setPhase('workspace');
+      setPhase('workspace'); setCloudRow(null);
+      if (note.trim() && ai.enabled && ai.consent) await askAi(note.trim(), 'assistant', c, r.project);
     } catch (err) { say({ role: 'checker', text: err.message, error: true }); }
     setBusy('');
   }
 
   // Open a saved project: the model is rebuilt from the saved extraction and edits; no drawing is needed
-  async function openProject(file, extra) {
-    setPhase('reading'); say({ role: 'user', text: '', files: [file.name] }); setBusy('Opening project…');
+  async function openProject(file, extra) { return openProjectText(await file.text(), file.name, extra, null); }
+  async function openProjectText(text, name, extra, row) {
+    setPhase('reading'); say({ role: 'user', text: '', files: [name] }); setBusy('Opening project…');
     try {
-      const f = parseProject(await file.text());
+      const f = parseProject(text);
       bufs.current = []; setRaw(f.coordinated); setAnswers(f.answers); setSettings(f.settings); setScales(f.scales || {});
       const r = await rebuild(f.coordinated, f.answers, f.settings);
       say({ role: 'checker', text: `Project opened (saved ${new Date(f.savedAt).toLocaleString()}): ${plural(r.project.building.spaces.length, 'room')} from ${f.sources.map((x) => x.file).join(', ') || 'no source list'}. The original drawings are not part of the project file; schedules, edits and exports work without them.${extra ? ' Only the project file was opened; to add drawings, start a new import.' : ''}` });
-      setPhase('workspace');
-    } catch (err) { say({ role: 'checker', text: err.message, error: true }); }
+      setPhase('workspace'); setCloudRow(row); history.current = { past: [], future: [] };
+    } catch (err) { say({ role: 'checker', text: err.message, error: true }); if (!raw) setPhase('upload'); }
     setBusy('');
   }
+  const projectText = () => serializeProject({ name: cloudRow?.name || 'Building 01', coordinated: raw, answers, settings, scales });
   function saveProject() {
-    const text = serializeProject({ name: 'Building 01', coordinated: raw, answers, settings, scales });
+    const text = projectText();
     const base = (raw.sources?.[0]?.file || 'building-model').replace(/\.[^.]+$/, '');
     download(base + PROJECT_EXT, text, 'application/json');
     say({ role: 'checker', text: `Project saved to your device (${(text.length / 1e6).toFixed(text.length < 1e6 ? 2 : 1)} MB): extracted geometry, your edits and settings. Drawings are not included; open the file here later with ＋ Attach.` });
   }
-  async function askAi(message, c, a, p) {
+  // one agent request; replies are shown, proposals wait in the chat for the engineer's approval
+  async function askAi(message, role, c = raw, p = project) {
+    if (!p) return;
+    const body = buildRequest({ role, task: message, projectId: cloudRow?.id || 'local', raw: c, project: p });
+    say({ role: 'checker', text: 'Sent to the AI: ' + payloadSummary(body) + '.' });
     try {
-      const rooms = (p ? p.building.spaces.map((s) => ({ id: s.id, number: s.number, name: s.name, category: s.category })) : c.rooms.map((r, i) => ({ id: 'r' + i, number: r.number, name: r.name, category: '' })));
-      const res = await fetch('/api/bm-ai/', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ consent: true, message, rooms, floors: c.floors.map((f) => ({ key: f.key, name: f.name, elevation: f.elevation ?? null, floorToFloor: f.floorToFloor ?? null })), questions: questions.map((q) => q.kind) }) });
-      const d = await res.json();
-      if (!res.ok) { say({ role: 'checker', text: d.error || 'AI request failed.', error: true }); return a; }
-      const out = d.result, na = structuredClone(a);
-      for (const f of out.floors || []) { const cur = na.floors[f.key] || {}; for (const k of ['elevation', 'floorToFloor', 'ceilingHeight']) if (f[k] !== null && Number.isFinite(f[k]) && f[k] >= -50 && f[k] < 200) cur[k] = f[k]; na.floors[f.key] = cur; }
-      for (const x of out.categoryConditioning || []) if (COND_OPTS.includes(x.conditioning)) na.categories[x.category] = x.conditioning;
-      if (p) for (const x of out.roomCategories || []) if (p.building.spaces.some((s) => s.id === x.id)) na.spaces[x.id] = { ...(na.spaces[x.id] || {}), category: x.category };
-      if (out.north !== null && Number.isFinite(out.north)) na.north = ((out.north % 360) + 360) % 360;
-      for (const k of ['below', 'above', 'gaps']) if (out[k]) na[k] = out[k];
-      say({ role: 'ai', text: out.reply });
-      return na;
-    } catch { say({ role: 'checker', text: 'AI request failed.', error: true }); return a; }
+      const res = await fetch('/api/bm-v1/ai/', { method: 'POST', headers: { 'content-type': 'application/json', ...(user?.token ? { authorization: 'Bearer ' + user.token } : {}) }, body: JSON.stringify(body) });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) { say({ role: 'checker', text: d.error || 'AI request failed. Nothing was changed.', error: true }); return; }
+      const cost = Number.isFinite(d.usd) ? ` · ${d.model}, US$${d.usd.toFixed(4)}` : '';
+      say({ role: 'ai', text: (d.reply || (d.proposals?.length ? '' : 'No change proposed.')) + cost, proposals: d.proposals?.length ? d.proposals : undefined, entities: body.entities, rejected: d.rejected?.length || 0 });
+    } catch { say({ role: 'checker', text: 'AI request failed. Nothing was changed.', error: true }); }
+  }
+  function applyAi(m, picked) {
+    const done = (t) => setMsgs((l) => l.map((x) => (x.id === m.id ? { ...x, done: t } : x)));
+    if (!picked.size) { done('Discarded. Nothing was changed.'); return; }
+    const v = viewOf(project, m.entities);
+    const r = applyApproved(answers, m.proposals, picked, v);
+    if (!r.applied.length) { done('Not applied: ' + r.skipped.map((x) => x.why).join('; ') + '.'); return; }
+    done(`Applied ${r.applied.length} of ${m.proposals.length}.${r.skipped.length ? ' Skipped: ' + r.skipped.map((x) => x.why).join('; ') + '.' : ''}`);
+    edit((a) => { a.spaces = r.answers.spaces; }, `AI proposal approved (${r.applied.length}).`);
   }
 
   // every change (an answer, a schedule edit, a setting) recalculates from the coordinated drawings already read:
@@ -238,13 +252,11 @@ export default function BuildingModelApp() {
     } catch (err) { say({ role: 'checker', text: err.message, error: true }); }
     setBusy('');
   }
-  async function workspaceMessage(text) {
+  async function workspaceMessage(text, role = 'assistant') {
     say({ role: 'user', text });
     if (!(ai.enabled && ai.consent)) return;
-    setBusy('Asking AI…');
-    const a = await askAi(text, raw, answers, project);
-    setAnswers(a);
-    await rebuild(raw, a);
+    setBusy(role === 'architect' ? 'AI recognition checking labels…' : 'Asking AI…');
+    await askAi(text, role);
     setBusy('');
   }
 
@@ -255,9 +267,10 @@ export default function BuildingModelApp() {
       if(!r.ok) throw Error('Sample unavailable');
       await submit(null,[new File([await r.blob()],name)]);
     }catch(e){window.alert(e.message);}
-  }} files={files} setFiles={setFiles} note={note} setNote={setNote} onSubmit={submit} ai={ai} setAi={setAi} />;
+  }} files={files} setFiles={setFiles} note={note} setNote={setNote} onSubmit={submit} ai={ai} setAi={setAi}
+    account={user ? <CloudProjects user={user} onOpen={(t, row) => openProjectText(t, row.name + PROJECT_EXT, false, row)} busy={busy} say={say} /> : <SignIn />} />;
   const chat = (
-    <Chat msgs={msgs} busy={busy} stopping={stopping} onStop={busy.startsWith('Reading drawing') ? () => { if (stopping) call.stopNow(); else { setStopping(true); call.cancel(); } } : null}>
+    <Chat msgs={msgs} busy={busy} rooms={project ? new Map(project.building.spaces.map((x) => [x.id, x])) : new Map()} onApply={applyAi} stopping={stopping} onStop={busy.startsWith('Reading drawing') ? () => { if (stopping) call.stopNow(); else { setStopping(true); call.cancel(); } } : null}>
       {phase === 'workspace' && project && <OpenItems questions={questions} edit={edit} setUnits={setUnits} disabled={!!busy} onReview={() => setNav({ t: Date.now(), tab: 'assumptions' })} />}
     </Chat>
   );
@@ -265,7 +278,7 @@ export default function BuildingModelApp() {
     {!busy?<button className="bm-primary" onClick={()=>setPhase('upload')}>Back to drawings</button>:
     busy.startsWith('Reading drawing') && !stopping && <button onClick={()=>{call.signal(paused?'resume':'pause');setPaused(!paused);}}>{paused?'Resume':'Pause after drawing'}</button>}</div>;
   if(proposal)return <Revision proposal={proposal} finish={finishRevision}/>;
-  return <Workspace revise={revise} sources={bufs.current.filter(f=>/\.(dxf|dwg|ifc|gbxml|xml)$/i.test(f.name)&&!bufs.current.some(g=>/\.pdf$/i.test(g.name)))} canUndo={!!history.current.past.length} canRedo={!!history.current.future.length} partial={raw.errors||[]} onSave={saveProject} project={project} chat={chat} ai={ai} setAi={setAi} onSend={workspaceMessage} edit={edit} answers={answers} settings={settings} say={say} busy={busy} nav={nav} />;
+  return <Workspace revise={revise} sources={bufs.current.filter(f=>/\.(dxf|dwg|ifc|gbxml|xml)$/i.test(f.name)&&!bufs.current.some(g=>/\.pdf$/i.test(g.name)))} canUndo={!!history.current.past.length} canRedo={!!history.current.future.length} partial={raw.errors||[]} onSave={saveProject} user={user} account={user ? <CloudProjects user={user} current={cloudRow} getText={projectText} originals={bufs.current} onSaved={setCloudRow} onOpen={(t, row) => openProjectText(t, row.name + PROJECT_EXT, false, row)} busy={busy} say={say} /> : <SignIn compact />} project={project} chat={chat} ai={ai} setAi={setAi} onSend={workspaceMessage} edit={edit} answers={answers} settings={settings} say={say} busy={busy} nav={nav} />;
 }
 
 function interpretation(c, p) {
@@ -301,14 +314,14 @@ function recalcText(before, after, p) {
 }
 
 // ---------------- step 1 ----------------
-function Upload({ pref,setPref,sample,files, setFiles, note, setNote, onSubmit, ai, setAi }) {
+function Upload({ pref,setPref,sample,files, setFiles, note, setNote, onSubmit, ai, setAi, account }) {
   const input = useRef(null);
   const [over, setOver] = useState(false);
   const add = (list) => { const arr = [...list]; setFiles((f) => [...f, ...arr.filter((x) => !f.some((y) => y.name === x.name && y.size === x.size))]); };   // copy first: the FileList empties when the input is reset
   return (
     <form className={'bm-upload' + (over ? ' over' : '')} onSubmit={onSubmit}
       onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); add(e.dataTransfer.files); }}>
-      <h1>Upload your architectural drawings.</h1>
+      <div className="bm-uphead"><h1>Upload your architectural drawings.</h1>{account}</div>
       <div className="bm-box">
         <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={4} placeholder={ai.enabled?"Instructions (optional)":"Optional project note · AI is off"} aria-label="Instructions (optional)" />
         {!!files.length && <ul className="bm-chips">{files.map((f) => <li key={f.name + f.size}>{f.name}<button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles((l) => l.filter((x) => x !== f))}>×</button></li>)}</ul>}
@@ -316,7 +329,7 @@ function Upload({ pref,setPref,sample,files, setFiles, note, setNote, onSubmit, 
           <button type="button" className="bm-attach" onClick={() => input.current.click()} aria-label="Attach drawings">＋ Attach</button>
           <input ref={input} type="file" multiple accept={ACCEPT} hidden onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
           <span className="bm-formats">DXF · DWG · IFC · gbXML · PDF <Tip text={`DXF: ASCII, one floor per file; rooms as closed polylines on a ROOM/SPACE/AREA layer, or walls the detector can close; windows and doors as blocks; sections with level marks (FFL +3.500) give heights. IFC 2x3/IFC4 with IfcSpace. gbXML 0.37 or later. Revit (RVT is not read): File → Export → gbXML with Use Room/Space Volumes and export category Rooms; or File → Export → IFC, IFC4 Reference View or IFC2x3 Coordination View 2.0, Space boundaries 1st Level, rooms exported. Rooms must be placed and bounded. DWG: AutoCAD 2018 format only (written by AutoCAD 2018 and later), converted to DXF in your browser with LibreDWG; older DWG files are refused, save them as 2018 DWG or DXF. A saved project (.oelbm) reopens here without the drawings. ${IMPORT_HINT} Vector PDF only. Check the scale on each page.`}/></span>
-          {ai.enabled && <label className="bm-consent"><input type="checkbox" checked={ai.consent} onChange={(e) => setAi({ ...ai, consent: e.target.checked })} /> Use AI <Tip text="Sends room numbers, names and your messages to the AI provider (Anthropic). Drawings and geometry are never sent." /></label>}
+          {ai.enabled && <label className="bm-consent"><input type="checkbox" checked={ai.consent} onChange={(e) => setAi({ ...ai, consent: e.target.checked })} /> Use AI <Tip text={AI_TIP} /></label>}
           <button type="submit" className="bm-primary" disabled={!files.length}>Submit</button>
         </div>
       </div>
@@ -333,7 +346,7 @@ function Upload({ pref,setPref,sample,files, setFiles, note, setNote, onSubmit, 
 }
 
 // ---------------- assistant panel ----------------
-function Chat({ msgs, busy, onStop, stopping, children }) {
+function Chat({ msgs, busy, onStop, stopping, children, rooms, onApply }) {
   const end = useRef(null);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs, busy]);
   return (
@@ -344,6 +357,8 @@ function Chat({ msgs, busy, onStop, stopping, children }) {
           {m.files && <ul className="bm-chips small">{m.files.map((f) => <li key={f}>{f}</li>)}</ul>}
           {m.text && <p>{m.text}</p>}
           {m.errors?.length > 0 && <ul className="bm-errs">{m.errors.map((e, i) => <li key={i}>{e}</li>)}</ul>}
+          {m.proposals && <Proposals m={m} rooms={rooms} onApply={onApply} disabled={!!busy} />}
+          {m.rejected > 0 && <p className="bm-prop-done">{m.rejected} suggestion(s) failed the code checks and were dropped.</p>}
           {m.table && <table className="bm-mini"><tbody>{m.table.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody></table>}
         </div>
       ))}
@@ -375,7 +390,7 @@ function OpenItems({ questions, edit, setUnits, disabled, onReview }) {
 }
 
 // ---------------- workspace ----------------
-function Workspace({ revise,sources,canUndo,canRedo,partial,onSave, project, chat, ai, setAi, onSend, edit, answers, settings, say, busy, nav }) {
+function Workspace({ revise,sources,canUndo,canRedo,partial,onSave,user,account, project, chat, ai, setAi, onSend, edit, answers, settings, say, busy, nav }) {
   const p = project;
   const [sel, setSel] = useState({ type: 'building' });
   const [visited,setVisited]=useState(null);
@@ -441,10 +456,11 @@ function Workspace({ revise,sources,canUndo,canRedo,partial,onSave, project, cha
     <div className={'bm-ws'+(assistant?'':' bm-wide')} style={{'--tree':treeWidth+'%'}}>
       <aside className="bm-left" hidden={!assistant}>
         {chat}
-        <form className="bm-compose" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onSend(text.trim()); setText(''); } }}>
+        <form className="bm-compose" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onSend(text.trim(), 'assistant'); setText(''); } }}>
           {ai.enabled ? <>
-            <label className="bm-consent"><input type="checkbox" checked={ai.consent} onChange={(e) => setAi({ ...ai, consent: e.target.checked })} /> Use AI <Tip text="Sends room numbers, names and your message to the AI provider (Anthropic). Drawings and geometry are never sent." /></label>
-            <textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder={ai.consent ? 'Ask for a change' : 'Tick “Use AI” to send'} disabled={!ai.consent || !!busy} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.form.requestSubmit(); } }} />
+            <label className="bm-consent"><input type="checkbox" checked={ai.consent} onChange={(e) => setAi({ ...ai, consent: e.target.checked })} /> Use AI <Tip text={AI_TIP} /></label>
+            <textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder={ai.consent ? 'Ask a question or for a change' : 'Tick “Use AI” to send'} disabled={!ai.consent || !!busy} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.form.requestSubmit(); } }} />
+            <button type="button" className="bm-tool" disabled={!ai.consent || !!busy || !user} title={user ? 'The recognition agent checks room labels and categories against the label texts in each room' : 'Sign in to use AI recognition'} onClick={() => onSend(text.trim() || 'Check room labels and categories.', 'architect')}>Check labels</button>
           </> : <p className="bm-aioff">AI conversation is off. Edit values in the schedules; the model recalculates. <Tip text="The AI service needs the site owner's approval for its running cost. Geometry, classification, schedules, calculations and exports do not depend on it." /></p>}
         </form>
       </aside>
@@ -457,6 +473,7 @@ function Workspace({ revise,sources,canUndo,canRedo,partial,onSave, project, cha
           <button disabled={!canRedo||!!busy} onClick={()=>edit(null,'Redo','redo')}>Redo</button>
           {partial.length>0&&<button className="bm-issues" onClick={()=>setAssistant(true)}>Partial import</button>}
           <span className="bm-sp" />
+          {account}
           {out.length > 0 && <button type="button" className={'bm-outst' + (cnt('missing') || cnt('conflict') ? ' warn' : '')} onClick={() => { setSel({ type: 'building' }); setBTab('assumptions'); }} title="Open the assumptions register">
             {[cnt('missing') && `${cnt('missing')} missing`, cnt('conflict') && `${cnt('conflict')} conflict${cnt('conflict') > 1 ? 's' : ''}`, cnt('assumed') && `${cnt('assumed')} assumed`].filter(Boolean).join(' · ')}</button>}
           {!!sources.length&&<>

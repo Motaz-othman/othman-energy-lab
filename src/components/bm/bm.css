@@ -343,3 +343,17 @@
 .bm-top select{max-width:160px}
 .bm-revision{background:#fff;padding:16px;margin:10px auto;width:min(94%,960px);overflow:auto}
 .bm-revision h2{font-size:18px;margin:0 0 8px}
+/* account, cloud projects and AI proposals */
+.bm-uphead{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.bm-acct{position:relative;display:inline-block}
+.bm-pop{position:absolute;right:0;top:calc(100% + 4px);z-index:40;width:min(360px,92vw);background:#fff;border:1px solid var(--rule);box-shadow:0 6px 20px rgba(0,0,0,.12);padding:10px 12px;display:flex;flex-direction:column;gap:8px;font-size:13px;text-align:left}
+.bm-pop p{margin:0;color:var(--ink2)}
+.bm-pop form{display:flex;gap:6px}.bm-pop input[type=email]{flex:1;min-width:0}
+.bm-err{color:#b3261e}
+.bm-acct-who{display:flex;justify-content:space-between;gap:8px}
+.bm-acct-save{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border-bottom:1px solid var(--rule2);padding-bottom:8px}
+.bm-acct-list{list-style:none;margin:0;padding:0;max-height:240px;overflow:auto}
+.bm-acct-list li{display:flex;gap:6px;align-items:center;border-top:1px solid var(--rule2);padding:4px 0}
+.bm-acct-list li span{flex:1;min-width:0}.bm-acct-list small{color:var(--ink2)}
+.bm-props{display:flex;flex-direction:column;gap:6px;align-items:flex-start;margin-top:4px}
+.bm-prop-done{color:var(--ink2);font-size:12.5px;margin:2px 0 0}

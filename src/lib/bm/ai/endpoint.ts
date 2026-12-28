@@ -12,7 +12,8 @@ export interface Deps {
   adapter: (role: Role) => ModelAdapter;
   log?: (o: unknown) => void;                               // content-free trace only
 }
-export const LIMITS = { bodyBytes: 65536, task: 2000, docs: 40, docText: 1500, entities: 1500, rooms: 2000 };
+import { LIMITS } from './limits';
+export { LIMITS };
 
 const SYSTEM: Record<Role, string> = {
   architect: `You are the architectural recognition agent of an HVAC building-model tool. You review how a floor plan was read: room labels, room categories, wall candidates and opening types.
