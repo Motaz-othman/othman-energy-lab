@@ -466,9 +466,9 @@ function Workspace({ revise,sources,canUndo,canRedo,partial,onSave, project, cha
             </select>
             <input hidden ref={replaceInput} type="file" onChange={e=>{const file=e.target.files[0];e.target.value='';revise(replaceName.current,file);}}/>
           </>}
-          <button type="button" onClick={onSave} title="Save the project to your device (extracted geometry, edits, settings; not the drawings). Open it later with ＋ Attach.">Save project</button>
-          <button type="button" className="bm-primary" onClick={exportExcel}>Export Building Excel</button>
-          <button type="button" className={'bm-primary' + (gb.ready ? '' : ' wait')} onClick={exportXml} title={gb.ready ? '' : 'Needs: ' + gb.blockers.join(' ')}>Export gbXML</button>
+          <button type="button" disabled={!!busy} onClick={onSave} title="Save the project to your device (extracted geometry, edits, settings; not the drawings). Open it later with ＋ Attach.">Save project</button>
+          <button type="button" className="bm-primary" disabled={!!busy} onClick={exportExcel}>Export Building Excel</button>
+          <button type="button" className={'bm-primary' + (gb.ready ? '' : ' wait')} disabled={!!busy} onClick={exportXml} title={gb.ready ? '' : 'Needs: ' + gb.blockers.join(' ')}>Export gbXML</button>
         </div>
         {checks&&<div className="bm-findings">
           {issues.size===0 && <span>No open findings</span>}

@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CONDITIONING_LABEL, STATUS_LABEL, OPENING_LABEL } from '../../lib/bm/types';
 import { roomHeader, surfaceRow, notApplicable, openingArea, floorSummary, categorySummary, register, confirmItem } from '../../lib/bm/schedule';
 import { exportedSurfaces } from '../../lib/bm/gbxml';
+import { heightRange } from '../../lib/bm/range';
 import { categoryById, ALL_CATEGORIES } from '../../lib/bm/classify';
 import { V, St, Tip, Field, NumIn, TextIn, CellNum, CellSel, ColMenu, Th, useStored, sumL, ratioQ, plural, condOptions, BELOW_OPTS, ABOVE_OPTS, GAPS_OPTS } from './bm-ui.jsx';
 
@@ -75,14 +76,38 @@ function FloorsSheet({ p, edit, openFloor, pickFloor }) {
 
 function CategoriesSheet({ p, answers, edit }) {
   const rows = categorySummary(p, answers);
+  const floors=p.building.floors;
+  const [range,setRange]=useState(null);
+  const plan=range && heightRange(floors,p.building.spaces,answers.spaces,range.category,range.first,range.last);
+  const applyRange=()=>{
+    const h=Number(range.height.trim().replace(',','.'));
+    if(!Number.isFinite(h)||h<=0)return window.alert('Enter a positive clear height in metres.');
+    if(!plan?.targets.length)return;
+    const name=id=>floors.find(f=>f.id===id).name;
+    const summary=categoryById(range.category).label+' · '+name(range.first)+' to '+name(range.last);
+    if(!window.confirm(summary+'\nSet '+plan.targets.length+' rooms to '+h+' m? '+plan.kept+' protected.'))return;
+    edit(a=>{for(const id of plan.targets)a.spaces[id]={...a.spaces[id],clearHeight:h};},summary+' · '+plan.targets.length+' heights updated.');
+    setRange(null);
+  };
   const resetOv = (c) => edit((a) => { for (const s of p.building.spaces.filter((x) => x.category === c.id)) if (a.spaces[s.id]) { const o = { ...a.spaces[s.id] }; delete o.conditioning; delete o.clearHeight; a.spaces[s.id] = o; } }, `${c.label}: room overrides removed; rooms follow the category defaults.`);
   return (
     <div className="bm-sbody">
+      {range && <div className="bm-bar bulk">
+        <b>{categoryById(range.category).label}</b>
+        {['first','last'].map(k=><label key={k}>{k==='first'?'From ':'To '}
+          <select className="bm-fsel" value={range[k]} onChange={e=>setRange({...range,[k]:e.target.value})}>
+            {floors.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}
+          </select></label>)}
+        <label>Clear height (m) <input className="bm-cin n" inputMode="decimal" value={range.height} onChange={e=>setRange({...range,height:e.target.value})}/></label>
+        <span>{plan?plan.targets.length+' editable · '+plan.kept+' protected':'Check floor order'}</span>
+        <button className="bm-tool on" disabled={!plan?.targets.length||!range.height.trim()} onClick={applyRange}>Apply heights</button>
+        <button className="bm-link" onClick={()=>setRange(null)}>Cancel</button>
+      </div>}
       <table className="bm-sheet">
         <thead><tr><th>Category</th><th className="n">Spaces</th><th className="n">Total area m²</th><th>Conditioning</th><th className="n">Default clear height m</th><th className="n" title="Rooms with their own conditioning or clear height: kept when the category changes">Room overrides</th><th className="n">To review</th></tr></thead>
         <tbody>{rows.map((c) => (
           <tr key={c.id}>
-            <td>{c.label}{c.reviewText && <> <Tip text={`Review: ${c.reviewText}`} /></>}</td><td className="n">{c.spaces}</td><td className="n">{c.area.toFixed(2)}</td>
+            <td>{c.label} {floors.length>1 && <button className="bm-link" aria-label={c.label+' height by floor range'} onClick={()=>setRange({category:c.id,first:floors[0].id,last:floors.at(-1).id,height:''})}>By floor</button>}{c.reviewText && <> <Tip text={`Review: ${c.reviewText}`} /></>}</td><td className="n">{c.spaces}</td><td className="n">{c.area.toFixed(2)}</td>
             <td><CellSel value={c.conditioning} st={c.condSt} options={condOptions} label={`${c.label} conditioning`} title={(c.mixed ? 'Rooms differ (individual overrides). ' : '') + STATUS_LABEL[c.condSt]} onChange={(v) => edit((a) => { a.categories[c.id] = v; }, `${c.label}: ${CONDITIONING_LABEL[v].toLowerCase()} (rooms with their own value keep it).`)} />{c.mixed && <span className="bm-mixed" title="Some rooms have their own conditioning">mixed</span>}</td>
             <td className="n">{c.fullHeight && <span className="bm-full" title="No suspended ceiling: clear height = floor-to-floor">full height</span>}<CellNum q={{ v: c.height, st: c.height === null ? 'calculated' : c.heightSt, why: 'category default' }} onCommit={(v) => edit((a) => { a.catHeight = { ...(a.catHeight || {}), [c.id]: v }; }, `${c.label}: default clear height ${v} m (rooms with their own value keep it).`)} /></td>
             <td className="n">{c.overrides ? <>{c.overrides} <button type="button" className="bm-link" onClick={() => resetOv(c)} title="Remove the rooms' own conditioning and clear height">reset</button></> : ''}</td>
