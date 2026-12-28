@@ -52,7 +52,7 @@ export function applyEdits(input: RawRoom[], edits: Edit[] | undefined): EditRes
     } else if (e.op === 'split') {
       const r = find(e.room); if (!r) { fail('room not found'); continue; }
       const pieces = splitRoom(r, e.a, e.b);
-      if (pieces.length < 2) { fail('the line does not cut the room in two'); continue; }
+      if (pieces.length !== 2) { fail('the line does not cut the room in two'); continue; }
       const k = roomKey(r);
       const made = pieces.map((rs, i) => ({ ...r, ref: { ...r.ref, entity: r.ref.entity + '~' + (i + 1) }, ring: rs[0], holes: rs.slice(1),
         labels: (r.labels || []).filter((l) => G.pointInRings(l.at, rs)) }));
@@ -78,18 +78,22 @@ export function applyEdits(input: RawRoom[], edits: Edit[] | undefined): EditRes
   return { rooms, findings, applied, skipped, touched };
 }
 
-// cut along the drawn segment (extended 0.5 m at both ends to reach the walls): the room part on the left of the line
-// within the segment's span, and the rest
+// Clip by the full line to avoid cutting spurious end caps. Require the actual cut to lie within the extended stroke.
 export function splitRoom(r: RawRoom, a: P2, b: P2): P2[][][] {
   const L = G.dist(a, b); if (L < 0.05) return [];
   const u = G.unit(G.sub(b, a)), n: P2 = [-u[1], u[0]], ext = 0.5;
   const rs = [r.ring, ...(r.holes || [])];
   const xs = rs.flat().map((p) => p[0]), ys = rs.flat().map((p) => p[1]);
   const D = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) + 1;
-  const a0 = G.sub(a, G.mul(u, ext)), b0 = G.add(b, G.mul(u, ext));
+  const along = (p: P2) => (p[0]-a[0])*u[0] + (p[1]-a[1])*u[1];
+  const span = rs.flat().map(along);
+  const a0 = G.add(a, G.mul(u, Math.min(...span)-1)), b0 = G.add(a, G.mul(u, Math.max(...span)+1));
   const left: P2[] = [a0, b0, G.add(b0, G.mul(n, D)), G.add(a0, G.mul(n, D))];
   const room = G.mpFromRings(rs);
   const A = G.mpRings(G.mpIntersect(room, G.mpFromRings([left]))), B = G.mpRings(G.mpDiff(room, G.mpFromRings([left])));
-  const keep = [...A, ...B].filter((p) => G.ringsArea(p) > 0.05).map((p) => [G.cleanRing(p[0], 1e-4), ...p.slice(1).map((h) => G.cleanRing(h, 1e-4, false))]);
+  if (A.length !== 1 || B.length !== 1 || [A[0], B[0]].some(part => G.ringsArea(part) <= .05)) return [];
+  const cuts = A[0].flat().filter(p => Math.abs((p[0]-a[0])*n[0] + (p[1]-a[1])*n[1]) < 1e-6);
+  if (cuts.length < 2 || cuts.some(p => along(p) < -ext || along(p) > L+ext)) return [];
+  const keep = [...A, ...B].map((p) => [G.cleanRing(p[0], 1e-4), ...p.slice(1).map((h) => G.cleanRing(h, 1e-4, false))]);
   return keep;
 }

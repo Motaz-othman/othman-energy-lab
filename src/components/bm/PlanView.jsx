@@ -93,7 +93,10 @@ export default function PlanView({ project, floorId, selSpace, selSurface, onPic
       return;
     }
     if(tool==='split'){
-      if(!marks.length) mark([at]);else apply({op:'split',room,a:marks[0],b:at});
+      // Background symbols can be closer than the intended boundary at Fit zoom.
+      const corner=closest(p,r);
+      const point=corner.distance<Math.min(tol,.15)?r[corner.index]:p;
+      if(!marks.length) mark([point]);else apply({op:'split',room,a:marks[0],b:point});
       return;
     }
     const nearCorner=closest(p,r);
