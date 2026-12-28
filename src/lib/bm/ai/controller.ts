@@ -9,8 +9,8 @@
 //   cost only, never drawing content or conversation text.
 // Geometry, areas and volumes are always computed by code; the agents classify, link and propose.
 
-import { categoryById } from '../classify';
-import { CONDITIONING_LABEL } from '../types';
+import { categoryById } from '../classify.js';
+import { CONDITIONING_LABEL } from '../types.js';
 
 export type Role = 'architect' | 'assistant';
 export type Tier = 'guest' | 'registered';

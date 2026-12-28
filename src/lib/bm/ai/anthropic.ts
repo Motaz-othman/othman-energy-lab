@@ -1,7 +1,7 @@
 // Anthropic adapter for the controller (server only; the key never reaches the browser). Stable system prompt and tool
 // definitions are cached; the assistant's content is returned raw so the next turn sends it back unchanged.
 import Anthropic from '@anthropic-ai/sdk';
-import type { ModelAdapter, ModelRequest, ModelTurn } from './controller';
+import type { ModelAdapter, ModelRequest, ModelTurn } from './controller.js';
 
 export const MODELS = { architect: 'claude-sonnet-5-6', assistant: 'claude-haiku-5-5' } as const;
 

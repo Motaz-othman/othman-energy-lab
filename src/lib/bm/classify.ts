@@ -6,7 +6,7 @@
 // digits attached to words removed ("BR2", "OFFICE-03", "WC 1"). Scores: name word 3, abbreviation 2, weak word 1.
 // Weak-only evidence, or two categories with equal scores, return Unclassified and retain the candidates for review; no evidence
 // gives Unclassified (review). The original name is never changed.
-import type { Conditioning } from './types';
+import type { Conditioning } from './types.js';
 
 export interface DesignParams { occupancyM2PerPerson?: number; lightingWm2?: number; equipmentWm2?: number; ventilationLsPerson?: number; ventilationLsM2?: number; coolingSetpointC?: number }
 export interface Category {

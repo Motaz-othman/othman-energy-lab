@@ -2,9 +2,9 @@
 // are present; the database switch (bm_ai_settings.killed / verified_month) must also allow it. Keys stay on the server.
 // Identity comes only from a verified sign-in token; the browser never supplies identities or ledgers.
 import postgres from 'postgres';
-import { handle } from '../../src/lib/bm/ai/endpoint';
-import { PostgresLedger } from '../../src/lib/bm/agents/postgres';
-import { anthropicAdapter, MODELS } from '../../src/lib/bm/ai/anthropic';
+import { handle } from '../../src/lib/bm/ai/endpoint.js';
+import { PostgresLedger } from '../../src/lib/bm/agents/postgres.js';
+import { anthropicAdapter, MODELS } from '../../src/lib/bm/ai/anthropic.js';
 
 const E = process.env;
 const ready = () => E.BM_AI_ENABLED === '1' && !!E.ANTHROPIC_API_KEY && !!E.BM_DATABASE_URL && !!E.PUBLIC_SUPABASE_URL && !!E.PUBLIC_SUPABASE_ANON_KEY;

@@ -1,4 +1,4 @@
-import type { Caps, Ledger, Admission } from '../ai/controller';
+import type { Caps, Ledger, Admission } from '../ai/controller.js';
 
 // Bind only to a trusted server connection. Verify rates and allocated non-AI
 // costs before setting verified_month to the first UTC day of each month.

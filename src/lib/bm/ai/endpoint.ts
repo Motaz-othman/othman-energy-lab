@@ -1,8 +1,8 @@
 // Building Model AI request handler (server). Pure function of its dependencies so it can be tested without network:
 // identity comes from the verified sign-in token (never from the body), money from the durable ledger, the model from the
 // adapter. Requests carry only what the user consented to send: entity ids, short label texts, room numbers and names.
-import { runAgent, DEFAULT_CAPS, type Ledger, type ModelAdapter, type Role, type Tier } from './controller';
-import { MODELS } from './anthropic';
+import { runAgent, DEFAULT_CAPS, type Ledger, type ModelAdapter, type Role, type Tier } from './controller.js';
+import { MODELS } from './anthropic.js';
 
 export interface Deps {
   enabled: boolean;
@@ -12,7 +12,7 @@ export interface Deps {
   adapter: (role: Role) => ModelAdapter;
   log?: (o: unknown) => void;                               // content-free trace only
 }
-import { LIMITS } from './limits';
+import { LIMITS } from './limits.js';
 export { LIMITS };
 
 const SYSTEM: Record<Role, string> = {
