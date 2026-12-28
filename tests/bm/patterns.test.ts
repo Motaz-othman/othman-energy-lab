@@ -137,3 +137,14 @@ describe('a wall face split at a junction (exported stub beside the long face)',
     expect(raw.arch![0].bodies.some((b) => b.kind === 'wall' && pointInRing([2.0, 3.15], b.ring))).toBe(true);
   });
 });
+
+describe('room numbers with nothing drawn between them', () => {
+  const plan = dxf({ rooms: [], lines: shell(0, 0, 8000, 5000), texts: [T([2000, 2500], 'GF201'), T([2000, 2100], 'WAITING'), T([6000, 2500], 'GF202'), T([6000, 2100], 'RECEPTION')] });
+  const raw = read(plan);
+  it('one room, reported with both numbers', () => {
+    expect(raw.rooms.length).toBe(1);
+    const f = raw.findings.find((x) => x.code === 'rooms-undivided')!;
+    expect(f.severity).toBe('warning');
+    expect(f.message).toMatch(/GF201, GF202|GF202, GF201/);
+  });
+});

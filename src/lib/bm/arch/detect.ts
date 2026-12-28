@@ -607,6 +607,13 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     return raw;
   });
   for (const r of rawRooms) roomFindings(r, findings, file);
+  // two or more room numbers in one enclosed area: nothing is drawn between them (an open-plan zone, or a partition or
+  // room separation line missing from the drawing); kept as one room and reported, never split by guesswork
+  { const tagSet = new Set(tagList.map((t) => t.text));
+    for (const r of rooms) {
+      const nums = [...new Set(r.labels.filter((l) => l.kind === 'name').map((l) => l.text.split('\n')[0].trim()).filter((t) => tagSet.has(t)))];
+      if (nums.length > 1) findings.push({ severity: 'warning', code: 'rooms-undivided', message: `Room numbers ${nums.join(', ')} are in one enclosed area: no wall or room boundary is drawn between them (open plan, or a partition or room separation line missing from the drawing). Modelled as one room. To separate them, draw the partition or boundary in the drawing, or export from Revit as gbXML or IFC, which carries the room boundaries.`, roomRef: 'arch:' + r.id, source: src('arch:' + r.id) });
+    } }
   for (const r of rooms) if (r.columns.length) findings.push({ severity: 'info', code: 'columns-in-room', message: `${r.columns.length} free-standing column${r.columns.length > 1 ? 's' : ''} inside; floor area is gross of columns.`, roomRef: 'arch:' + r.id, source: src('arch:' + r.id), resolved: 'auto' });
   const rawOpenings: RawOpening[] = [];
   for (const op of openings) {
