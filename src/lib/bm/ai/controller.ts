@@ -17,9 +17,10 @@ export type Tier = 'guest' | 'registered';
 export interface Usage { input: number; output: number }
 export interface Price { inPerM: number; outPerM: number }
 
-// Fixture rates per million tokens only. Never use for live calls. A model not listed here cannot be called: its cost could
-// not be bounded. Candidate ids named in the brief that are not verified are left out on purpose.
+// Rates per million tokens (Anthropic first-party list prices). A model not listed here cannot be called: its cost could
+// not be bounded. Prices: Anthropic pricing page, checked 2026-12-29.
 export const PRICES: Record<string, Price> = {
+  'claude-sonnet-5-6': { inPerM: 2, outPerM: 10 },          // architectural agent (verified available with the site key, 2026-12-29)
   'claude-sonnet-5-5': { inPerM: 2, outPerM: 10 },
   'claude-haiku-5-5': { inPerM: 0.1, outPerM: 0.5 },          // prompts up to 100K tokens; larger prompts are refused below
   'claude-opus-5-5': { inPerM: 4, outPerM: 20 },

@@ -18,7 +18,7 @@ const script = (...turns: (ModelTurn | Error)[]): ModelAdapter & { seen: any[] }
 let n = 0;
 const base = (o: Partial<RunInput> = {}): RunInput => ({
   role: 'architect', kind: 'advanced', user: { id: 'u1', tier: 'registered' }, project: 'p1', requestId: 'req-' + ++n + '-xxxxxxxx',
-  model: 'claude-sonnet-5-5', system: 'Classify rooms from the evidence.', task: 'Check room categories.', documents: [], view: view(), consent: true, ...o,
+  model: 'claude-sonnet-5-6', system: 'Classify rooms from the evidence.', task: 'Check room categories.', documents: [], view: view(), consent: true, ...o,
 });
 
 describe('access and allowances', () => {
@@ -44,7 +44,7 @@ describe('access and allowances', () => {
   });
   it('a model without a verified price is never called (candidate ids are not assumed)', async () => {
     const a = script(end());
-    expect((await runAgent(base({ model: 'claude-sonnet-5-6' }), a, new MemoryLedger())).error).toBe('model-price-unknown');
+    expect((await runAgent(base({ model: 'claude-sonnet-9-9' }), a, new MemoryLedger())).error).toBe('model-price-unknown');
     expect(a.seen.length).toBe(0);
   });
 });
@@ -61,7 +61,7 @@ describe('budget', () => {
   });
   it('parallel requests at the monthly cap: only what fits is admitted', async () => {
     const l = new MemoryLedger();
-    const one = worstCaseUsd('claude-sonnet-5-5', 2000, 1500)!;
+    const one = worstCaseUsd('claude-sonnet-5-6', 2000, 1500)!;
     const caps = { ...DEFAULT_CAPS, productMonthUsd: one * 3.5, userMonthUsd: 100, projectMonthUsd: 100 };
     const users = Array.from({ length: 10 }, (_, k) => ({ id: 'u' + k, tier: 'registered' as const }));
     // slow provider: all reservations are taken before any settles
