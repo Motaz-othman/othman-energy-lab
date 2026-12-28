@@ -23,6 +23,8 @@ export interface Answers {
   // Only explicitly selected fallback inputs belong here. Never seed from resolved room values.
   reused?: { floorToFloor?: number; ceilingHeight?: number; catHeight?: Record<string, number>; categories?: Record<string, Conditioning> };
   unitsConfirmed?: boolean;
+  comments?: Record<string,string>;
+  openingTypes?: Record<string, Opening['type']>;
   edits?: Edit[];        // geometry corrections made on the drawing overlay (replayed on every build)
 }
 export const emptyAnswers = (): Answers => ({ floors: {}, categories: {}, spaces: {} });
@@ -472,7 +474,10 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
   // ---------- openings ----------
   const oh = { window: ans.openings?.windowHeight ?? S.windowHeight, sill: ans.openings?.windowSill ?? S.windowSill, door: ans.openings?.doorHeight ?? S.doorHeight };
   let usedDefaultW = false, usedDefaultD = false, unplaced = 0;
-  for (const o of c.openings) {
+  for (const original of c.openings) {
+    const override=ans.openingTypes?.[roomKey(original)];
+    const o=override && Object.hasOwn(OPENING_LABEL,override) && override!==original.type ?
+      {...original,type:override,ref:{...original.ref,note:'Engineer reclassified from '+original.type}}:original;
     const fl = floorOf.get(o.floorKey); if (!fl) continue;
     const z0 = fl.elevation + (o.sill ?? (o.type === 'window' ? oh.sill : 0));
     const height = o.height ?? (o.type === 'window' ? oh.window : oh.door);

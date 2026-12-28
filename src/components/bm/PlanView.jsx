@@ -1,3 +1,4 @@
+import { pointInRings } from '../../lib/bm/geom';
 // Plan view: original drawing linework against the extracted room geometry, one floor at a time.
 // Click a room to select it; the selected surface is drawn heavier (walls as their plan edge, slabs as their polygon).
 import { useMemo, useRef, useState, useEffect } from 'react';
@@ -34,7 +35,7 @@ function NorthArrow({ north, status, onNorth }) {
 export default function PlanView({ project, floorId, selSpace, selSurface, onPick, onNorth, views, onCorrection }) {
   const [mode, setMode] = useState('both');
   const svg = useRef(null);
-  const spaces = project.building.spaces.filter((s) => s.floorId === floorId);
+  const spaces = useMemo(()=>project.building.spaces.filter((s) => s.floorId === floorId),[project,floorId]);
   const layers = project.drawing.filter((d) => d.floorKey === floorId);
   const bb = useMemo(() => {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -57,7 +58,19 @@ export default function PlanView({ project, floorId, selSpace, selSurface, onPic
   const k = view[2] / 900;   // metres per screen px (approx.)
   const P = (p) => `${p[0]},${-p[1]}`;
   const ring = (r) => 'M' + r.map(P).join('L') + 'Z';
-  const sel = selSurface && project.building.spaces.flatMap((s) => s.surfaces).find((x) => x.id === selSurface);
+  const sel = selSurface && selected?.surfaces.find(x=>x.id===selSurface);
+  // At building scale several thousand labels and paths are illegible. Batch by
+  // fill until zoomed in and hit-test with the original rings.
+  const dense=spaces.length>750 && view[2]>(bb[2]-bb[0])/3 && !tool;
+  const groups=useMemo(()=>{
+    if(!dense)return [];
+    const buckets=new Map();
+    for(const s of spaces){
+      if(!buckets.has(s.conditioning))buckets.set(s.conditioning,[]);
+      buckets.get(s.conditioning).push(s.rings.map(ring).join(' '));
+    }
+    return [...buckets].map(([cond,items])=>[cond,items.join(' ')]);
+  },[spaces,dense]);
   const drag = useRef(null);
   const toLocal=e=>{
     const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.current.getScreenCTM().inverse());
@@ -121,7 +134,14 @@ export default function PlanView({ project, floorId, selSpace, selSurface, onPic
         onMouseDown={(e) => { drag.current = { x: e.clientX, y: e.clientY, v: view, moved: false }; }}
         onMouseMove={(e) => { const d = drag.current; if (!d) return; const r = svg.current.getBoundingClientRect(); const dx = ((e.clientX - d.x) / r.width) * d.v[2], dy = ((e.clientY - d.y) / r.height) * d.v[3]; if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 3) d.moved = true; setVb([d.v[0] - dx, d.v[1] - dy, d.v[2], d.v[3]]); }}
         onMouseUp={() => { setTimeout(() => { drag.current = null; }, 0); }} onMouseLeave={() => { drag.current = null; }}>
-        {mode !== 'original' && spaces.map((s) => (
+        {dense&&mode!=='original'&&groups.map(([cond,d])=><path key={cond} d={d} fill={COND_FILL[cond]} fillRule="evenodd" stroke="#7d8fa0" strokeWidth={0.8*k}
+          onClick={e=>{
+            if(drag.current?.moved)return;
+            const [x,y]=toLocal(e);
+            const room=spaces.find(s=>s.conditioning===cond&&pointInRings([x,-y],s.rings));
+            if(room)onPick(room.id);
+          }}/>)}
+        {mode !== 'original' && (dense?(selected?[selected]:[]):spaces).map((s) => (
           <path key={s.id} d={s.rings.map(ring).join(' ')} fillRule="evenodd" fill={COND_FILL[s.conditioning]} stroke={s.id === selSpace ? '#0b5cad' : '#7d8fa0'} strokeWidth={(s.id === selSpace ? 2.2 : 0.8) * k}
             data-space={s.id} onClick={() => { if (!tool&&!drag.current?.moved) onPick(s.id); }} style={{ cursor: 'pointer' }}>
             <title>{[s.number, s.name].filter(Boolean).join(' ')} · {s.floorArea.toFixed(2)} m²</title>
@@ -130,7 +150,7 @@ export default function PlanView({ project, floorId, selSpace, selSurface, onPic
         {mode !== 'extracted' && segCount < 60000 && layers.map((l, i) => (
           <path key={i} d={l.segs.map((g) => `M${P(g.a)}L${P(g.b)}`).join('')} stroke="#2b3a4a" strokeOpacity={mode === 'both' ? 0.55 : 0.9} strokeWidth={0.7 * k} fill="none" pointerEvents="none" />
         ))}
-        {mode !== 'original' && spaces.map((s) => {
+        {mode !== 'original' && (dense?(selected?[selected]:[]):spaces).map((s) => {
           const c = s.rings[0].reduce((a, p) => [a[0] + p[0] / s.rings[0].length, a[1] + p[1] / s.rings[0].length], [0, 0]);
           return <text key={'t' + s.id} x={c[0]} y={-c[1]} fontSize={11 * k} textAnchor="middle" fill="#0f1b2d" pointerEvents="none">{s.number}</text>;
         })}

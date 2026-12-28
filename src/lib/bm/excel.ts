@@ -112,12 +112,12 @@ export function buildWorkbook(ExcelJS: any, p: Project, extra?: { transfer?: { i
     { h: 'Air volume (m³)', w: 11, f: N2 }, { h: 'Analytical volume (m³)', w: 12, f: N2 }, { h: 'Perimeter (m)', w: 10, f: N2 },
     { h: 'External envelope gross (m²)', w: 12, f: N2 }, { h: 'External envelope net (m²)', w: 12, f: N2 }, { h: 'Shaft group', w: 9 }, { h: 'Conditioning status', w: 12 }, { h: 'Drawn name', w: 22 }, { h: 'Category status', w: 12 }, { h: 'Clear height basis', w: 30 }, { h: 'Review', w: 40 }, { h: 'Source', w: 34 }, { h: 'Open findings', w: 40 },
     { h: 'Floor ID', w: 18 }, { h: 'Category ID', w: 18 }, { h: 'Enclosed air volume (m³)', w: 16, f: N2 },
-    { h: 'Enclosed volume status', w: 16 }, { h: 'Ceiling', w: 16 }, { h: 'ACH basis', w: 12 }, { h: 'ACH volume (m³)', w: 16, f: N2 },
+    { h: 'Enclosed volume status', w: 16 }, { h: 'Ceiling', w: 16 }, { h: 'ACH basis', w: 12 }, { h: 'ACH volume (m³)', w: 16, f: N2 }, { h: 'Engineering comment', w: 38 },
   ], B.spaces.map((s) => { const h = roomHeader(p, s); const fl = B.floors.find((f) => f.id === s.floorId)!;
     const lvl: Q = fl.st.elevation === 'missing' ? { v: null, st: 'missing', why: 'floor level' } : { v: s.z0, st: fl.st.elevation === 'assumed' ? 'assumed' : 'calculated', why: 'level datum 0.000' };
     const enclosed = h.enclosedVolume;
     return [s.id, h.floor, s.number, s.name, h.category, h.conditioning, lvl, h.area, h.clearHeight, h.shellHeight, h.airVolume, h.shellVolume, h.perimeter, h.envGross, h.envNet, s.shaftGroup || '', STATUS_LABEL[s.st.conditioning], s.rawName, STATUS_LABEL[s.st.category], s.clearBasis, (s.review || []).join('; '), h.source, h.findings.filter((f) => !f.resolved).map((f) => f.message).join(' | '),
-      s.floorId, s.category, enclosed, STATUS_LABEL[s.enclosedStatus], s.ceiling, s.achBasis, s.achBasis === 'enclosed' ? enclosed : h.airVolume]; }));
+      s.floorId, s.category, enclosed, STATUS_LABEL[s.enclosedStatus], s.ceiling, s.achBasis, s.achBasis === 'enclosed' ? enclosed : h.airVolume, ans.comments?.[s.id] || '']; }));
 
   const surfCols: Col[] = [
     { h: 'Room ID', w: 12 }, { h: 'Floor', w: 14 }, { h: 'Room', w: 24 }, { h: 'Surface ID', w: 22 }, { h: 'Surface', w: 9 }, { h: 'gbXML type', w: 15 }, { h: 'Boundary', w: 22 },

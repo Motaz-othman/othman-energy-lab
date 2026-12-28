@@ -28,7 +28,16 @@ export const BOUNDARY_LABEL: Record<Boundary, string> = {
 const KIND: Record<string, string> = { wall: 'Wall', floor: 'Floor', ceiling: 'Ceiling', roof: 'Roof' };
 export const spaceLabel = (s: Space | undefined) => (s ? [s.number, s.name].filter(Boolean).join(' ') : '');
 
-const spaceOf = (p: Project, id: string) => p.building.spaces.find((x) => x.id === id)!;
+// Each recalculation produces a new project. Release derived indexes with it.
+const index = new WeakMap<Project, Map<string, Space>>();
+function spaceOf(p: Project, id: string) {
+  let rooms=index.get(p);
+  if (!rooms) {
+    rooms=new Map(p.building.spaces.map(s=>[s.id,s]));
+    index.set(p,rooms);
+  }
+  return rooms.get(id)!;
+}
 const floorOf = (p: Project, s: Space) => p.building.floors.find((f) => f.id === s.floorId)!;
 
 // ---- dependencies of one surface ----
@@ -81,12 +90,12 @@ export function surfaceName(s: Surface, belowGrade: boolean, _adjCond?: Conditio
 const COMFORT = (c: Conditioning) => c === 'ac' || c === 'heating' || c === 'cooling';
 export function isConditionedInterior(p: Project, s: Surface): boolean {
   if (s.boundary !== 'interior' || !s.adjacentSpaceId) return false;
-  const adj = p.building.spaces.find((x) => x.id === s.adjacentSpaceId);
+  const adj = spaceOf(p,s.adjacentSpaceId!);
   return !!adj && COMFORT(spaceOf(p, s.spaceId).conditioning) && COMFORT(adj.conditioning);
 }
 export const notApplicable = (p: Project, s: Surface) => s.boundary === 'adiabatic' || isConditionedInterior(p, s);
 export function surfaceRow(p: Project, s: Surface) {
-  const adj = s.adjacentSpaceId ? p.building.spaces.find((x) => x.id === s.adjacentSpaceId) : undefined;
+  const adj = s.adjacentSpaceId ? spaceOf(p,s.adjacentSpaceId!) : undefined;
   const sp = spaceOf(p, s.spaceId), fl = floorOf(p, sp);
   const o = orientation(p, s), b = boundaryStatus(p, s);
   return {
@@ -272,7 +281,14 @@ export function confirmItem(p: Project, a: Answers, key: string): void {
 export function grossFloorArea(p: Project, f: Floor): Q {
   return floorOutline(p, f).area;
 }
-function floorOutline(p: Project, f: Floor): { area: Q; polygon?: G.MP } {
+const outlinesByProject=new WeakMap<Project,Map<Floor,{area: Q; polygon?:G.MP}>>();
+function floorOutline(p:Project,f:Floor) {
+  let cache=outlinesByProject.get(p);
+  if(!cache){cache=new Map();outlinesByProject.set(p,cache);}
+  if(!cache.has(f))cache.set(f,calculateOutline(p,f));
+  return cache.get(f)!;
+}
+function calculateOutline(p: Project, f: Floor): { area: Q; polygon?: G.MP } {
   const rooms = p.building.spaces.filter((s) => s.floorId === f.id);
   if (!rooms.length) return { area: q(0, 'missing', 'no rooms on level') };
   const arch = p.architecture?.find((a) => a.floorKey === f.id);

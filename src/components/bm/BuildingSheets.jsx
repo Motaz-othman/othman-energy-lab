@@ -189,24 +189,37 @@ export function FloorPanel({ p, answers, floorId, edit, onPick, onOpen, hi }) {
   const [cols, setCols] = useStored('bm-floor-cols', []);
   const [sel, setSel] = useState(() => new Set());
   const [bulk, setBulk] = useState({ cat: '', cond: '', h: '' });
+  const [offset,setOffset]=useState(0), [replace,setReplace]=useState(false);
   const anchor = useRef(null), wrap = useRef(null);
-  useEffect(() => { setSel(new Set()); }, [floorId]);
+  useEffect(() => { setSel(new Set()); setReplace(false); anchor.current=null; }, [floorId,flt]);
+  useEffect(()=>{setOffset(0);const el=wrap.current?.querySelector('.bm-sbody'); if(el) el.scrollTop=0;},[floorId,flt,sort,group]);
   useEffect(() => { if (hi) wrap.current?.querySelector(`tr[data-id="${hi}"]`)?.scrollIntoView({ block: "nearest" }); }, [hi]);
   const rooms = useMemo(() => p.building.spaces.filter((s) => s.floorId === floorId).map((s) => {
     const h = roomHeader(p, s);
     return { s, h, cat: categoryById(s.category).label, issues: issuesOf(p, [s.id]).length, flagged: [s.st.category, s.st.conditioning, s.st.clearHeight].some((x) => x === 'assumed') };
   }), [p, floorId]);
-  if (!f) return null;
+
   const match = (r) => (!flt.q || (r.s.number + ' ' + r.s.name + ' ' + r.s.rawName).toLowerCase().includes(flt.q.toLowerCase())) && (!flt.cat || r.s.category === flt.cat) && (!flt.cond || r.s.conditioning === flt.cond)
     && (!flt.st || (flt.st === 'assumed' ? r.flagged : flt.st === 'review' ? !!r.s.review?.length : flt.st === 'conflict' ? [r.s.st.clearHeight].includes('conflict') || r.s.surfaces.some((x) => x.openings.some((o) => o.conflict)) : flt.st === 'missing' ? r.h.airVolume.v === null || r.h.extWall.v === null : flt.st === 'findings' ? r.issues > 0 : true));
   const key = { number: (r) => r.s.number, name: (r) => r.s.name, cat: (r) => r.cat, cond: (r) => CONDITIONING_LABEL[r.s.conditioning], area: (r) => r.h.area.v, clear: (r) => r.h.clearHeight.v, vol: (r) => r.h.airVolume.v, ext: (r) => r.h.extWall.v, glz: (r) => r.h.windows.v, fnd: (r) => r.issues };
   const cmp = (a, b) => { const x = key[sort.k](a), y = key[sort.k](b); return (typeof x === 'number' || typeof y === 'number' ? (x ?? -1) - (y ?? -1) : String(x).localeCompare(String(y), undefined, { numeric: true })) * sort.dir; };
   let list = rooms.filter(match).sort(cmp);
   if (group) list = [...list].sort((a, b) => a.cat.localeCompare(b.cat) || cmp(a, b));
+  const virtual=!group && list.length>120;
+  const start=virtual?Math.min(Math.max(0,list.length-60),Math.max(0,Math.floor(offset/34)-12)):0;
+  const end=virtual?Math.min(list.length,start+60):list.length;
+  useEffect(()=>{
+    if(!virtual||!hi)return;
+    const pos=list.findIndex(r=>r.s.id===hi), el=wrap.current?.querySelector('.bm-sbody');
+    if(el&&pos>=0&&(pos<start||pos>=end)) el.scrollTop=pos*34;
+  },[hi]);
+  if(!f)return null;
   const show = (k) => cols.includes(k);
   const setRoom = (id, k, v, label) => edit((a) => { a.spaces[id] = { ...(a.spaces[id] || {}), [k]: v }; }, label);
   const pasteDown = (startId, k, vals, parse) => {
     const i0 = list.findIndex((r) => r.s.id === startId), targets = list.slice(i0, i0 + vals.length);
+    if(targets.length!==vals.length || vals.some(v=>!String(v).trim() || (k==='clearHeight' && (!Number.isFinite(Number(v)) || Number(v)<=0))))return window.alert('Check pasted values and the available rows. No changes made.');
+    if(targets.some(({s})=>answers.spaces[s.id]?.[k]!=null || ['confirmed','extracted'].includes(s.st[k])) && !window.confirm('Replace existing values in '+targets.length+' rows?'))return;
     edit((a) => { targets.forEach((r, i) => { const v = parse(vals[i]); if (v !== undefined && v !== '') a.spaces[r.s.id] = { ...(a.spaces[r.s.id] || {}), [k]: v }; }); }, `Pasted ${plural(targets.length, 'value')} into ${k === 'clearHeight' ? 'clear height' : 'room name'}.`);
   };
   const click = (e, r, i) => {
@@ -217,9 +230,23 @@ export function FloorPanel({ p, answers, floorId, edit, onPick, onOpen, hi }) {
   };
   const selRows = list.filter((r) => sel.has(r.s.id));
   const applyBulk = () => {
-    const h = parseFloat(String(bulk.h).replace(',', '.'));
-    edit((a) => { for (const r of selRows) { const o = { ...(a.spaces[r.s.id] || {}) }; if (bulk.cat) o.category = bulk.cat; if (bulk.cond) o.conditioning = bulk.cond; if (Number.isFinite(h)) o.clearHeight = h; a.spaces[r.s.id] = o; } },
-      `${plural(selRows.length, 'room')}: ${[bulk.cat && 'category ' + categoryById(bulk.cat).label.toLowerCase(), bulk.cond && CONDITIONING_LABEL[bulk.cond].toLowerCase(), Number.isFinite(h) && `clear height ${h} m`].filter(Boolean).join(', ')}.`);
+    const h=Number(String(bulk.h).trim().replace(',','.'));
+    if(bulk.h && (!Number.isFinite(h)||h<=0))return window.alert('Enter a positive clear height in metres.');
+    const changes=[];
+    for(const {s} of selRows){
+      const patch={};
+      const prior=answers.spaces[s.id]||{};
+      for(const [field,val] of Object.entries({category:bulk.cat,conditioning:bulk.cond,clearHeight:h})){
+        if(!val)continue;
+        if(!replace && (prior[field]!=null || ['confirmed','extracted','conflict'].includes(s.st[field])))continue;
+        patch[field]=val;
+      }
+      if(Object.keys(patch).length) changes.push([s.id,patch]);
+    }
+    if(!changes.length)return window.alert('All selected values are protected.');
+    if(!window.confirm('Apply changes to '+changes.length+' of '+selRows.length+' selected rooms? '+(replace?'Includes existing overrides.':'Source and confirmed values are protected.')))return;
+    edit(a=>{for(const [id,patch] of changes) a.spaces[id]={...a.spaces[id],...patch};},'Updated '+changes.length+' rooms.');
+    setReplace(false);
     setBulk({ cat: '', cond: '', h: '' });
   };
   const resetSel = () => edit((a) => { for (const r of selRows) { const o = { ...(a.spaces[r.s.id] || {}) }; delete o.category; delete o.conditioning; delete o.clearHeight; a.spaces[r.s.id] = o; } }, `${plural(selRows.length, 'room')}: own values removed; they follow the category and floor defaults.`);
@@ -240,7 +267,10 @@ export function FloorPanel({ p, answers, floorId, edit, onPick, onOpen, hi }) {
       <td className="n"><V q={sumL(l.map((r) => r.h.area))} /></td><td /><td className="n"><V q={sumL(l.map((r) => r.h.airVolume))} /></td><td className="n"><V q={sumL(l.map((r) => r.h.extWall))} /></td><td className="n"><V q={sumL(l.map((r) => r.h.windows))} /></td><td className="n">{l.reduce((t, r) => t + r.issues, 0) || ''}</td>
       {nOpt > 0 && <td colSpan={nOpt} />}</tr>);
   const body = [];
-  list.forEach((r, i) => {
+  const spacer=(n,key)=><tr key={key} aria-hidden="true"><td style={{height:n*34,padding:0,border:0}} colSpan={11+nOpt}/></tr>;
+  if(start)body.push(spacer(start,'above'));
+  list.slice(start,end).forEach((r, j) => {
+    const i=start+j;
     const s = r.s, h = r.h;
     body.push(
       <tr key={s.id} data-id={s.id} className={'srow' + (sel.has(s.id) ? ' sel' : '') + (hi === s.id ? ' on' : '')} onClick={(e) => click(e, r, i)} onDoubleClick={() => onOpen(s.id)}>
@@ -285,7 +315,8 @@ export function FloorPanel({ p, answers, floorId, edit, onPick, onOpen, hi }) {
       </div>
       {sel.size > 0 && (
         <div className="bm-bar bulk">
-          <b>{sel.size} selected</b>
+          <b>{selRows.length} selected</b>
+          <label><input type="checkbox" checked={replace} onChange={e=>setReplace(e.target.checked)}/> Include overrides</label>
           <select className="bm-fsel" aria-label="Set category" value={bulk.cat} onChange={(e) => setBulk({ ...bulk, cat: e.target.value })}><option value="">Category…</option>{catOptions.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
           <select className="bm-fsel" aria-label="Set conditioning" value={bulk.cond} onChange={(e) => setBulk({ ...bulk, cond: e.target.value })}><option value="">Conditioning…</option>{condOptions.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
           <label className="bm-rf">Clear h <input className="bm-cin n" inputMode="decimal" aria-label="Set clear height" value={bulk.h} onChange={(e) => setBulk({ ...bulk, h: e.target.value })} /> m</label>
@@ -294,8 +325,8 @@ export function FloorPanel({ p, answers, floorId, edit, onPick, onOpen, hi }) {
           <button type="button" className="bm-link" onClick={() => setSel(new Set())}>Clear selection</button>
         </div>
       )}
-      <div className="bm-sbody">
-        <table className="bm-sheet">
+      <div className="bm-sbody" onScroll={e=>{if(virtual)setOffset(e.currentTarget.scrollTop);}}>
+        <table className={'bm-sheet'+(virtual?' bm-windowed':'')}>
           <thead><tr>
             <th className="ck"><input type="checkbox" aria-label="Select all shown" checked={list.length > 0 && list.every((r) => sel.has(r.s.id))} onChange={(e) => setSel(e.target.checked ? new Set(list.map((r) => r.s.id)) : new Set())} /></th>
             <Th k="number" sort={sort} setSort={setSort} className="id">Room ID</Th><Th k="name" sort={sort} setSort={setSort}>Room name</Th><Th k="cat" sort={sort} setSort={setSort}>Category</Th><Th k="cond" sort={sort} setSort={setSort}>Conditioning</Th>
@@ -303,7 +334,7 @@ export function FloorPanel({ p, answers, floorId, edit, onPick, onOpen, hi }) {
             <Th k="ext" sort={sort} setSort={setSort} className="n">Ext. wall m²</Th><Th k="glz" sort={sort} setSort={setSort} className="n">Glazing m²</Th><Th k="fnd" sort={sort} setSort={setSort} className="n">Findings</Th>
             {FLOOR_OPT.filter(([k]) => show(k)).map(([k, l]) => <th key={k} className={['perimeter', 'shell', 'envNet'].includes(k) ? 'n' : ''}>{l}</th>)}
           </tr></thead>
-          <tbody>{body}</tbody>
+          <tbody>{body}{end<list.length&&spacer(list.length-end,"below")}</tbody>
           <tfoot>{totRow(list, list.length === rooms.length ? `${f.name} total` : `Shown (${list.length} of ${rooms.length})`, 'tot')}</tfoot>
         </table>
       </div>
@@ -316,7 +347,7 @@ const OPT_COLS = [['length', 'Length m'], ['tilt', 'Tilt °'], ['azimuth', 'Azim
 const OPEN_COLS = [['windows', 'Glass m²', '', 'window'], ['doors', 'Door m²', '', 'door'], ['passages', 'Open passages m²', 'Openings without a door leaf or glazing', 'passage']];
 const GROUPS = [['wall', 'Walls'], ['floor', 'Floor'], ['top', 'Ceiling / roof']];
 const groupOf = (x) => (x.kind === 'wall' ? 'wall' : x.kind === 'floor' ? 'floor' : 'top');
-export function SpacePanel({ p, s, edit, surf, setSurf }) {
+export function SpacePanel({ p, s, answers, edit, surf, setSurf }) {
   const h = roomHeader(p, s);
   const fl = p.building.floors.find((f) => f.id === s.floorId);
   const [props, setProps] = useStored('bm-room-props', false);
@@ -376,6 +407,15 @@ export function SpacePanel({ p, s, edit, surf, setSurf }) {
               <th>Analytical volume <Tip text="Floor to the analytical top (floor above or roof plane)." /></th><td><V q={h.shellVolume} unit="m³" /></td><th>Analytical height</th><td>{s.top.kind === 'flat' ? <V q={h.shellHeight} unit="m" /> : 'Sloped plane'}</td></tr>
             <tr><th>Envelope gross / net</th><td><V q={h.envGross} unit="m²" /> / <V q={h.envNet} unit="m²" /></td><th>Clear height basis</th><td>{s.clearBasis}</td><th>Vertical shaft</th><td>{h.shaft || '–'}</td></tr>
             {s.review?.length ? <tr><th>Review</th><td colSpan={5} className="wrap">{s.review.join('; ')}</td></tr> : null}
+            <tr><th>Ceiling</th><td><select aria-label="Suspended ceiling" value={String(answers.spaces[s.id]?.suspendedCeiling??'')} onChange={e=>{
+              const value=e.target.value;
+              edit(a=>{const room=(a.spaces[s.id]||={});if(!value)delete room.suspendedCeiling;else room.suspendedCeiling=value==='true';},'Ceiling updated');
+            }}><option value="">Automatic</option><option value="true">Suspended</option><option value="false">Open to slab</option></select></td>
+            <th>Underside height (m)</th><td><TextIn value={String(answers.spaces[s.id]?.undersideHeight??'')} onCommit={v=>{
+              if(v.trim()&&!(Number.isFinite(+v)&&+v>0))return window.alert('Enter a positive height or clear it.');
+              edit(a=>{const room=(a.spaces[s.id]||={});if(v.trim())room.undersideHeight=+v;else delete room.undersideHeight;},'Underside updated');
+            }}/></td><th>Enclosed air</th><td><V q={h.enclosedVolume} unit="m³"/></td></tr>
+            <tr><th>Comment</th><td colSpan={5}><TextIn value={answers.comments?.[s.id]||''} onCommit={v=>edit(a=>{(a.comments||={})[s.id]=v;},'Room comment updated')}/></td></tr>
             <tr><th>Source</th><td colSpan={5} className="src">{h.source}{h.labelSource && ` · label ${h.labelSource}`}</td></tr>
             {h.findings.map((f) => <tr key={f.id} className={f.severity}><th>{f.severity === 'error' ? 'Error' : f.severity === 'warning' ? 'Warning' : 'Info'}</th><td colSpan={5}>{f.message}</td></tr>)}
           </tbody></table>
@@ -407,7 +447,11 @@ export function SpacePanel({ p, s, edit, surf, setSurf }) {
                     </tr>,
                     ...(isOpen ? ops.map((o, i) => { const a = openingArea(o);
                       return <tr key={o.id} className="orow" onClick={() => setSurf(r.id)}>
-                        <td className="id">{r.sid}.{i + 1}</td><td>{OPENING_LABEL[o.type]}</td>
+                        <td className="id">{r.sid}.{i + 1}</td><td><select aria-label={'Opening type '+o.id} value={o.type} onChange={e=>{
+                          const next=e.target.value;
+                          if(window.confirm('Update this opening on all shared surfaces? Verify sill and height afterwards.'))
+                            edit(a=>{(a.openingTypes||={})[o.source.file+'|'+o.source.entity]=next;},'Updated opening type');
+                        }}>{Object.entries(OPENING_LABEL).map(([type,label])=><option key={type} value={type}>{label}</option>)}</select></td>
                         <td title={`${o.source.file} · ${o.source.entity}`}>{o.width.toFixed(2)} × <span className={o.conflict ? 'bm-v conflict' : o.heightSource === 'default' ? 'bm-v assumed' : ''} title={o.conflict ? 'Conflict: ' + o.conflict : o.heightSource === 'default' ? 'Assumed: default opening height' : ''}>{o.height.toFixed(2)}</span> m{o.type === 'window' ? `, sill ${o.sill.toFixed(2)}` : ''}</td><td />
                         <td className="n" />{oc.map(([k, , , t]) => <td key={k} className="n">{o.type === t ? <V q={a} /> : ''}</td>)}<td className="n" />
                         {nOpt > 0 && <td colSpan={nOpt} />}</tr>; }) : []),

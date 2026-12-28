@@ -5,12 +5,14 @@
 // individual or bulk confirmation. Each edit recalculates the model without re-reading the drawings.
 // All drawing processing runs in a browser worker (src/lib/bm/worker.ts); nothing is uploaded. The optional AI step
 // (api/bm-ai) receives room names and the user's message only, after explicit consent, and only when the server enables it.
-import { useEffect, useRef, useState, lazy, Suspense } from 'react';
+import { useMemo, useEffect, useRef, useState, lazy, Suspense } from 'react';
 import { emptyAnswers } from '../../lib/bm/build';
 import { DEFAULT_SETTINGS } from '../../lib/bm/types';
 import { buildingSummary, requirements, outstanding } from '../../lib/bm/schedule';
 import { exportGbxml, verifyRoundTrip } from '../../lib/bm/gbxml';
 import { Tip, plural, num, COND_OPTS } from './bm-ui.jsx';
+import {changes} from '../../lib/bm/revision';
+import Revision from './Revision.jsx';
 import Calibration from "./Calibration.jsx";
 import { checkBatch, IMPORT_HINT } from '../../lib/bm/limits';
 import { serializeProject, parseProject, PROJECT_EXT } from '../../lib/bm/projectfile';
@@ -158,9 +160,42 @@ export default function BuildingModelApp() {
 
   // every change (an answer, a schedule edit, a setting) recalculates from the coordinated drawings already read:
   // no re-extraction. A short note reports what was settled.
+  const [proposal,setProposal]=useState(null);
   const history=useRef({past:[],future:[]}),changing=useRef(false);
+  async function revise(target,file){
+    if(!file||busy||changing.current)return;
+    const prior=bufs.current;
+    if(!prior.some(f=>f.name===target))return;
+    if(target.split('.').pop().toLowerCase()!==file.name.split('.').pop().toLowerCase())return window.alert('Choose a revision of the same drawing format.');
+    if(answers.edits?.length || Object.keys(answers.openingTypes||{}).length)
+      return window.alert('This model has manual geometry or opening changes. Save a copy and review the revised drawing separately to avoid reapplying changes to different entities.');
+    const files=prior.map(f=>f.name===target?new File([file],target):f);
+    changing.current=true;
+    setBusy('Comparing drawings…');
+    try{
+      const next=await importFiles(files);
+      if(next.errors?.length || !next.rooms.length)throw Error('Could not read every drawing. Existing version kept.');
+      const r=await call({type:'build',coordinated:next,answers,settings,name:project.building.name});
+      if(r.project.findings.some(f=>f.severity==='error'&&!f.resolved))throw Error('Revised model contains errors. Review the replacement as a separate project.');
+      const delta=changes(project,r.project,answers);
+      if(!delta.length)throw Error('No change in model quantities or room geometry. Original retained.');
+      setProposal({before:project,after:r.project,questions:r.questions,delta,files,next});
+    }catch(e){window.alert(e.message);}
+    finally{bufs.current=prior;changing.current=false;setBusy('');}
+  }
+  function finishRevision(accept){
+    if(accept){
+      const h=history.current;
+      h.past.push({a:answers,s:settings,raw,files:bufs.current});h.future.length=0;
+      if(h.past.length>20)h.past.shift();
+      bufs.current=proposal.files;setRaw(proposal.next);setProject(proposal.after);setQuestions(proposal.questions);
+      setAi(current=>({...current,consent:false}));
+      say({role:'checker',text:'Revision accepted. '+proposal.delta.length+' changed rooms. Undo restores the previous model.'});
+    }
+    setProposal(null);
+  }
   async function edit(fn,label,direction){
-    if(changing.current||busy) return;
+    if(changing.current||busy||proposal) return;
     const h=history.current;
     const from=direction==='undo'?h.past:h.future;
     if(direction&&!from.length)return;
@@ -170,7 +205,7 @@ export default function BuildingModelApp() {
     changing.current=true;
     setBusy('Recalculating…');
     try {
-      const r=await call({type:'build',coordinated:raw,answers:a,settings:s,name:project.building.name});
+      const r=await call({type:'build',coordinated:state.raw||raw,answers:a,settings:s,name:project.building.name});
       if(!direction && a.edits?.length> (answers.edits?.length||0)){
         if(r.project.corrections?.count!==a.edits.length || !r.project.building.spaces.length) throw Error('Correction rejected. Check the boundary and choose a valid outline.');
         const area=b=>b.spaces.reduce((sum,x)=>sum+x.floorArea,0).toFixed(2);
@@ -179,7 +214,8 @@ export default function BuildingModelApp() {
       }
       if(direction)from.pop();else h.future.length=0;
       const dest=direction==='undo'?h.future:h.past;
-      dest.push({a:answers,s:settings});if(dest.length>20)dest.shift();
+      dest.push({a:answers,s:settings,raw,files:bufs.current});if(dest.length>20)dest.shift();
+      if(state.raw&&state.raw!==raw){setRaw(state.raw);bufs.current=state.files;setAi(current=>({...current,consent:false}));}
       setAnswers(a);setSettings(s);setProject(r.project);setQuestions(r.questions);
       if(label) say({role:'checker',text:label+' '+recalcText(outstanding(project),outstanding(r.project),r.project)});
     } catch(err){say({role:'checker',text:err.message,error:true});window.alert(err.message);}
@@ -192,11 +228,12 @@ export default function BuildingModelApp() {
     const before = project ? outstanding(project) : [];
     try {
       const sc = { ...scales }; for (const f of fileList) sc[f] = unit;
-      setScales(sc);
-      const c = await importFiles(bufs.current, sc); setRaw(c);
-      const a = { ...structuredClone(answers), unitsConfirmed: true }; setAnswers(a);
+      const c = await importFiles(bufs.current, sc);
+      if(!c.rooms.length || c.errors?.length)throw Error('Scale change could not rebuild every drawing. The previous model is retained.');
+      const a = { ...structuredClone(answers), unitsConfirmed: true };
       say({ role: 'user', text: `Drawing units: ${UNIT_OPTS.find((u) => u[0] === unit)?.[1].toLowerCase()}.` });
       const r = await rebuild(c, a);
+      setScales(sc);setRaw(c);setAnswers(a);history.current={past:[],future:[]};
       say({ role: 'checker', text: 'Drawings read again at the new scale; your other edits are kept. ' + recalcText(before, outstanding(r.project), r.project) });
     } catch (err) { say({ role: 'checker', text: err.message, error: true }); }
     setBusy('');
@@ -227,7 +264,8 @@ export default function BuildingModelApp() {
   if (phase !== 'workspace' || !project) return <div className="bm-chatonly">{chat}
     {!busy?<button className="bm-primary" onClick={()=>setPhase('upload')}>Back to drawings</button>:
     busy.startsWith('Reading drawing') && !stopping && <button onClick={()=>{call.signal(paused?'resume':'pause');setPaused(!paused);}}>{paused?'Resume':'Pause after drawing'}</button>}</div>;
-  return <Workspace canUndo={!!history.current.past.length} canRedo={!!history.current.future.length} partial={raw.errors||[]} onSave={saveProject} project={project} chat={chat} ai={ai} setAi={setAi} onSend={workspaceMessage} edit={edit} answers={answers} settings={settings} say={say} busy={busy} nav={nav} />;
+  if(proposal)return <Revision proposal={proposal} finish={finishRevision}/>;
+  return <Workspace revise={revise} sources={bufs.current.filter(f=>/\.(dxf|dwg|ifc|gbxml|xml)$/i.test(f.name)&&!bufs.current.some(g=>/\.pdf$/i.test(g.name)))} canUndo={!!history.current.past.length} canRedo={!!history.current.future.length} partial={raw.errors||[]} onSave={saveProject} project={project} chat={chat} ai={ai} setAi={setAi} onSend={workspaceMessage} edit={edit} answers={answers} settings={settings} say={say} busy={busy} nav={nav} />;
 }
 
 function interpretation(c, p) {
@@ -243,7 +281,8 @@ function interpretation(c, p) {
   return parts.join(' ');
 }
 function readyText(p) {
-  const sm = buildingSummary(p), out = outstanding(p);
+  const sm = {rooms:p.building.spaces.length,floors:p.building.floors.length,
+    grossArea:{v:p.building.spaces.reduce((sum,s)=>sum+s.floorArea,0)}}, out = outstanding(p);
   const n = (s) => out.filter((o) => o.st === s).length;
   const parts = [n('missing') && plural(n('missing'), 'missing item'), n('conflict') && plural(n('conflict'), 'conflict'), n('assumed') && plural(n('assumed'), 'assumption')].filter(Boolean);
   return `Model generated: ${plural(sm.rooms, 'room')} on ${plural(sm.floors, 'floor')}, room floor area ${fq(sm.grossArea, 1)} m².${parts.length ? ` ${parts.join(', ')} to review in Building › Assumptions.` : ' Every input was found in the drawings.'}`;
@@ -336,9 +375,11 @@ function OpenItems({ questions, edit, setUnits, disabled, onReview }) {
 }
 
 // ---------------- workspace ----------------
-function Workspace({ canUndo,canRedo,partial,onSave, project, chat, ai, setAi, onSend, edit, answers, settings, say, busy, nav }) {
+function Workspace({ revise,sources,canUndo,canRedo,partial,onSave, project, chat, ai, setAi, onSend, edit, answers, settings, say, busy, nav }) {
   const p = project;
   const [sel, setSel] = useState({ type: 'building' });
+  const [visited,setVisited]=useState(null);
+  const replaceInput=useRef(null), replaceName=useRef('');
   const [assistant,setAssistant]=useState(false);
   const [treeWidth,setTreeWidth]=useState(18);
   const [checks,setChecks]=useState(false);
@@ -358,13 +399,13 @@ function Workspace({ canUndo,canRedo,partial,onSave, project, chat, ai, setAi, o
   const [text, setText] = useState('');
   const space = sel.type === 'space' ? p.building.spaces.find((s) => s.id === sel.id) : null;
   const floorId = space?.floorId || (sel.type === 'floor' ? sel.id : planFloor || p.building.floors[0]?.id);
-  const gb = requirements(p, 'gbxml');
-  const out = outstanding(p);
+  const gb = useMemo(()=>requirements(p,'gbxml'),[p]);
+  const out = useMemo(()=>outstanding(p),[p]);
   const cnt = (s) => out.filter((o) => o.st === s).length;
   useEffect(() => { if (sel.type === 'space' && !space) setSel({ type: 'building' }); }, [p]);
   useEffect(() => { if (nav) { setSel({ type: 'building' }); setBTab(nav.tab); } }, [nav]);
   const pickSpace = (id) => { const f=p.building.spaces.find(r=>r.id===id)?.floorId;setOpen(o=>new Set([...o,'B',f]));setPlanFloor(f);setSel({ type: 'space', id }); setSurf(null); };
-  const openFloor = (id) => { setSurf(null);setPlanFloor(id);setSel({ type: 'floor', id }); setHi(null); setOpen((s) => new Set([...s, id])); };
+  const openFloor = (id) => { setVisited(id);setSurf(null);setPlanFloor(id);setSel({ type: 'floor', id }); setHi(null); setOpen((s) => new Set([...s, id])); };
   // schedule / drawing divider: share of the right-hand workspace given to the schedule (default 55 %)
   const main = useRef(null);
   const [split, setSplit] = useState(() => { const x = parseFloat(localStorage.getItem('bm-split')); return x > 0.1 && x < 0.9 ? x : 0.55; });
@@ -418,6 +459,13 @@ function Workspace({ canUndo,canRedo,partial,onSave, project, chat, ai, setAi, o
           <span className="bm-sp" />
           {out.length > 0 && <button type="button" className={'bm-outst' + (cnt('missing') || cnt('conflict') ? ' warn' : '')} onClick={() => { setSel({ type: 'building' }); setBTab('assumptions'); }} title="Open the assumptions register">
             {[cnt('missing') && `${cnt('missing')} missing`, cnt('conflict') && `${cnt('conflict')} conflict${cnt('conflict') > 1 ? 's' : ''}`, cnt('assumed') && `${cnt('assumed')} assumed`].filter(Boolean).join(' · ')}</button>}
+          {!!sources.length&&<>
+            <select aria-label="Replace drawing" disabled={!!busy} value="" onChange={e=>{replaceName.current=e.target.value;replaceInput.current.click();}}>
+              <option value="" disabled>Replace drawing…</option>
+              {sources.map(f=><option key={f.name} value={f.name}>{f.name}</option>)}
+            </select>
+            <input hidden ref={replaceInput} type="file" onChange={e=>{const file=e.target.files[0];e.target.value='';revise(replaceName.current,file);}}/>
+          </>}
           <button type="button" onClick={onSave} title="Save the project to your device (extracted geometry, edits, settings; not the drawings). Open it later with ＋ Attach.">Save project</button>
           <button type="button" className="bm-primary" onClick={exportExcel}>Export Building Excel</button>
           <button type="button" className={'bm-primary' + (gb.ready ? '' : ' wait')} onClick={exportXml} title={gb.ready ? '' : 'Needs: ' + gb.blockers.join(' ')}>Export gbXML</button>
@@ -433,8 +481,8 @@ function Workspace({ canUndo,canRedo,partial,onSave, project, chat, ai, setAi, o
           <div className="bm-main" ref={main}>
             <div className="bm-sched room" style={view === 'hide' ? undefined : { flex: '0 0 ' + (split * 100).toFixed(1) + '%' }}>
               {sel.type === 'building' && <BuildingPanel p={p} answers={answers} settings={settings} edit={edit} tab={bTab} setTab={setBTab} openFloor={openFloor} pickFloor={setPlanFloor} openSpace={pickSpace} />}
-              {(sel.type === 'floor'||space) && <div style={{display:space?'none':'contents'}}><FloorPanel p={p} answers={answers} floorId={floorId} edit={edit} onPick={setHi} onOpen={pickSpace} hi={hi} /></div>}
-              {space && <SpacePanel p={p} s={space} edit={edit} surf={surf} setSurf={setSurf} />}
+              {(sel.type === 'floor'||(space&&visited===floorId)) && <div style={{display:space?'none':'contents'}}><FloorPanel p={p} answers={answers} floorId={floorId} edit={edit} onPick={setHi} onOpen={pickSpace} hi={hi} /></div>}
+              {space && <SpacePanel key={space.id} p={p} answers={answers} s={space} edit={edit} surf={surf} setSurf={setSurf} />}
             </div>
             {view !== 'hide' && <div className="bm-split" role="separator" aria-orientation="horizontal" aria-label="Resize schedule and drawing" aria-valuenow={Math.round(split * 100)} aria-valuemin={15} aria-valuemax={85} tabIndex={0} onPointerDown={drag} onDoubleClick={() => setSplitS(0.55)} onKeyDown={(e) => { if (e.key === 'ArrowUp') setSplitS(split - 0.03); if (e.key === 'ArrowDown') setSplitS(split + 0.03); }} />}
             <Viewer>

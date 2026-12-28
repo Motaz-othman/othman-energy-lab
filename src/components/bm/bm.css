@@ -338,3 +338,8 @@
 .bm-measure{display:flex;align-items:center;gap:12px;padding:2px 9px;font-size:13px;flex-wrap:wrap}
 .bm-measure label{display:flex;align-items:center;gap:4px}
 .bm-measure output{font-weight:600}
+.bm-windowed .srow{height:34px}
+.bm-windowed .srow td{padding-block:1px;white-space:nowrap}
+.bm-top select{max-width:160px}
+.bm-revision{background:#fff;padding:16px;margin:10px auto;width:min(94%,960px);overflow:auto}
+.bm-revision h2{font-size:18px;margin:0 0 8px}
