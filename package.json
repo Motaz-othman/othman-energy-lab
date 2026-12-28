@@ -31,6 +31,7 @@
     "web-ifc": "^0.0.81"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.3.16",
     "@vercel/routing-utils": "^6.6.4",
     "playwright-core": "^1.66.1",
     "vitest": "^3.2.7"
