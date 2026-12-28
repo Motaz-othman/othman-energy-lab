@@ -16,10 +16,12 @@ export interface Answers {
   above?: 'exterior' | 'unconditioned' | 'adiabatic';
   gaps?: 'conditioned' | 'unconditioned' | 'exterior';
   categories: Record<string, Conditioning>;
-  spaces: Record<string, { name?: string; number?: string; category?: string; conditioning?: Conditioning; clearHeight?: number }>;
+  spaces: Record<string, { name?: string; number?: string; category?: string; conditioning?: Conditioning; clearHeight?: number; suspendedCeiling?: boolean; undersideHeight?: number }>;
   openings?: { windowHeight?: number; windowSill?: number; doorHeight?: number };
   defaults?: { floorToFloor?: number; ceilingHeight?: number };   // project-wide heights stated by the engineer
   catHeight?: Record<string, number>;                             // clear height per space category stated by the engineer
+  // Only explicitly selected fallback inputs belong here. Never seed from resolved room values.
+  reused?: { floorToFloor?: number; ceilingHeight?: number; catHeight?: Record<string, number>; categories?: Record<string, Conditioning> };
   unitsConfirmed?: boolean;
   edits?: Edit[];        // geometry corrections made on the drawing overlay (replayed on every build)
 }
@@ -41,6 +43,11 @@ export type FloorHint = Record<string, { floorToFloor: number; why: string }>;
 export function resolveFloors(raw: RawFloor[], ans: Answers, hint: FloorHint = {}): { floors: Floor[]; missing: { key: string; name: string; what: ('elevation' | 'floorToFloor' | 'ceilingHeight')[] }[] } {
   const floors: Floor[] = [], missing: { key: string; name: string; what: ('elevation' | 'floorToFloor' | 'ceilingHeight')[] }[] = [];
   const D = ans.defaults || {};
+  // Roof uses the sentinel 1000. A skipped numbered plan is not a double-height storey.
+  const steps = raw.map((f, i) => {
+    const next = raw[i + 1]?.order;
+    return next !== undefined && next < 1000 && f.order !== undefined ? Math.max(1, Math.ceil(next) - Math.floor(f.order)) : 1;
+  });
   const el: (number | undefined)[] = [], stE: Status[] = [], srcE: string[] = [];
   const ftf: (number | undefined)[] = [], stF: Status[] = [], srcF: string[] = [];
   raw.forEach((f, i) => {
@@ -48,23 +55,28 @@ export function resolveFloors(raw: RawFloor[], ans: Answers, hint: FloorHint = {
     el[i] = ue ?? f.elevation; stE[i] = ue !== undefined ? 'confirmed' : f.elevation !== undefined ? 'extracted' : 'missing'; srcE[i] = ue !== undefined ? 'stated' : f.src.elevation || '';
     ftf[i] = uf ?? f.floorToFloor; stF[i] = uf !== undefined ? 'confirmed' : f.floorToFloor !== undefined ? 'extracted' : 'missing'; srcF[i] = uf !== undefined ? 'stated' : f.src.floorToFloor || '';
   });
-  for (let i = 0; i + 1 < raw.length; i++) if (ftf[i] === undefined && el[i] !== undefined && el[i + 1] !== undefined) { ftf[i] = el[i + 1]! - el[i]!; stF[i] = derive(stE[i], stE[i + 1]); srcF[i] = 'difference of levels'; }
+  for (let i = 0; i + 1 < raw.length; i++) if (steps[i] === 1 && ftf[i] === undefined && el[i] !== undefined && el[i + 1] !== undefined) { ftf[i] = el[i + 1]! - el[i]!; stF[i] = derive(stE[i], stE[i + 1]); srcF[i] = 'difference of levels'; }
   const what = raw.map(() => [] as ('elevation' | 'floorToFloor' | 'ceilingHeight')[]);
   raw.forEach((f, i) => {
     if (ftf[i] !== undefined) return;
     what[i].push('floorToFloor');
     if (D.floorToFloor !== undefined) { ftf[i] = D.floorToFloor; stF[i] = 'confirmed'; srcF[i] = 'project default (stated)'; }
+    else if (ans.reused?.floorToFloor !== undefined) { ftf[i] = ans.reused.floorToFloor; stF[i] = 'assumed'; srcF[i] = 'reused assumption'; }
     else if (hint[f.key]) { ftf[i] = hint[f.key].floorToFloor; stF[i] = 'assumed'; srcF[i] = hint[f.key].why; }
     else { ftf[i] = FALLBACK.floorToFloor; stF[i] = 'assumed'; srcF[i] = 'fallback'; }
   });
   // the lowest floor without a level is the datum 0.000 (a convention: assumed); upper floors stack on floor-to-floor
   if (raw.length && el[0] === undefined) { el[0] = 0; stE[0] = 'assumed'; srcE[0] = 'datum 0.000 (lowest floor)'; what[0].push('elevation'); }
-  for (let i = 1; i < raw.length; i++) if (el[i] === undefined) { el[i] = el[i - 1]! + ftf[i - 1]!; stE[i] = derive(stE[i - 1], stF[i - 1]); srcE[i] = `${raw[i - 1].name} + floor-to-floor`; what[i].push('elevation'); }
+  for (let i = 1; i < raw.length; i++) if (el[i] === undefined) { el[i] = el[i - 1]! + steps[i - 1] * ftf[i - 1]!; stE[i] = steps[i - 1] > 1 ? 'assumed' : derive(stE[i - 1], stF[i - 1]); srcE[i] = `${raw[i - 1].name} + floor-to-floor`; what[i].push('elevation'); }
   raw.forEach((f, i) => {
     const a = ans.floors[f.key] || {};
+    if (steps[i] === 1 && el[i + 1] !== undefined && Math.abs(el[i]! + ftf[i]! - el[i + 1]!) > 0.05) {
+      stF[i] = 'conflict';
+      srcF[i] += ' (inconsistent with next elevation)';
+    }
     let ch = a.ceilingHeight ?? f.ceilingHeight, stC: Status = a.ceilingHeight !== undefined ? 'confirmed' : f.ceilingHeight !== undefined ? 'extracted' : 'assumed';
     let srcC = a.ceilingHeight !== undefined ? 'stated' : f.src.ceilingHeight || '';
-    if (ch === undefined) { what[i].push('ceilingHeight'); if (D.ceilingHeight !== undefined) { ch = D.ceilingHeight; stC = 'confirmed'; srcC = 'project default (stated)'; } else { ch = FALLBACK.ceilingHeight; srcC = 'fallback (rooms use their category height)'; } }
+    if (ch === undefined) { what[i].push('ceilingHeight'); if (D.ceilingHeight !== undefined) { ch = D.ceilingHeight; stC = 'confirmed'; srcC = 'project default (stated)'; } else if (ans.reused?.ceilingHeight !== undefined) { ch = ans.reused.ceilingHeight; srcC = 'reused assumption'; } else { ch = FALLBACK.ceilingHeight; srcC = 'fallback (rooms use their category height)'; } }
     // a floor clear height above its floor-to-floor contradicts it: kept and flagged
     if (ch > ftf[i]! + 1e-6) { if (stC === 'assumed') { ch = ftf[i]!; srcC += ', limited to floor-to-floor'; } else stC = 'conflict'; }
     if (what[i].length) missing.push({ key: f.key, name: f.name, what: what[i] });
@@ -73,7 +85,7 @@ export function resolveFloors(raw: RawFloor[], ans: Answers, hint: FloorHint = {
       belowGrade: !!a.belowGrade,
       heightSource: { elevation: srcE[i] || '', floorToFloor: srcF[i] || '', ceilingHeight: srcC },
       st: { elevation: stE[i], floorToFloor: stF[i], ceilingHeight: stC },
-      sourceFile: f.file,
+      sourceFile: f.file, missingAbove: steps[i] > 1,
     });
   });
   return { floors, missing };
@@ -140,20 +152,20 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
     });
     list.forEach((r, i) => {
       const own = nbr2[i].filter((j) => enclosedBy[j] === i);
-      holes[i] = own.map((j) => G.cleanRing(rings[j], 1e-6, false));
-      if (r.holes) holes[i].push(...r.holes.map((h) => G.cleanRing(h, 1e-3, false)));
+      holes[i] = (r.holes || []).map(h => G.cleanRing(h, 1e-3, false));
+      // A source hole may already describe the entire enclosed core.
+      for (const j of own) if (!holes[i].some(h => rings[j].every(p => G.pointInRing(p, h) || onRing(p, h))))
+        holes[i].push(G.cleanRing(rings[j], 1e-6, false));
     });
     list.forEach((r, i) => {
       const rr = [rings[i], ...holes[i]];
-      const label = r.name || '';
-      void label;
       const cl = cls.get(r)!;
       const id = 'S' + hashId(r.ref.file + '|' + r.ref.entity);
       const ov = ans.spaces[id] || {};
       const category = ov.category || cl.cat.id, cat = categoryById(category);
-      const fileCond = (c as Coordinated & { conditions?: Record<string, Conditioning> }).conditions?.[r.ref.entity];
-      const cond: Conditioning = ov.conditioning || ans.categories[category] || fileCond || categoryById(category).conditioning;
-      const stCond: Status = ov.conditioning || ans.categories[category] ? 'confirmed' : fileCond ? 'extracted' : 'assumed';
+      const fileCond = r.conditioning ?? (c as Coordinated & { conditions?: Record<string, Conditioning> }).conditions?.[r.ref.entity];
+      const cond: Conditioning = ov.conditioning ?? fileCond ?? ans.categories[category] ?? ans.reused?.categories?.[category] ?? cat.conditioning;
+      const stCond: Status = ov.conditioning ? 'confirmed' : fileCond ? 'extracted' : ans.categories[category] ? 'confirmed' : 'assumed';
       const stTop: Status = r.top ? 'extracted' : derive(fl.st.floorToFloor);   // height of the space: the level datum does not change it
       const z0 = r.z0 ?? fl.elevation;
       const top: Top = r.top ?? { kind: 'flat', z: fl.elevation + fl.floorToFloor };
@@ -161,33 +173,47 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
       const ctr = G.ringsCentroid(rr);
       const topH = G.topZ(top, ctr) - z0;
       const shell = area * topH;
-      // clear height, in order: room stated > extracted > sloped top > category stated > floor stated or extracted (or
-      // project stated) > category default > fallback. Assumed values never exceed the room's floor-to-floor.
+      const underside = ov.undersideHeight ?? r.undersideHeight;
+      const enclosedHeight = underside ?? topH;
+      const minHeight = top.kind === 'flat' ? topH : Math.min(...rr[0].map(p => G.topZ(top, p))) - z0;
+      const enclosedStatus: Status = (underside !== undefined && enclosedHeight > minHeight + 1e-6) || enclosedHeight <= 0 ? 'conflict'
+        : ov.undersideHeight !== undefined ? 'confirmed' : underside !== undefined ? 'extracted' : 'assumed';
+      const suspended = ov.suspendedCeiling ?? (ov.clearHeight !== undefined || ans.floors[fl.id]?.ceilingHeight !== undefined ? true : r.suspendedCeiling);
+      const reused = ans.reused?.catHeight?.[category] ?? ans.reused?.ceilingHeight;
+      const floorOverride = ans.floors[fl.id]?.ceilingHeight;
       let clear: number, stClear: Status, basis: string;
-      if (ov.clearHeight !== undefined) { clear = ov.clearHeight; stClear = 'confirmed'; basis = 'room (stated)'; }
+      if (suspended === false) { clear = enclosedHeight; stClear = enclosedStatus; basis = 'no suspended ceiling, slab or roof underside'; }
+      else if (ov.clearHeight !== undefined) { clear = ov.clearHeight; stClear = 'confirmed'; basis = 'room (stated)'; }
+      else if (floorOverride !== undefined) { clear = floorOverride; stClear = 'confirmed'; basis = 'floor (stated)'; }
       else if (r.clearHeight !== undefined) { clear = r.clearHeight; stClear = 'extracted'; basis = 'drawing'; }
-      else if (top.kind !== 'flat') { clear = topH; stClear = stTop; basis = 'sloped top'; }
+      else if (c.floors[fl.index].ceilingHeight !== undefined) { clear = fl.ceilingHeight; stClear = 'extracted'; basis = 'floor drawing'; }
       else if (ans.catHeight?.[category] !== undefined) { clear = ans.catHeight[category]; stClear = 'confirmed'; basis = `category ${cat.label} (stated)`; }
-      else if (fl.st.ceilingHeight !== 'assumed') { clear = fl.ceilingHeight; stClear = fl.st.ceilingHeight === 'conflict' ? 'conflict' : fl.st.ceilingHeight; basis = `floor ${fl.name} (${fl.heightSource.ceilingHeight || fl.st.ceilingHeight})`; }
-      else if (cat.clearHeight === 'floor') { clear = topH; stClear = derive(stTop); basis = `category ${cat.label}: full height (no ceiling)`; }
+      else if (ans.defaults?.ceilingHeight !== undefined) { clear = ans.defaults.ceilingHeight; stClear = 'confirmed'; basis = 'project default (stated)'; }
+      else if (reused !== undefined) { clear = reused; stClear = 'assumed'; basis = 'reused assumption'; }
+      else if (cat.clearHeight === 'floor' || (top.kind === 'plane' && suspended !== true)) { clear = enclosedHeight; stClear = 'assumed'; basis = 'full enclosure height'; }
       else { clear = cat.clearHeight; stClear = 'assumed'; basis = `category ${cat.label}`; }
-      if (clear > topH + 1e-6) {
-        if (stClear === 'assumed') { clear = topH; basis += ', limited to floor-to-floor'; }
+      const followsRoof = underside === undefined && (suspended === false || basis === 'full enclosure height');
+      const limit = Math.min(enclosedHeight, followsRoof ? topH : minHeight);
+      if (clear > limit + 1e-6 || clear <= 0) {
+        if (stClear === 'assumed' && limit > 0 && clear > limit) { clear = limit; basis += ', limited to enclosure'; }
         else stClear = 'conflict';
       }
       const review: string[] = [];
       if (!ov.category && cl.review) review.push(`classification: ${cl.review}`);
-      if (stCond === 'assumed' && cat.review) review.push(cat.review);
+      if (cat.review && (stCond === 'assumed' || ['void', 'atrium', 'outdoor', 'kitchen', 'cold', 'storage', 'server', 'mechanical'].includes(category))) review.push(cat.review);
       if (cat.exceptional && stClear === 'assumed') review.push(`${cat.exceptional}: ordinary room heights not applied`);
       const sp: Space = {
-        id, number: ov.number || r.number || '', name: ov.name || r.name || '', category, conditioning: cond, floorId: fl.id,
+        id, number: ov.number || r.number || '', name: ov.name || r.name?.trim() || (r.number || ov.number ? '' : `Unidentified space ${id}`), category, conditioning: cond, floorId: fl.id,
         rings: rr, z0, top, clearHeight: clear, floorArea: area, shellVolume: shell,
-        airVolume: top.kind === 'flat' ? area * clear : shell, perimeter: rr.reduce((s, q) => s + G.perimeter(q), 0),
+        airVolume: area * clear, enclosedVolume: area * enclosedHeight, enclosedStatus,
+        ceiling: suspended === false ? 'not-applicable' : suspended ? 'suspended' : 'unknown',
+        achBasis: suspended === false ? 'enclosed' : 'clear', perimeter: rr.reduce((s, q) => s + G.perimeter(q), 0),
         surfaces: [], source: r.ref, labelSource: r.labelRef, findings: [],
         st: { name: ov.name ? 'confirmed' : (r.name ? 'extracted' : 'missing'), category: ov.category ? 'confirmed' : 'assumed', conditioning: stCond, clearHeight: stClear, top: stTop },
         rawName: r.name || '', review: review.length ? review : undefined, clearBasis: basis,
       };
-      if (stClear === 'conflict') sp.findings.push(F({ severity: 'warning', code: 'height-conflict', message: `Room ${sp.number || r.ref.entity}: clear height ${clear.toFixed(2)} m is above its floor-to-floor height ${topH.toFixed(2)} m.`, spaceIds: [id] }).id);
+      if (!(minHeight > 0) || !(area > 0)) sp.findings.push(F({ severity: 'error', code: 'invalid-enclosure', message: `Room ${sp.number || r.ref.entity} needs positive area and enclosure height.`, spaceIds: [id] }).id);
+      if (stClear === 'conflict') sp.findings.push(F({ severity: 'warning', code: 'height-conflict', message: `Room ${sp.number || r.ref.entity}: clear height ${clear.toFixed(2)} m is inconsistent with the available enclosure ${limit.toFixed(2)} m.`, spaceIds: [id] }).id);
       if (enclosedBy[i] >= 0) sp.findings.push(F({ severity: 'info', code: 'enclosed', message: `Space ${r.ref.entity} lies inside another room boundary; it was cut out of that room's area.`, source: r.ref, resolved: 'auto' }).id);
       if (r.hint) sp.findings.push(F({ severity: 'warning', code: 'import-note', message: r.hint, source: r.ref }).id);
       spaces.push(sp);
@@ -224,7 +250,8 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
     const stack = [s];
     while (stack.length) {
       const cur = stack.pop()!;
-      for (const o of shafts) if (!o.shaftGroup && Math.abs(floorOf.get(o.floorId)!.index - floorOf.get(cur.floorId)!.index) === 1) {
+      for (const o of shafts) if (!o.shaftGroup && o.category === cur.category && Math.abs(floorOf.get(o.floorId)!.index - floorOf.get(cur.floorId)!.index) === 1
+        && !floors[Math.min(floorOf.get(o.floorId)!.index, floorOf.get(cur.floorId)!.index)].missingAbove) {
         const ov = G.mpArea(G.mpIntersect(G.mpFromRings(cur.rings), G.mpFromRings(o.rings)));
         if (ov > 0.5 * Math.min(cur.floorArea, o.floorArea)) { o.shaftGroup = s.shaftGroup; stack.push(o); }
       }
@@ -382,54 +409,54 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
 
   // ---------- floors and ceilings ----------
   const lowest = Math.min(...floors.map((f) => f.elevation));
+  const elevatedStart = (c.floors[0]?.order ?? 0) > 1 && !ans.below && !floors[0]?.belowGrade;
   const topFloor = floors[floors.length - 1];
   const tagB = ans.below ? 'stated' : 'assumed', tagA = ans.above ? 'stated' : 'assumed', belowV = ans.below ?? 'ground', aboveV = ans.above ?? 'exterior';
   const belowB = (): { boundary: Boundary; note: string } => belowV === 'unconditioned' ? { boundary: 'unconditioned-external', note: `unconditioned space below (${tagB})` } : belowV === 'exterior' ? { boundary: 'exterior', note: `exposed floor (${tagB})` } : belowV === 'adiabatic' ? { boundary: 'adiabatic', note: `conditioned below (${tagB})` } : { boundary: 'ground', note: `ground contact (${tagB})` };
   const aboveB = (): { boundary: Boundary; note: string } => aboveV === 'unconditioned' ? { boundary: 'unconditioned-external', note: `unconditioned space above (${tagA})` } : aboveV === 'adiabatic' ? { boundary: 'adiabatic', note: `conditioned above (${tagA})` } : { boundary: 'exterior', note: `roof (${tagA})` };
+  // Only an aligned, populated neighbouring plan supports an inferred setback or overhang.
+  const uncertain = new Set(c.findings.filter(f => f.code === 'plans-not-aligned').map(f => f.floorKeys?.[0]));
+  const covered = floors.map((f, i) => {
+    const next = floors[i + 1];
+    return !!next && !f.missingAbove && !uncertain.has(f.id) && byFloor.has(f.id) && byFloor.has(next.id)
+      && Math.abs(f.elevation + f.floorToFloor - next.elevation) <= 0.05;
+  });
+  const skipped = floors.filter(f => f.missingAbove || uncertain.has(f.id));
+  const crossesGap = (lower: Space, upper: Space) => skipped.some(f =>
+    floorOf.get(lower.floorId)!.index <= f.index && f.index < floorOf.get(upper.floorId)!.index);
+  const provisional = { boundary: 'unconditioned-external' as const, note: 'incomplete floor coverage, unconditioned (assumed)' };
   for (const A of spaces) {
     const fl = floorOf.get(A.floorId)!;
-    // floor (flat at z0)
-    const below = spaces.filter((B) => B !== A && B.top.kind === 'flat' && Math.abs(B.top.z - A.z0) <= 0.05);
-    const pieces = horizontalPieces(A, below, A.z0);
+    const neighbours = nearOf.get(A)!;
+    const below = neighbours.filter(B => !crossesGap(B, A) && B.top.kind === 'flat' && Math.abs(B.top.z - A.z0) <= 0.05);
     let k = 0;
-    for (const pc of pieces) {
-      let boundary: Boundary, note = '', adj: Space | undefined = pc.adj;
-      if (adj) boundary = 'interior';
-      else if (fl.belowGrade || Math.abs(A.z0 - lowest) <= 0.05) { const b = fl.belowGrade ? { boundary: 'ground' as Boundary, note: 'below grade (stated)' } : belowB(); boundary = b.boundary; note = b.note; }
-      else {
-        const thin = pc.thickness < S.maxWall;
-        const cls = envClass(pc.probe, A.z0 - 0.05);
-        if (thin && pc.nearest) { adj = pc.nearest; boundary = 'interior'; note = 'partition footprint joined to the adjacent overlap'; }
-        else if (cls === 'outside') { boundary = 'exterior'; note = 'exposed floor (overhang)'; }
-        else { const g = gapBoundary(); boundary = g.boundary; note = cls === 'void' ? g.note : `area below not drawn as a room (${tagG})`; }
-      }
-      for (const ring of pc.rings) A.surfaces.push(hSurf(A, 'floor', ring, A.z0, boundary, adj, note, k++));
+    for (const pc of horizontalPieces(A, below)) {
+      const b = pc.adj ? { boundary: 'interior' as const, note: '' }
+        : elevatedStart && fl.index === 0 ? provisional
+        : Math.abs(A.z0 - lowest) <= 0.05 ? (fl.belowGrade && !ans.below ? { boundary: 'ground' as const, note: 'below grade (stated)' } : belowB())
+        : !covered[fl.index - 1] || Math.abs(A.z0 - fl.elevation) > 0.05 ? provisional
+        : fl.belowGrade ? { boundary: 'ground' as const, note: 'below grade (stated)' }
+        : envClass(pc.probe, A.z0 - 0.06) === 'outside' ? { boundary: 'exterior' as const, note: 'exposed floor overhang (assumed)' }
+        : gapBoundary();
+      for (const ring of pc.rings) A.surfaces.push(hSurf(A, 'floor', ring, A.z0, b.boundary, pc.adj, b.note, k++));
     }
-    // top
     if (A.top.kind === 'flat') {
       const zt = A.top.z;
-      const above = spaces.filter((B) => B !== A && Math.abs(B.z0 - zt) <= 0.05);
-      const pcs = horizontalPieces(A, above, zt);
+      const above = neighbours.filter(B => !crossesGap(A, B) && Math.abs(B.z0 - zt) <= 0.05);
       let kk = 0;
-      for (const pc of pcs) {
-        let boundary: Boundary, note = '', adj: Space | undefined = pc.adj, kind: 'ceiling' | 'roof' = 'ceiling';
-        if (adj) boundary = 'interior';
-        else {
-          const isTop = zt >= topFloor.elevation + topFloor.floorToFloor - 0.05;
-          const cls = envClass(pc.probe, zt + 0.05);
-          const thin = pc.thickness < S.maxWall;
-          if (!isTop && thin && pc.nearest) { adj = pc.nearest; boundary = 'interior'; note = 'partition footprint joined to the adjacent overlap'; }
-          else if (isTop) { const b = aboveB(); boundary = b.boundary; note = b.note; kind = b.boundary === 'exterior' ? 'roof' : 'ceiling'; }
-          else if (cls === 'outside') { boundary = 'exterior'; kind = 'roof'; note = 'roof below an upper floor setback'; }
-          else { const g = gapBoundary(); boundary = g.boundary; note = `area above not drawn as a room (${tagG})`; if (boundary === 'exterior') kind = 'roof'; }
-        }
-        for (const ring of pc.rings) A.surfaces.push(hSurf(A, kind, ring, zt, boundary, adj, note, kk++));
+      for (const pc of horizontalPieces(A, above)) {
+        const b = pc.adj ? { boundary: 'interior' as const, note: '' }
+          : fl === topFloor || zt >= topFloor.elevation + topFloor.floorToFloor - 0.05 ? aboveB()
+          : !covered[fl.index] || Math.abs(zt - floors[fl.index + 1].elevation) > 0.05 ? provisional
+          : envClass(pc.probe, zt + 0.06) === 'outside' ? { boundary: 'exterior' as const, note: 'roof below an upper floor setback (assumed)' }
+          : gapBoundary();
+        for (const ring of pc.rings) A.surfaces.push(hSurf(A, b.boundary === 'exterior' ? 'roof' : 'ceiling', ring, zt, b.boundary, pc.adj, b.note, kk++));
       }
     } else {
       const zlo = zminTop(A), zhi = zmax(A);
       const clash = spaces.filter((B) => B !== A && B.z0 > zlo - 0.05 && B.z0 < zhi + 0.05 && G.mpArea(G.mpIntersect(G.mpFromRings(A.rings), G.mpFromRings(B.rings))) > 0.05);
       if (clash.length) A.findings.push(F({ severity: 'error', code: 'sloped-under-space', message: `Room ${A.number} has a sloped top with a space above it (${clash.map((b) => b.number).join(', ')}). Only a single planar top per space is supported.`, spaceIds: [A.id] }).id);
-      const b = aboveB();
+      const b = fl === topFloor || covered[fl.index] ? aboveB() : provisional;
       let kk = 0;
       for (const ring of splitHoles(A.rings)) {
         const V = ring.map((p) => [p[0], p[1], G.topZ(A.top, p)] as P3);
@@ -523,7 +550,7 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
     for (const s of A.surfaces) for (const o of s.openings) {
       const head = o.sill + o.height - (A.z0 - fl.elevation);
       if (head > topH + 0.005) o.conflict = `head ${head.toFixed(2)} m above the floor-to-floor height ${topH.toFixed(2)} m`;
-      else if (A.top.kind === 'flat' && head > A.clearHeight + 0.005) o.conflict = `head ${head.toFixed(2)} m above the clear height ${A.clearHeight.toFixed(2)} m`;
+      else if (head > A.clearHeight + 0.005) o.conflict = `head ${head.toFixed(2)} m above the clear height ${A.clearHeight.toFixed(2)} m`;
       if (o.conflict) headConf++;
     }
   }
@@ -533,10 +560,15 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
 
   // ---------- consistency findings ----------
   for (const A of spaces) {
+    const gaps = A.surfaces.filter(s => s.note === provisional.note);
+    if (gaps.length) A.findings.push(F({ severity: 'warning', code: 'floor-coverage', spaceIds: [A.id], surfaceIds: gaps.map(s => s.id),
+      message: `Room ${A.number} has incomplete floor coverage. Check adjacent plans, alignment and levels before assigning exposure.` }).id);
     const un = A.surfaces.filter((s) => s.boundary === 'unresolved');
     if (un.length) A.findings.push(F({ severity: 'warning', code: 'unresolved-boundary', message: `Room ${A.number}: ${un.length} surface${un.length > 1 ? 's' : ''} (${un.reduce((q, s) => q + s.grossArea, 0).toFixed(1)} m²) with an unknown thermal boundary.`, spaceIds: [A.id] }).id);
     // closure: floor and top plan areas equal the room area
     const fa = A.surfaces.filter((s) => s.kind === 'floor').reduce((q, s) => q + s.grossArea, 0);
+    const ta = A.surfaces.filter(s => s.kind === 'roof' || s.kind === 'ceiling').reduce((q, s) => q + Math.abs(G.signedArea(s.vertices.map(([x,y]): P2 => [x,y]))), 0);
+    if (Math.abs(ta - A.floorArea) > Math.max(0.01, 0.001 * A.floorArea)) A.findings.push(F({ severity: 'warning', code: 'closure', message: `Room ${A.number}: projected top area ${ta.toFixed(2)} m² vs room area ${A.floorArea.toFixed(2)} m².`, spaceIds: [A.id] }).id);
     if (Math.abs(fa - A.floorArea) > Math.max(0.01, 0.001 * A.floorArea)) A.findings.push(F({ severity: 'warning', code: 'closure', message: `Room ${A.number}: floor surfaces ${fa.toFixed(2)} m² vs room area ${A.floorArea.toFixed(2)} m².`, spaceIds: [A.id] }).id);
     if (categoryById(A.category).shaft && isConditioned(A.conditioning)) A.findings.push(F({ severity: 'warning', code: 'shaft-conditioned', message: `Room ${A.number} (${A.name || 'shaft'}) is a shaft marked as conditioned.`, spaceIds: [A.id] }).id);
   }
@@ -551,10 +583,14 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
     let bad = false;
     if (l.length !== 2) bad = true;
     else { const [a, b] = l; bad = Math.abs(a.grossArea - b.grossArea) > Math.max(0.02, 0.02 * a.grossArea); }
+    if (bad && l[0].kind !== 'wall') {
+      F({ severity: 'warning', code: 'slab-reciprocity', message: 'Check paired slab geometry and elevations.', spaceIds: l.map(s => s.spaceId), surfaceIds: l.map(s => s.id) });
+      continue;
+    }
     if (bad) { mism++; if (!l.every(detected)) mismDrawn++; }
   }
   if (mism) F({ severity: mismDrawn ? 'warning' : 'info', ...(mismDrawn ? {} : { resolved: 'auto' as const }), code: 'reciprocity', message: `${mism} interior surfaces have no matching surface of the same size on the adjacent room's side (offset partition ends). Building totals use one side.` });
-  if (c.north || ans.north !== undefined) assumptions.push({ id: 'A-north', text: `True north ${north.toFixed(1)}° clockwise from plan up`, source: ans.north !== undefined ? 'user' : 'drawing' });
+  assumptions.push({ id: 'A-north', text: `True north ${north.toFixed(1)}° clockwise from plan up`, source: ans.north !== undefined ? 'user' : c.north ? 'drawing' : 'default' });
   if (voidAreas.length) {
     const tot = voidAreas.reduce((q, v) => q + Math.abs(G.signedArea(v.ring)), 0);
     F({ severity: ans.gaps ? 'info' : 'warning', code: 'unidentified-areas', message: `${voidAreas.length} enclosed area${voidAreas.length > 1 ? 's' : ''} not drawn as rooms (${tot.toFixed(1)} m²): treated as ${gapsV} (${tagG}).`, resolved: ans.gaps ? 'user' : undefined });
@@ -578,12 +614,12 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
   }
 
   const project: Project = {
-    schema: 'oel-building-model/1', id: 'P' + hashId(c.sources.map((s) => s.file + s.bytes).join('|')), name, createdAt: new Date().toISOString(), units: 'm',
+    schema: 'oel-building-model/1', id: 'P' + hashId(c.sources.map((s) => s.file + s.bytes).join('|')), name, createdAt: c.createdAt ?? new Date().toISOString(), units: 'm',
     north: { deg: north, source: ans.north !== undefined ? 'user' : c.north ? 'drawing' : 'unset', ref: c.north?.ref },
     building: { id: 'B01', name, floors, spaces }, findings, assumptions, sources: c.sources, drawing: c.drawing, settings: S,
     basis: {
-      north: ans.north !== undefined ? 'confirmed' : c.north ? 'extracted' : 'assumed',   // no evidence: plan up assumed (0°), editable
-      below: ans.below ? 'confirmed' : 'assumed', above: ans.above ? 'confirmed' : 'assumed',
+      north: ans.north !== undefined ? 'confirmed' : findings.some(f => f.code === 'north-conflict') ? 'conflict' : c.north ? 'extracted' : 'assumed',   // no evidence: plan up assumed (0°), editable
+      below: ans.below ? 'confirmed' : elevatedStart ? 'missing' : 'assumed', above: ans.above ? 'confirmed' : 'assumed',
       gaps: voidAreas.length ? (ans.gaps ? 'confirmed' : 'assumed') : undefined,
       units: ans.unitsConfirmed ? 'confirmed' : c.findings.some((f) => f.code === 'units-inferred') ? 'assumed' : 'extracted',
       windowHeight: usedDefaultW ? (ans.openings?.windowHeight !== undefined ? 'confirmed' : 'assumed') : undefined,
@@ -600,7 +636,7 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
     const V = plan.map((p) => [p[0], p[1], z] as P3);
     const area = Math.abs(G.signedArea(ring));
     const id = `${A.id}-${kind === 'floor' ? 'F' : 'C'}${k}`;
-    const physicalId = adj && boundary === 'interior' ? 'H' + hashId([A.id, adj.id].sort().join('|') + '|' + r3(z) + '|' + r3(G.centroid(ring)[0]) + ',' + r3(G.centroid(ring)[1])) : id;
+    const physicalId = adj && boundary === 'interior' ? 'H' + hashId([A.id, adj.id].sort().join('|') + '|' + r3(kind === 'floor' ? z : adj.z0) + '|' + r3(G.centroid(ring)[0]) + ',' + r3(G.centroid(ring)[1])) : id;
     return { id, physicalId, spaceId: A.id, kind, boundary, adjacentSpaceId: adj?.id, azimuth: 0, tilt: kind === 'floor' ? 180 : 0, vertices: V, grossArea: area, openings: [], netArea: area, note };
   }
 }
@@ -668,36 +704,22 @@ export function splitHoles(rings: P2[][]): P2[][] {
 }
 
 // overlap pieces of A's plan with the given spaces (each piece: rings without holes), plus the uncovered remainder pieces
-function horizontalPieces(A: Space, others: Space[], _z: number): { adj?: Space; rings: P2[][]; thickness: number; probe: P2; nearest?: Space }[] {
-  const out: { adj?: Space; rings: P2[][]; thickness: number; probe: P2; nearest?: Space }[] = [];
+function horizontalPieces(A: Space, others: Space[]) {
+  const out: { adj?: Space; rings: P2[][]; probe: P2 }[] = [];
   const mA = G.mpFromRings(A.rings);
   const covered: G.MP[] = [];
   for (const B of others) {
     const ov = G.mpIntersect(mA, G.mpFromRings(B.rings));
-    if (G.mpArea(ov) < 0.01) continue;
+    if (!ov.length) continue;
     covered.push(ov);
-    for (const rs of G.mpRings(ov)) out.push({ adj: B, rings: splitHoles(rs), thickness: Infinity, probe: G.ringsCentroid(rs) });
+    for (const rs of G.mpRings(ov)) out.push({ adj: B, rings: splitHoles(rs), probe: G.ringsCentroid(rs) });
   }
-  const rem = G.mpDiff(mA, G.mpUnion(covered));
-  for (const rs of G.mpRings(rem)) {
-    const a = G.ringsArea(rs);
-    if (a < 1e-4) continue;
-    const per = rs.reduce((q, r) => q + G.perimeter(r), 0);
-    const probe = interiorPoint(rs);
-    let nearest: Space | undefined, nd = Infinity;
-    for (const B of others) { const d = ringDist(probe, B.rings[0]); if (d < nd) { nd = d; nearest = B; } }
-    out.push({ rings: splitHoles(rs), thickness: (2 * a) / per, probe, nearest: nd < 1.0 ? nearest : undefined });
+  // Even a narrow remainder can be an actual exposed ledge. Assigning it to a nearby
+  // room produces an unpaired interior face with no corresponding overlap.
+  for (const rs of G.mpRings(G.mpDiff(mA, G.mpUnion(covered)))) {
+    if (G.ringsArea(rs) > 1e-8) out.push({ rings: splitHoles(rs), probe: interiorPoint(rs) });
   }
   return out;
-}
-function ringDist(p: P2, r: P2[]): number {
-  let d = Infinity;
-  for (let i = 0; i < r.length; i++) {
-    const a = r[i], b = r[(i + 1) % r.length], ab = G.sub(b, a), L2 = G.dot(ab, ab);
-    const t = L2 ? Math.max(0, Math.min(1, G.dot(G.sub(p, a), ab) / L2)) : 0;
-    d = Math.min(d, G.dist(p, G.add(a, G.mul(ab, t))));
-  }
-  return d;
 }
 // a point strictly inside a (possibly thin or concave) polygon: midpoint of the widest horizontal chord through the centroid height
 function interiorPoint(rs: P2[][]): P2 {

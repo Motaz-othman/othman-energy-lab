@@ -2,12 +2,18 @@
 // planar top, openings → wall positions), so an exported file can be read back and checked against the model.
 import type { P2, P3, Project, Space, Surface, RawImport, RawRoom, RawOpening, RawFloor, Conditioning, Top } from './types';
 import { CONDITIONING_LABEL } from './types';
-import { parseXml, kid, kids, all, txt, esc, type XNode } from './xml';
+import { parseXml, kid, kids, txt, esc, type XNode } from './xml';
 import * as G from './geom';
 import { parseLabel } from './classify';
 
-const COND: Record<Conditioning, string> = { ac: 'HeatedAndCooled', cooling: 'Cooled', special: 'Cooled', ventilated: 'Vented', unconditioned: 'Unconditioned', excluded: 'Unconditioned' };
-const f6 = (x: number) => (Math.abs(x) < 5e-7 ? '0' : x.toFixed(6).replace(/\.?0+$/, ''));
+const COND: Record<Conditioning, string> = { ac: 'HeatedAndCooled', heating: 'Heated', cooling: 'Cooled', special: 'Cooled', ventilated: 'Vented', unconditioned: 'Unconditioned', excluded: 'Unconditioned' };
+const storeyId = (id: string) => 'L-' + id.replace(/[^A-Za-z0-9_.-]/g, '_');
+const openingType = (type: string) => type === 'window' ? 'FixedWindow' : type === 'door' ? 'NonSlidingDoor' : 'Air';
+
+function rotation(deg: number) {
+  const th = deg * Math.PI / 180, cs = Math.cos(th), sn = Math.sin(th);
+  return ([x, y, z]: P3): P3 => [x * cs - y * sn, x * sn + y * cs, z];
+}
 
 export interface TransferNote { item: string; detail: string }
 export interface GbxmlResult { xml: string; notes: TransferNote[]; surfaces: number; openings: number }
@@ -44,33 +50,37 @@ export function openingPolygon(s: Surface, o: { t0: number; width: number; sill:
 }
 
 export function exportGbxml(p: Project): GbxmlResult {
-  const th = (p.north.deg * Math.PI) / 180, cs = Math.cos(th), sn = Math.sin(th);
-  const R = (v: P3): P3 => [v[0] * cs - v[1] * sn, v[0] * sn + v[1] * cs, v[2]];   // plan → true-north coordinates
-  const loop = (v: P3[], ind: string) => `${ind}<PolyLoop>\n${v.map((q) => { const r = R(q); return `${ind}  <CartesianPoint><Coordinate>${f6(r[0])}</Coordinate><Coordinate>${f6(r[1])}</Coordinate><Coordinate>${f6(r[2])}</Coordinate></CartesianPoint>`; }).join('\n')}\n${ind}</PolyLoop>`;
+  const R = rotation(p.north.deg);
+  // Preserve model precision, including small pieces of tessellated slabs.
+  const loop = (v: P3[], ind: string) => `${ind}<PolyLoop>\n${v.map((q) => { const r = R(q); return `${ind}  <CartesianPoint><Coordinate>${r[0]}</Coordinate><Coordinate>${r[1]}</Coordinate><Coordinate>${r[2]}</Coordinate></CartesianPoint>`; }).join('\n')}\n${ind}</PolyLoop>`;
   const B = p.building, floors = new Map(B.floors.map((f) => [f.id, f]));
   const sid = new Map(B.spaces.map((s) => [s.id, s]));
   const notes: TransferNote[] = [];
+  const coverage = p.findings.filter((f) => !f.resolved && (f.severity === 'error' || f.code === 'floor-coverage'));
+  notes.push({ item: 'Preliminary model', detail: `${p.id} · ${p.createdAt} · ${B.floors.length} floors. North ${p.north.deg}° (${p.basis.north}) applied to coordinates. ${coverage.length ? 'Check coverage and open issues (' + coverage.length + '). ' : ''}Review assumptions in Excel.` });
+  for (const f of coverage) notes.push({ item: f.id, detail: f.message });
   let nOpen = 0, nCurved = 0;
   const L: string[] = [];
   L.push('<?xml version="1.0" encoding="UTF-8"?>');
   L.push('<gbXML xmlns="http://www.gbxml.org/schema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" temperatureUnit="C" lengthUnit="Meters" areaUnit="SquareMeters" volumeUnit="CubicMeters" useSIUnitsForResults="true" version="0.37" SurfaceReferenceLocation="Interior">');
   L.push(`  <Campus id="campus-${esc(p.id)}">`);
   L.push(`    <Name>${esc(p.name)}</Name>`);
+  L.push(`    <Description>${esc(notes[0].detail)} Preliminary export.</Description>`);
   L.push(`    <Location><Name>${esc(p.name)}</Name><CADModelAzimuth>0</CADModelAzimuth></Location>`);
   const totalArea = B.spaces.reduce((q, s) => q + s.floorArea, 0);
   L.push(`    <Building id="${esc(B.id)}" buildingType="Unknown">`);
   L.push(`      <Name>${esc(B.name)}</Name>`);
-  L.push(`      <Area>${f6(totalArea)}</Area>`);
-  for (const f of B.floors) L.push(`      <BuildingStorey id="${esc('L-' + f.id.replace(/[^A-Za-z0-9_.-]/g, '_'))}"><Name>${esc(f.name)}</Name><Level>${f6(f.elevation)}</Level></BuildingStorey>`);
+  L.push(`      <Area>${totalArea}</Area>`);
+  for (const f of B.floors) L.push(`      <BuildingStorey id="${esc(storeyId(f.id))}"><Name>${esc(f.name)}</Name><Level>${f.elevation}</Level></BuildingStorey>`);
   const exp = exportedSurfaces(p);
-  const expBy = new Map<string, Surface>(); for (const e of exp) if (!expBy.has(e.physicalId)) expBy.set(e.physicalId, e);
+  const expBy = new Map(exp.map((e) => [e.physicalId, e]));
   for (const s of B.spaces) {
     const f = floors.get(s.floorId)!;
-    L.push(`      <Space id="${esc(s.id)}" conditionType="${COND[s.conditioning]}" buildingStoreyIdRef="${esc('L-' + f.id.replace(/[^A-Za-z0-9_.-]/g, '_'))}">`);
+    L.push(`      <Space id="${esc(s.id)}" conditionType="${COND[s.conditioning]}" buildingStoreyIdRef="${esc(storeyId(f.id))}">`);
     L.push(`        <Name>${esc([s.number, s.name].filter(Boolean).join(' '))}</Name>`);
-    L.push(`        <Description>${esc(`${CONDITIONING_LABEL[s.conditioning]}; clear height ${s.clearHeight.toFixed(3)} m; air volume ${s.airVolume.toFixed(3)} m3`)}</Description>`);
-    L.push(`        <Area>${f6(s.floorArea)}</Area>`);
-    L.push(`        <Volume>${f6(s.shellVolume)}</Volume>`);
+    L.push(`        <Description>${esc(`${CONDITIONING_LABEL[s.conditioning]}; clear height ${s.clearHeight} m; clear air volume ${s.airVolume} m3; enclosed air volume ${s.enclosedStatus === 'missing' ? 'missing' : s.enclosedVolume + ' m3'} (${s.enclosedStatus}); ACH basis ${s.achBasis}`)}</Description>`);
+    L.push(`        <Area>${s.floorArea}</Area>`);
+    L.push(`        <Volume>${s.shellVolume}</Volume>`);
     L.push(`        <ShellGeometry id="sh-${esc(s.id)}" unit="Meters"><ClosedShell>`);
     for (const x of s.surfaces) L.push(loop(x.vertices, '          '));
     L.push('        </ClosedShell></ShellGeometry>');
@@ -92,12 +102,12 @@ export function exportGbxml(p: Project): GbxmlResult {
     if (s.kind === 'wall') {
       const w = Math.hypot(s.vertices[1][0] - s.vertices[0][0], s.vertices[1][1] - s.vertices[0][1]);
       const zs = s.vertices.map((v) => v[2]); const r0 = R(s.vertices[0]);
-      L.push(`    <RectangularGeometry><Azimuth>${f6(s.azimuth)}</Azimuth><CartesianPoint><Coordinate>${f6(r0[0])}</Coordinate><Coordinate>${f6(r0[1])}</Coordinate><Coordinate>${f6(r0[2])}</Coordinate></CartesianPoint><Tilt>90</Tilt><Width>${f6(w)}</Width><Height>${f6(Math.max(...zs) - Math.min(...zs))}</Height></RectangularGeometry>`);
+      L.push(`    <RectangularGeometry><Azimuth>${s.azimuth}</Azimuth><CartesianPoint><Coordinate>${r0[0]}</Coordinate><Coordinate>${r0[1]}</Coordinate><Coordinate>${r0[2]}</Coordinate></CartesianPoint><Tilt>90</Tilt><Width>${w}</Width><Height>${Math.max(...zs) - Math.min(...zs)}</Height></RectangularGeometry>`);
     }
     L.push(`    <PlanarGeometry>\n${loop(s.vertices, '      ')}\n    </PlanarGeometry>`);
     for (const o of s.openings) {
       nOpen++;
-      L.push(`    <Opening id="${esc(o.id + '-' + s.id)}" openingType="${o.type === 'window' ? 'FixedWindow' : o.type === 'door' ? 'NonSlidingDoor' : 'Air'}"><Name>${esc(o.source.entity)}</Name><PlanarGeometry>\n${loop(openingPolygon(s, o, f.elevation), '      ')}\n    </PlanarGeometry></Opening>`);
+      L.push(`    <Opening id="${esc(o.id + '-' + s.id)}" openingType="${openingType(o.type)}"><Name>${esc(o.source.entity)}</Name><PlanarGeometry>\n${loop(openingPolygon(s, o, f.elevation), '      ')}\n    </PlanarGeometry></Opening>`);
     }
     L.push('  </Surface>');
   }
@@ -112,6 +122,8 @@ export function exportGbxml(p: Project): GbxmlResult {
   if (cnt('unresolved')) notes.push({ item: 'Unresolved boundaries', detail: `${cnt('unresolved')} surfaces still have an unknown boundary.` });
   for (const s of B.spaces) if (s.rings[0].length > 16) nCurved++;
   if (nCurved) notes.push({ item: 'Curved walls', detail: `${nCurved} spaces with curved or many-sided outlines are exported as planar segments (chord deviation ≤ ${(p.settings.arcTol * 1000).toFixed(0)} mm).` });
+  for (const s of B.spaces) if (s.conditioning === 'excluded' || s.conditioning === 'special')
+    notes.push({ item: s.id, detail: `${CONDITIONING_LABEL[s.conditioning]} mapped to ${COND[s.conditioning]}. Review in the receiving tool.` });
   notes.push({ item: 'Air volume', detail: 'gbXML carries the analytical (floor-to-floor) volume. The clear-height air volume is in each space Description and in the Excel schedule.' });
   notes.push({ item: 'Wall reference', detail: 'Walls are at the room-side face (SurfaceReferenceLocation="Interior"). Partition thickness is not represented.' });
   notes.push({ item: 'Constructions', detail: 'No construction or material data (outside Stage 1). Assign constructions in the target software.' });
@@ -141,7 +153,7 @@ export function readGbxml(text: string, file: string, bytes: number): RawImport 
   }
   const rooms: RawRoom[] = [], conditions: Record<string, Conditioning> = {};
   const spaceFloor = new Map<string, string>();
-  const condMap: Record<string, Conditioning> = { HeatedAndCooled: 'ac', Cooled: 'cooling', Heated: 'ac', Vented: 'ventilated', NaturallyVentedOnly: 'ventilated', Unconditioned: 'unconditioned' };
+  const condMap: Record<string, Conditioning> = { HeatedAndCooled: 'ac', Cooled: 'cooling', Heated: 'heating', Vented: 'ventilated', NaturallyVentedOnly: 'ventilated', Unconditioned: 'unconditioned' };
   for (const sp of kids(bld, 'Space')) {
     const id = sp.attrs.id;
     const shell = kid(kid(sp, 'ShellGeometry'), 'ClosedShell');
@@ -245,8 +257,155 @@ export function verifyRoundTrip(p: Project, xml: string): { ok: boolean; rows: {
     { check: 'Openings (m²)', model: exp.reduce((q, s) => q + s.openings.reduce((a, o) => a + o.area, 0), 0), gbxml: openA },
     { check: 'Exported surfaces', model: exp.length, gbxml: surfaces.length },
   ].map((r) => ({ ...r, diff: r.model ? Math.abs(r.gbxml - r.model) / Math.abs(r.model) : Math.abs(r.gbxml) }));
-  // every space's closed shell: signed volume equals the model volume
-  void all;
+  // Keep the existing aggregate safeguards. Only append failed element checks to the UI.
+  const requireMatch = (check: string, valid: boolean) => {
+    if (!valid) rows.push({ check, model: 1, gbxml: 0, diff: 1 });
+  };
+  const compare = (check: string, model: number, gbxml: number) => {
+    const diff = Math.abs(gbxml - model) / (Math.abs(model) || 1);
+    if (!Number.isFinite(diff) || diff >= 1e-4 || (!model && gbxml !== 0))
+      rows.push({ check, model, gbxml, diff: Number.isFinite(diff) ? diff : 1 });
+  };
+  const number = (n: XNode | undefined, tag: string) => {
+    const values = kids(n, tag);
+    return values.length === 1 && txt(values[0]) ? Number(txt(values[0])) : NaN;
+  };
+  const index = (label: string, nodes: XNode[], ids: string[], key = 'id') => {
+    const map = new Map(nodes.map((n) => [n.attrs[key], n]));
+    const expected = new Set(ids);
+    requireMatch(label + ' unique IDs', map.size === nodes.length && expected.size === ids.length);
+    for (const id of ids) requireMatch(label + ' missing ' + id, map.has(id));
+    for (const id of map.keys()) requireMatch(label + ' unexpected ' + id, expected.has(id));
+    return map;
+  };
+  const rotate = rotation(p.north.deg);
+  const checkLoop = (label: string, expected: P3[], pl?: XNode) => {
+    const actual = kids(pl, 'CartesianPoint').map((cp) => kids(cp, 'Coordinate').map((c) => txt(c) ? Number(txt(c)) : NaN) as P3);
+    requireMatch(label + ' coordinates', actual.length >= 3 && actual.length === expected.length &&
+      actual.every((v, i) => v.length === 3 && rotate(expected[i]).every((x, j) => Math.abs(x - v[j]) <= 1e-8)));
+    return actual;
+  };
+  const planar = (node: XNode) => {
+    const plans = kids(node, 'PlanarGeometry'), loops = kids(plans[0], 'PolyLoop');
+    return plans.length === 1 && loops.length === 1 ? loops[0] : undefined;
+  };
+  const B = p.building;
+  const ids = new Set<string>();
+  const pending = [root];
+  while (pending.length) {
+    const node = pending.pop()!;
+    const id = node.attrs.id;
+    if (id !== undefined) {
+      requireMatch('Unique XML ID ' + id, !!id && !ids.has(id));
+      ids.add(id);
+    }
+    for (const child of node.children) pending.push(child);
+  }
+  requireMatch('gbXML 0.37 metric units', gb?.attrs.xmlns === 'http://www.gbxml.org/schema' && gb.attrs.version === '0.37' && gb.attrs.lengthUnit === 'Meters' &&
+    gb.attrs.areaUnit === 'SquareMeters' && gb.attrs.volumeUnit === 'CubicMeters');
+  requireMatch('Building ' + B.id, kids(root, 'gbXML').length === 1 && kids(gb, 'Campus').length === 1 &&
+    kids(campus, 'Building').length === 1 && bld?.attrs.id === B.id && spaces.length > 0);
+  compare('CADModelAzimuth', 0, number(kid(campus, 'Location'), 'CADModelAzimuth'));
+  compare('Building area', B.spaces.reduce((sum, s) => sum + s.floorArea, 0), number(bld, 'Area'));
+  const levels = index('Storey', kids(bld, 'BuildingStorey'), B.floors.map((f) => storeyId(f.id)));
+  for (const f of B.floors) compare(f.id + ' level', f.elevation, number(levels.get(storeyId(f.id)), 'Level'));
+  const floors = new Map(B.floors.map((f) => [f.id, f]));
+  const rooms = index('Space', spaces, B.spaces.map((s) => s.id));
+  const faces = index('Surface', surfaces, exp.map((s) => s.id));
+  const physical = new Map(exp.map((s) => [s.physicalId, s]));
+  const owners = new Map<string, string[]>();
+  const roomFloor = new Map(B.spaces.map((s) => [s.id, floors.get(s.floorId)!]));
+  for (const s of B.spaces) {
+    const room = rooms.get(s.id);
+    if (!room) continue;
+    requireMatch(s.id + ' storey / conditioning', room.attrs.buildingStoreyIdRef === storeyId(s.floorId) && room.attrs.conditionType === COND[s.conditioning]);
+    compare(s.id + ' area', s.floorArea, number(room, 'Area'));
+    compare(s.id + ' volume', s.shellVolume, number(room, 'Volume'));
+    const shells = kids(room, 'ShellGeometry'), closed = kids(shells[0], 'ClosedShell'), loops = kids(closed[0], 'PolyLoop');
+    requireMatch(s.id + ' shell', shells.length === 1 && shells[0].attrs.id === 'sh-' + s.id && shells[0].attrs.unit === 'Meters' && closed.length === 1 && loops.length === s.surfaces.length);
+    const boundaries = index(s.id + ' boundary', kids(room, 'SpaceBoundary'), s.surfaces.map((x) => physical.get(x.physicalId)!.id), 'surfaceIdRef');
+    let volume = 0, floorArea = 0;
+    const residual = [0, 0, 0];
+    const origin = rotate([s.rings[0][0][0], s.rings[0][0][1], s.z0]);
+    s.surfaces.forEach((x, i) => {
+      const host = physical.get(x.physicalId)!;
+      const id = host.id;
+      requireMatch(x.id + ' owner', x.spaceId === s.id);
+      if (x !== host) {
+        requireMatch(x.id + ' paired with ' + id, x.boundary === 'interior' && x.adjacentSpaceId === host.spaceId &&
+          x.openings.length === host.openings.length && x.openings.every((o) => host.openings.some((other) =>
+            other.id === o.id && other.type === o.type && other.width === o.width && other.height === o.height && other.sill === o.sill)));
+      }
+      owners.set(id, [...(owners.get(id) || []), s.id]);
+      const boundary = boundaries.get(id);
+      if (boundary) checkLoop(x.id + ' boundary', x.vertices, planar(boundary));
+      const v = checkLoop(x.id + ' shell', x.vertices, loops[i]);
+      if (v.length < 3) return;
+      const a = G.polyArea3(v), n = G.newellNormal(v);
+      compare(x.id + ' shell area', x.grossArea, a);
+      if (x.kind === 'floor') floorArea += a;
+      // Divergence theorem in local coordinates. Signed areas cancel on a closed shell.
+      for (let k = 0; k < 3; k++) {
+        residual[k] += n[k] * a;
+        volume += (v[0][k] - origin[k]) * n[k] * a / 3;
+      }
+    });
+    requireMatch(s.id + ' shell closure', Math.hypot(...residual) < 1e-6);
+    compare(s.id + ' shell volume', s.shellVolume, volume);
+    compare(s.id + ' floor polygons', s.floorArea, floorArea);
+  }
+  const openingIds = new Set<string>();
+  for (const s of exp) {
+    const face = faces.get(s.id), floor = roomFloor.get(s.spaceId);
+    if (!face || !floor) continue;
+    const adj = [s.spaceId];
+    if (s.boundary === 'interior') adj.push(s.adjacentSpaceId!);
+    const refs = kids(face, 'AdjacentSpaceId').map((a) => a.attrs.spaceIdRef);
+    const sides = owners.get(s.id) || [];
+    requireMatch(s.id + ' adjacency ' + adj.join('/'), refs.length === adj.length && sides.length === adj.length &&
+      new Set(adj).size === adj.length && adj.every((id) => rooms.has(id) && refs.includes(id) && sides.includes(id)));
+    requireMatch(s.id + ' type', face.attrs.surfaceType === surfaceType(s, floor.belowGrade) && face.attrs.exposedToSun === String(s.boundary === 'exterior'));
+    const v = checkLoop(s.id, s.vertices, planar(face));
+    compare(s.id + ' area', s.grossArea, G.polyArea3(v));
+    if (s.kind === 'wall' && v.length >= 3) {
+      const rect = kid(face, 'RectangularGeometry');
+      const zs = v.map((q) => q[2]);
+      compare(s.id + ' azimuth', s.azimuth, number(rect, 'Azimuth'));
+      compare(s.id + ' tilt', 90, number(rect, 'Tilt'));
+      compare(s.id + ' width', Math.hypot(v[1][0] - v[0][0], v[1][1] - v[0][1]), number(rect, 'Width'));
+      compare(s.id + ' height', Math.max(...zs) - Math.min(...zs), number(rect, 'Height'));
+    }
+    const openings = index(s.id + ' hosted opening', kids(face, 'Opening'), s.openings.map((o) => o.id + '-' + s.id));
+    for (const o of s.openings) {
+      const node = openings.get(o.id + '-' + s.id);
+      if (!node) continue;
+      const label = o.id + ' on ' + s.id;
+      requireMatch(label + ' unique host', !openingIds.has(o.id));
+      openingIds.add(o.id);
+      requireMatch(label + ' type', node.attrs.openingType === openingType(o.type));
+      const poly = checkLoop(label, openingPolygon(s, o, floor.elevation), planar(node));
+      compare(label + ' area', o.area, G.polyArea3(poly));
+      requireMatch(label + ' containment', containsOpening(v, poly));
+    }
+  }
   return { ok: rows.every((r) => r.diff < 1e-4), rows };
+}
+
+// Wall loops start with the bottom edge. Check both jambs and every roof break
+// between them, including intermediate low points on a sloping wall.
+function containsOpening(wall: P3[], opening: P3[]): boolean {
+  if (wall.length < 3 || opening.length !== 4) return false;
+  const [a, b] = wall, dx = b[0] - a[0], dy = b[1] - a[1], width = Math.hypot(dx, dy);
+  const t = (v: P3) => ((v[0] - a[0]) * dx + (v[1] - a[1]) * dy) / width;
+  const left = t(opening[0]), right = t(opening[1]), head = opening[2][2], eps = 1e-7;
+  if (!(left >= -eps && right <= width + eps && right > left && opening[0][2] >= a[2] - eps && head > opening[0][2])) return false;
+  for (let i = 1; i < wall.length; i++) {
+    const u = wall[i], v = wall[(i + 1) % wall.length], x = t(u), y = t(v);
+    if (x <= y || x < left || y > right) continue;
+    for (const q of [Math.max(left, y), Math.min(right, x)]) {
+      if (q >= y && q <= x && head > v[2] + (u[2] - v[2]) * (q - y) / (x - y) + eps) return false;
+    }
+  }
+  return true;
 }
 export type { Space };

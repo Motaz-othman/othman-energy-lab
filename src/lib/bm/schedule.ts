@@ -62,6 +62,7 @@ export function orientation(p: Project, s: Surface): { text: string; az: Q } {
   const vertical = s.kind === 'wall' || (s.kind === 'roof' && s.tilt > 1 && s.tilt < 89);
   if (!vertical) return { text: s.kind === 'floor' ? 'Down' : 'Up', az: q(s.azimuth, 'calculated') };
   // without north evidence plan up is assumed to be north (0°): directions are given and marked assumed
+  if (p.basis.north === 'conflict') return { text: `${cardinal(s.azimuth)} ${s.azimuth.toFixed(0)}°`, az: q(s.azimuth, 'conflict', 'conflicting true north evidence') };
   if (p.basis.north === 'assumed') return { text: `${cardinal(s.azimuth)} ${s.azimuth.toFixed(0)}°`, az: { v: s.azimuth, st: 'assumed', why: 'true north assumed plan up' } };
   return { text: `${cardinal(s.azimuth)} ${s.azimuth.toFixed(0)}°`, az: q(s.azimuth, 'calculated') };
 }
@@ -77,7 +78,7 @@ export function surfaceName(s: Surface, belowGrade: boolean, _adjCond?: Conditio
 // not applicable to the room's loads, so not shown in the room schedule: internal surfaces between two
 // comfort-conditioned rooms (air-conditioned or cooled, either side) and adiabatic surfaces. Partitions to special
 // (freezer, cold room), ventilated, unconditioned or excluded rooms stay. gbXML and Excel keep every surface.
-const COMFORT = (c: Conditioning) => c === 'ac' || c === 'cooling';
+const COMFORT = (c: Conditioning) => c === 'ac' || c === 'heating' || c === 'cooling';
 export function isConditionedInterior(p: Project, s: Surface): boolean {
   if (s.boundary !== 'interior' || !s.adjacentSpaceId) return false;
   const adj = p.building.spaces.find((x) => x.id === s.adjacentSpaceId);
@@ -104,12 +105,14 @@ export function roomQ(p: Project, s: Space) {
   const fl = floorOf(p, s);
   const topWhy = `floor-to-floor height of ${fl.name}`, clearWhy = `clear ceiling height of ${fl.name}`;
   const clear = q(s.clearHeight, s.st.clearHeight, clearWhy);
-  const air = s.top.kind === 'flat' ? q(s.airVolume, derive(s.st.clearHeight), clearWhy) : q(s.airVolume, derive(s.st.top), topWhy);
+  const air = q(s.airVolume, derive(s.st.clearHeight), s.clearBasis);
   const ext = s.surfaces.filter((x) => x.boundary === 'exterior' || x.boundary === 'ground');
   return {
     area: q(s.floorArea, 'calculated'), perimeter: q(s.perimeter, 'calculated'), clearHeight: clear,
     shellHeight: s.top.kind === 'flat' ? q(s.top.z - s.z0, s.st.top, topWhy) : ({ v: null, st: 'calculated' } as Q),
-    airVolume: air, shellVolume: q(s.shellVolume, derive(s.st.top), topWhy),
+    airVolume: air, achBasis: s.achBasis, ceilingType: s.ceiling,
+    enclosedVolume: q(s.enclosedVolume, derive(s.enclosedStatus), 'underside of construction estimated from analytical top'),
+    shellVolume: q(s.shellVolume, derive(s.st.top), topWhy),
     envGross: sumQ(ext.map((x) => surfaceGross(p, x))), envNet: sumQ(ext.map((x) => surfaceNet(p, x))),
     extWall: sumQ(s.surfaces.filter((x) => x.kind === 'wall' && x.boundary === 'exterior').map((x) => surfaceGross(p, x))),
     windows: sumQ(s.surfaces.flatMap((x) => x.openings.filter((o) => o.type === 'window')).map(openingArea)),
@@ -130,7 +133,7 @@ export function roomHeader(p: Project, s: Space) {
 // ---- building ----
 export function buildingSummary(p: Project) {
   const S = p.building.spaces, exp = exportedSurfaces(p);
-  const G = (l: Surface[]) => sumQ(l.map((s) => surfaceGross(p, s))), N = (l: Surface[]) => sumQ(l.map((s) => surfaceNet(p, s)));
+  const gross = (l: Surface[]) => sumQ(l.map((s) => surfaceGross(p, s))), N = (l: Surface[]) => sumQ(l.map((s) => surfaceNet(p, s)));
   const O = (l: Surface[], t: Opening['type']) => sumQ(l.flatMap((s) => s.openings.filter((o) => o.type === t)).map(openingArea));
   const cond = S.filter((s) => isConditioned(s.conditioning));
   const condSt: Status = S.some((s) => s.st.conditioning === 'assumed') ? 'assumed' : 'calculated';
@@ -138,18 +141,32 @@ export function buildingSummary(p: Project) {
   const extW = exp.filter((s) => s.kind === 'wall' && s.boundary === 'exterior');
   const byDir = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].map((d) => {
     const l = extW.filter((s) => cardinal(s.azimuth) === d);
-    const g = G(l), w = O(l, 'window');
+    const g = gross(l), w = O(l, 'window');
     return { dir: d, n: l.length, gross: g, windows: w, doors: O(l, 'door'), passages: O(l, 'passage'), net: N(l), wwr: ratio(w, g) };
   }).filter((d) => d.n > 0);
   // an area whose classification depends on a condition that was not stated is missing, not zero
-  const pending = (pred: (s: Surface) => boolean, why: string): Q[] => (exp.some((s) => s.boundary === 'unresolved' && pred(s)) ? [{ v: null, st: 'missing', why }] : []);
+  const pending = (pred: (s: Surface) => boolean, why: string): Q[] => {
+    if (exp.some(s => s.boundary === 'unresolved' && pred(s))) return [q(0, 'missing', why)];
+    if (p.basis.below === 'missing' && exp.some(s => s.kind === 'floor' && pred(s))) return [q(0, 'missing', 'lower plans unavailable')];
+    if (exp.some(s => s.note?.startsWith('incomplete floor coverage') && pred(s))) return [q(0, 'assumed', 'incomplete floor coverage')];
+    return [];
+  };
   const roofs = exp.filter((s) => s.boundary !== 'unresolved' && surfaceType(s, false) === 'Roof');
   const count = { window: 0, door: 0, passage: 0 }; const seen = new Set<string>();
   for (const s of exp) for (const o of s.openings) { const k = o.source.file + '|' + o.source.entity; if (!seen.has(k)) { seen.add(k); count[o.type]++; } }
-  const extWallGross = G(extW), windows = O(exp, 'window');
+  const extWallGross = gross(extW), windows = O(exp, 'window');
+  const netRoomArea = q(S.reduce((t, s) => t + s.floorArea, 0), 'calculated');
+  const outlines = p.building.floors.map(f => floorOutline(p, f));
+  let footprint = q(0, 'missing', 'incomplete floor outline');
+  if (outlines.every(o => o.polygon)) {
+    try { footprint = q(G.mpArea(G.mpUnion(outlines.map(o => o.polygon!))), derive(...outlines.map(o => o.area.st)), 'estimated wall thickness'); }
+    catch { /* keep the rest of the schedule available */ }
+  }
   return {
     floors: p.building.floors.length, rooms: S.length,
-    grossArea: q(S.reduce((t, s) => t + s.floorArea, 0), 'calculated'),
+    grossArea: netRoomArea, // compatibility with existing consumers labelled "internal room area"
+    netRoomArea, footprint, grossFloorArea: sumQ(outlines.map(o => o.area)),
+    enclosedVolume: sumQ(S.map(s => roomQ(p, s).enclosedVolume)),
     conditionedArea: q(cond.reduce((t, s) => t + s.floorArea, 0), condSt, condWhy),
     conditionedAirVolume: sumQ(cond.map((s) => roomQ(p, s).airVolume)),
     conditionedShellVolume: sumQ(cond.map((s) => roomQ(p, s).shellVolume)),
@@ -157,11 +174,11 @@ export function buildingSummary(p: Project) {
     unconditionedArea: q(S.filter((s) => s.conditioning === 'unconditioned' || s.conditioning === 'ventilated').reduce((t, s) => t + s.floorArea, 0), condSt, condWhy),
     extWallGross, extWallNet: N(extW), windows, wwr: ratio(windows, extWallGross),
     extDoors: O(extW, 'door'), extPassages: O(extW, 'passage'), doors: O(exp, 'door'), passages: O(exp, 'passage'),
-    roof: sumQ([G(roofs), ...pending((s) => s.kind === 'ceiling' || s.kind === 'roof', 'condition above the top floor')]),
-    groundFloor: sumQ([G(exp.filter((s) => s.kind === 'floor' && s.boundary === 'ground')), ...pending((s) => s.kind === 'floor', 'condition below the lowest floor')]),
-    exposedFloor: sumQ([G(exp.filter((s) => s.kind === 'floor' && s.boundary === 'exterior')), ...pending((s) => s.kind === 'floor', 'condition below the lowest floor')]),
-    partitions: G(exp.filter((s) => s.kind === 'wall' && s.boundary !== 'exterior' && s.boundary !== 'ground')),
-    undergroundWalls: G(exp.filter((s) => s.kind === 'wall' && s.boundary === 'ground')),
+    roof: sumQ([gross(roofs), ...pending((s) => s.kind === 'ceiling' || s.kind === 'roof', 'condition above the top floor')]),
+    groundFloor: sumQ([gross(exp.filter((s) => s.kind === 'floor' && s.boundary === 'ground')), ...pending((s) => s.kind === 'floor', 'condition below the lowest floor')]),
+    exposedFloor: sumQ([gross(exp.filter((s) => s.kind === 'floor' && s.boundary === 'exterior')), ...pending((s) => s.kind === 'floor', 'condition below the lowest floor')]),
+    partitions: gross(exp.filter((s) => s.kind === 'wall' && s.boundary !== 'exterior' && s.boundary !== 'ground')),
+    undergroundWalls: gross(exp.filter((s) => s.kind === 'wall' && s.boundary === 'ground')),
     byDir, plan: p.basis.north === 'assumed', count, physicalSurfaces: exp.length, roomSideSurfaces: S.reduce((t, s) => t + s.surfaces.length, 0),
     errors: p.findings.filter((f) => f.severity === 'error').length, warnings: p.findings.filter((f) => f.severity === 'warning').length,
   };
@@ -181,10 +198,17 @@ export function register(p: Project): RegItem[] {
   const flagged = (st: Status) => st === 'assumed' || st === 'missing' || st === 'conflict';
   const b = p.basis;
   if (b.units === 'assumed') out.push({ key: 'units', scope: 'Building', target: 'Project', item: 'Drawing units', value: 'from the drawing extent', st: 'assumed', affects: 'all dimensions', confirmable: true });
+  if (b.north === 'conflict') out.push({ key: 'north', scope: 'Building', target: 'Project', item: 'True north', value: p.north.deg + '°', st: 'conflict', affects: 'orientation of walls and windows', confirmable: false, review: 'Check conflicting north references' });
   if (b.north === 'assumed') out.push({ key: 'north', scope: 'Building', target: 'Project', item: 'True north', value: 'plan up = north (0°)', st: 'assumed', affects: 'orientation of walls and windows in schedules, Excel and gbXML', confirmable: false });
+  if (b.below === 'missing') out.push({ key: 'below', scope: 'Building', target: 'Project', item: 'Below the lowest floor', value: 'Lower plans unavailable', st: 'missing', affects: 'floor exposure', confirmable: false });
   if (b.below === 'assumed') out.push({ key: 'below', scope: 'Building', target: 'Project', item: 'Below the lowest floor', value: BELOW_L.ground, st: 'assumed', affects: 'ground slab / exposed floor', confirmable: true });
   if (b.above === 'assumed') out.push({ key: 'above', scope: 'Building', target: 'Project', item: 'Above the top floor', value: ABOVE_L.exterior, st: 'assumed', affects: 'roof area', confirmable: true });
-  if (b.gaps === 'assumed') out.push({ key: 'gaps', scope: 'Building', target: 'Project', item: 'Undrawn enclosed areas', value: 'Unconditioned', st: 'assumed', affects: 'boundaries of the surfaces facing them', confirmable: true });
+  const incomplete = p.findings.filter(f => f.code === 'floor-coverage');
+  if (incomplete.length) out.push({ key: 'coverage', scope: 'Building', target: 'Project', item: 'Incomplete floor coverage', value: `${incomplete.length} rooms, provisionally unconditioned beyond`, st: 'assumed', affects: 'adjacency and exposure', confirmable: false, review: 'Check missing plans and levels' });
+  const exposure = p.building.spaces.flatMap(s => s.surfaces.filter(x => x.note?.includes('setback (assumed)') || x.note?.includes('overhang (assumed)')));
+  if (exposure.length) out.push({ key: 'exposure', scope: 'Building', target: 'Project', item: 'Setbacks and overhangs', value: `${exposure.reduce((v, x) => v + x.grossArea, 0).toFixed(2)} m² exposed`, st: 'assumed', affects: 'roof and exposed floor areas', confirmable: false, review: 'Verify adjacent plans and sections' });
+  if (p.building.spaces.some(s => s.enclosedStatus === 'assumed')) out.push({ key: 'underside', scope: 'Building', target: 'Project', item: 'Slab or roof underside', value: 'Analytical top where thickness is unknown', st: 'assumed', affects: 'enclosed air volume', confirmable: false });
+  if (b.gaps === 'assumed') out.push({ key: 'gaps', scope: 'Building', target: 'Project', item: 'Undrawn enclosed areas', value: 'Unconditioned', st: 'assumed', affects: 'boundaries of the surfaces facing them', confirmable: false });
   if (b.windowHeight === 'assumed') out.push({ key: 'win', scope: 'Building', target: 'Project', item: 'Window height / sill', value: `${p.settings.windowHeight.toFixed(2)} / ${p.settings.windowSill.toFixed(2)} m`, st: 'assumed', affects: 'window areas, net wall areas', confirmable: true });
   if (b.doorHeight === 'assumed') out.push({ key: 'door', scope: 'Building', target: 'Project', item: 'Door and passage height', value: `${p.settings.doorHeight.toFixed(2)} m`, st: 'assumed', affects: 'door and passage areas, net wall areas', confirmable: true });
   for (const f of p.building.floors) {
@@ -196,15 +220,16 @@ export function register(p: Project): RegItem[] {
   for (const c of ALL_CATEGORIES) {
     const l = S.filter((s) => s.category === c.id); if (!l.length) continue;
     const ca = l.filter((s) => s.st.conditioning === 'assumed');
-    if (ca.length) { const v = [...new Set(ca.map((s) => s.conditioning))]; out.push({ key: 'catc:' + c.id, scope: 'Category', target: c.label, item: 'Conditioning', value: v.map((x) => CONDITIONING_LABEL[x]).join(' / ') + ` (${ca.length} room${ca.length > 1 ? 's' : ''})`, st: 'assumed', affects: 'conditioned area and volume', confirmable: true, review: c.review }); }
-    const ha = l.filter((s) => s.st.clearHeight === 'assumed' && s.clearBasis.startsWith('category'));
-    if (ha.length) out.push({ key: 'cath:' + c.id, scope: 'Category', target: c.label, item: 'Clear height', value: (c.clearHeight === 'floor' ? 'full floor height' : `${c.clearHeight.toFixed(2)} m`) + ` (${ha.length} room${ha.length > 1 ? 's' : ''})`, st: 'assumed', affects: 'air volumes', confirmable: c.clearHeight !== 'floor' });
+    if (ca.length) { const v = [...new Set(ca.map((s) => s.conditioning))]; out.push({ key: 'catc:' + c.id, scope: 'Category', target: c.label, item: 'Conditioning', value: v.map((x) => CONDITIONING_LABEL[x]).join(' / ') + ` (${ca.length} room${ca.length > 1 ? 's' : ''})`, st: 'assumed', affects: 'conditioned area and volume', confirmable: !c.review, review: c.review }); }
+    const ha = l.filter(s => s.st.clearHeight === 'assumed' && s.clearBasis === `category ${c.label}`);
+    if (ha.length) out.push({ key: 'cath:' + c.id, scope: 'Category', target: c.label, item: 'Clear height', value: `${ha[0].clearHeight.toFixed(2)} m (${ha.length} rooms)`, st: 'assumed', affects: 'air volumes', confirmable: !c.review && ha.length === l.filter(s => s.st.clearHeight === 'assumed').length, review: c.review });
   }
   for (const s of S) {
     const nm = spaceLabel(s);
-    if (s.st.clearHeight === 'conflict') out.push({ key: 'rch:' + s.id, scope: 'Room', target: nm, item: 'Clear height', value: `${s.clearHeight.toFixed(2)} m above floor-to-floor`, st: 'conflict', affects: 'air volume', confirmable: false });
-    const rv = (s.review || []).filter((r) => r.startsWith('classification'));
-    if (rv.length) out.push({ key: 'rcat:' + s.id, scope: 'Room', target: nm, item: 'Space category', value: categoryById(s.category).label, st: 'assumed', affects: 'category defaults (conditioning, height)', confirmable: true, review: rv.join('; ').replace('classification: ', '') });
+    if (flagged(s.st.clearHeight) && s.clearBasis !== `category ${categoryById(s.category).label}`)
+      out.push({ key: 'rch:' + s.id, scope: 'Room', target: nm, item: 'Clear height', value: `${s.clearHeight.toFixed(2)} m (${s.clearBasis})`, st: s.st.clearHeight, affects: 'air volume', confirmable: s.st.clearHeight === 'assumed' && !s.review?.length && s.ceiling !== 'not-applicable' });
+    if (s.enclosedStatus === 'conflict') out.push({ key: 'underside:' + s.id, scope: 'Room', target: nm, item: 'Underside outside enclosure', value: s.enclosedVolume.toFixed(2) + ' m³', st: 'conflict', affects: 'enclosed air volume', confirmable: false });
+    if (s.review?.length) out.push({ key: 'rcat:' + s.id, scope: 'Room', target: nm, item: 'Space category review', value: categoryById(s.category).label, st: 'assumed', affects: 'category defaults and enclosure', confirmable: false, review: s.review.join('; ') });
     const oc = s.surfaces.flatMap((x) => x.openings.filter((o) => o.conflict));
     if (oc.length) out.push({ key: 'rop:' + s.id, scope: 'Room', target: nm, item: `Opening height${oc.length > 1 ? 's' : ''}`, value: oc[0].conflict! + (oc.length > 1 ? ` (+${oc.length - 1})` : ''), st: 'conflict', affects: 'opening and net wall areas', confirmable: false });
   }
@@ -215,30 +240,43 @@ export function register(p: Project): RegItem[] {
 export const outstanding = (p: Project): Outstanding[] => register(p).map((r) => ({ key: r.key, st: r.st, item: `${r.scope === 'Building' ? '' : r.target + ': '}${r.item}${r.value ? ' — ' + r.value : ''}`, affects: r.affects }));
 // accepting an assumption records its current value as stated by the engineer
 export function confirmItem(p: Project, a: Answers, key: string): void {
-  const [k, id] = key.split(':');
+  const [k, ...parts] = key.split(':');
+  const id = parts.join(':');
   const f = p.building.floors.find((x) => x.id === id);
-  if (k === 'units') a.unitsConfirmed = true;
-  if (k === 'below') a.below = 'ground';
-  if (k === 'above') a.above = 'exterior';
-  if (k === 'gaps') a.gaps = 'unconditioned';
-  if (k === 'win') a.openings = { ...(a.openings || {}), windowHeight: p.settings.windowHeight, windowSill: p.settings.windowSill };
-  if (k === 'door') a.openings = { ...(a.openings || {}), doorHeight: p.settings.doorHeight };
-  if (k === 'ftf' && f) a.floors[f.id] = { ...(a.floors[f.id] || {}), floorToFloor: +f.floorToFloor.toFixed(3) };
-  if (k === 'el' && f) a.floors[f.id] = { ...(a.floors[f.id] || {}), elevation: +f.elevation.toFixed(3) };
-  if (k === 'catc') { const l = p.building.spaces.filter((s) => s.category === id && s.st.conditioning === 'assumed'); if (l.length) a.categories[id] = l[0].conditioning; }
-  if (k === 'cath') { const c = categoryById(id); if (c.clearHeight !== 'floor') a.catHeight = { ...(a.catHeight || {}), [id]: c.clearHeight }; }
-  if (k === 'rcat') { const s = p.building.spaces.find((x) => x.id === id); if (s) a.spaces[id] = { ...(a.spaces[id] || {}), category: s.category }; }
+  if (k === 'units' && p.basis.units === 'assumed') a.unitsConfirmed = true;
+  if (k === 'below' && p.basis.below === 'assumed') a.below = 'ground';
+  if (k === 'above' && p.basis.above === 'assumed') a.above = 'exterior';
+
+  if (k === 'win' && p.basis.windowHeight === 'assumed') a.openings = { ...(a.openings || {}), windowHeight: p.settings.windowHeight, windowSill: a.openings?.windowSill ?? p.settings.windowSill };
+  if (k === 'door' && p.basis.doorHeight === 'assumed') a.openings = { ...(a.openings || {}), doorHeight: p.settings.doorHeight };
+  if (k === 'ftf' && f?.st.floorToFloor === 'assumed') a.floors[f.id] = { ...(a.floors[f.id] || {}), floorToFloor: +f.floorToFloor.toFixed(3) };
+  if (k === 'el' && f?.st.elevation === 'assumed' && f.index === 0) a.floors[f.id] = { ...(a.floors[f.id] || {}), elevation: +f.elevation.toFixed(3) };
+  if (k === 'catc' && !categoryById(id).review) { const l = p.building.spaces.filter((s) => s.category === id && s.st.conditioning === 'assumed'); if (l.length) a.categories[id] = l[0].conditioning; }
+  if (k === 'cath') {
+    const c = categoryById(id);
+    const rooms = p.building.spaces.filter(s => s.category === id && s.st.clearHeight === 'assumed');
+    if (!c.review && c.clearHeight !== 'floor' && rooms.length && rooms.every(s => s.clearBasis === `category ${c.label}`))
+      a.catHeight = { ...a.catHeight, [id]: c.clearHeight };
+  }
+  if (k === 'rch') {
+    const s = p.building.spaces.find(x => x.id === id);
+    if (s?.st.clearHeight === 'assumed' && !s.review?.length && s.ceiling !== 'not-applicable')
+      a.spaces[id] = { ...a.spaces[id], clearHeight: s.clearHeight };
+  }
 }
 
 // ---- floor and building schedules ----
-// Gross floor area: the outline of the floor (rooms, partitions and walls, holes filled). Where walls are drawn it is
+// Gross floor area: the outline of the floor (rooms, partitions and walls, open holes retained). Where walls are drawn it is
 // measured to their outer face; where only rooms are drawn, partitions up to 2 × 0.15 m are closed and external walls
 // are taken as 0.15 m thick (assumed). Summed room areas are reported separately.
 export function grossFloorArea(p: Project, f: Floor): Q {
+  return floorOutline(p, f).area;
+}
+function floorOutline(p: Project, f: Floor): { area: Q; polygon?: G.MP } {
   const rooms = p.building.spaces.filter((s) => s.floorId === f.id);
-  if (!rooms.length) return q(0, 'calculated');
+  if (!rooms.length) return { area: q(0, 'missing', 'no rooms on level') };
   const arch = p.architecture?.find((a) => a.floorKey === f.id);
-  const polys: G.MP[] = rooms.map((s) => G.mpFromRings([s.rings[0]]));
+  const polys: G.MP[] = rooms.map((s) => G.mpFromRings(s.rings));
   let st: Status = 'calculated', why: string | undefined;
   if (arch && arch.bodies.length) for (const b of arch.bodies) polys.push(G.mpFromRings([b.ring]));
   else {
@@ -247,9 +285,8 @@ export function grossFloorArea(p: Project, f: Floor): Q {
   }
   try {
     const u = G.mpUnion(polys);
-    const area = G.mpRings(u).reduce((t, rs) => t + Math.abs(G.signedArea(rs[0])), 0);
-    return q(area, st, why);
-  } catch { return { v: null, st: 'missing', why: 'floor outline could not be formed' }; }
+    return { polygon: u, area: q(G.mpArea(u), st, why) };
+  } catch { return { area: q(0, 'missing', 'floor outline could not be formed') }; }
 }
 export function floorSummary(p: Project, f: Floor, exp = exportedSurfaces(p)) {
   const S = p.building.spaces.filter((s) => s.floorId === f.id), ids = new Set(S.map((s) => s.id));
@@ -269,7 +306,7 @@ export function floorSummary(p: Project, f: Floor, exp = exportedSurfaces(p)) {
     doors: sumQ(extW.flatMap((x) => x.openings.filter((o) => o.type === 'door')).map(openingArea)),
     passages: sumQ(extW.flatMap((x) => x.openings.filter((o) => o.type === 'passage')).map(openingArea)),
     roof: sumQ(mine.filter((x) => x.boundary !== 'unresolved' && surfaceType(x, false) === 'Roof').map((x) => surfaceGross(p, x))),
-    ground: sumQ(mine.filter((x) => x.kind === 'floor' && x.boundary === 'ground').map((x) => surfaceGross(p, x))),
+    ground: f.index === 0 && p.basis.below === 'missing' ? q(0, 'missing', 'lower plans unavailable') : sumQ(mine.filter((x) => x.kind === 'floor' && x.boundary === 'ground').map((x) => surfaceGross(p, x))),
     findings: p.findings.filter((x) => x.severity !== 'info' && x.spaceIds?.some((i) => ids.has(i))).length,
   };
 }

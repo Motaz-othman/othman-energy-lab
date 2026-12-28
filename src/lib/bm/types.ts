@@ -22,12 +22,12 @@ export const PROVISIONAL_FTF = 3.0;
 
 export interface SourceRef { file: string; entity: string; layer?: string; note?: string }
 
-export type Conditioning = 'ac' | 'cooling' | 'special' | 'ventilated' | 'unconditioned' | 'excluded';
+export type Conditioning = 'ac' | 'heating' | 'cooling' | 'special' | 'ventilated' | 'unconditioned' | 'excluded';
 export const CONDITIONING_LABEL: Record<Conditioning, string> = {
-  ac: 'Air-conditioned', cooling: 'Dedicated cooling', special: 'Special conditioning', ventilated: 'Ventilation only', unconditioned: 'Unconditioned', excluded: 'Excluded',
+  ac: 'Air-conditioned', heating: 'Heating only', cooling: 'Dedicated cooling', special: 'Special conditioning', ventilated: 'Ventilation only', unconditioned: 'Unconditioned', excluded: 'Excluded',
 };
-export const CONDITIONING_SHORT: Record<Conditioning, string> = { ac: 'AC', cooling: 'DC', special: 'SP', ventilated: 'V', unconditioned: 'UC', excluded: 'EX' };
-export const isConditioned = (c: Conditioning) => c === 'ac' || c === 'cooling' || c === 'special';
+export const CONDITIONING_SHORT: Record<Conditioning, string> = { ac: 'AC', heating: 'HT', cooling: 'DC', special: 'SP', ventilated: 'V', unconditioned: 'UC', excluded: 'EX' };
+export const isConditioned = (c: Conditioning) => c === 'ac' || c === 'heating' || c === 'cooling' || c === 'special';
 
 // Ceiling/top of an analytical space: flat at z, or one plane z = a + b·x + c·y (mono-pitch sloped roof).
 export type Top = { kind: 'flat'; z: number } | { kind: 'plane'; a: number; b: number; c: number };
@@ -87,7 +87,11 @@ export interface Space {
   clearHeight: number;  // floor to finished ceiling (air volume)
   floorArea: number;    // net internal area of the room polygon
   shellVolume: number;  // analytical volume (floor to top)
-  airVolume: number;    // floor area × clear height (flat) or shell volume when the top is the ceiling
+  airVolume: number;    // clear room volume used for ACH
+  enclosedVolume: number; // air to the underside of construction, including any plenum
+  enclosedStatus: Status;
+  ceiling: 'suspended' | 'not-applicable' | 'unknown';
+  achBasis: 'clear' | 'enclosed';
   perimeter: number;
   surfaces: Surface[];
   shaftGroup?: string;  // vertical shaft continuity across floors
@@ -109,6 +113,7 @@ export interface Floor {
   heightSource: { elevation: string; floorToFloor: string; ceilingHeight: string };
   st: { elevation: Status; floorToFloor: Status; ceilingHeight: Status };
   sourceFile: string;
+  missingAbove?: boolean;
 }
 
 export interface Building { id: string; name: string; floors: Floor[]; spaces: Space[] }
@@ -116,7 +121,7 @@ export interface Building { id: string; name: string; floors: Floor[]; spaces: S
 export type Severity = 'error' | 'warning' | 'info';
 export interface Finding {
   id: string; severity: Severity; code: string; message: string;
-  spaceIds?: string[]; surfaceIds?: string[]; source?: SourceRef; resolved?: 'auto' | 'user';
+  floorKeys?: string[]; spaceIds?: string[]; surfaceIds?: string[]; source?: SourceRef; resolved?: 'auto' | 'user';
   roomRef?: string;      // importer finding about one detected room (raw room entity), attached to its space by the engine
 }
 
@@ -171,6 +176,9 @@ export interface RawRoom {
   ref: SourceRef; floorKey: string; ring: P2[]; holes?: P2[][];
   number?: string; name?: string; labelRef?: SourceRef;
   z0?: number; top?: Top; clearHeight?: number;
+  suspendedCeiling?: boolean;
+  undersideHeight?: number; // above the room floor, excluding solid slab or roof
+  conditioning?: Conditioning;
   hint?: string; // importer note (e.g. "approximated from mesh")
   labels?: RoomLabel[];  // texts found inside a detected room (names and size tags), used again after corrections
   nominal?: { area: number; text: string; ref: string };  // stated size tag (e.g. 16'-0" x 12'-0")

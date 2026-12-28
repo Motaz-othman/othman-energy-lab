@@ -1,6 +1,6 @@
 // Coordinates several drawings into one building: floors from plan file names (or IFC storeys / gbXML levels),
 // elevations from level marks found in sections and elevations, and a plan alignment check between floors.
-import type { RawImport, RawFloor, LevelMark } from './types';
+import type { RawImport, RawFloor, LevelMark, Conditioning } from './types';
 import { mpFromRings, mpIntersect, mpArea, mpUnion, ringsArea } from './geom';
 
 const ORD = ['ground', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
@@ -24,17 +24,20 @@ export const floorName = (o: number, fallback: string) =>
   o === 0 ? 'Ground floor' : o === 1000 ? 'Roof' : o < 0 ? (o === -0.5 ? 'Lower ground floor' : `Basement ${-o}`) : o === 0.5 ? 'Mezzanine' : o === 0.25 ? 'Upper ground floor'
     : Number.isInteger(o) && o < ORD.length ? ORD[o][0].toUpperCase() + ORD[o].slice(1) + ' floor' : Number.isInteger(o) ? `Level ${o}` : fallback;
 
-export interface Coordinated extends RawImport { notes: string[] }
+export interface Coordinated extends RawImport { notes: string[]; createdAt?: string }
 
-export function coordinate(parts: RawImport[]): Coordinated {
-  const out: Coordinated = { floors: [], rooms: [], openings: [], levelMarks: [], findings: [], drawing: [], sources: [], notes: [] };
+export function coordinate(parts: (RawImport & { conditions?: Record<string, Conditioning> })[]): Coordinated {
+  const out: Coordinated = { createdAt: new Date().toISOString(), floors: [], rooms: [], openings: [], levelMarks: [], findings: [], drawing: [], sources: [], notes: [] };
   for (const p of parts) {
-    out.floors.push(...p.floors); out.rooms.push(...p.rooms); out.openings.push(...p.openings); out.levelMarks.push(...p.levelMarks);
+    out.floors.push(...p.floors.map(f => ({ ...f, src: { ...f.src } })));
+    // Source entity IDs are local to a file.
+    for (const r of p.rooms) out.rooms.push(p.conditions?.[r.ref.entity] ? { ...r, conditioning: p.conditions[r.ref.entity] } : r);
+    out.openings.push(...p.openings); out.levelMarks.push(...p.levelMarks);
     out.findings.push(...p.findings); out.drawing.push(...p.drawing); out.sources.push(...p.sources);
     if (p.arch) (out.arch ||= []).push(...p.arch);
     if (p.maxWallHint) out.maxWallHint = Math.max(out.maxWallHint || 0, p.maxWallHint);
     if (p.north && !out.north) out.north = p.north;
-    else if (p.north && out.north && Math.abs(p.north.deg - out.north.deg) > 0.5)
+    else if (p.north && out.north && Math.abs(((p.north.deg - out.north.deg) % 360 + 540) % 360 - 180) > 0.5)
       out.findings.push({ severity: 'warning', code: 'north-conflict', message: `North differs between ${out.north.ref.file} (${out.north.deg.toFixed(1)}°) and ${p.north.ref.file} (${p.north.deg.toFixed(1)}°). The first is used.`, source: p.north.ref });
   }
   // floors that came from plans (DXF): key = file; order from the file name
@@ -46,6 +49,10 @@ export function coordinate(parts: RawImport[]): Coordinated {
   }
   // plans without a floor name: order by upload sequence after the named ones (stated, not hidden)
   const unnamed = out.floors.filter((f) => f.order === undefined);
+  if (unnamed.length === out.floors.length && unnamed.every(f => f.elevation !== undefined)) {
+    unnamed.sort((a, b) => a.elevation! - b.elevation!).forEach((f, i) => { f.order = i; });
+    unnamed.length = 0;
+  }
   if (unnamed.length) {
     const base = Math.max(-1, ...out.floors.filter((f) => f.order !== undefined && f.order < 1000).map((f) => f.order!));
     unnamed.forEach((f, i) => { f.order = base + 1 + i; });
@@ -63,10 +70,10 @@ export function coordinate(parts: RawImport[]): Coordinated {
   for (let i = 1; i < out.floors.length; i++) {
     const A = out.rooms.filter((r) => r.floorKey === out.floors[i - 1].key), B = out.rooms.filter((r) => r.floorKey === out.floors[i].key);
     if (!A.length || !B.length) continue;
-    const ua = mpUnion(A.map((r) => mpFromRings([r.ring]))), ub = mpUnion(B.map((r) => mpFromRings([r.ring])));
-    const ov = mpArea(mpIntersect(ua, ub)), small = Math.min(...[A, B].map((L) => L.reduce((s, r) => s + ringsArea([r.ring]), 0)));
+    const ua = mpUnion(A.map((r) => mpFromRings([r.ring, ...(r.holes || [])]))), ub = mpUnion(B.map((r) => mpFromRings([r.ring, ...(r.holes || [])])));
+    const ov = mpArea(mpIntersect(ua, ub)), small = Math.min(...[A, B].map((L) => L.reduce((s, r) => s + ringsArea([r.ring, ...(r.holes || [])]), 0)));
     if (ov < 0.2 * small && !(out.floors[i].order === 1000 && ov > 0))
-      out.findings.push({ severity: 'error', code: 'plans-not-aligned', message: `${out.floors[i - 1].name} and ${out.floors[i].name} overlap by ${ov.toFixed(1)} m² only. The plans do not share a common origin; align them in CAD before export.` });
+      out.findings.push({ severity: 'warning', code: 'plans-not-aligned', floorKeys: [out.floors[i - 1].key, out.floors[i].key], message: `${out.floors[i - 1].name} and ${out.floors[i].name} overlap by ${ov.toFixed(1)} m² only. Check plan alignment before relying on exposure.` });
   }
   return out;
 }
@@ -81,14 +88,16 @@ function applyLevelMarks(floors: RawFloor[], marks: LevelMark[], notes: string[]
     if (!prev) byOrder.set(o, m);
   }
   for (const f of floors) {
-    if (f.elevation !== undefined || f.order === undefined) continue;
+    if (f.order === undefined) continue;
     const m = byOrder.get(f.order);
-    if (m) { f.elevation = m.elevation; f.src.elevation = `${m.ref.file}: "${m.ref.note}"`; }
+    if (m && f.elevation !== undefined && Math.abs(f.elevation - m.elevation) > 0.01)
+      notes.push(`${f.name} elevation ${f.elevation} m differs from ${m.elevation} m in ${m.ref.file}. Check both sources.`);
+    if (m && f.elevation === undefined) { f.elevation = m.elevation; f.src.elevation = `${m.ref.file}: "${m.ref.note}"`; }
   }
-  // the level above the top plan (roof level) gives the top floor-to-floor height
-  const top = floors[floors.length - 1];
-  if (top && top.floorToFloor === undefined && top.elevation !== undefined) {
-    const above = [...byOrder.entries()].filter(([o, m]) => o > (top.order ?? 0) && m.elevation > top.elevation!).sort((a, b) => a[1].elevation - b[1].elevation)[0];
+  // Section marks can still give the immediate storey height when a plan is absent.
+  for (const [i, top] of floors.entries()) {
+    if (top.floorToFloor !== undefined || top.elevation === undefined || top.order === undefined) continue;
+    const above = [...byOrder.entries()].filter(([o, m]) => o > top.order! && o <= (floors[i + 1]?.order ?? Infinity) && (o <= top.order! + 1 || o === 1000) && m.elevation > top.elevation!).sort((a, b) => a[1].elevation - b[1].elevation)[0];
     if (above) { top.floorToFloor = above[1].elevation - top.elevation; top.src.floorToFloor = `${above[1].ref.file}: "${above[1].ref.note}"`; }
   }
 }

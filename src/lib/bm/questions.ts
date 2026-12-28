@@ -37,10 +37,10 @@ export function categoryRows(c: Coordinated & { conditions?: Record<string, Cond
     rows.set(cat.id, row);
   }
   // conditions stated in the model file (gbXML conditionType): majority per category becomes the proposal
-  if (c.conditions) {
+  if (c.conditions || c.rooms.some(r => r.conditioning)) {
     const votes = new Map<string, Map<Conditioning, number>>();
     for (const r of c.rooms) {
-      const v = c.conditions[r.ref.entity]; if (!v) continue;
+      const v = r.conditioning ?? c.conditions?.[r.ref.entity]; if (!v) continue;
       const id = classifyName(r.name || r.number || '').id;
       const m = votes.get(id) || new Map(); m.set(v, (m.get(v) || 0) + 1); votes.set(id, m);
     }

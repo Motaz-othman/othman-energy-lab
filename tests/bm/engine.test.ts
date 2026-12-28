@@ -72,13 +72,13 @@ describe('multi-floor building with shafts', () => {
     expect(f.map((x) => x.elevation)).toEqual([0, 4, 7.6]);
     expect(f.map((x) => +x.floorToFloor.toFixed(6))).toEqual([4, 3.6, 3.6]);
   });
-  it('shafts are excluded and continuous', () => {
+  it('shafts are unconditioned and continuous', () => {
     const lifts = p.building.spaces.filter((s) => s.category === 'lift');
     expect(lifts.length).toBe(3);
     expect(new Set(lifts.map((s) => s.shaftGroup)).size).toBe(1);
-    expect(lifts.every((s) => s.conditioning === 'excluded')).toBe(true);
+    expect(lifts.every((s) => s.conditioning === 'unconditioned')).toBe(true);
     const riser = p.building.spaces.filter((s) => s.category === 'shaft');
-    expect(riser.length).toBe(3);
+    expect(riser.length).toBe(3); expect(riser.every(s=>s.conditioning==='unconditioned')).toBe(true);
   });
   it('office walls next to the shafts are partitions, not exterior', () => {
     const o = sp(p, '101');

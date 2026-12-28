@@ -37,7 +37,8 @@ describe('space classification', () => {
   });
   it('ambiguous or weak evidence is flagged, not hidden', () => {
     expect(classifySpace('HALL').review).toMatch(/weak/);
-    expect(classifySpace('STORE / OFFICE').review).toMatch(/also matches/);
+    expect(classifySpace('STORE / OFFICE').cat.id).toBe('other');
+    expect(classifySpace('STORE / OFFICE').review).toMatch(/storage, office/);
     expect(classifySpace('BEDROOM 3').review).toBeUndefined();
   });
 });
@@ -145,23 +146,27 @@ describe('confirming assumptions', () => {
     const a = emptyAnswers();
     for (const r of register(p).filter((x) => x.confirmable)) confirmItem(p, a, r.key);
     const p2 = buildProject(c, a);
-    expect(register(p2).filter((x) => x.st === 'assumed').map((x) => x.key)).toEqual(['north']);
-    expect(register(p2).map((x) => x.key)).toEqual(['north']);
+    const manual = register(p).filter(x=>!x.confirmable).map(x=>x.key);
+    expect(manual).toEqual(expect.arrayContaining(['north','underside','catc:kitchen']));
+    expect(register(p2).map(x=>x.key)).toEqual(manual);
     expect(requirements(p2, 'gbxml').ready).toBe(true);
     // the values did not change, only their status
     expect(buildingSummary(p2).extWallGross.v).toBeCloseTo(buildingSummary(p).extWallGross.v!, 9);
-    expect(buildingSummary(p2).conditionedArea.st).toBe('calculated');
+    expect(buildingSummary(p2).conditionedArea.st).toBe('assumed');
     a.north = 0;
     const p3 = buildProject(c, a);
     expect(requirements(p3, 'gbxml').ready).toBe(true);
-    expect(register(p3).map((x) => x.key)).toEqual([]);
+    expect(register(p3).map(x=>x.key)).toEqual(manual.filter(k=>k!=='north'));
     expect(verifyRoundTrip(p3, exportGbxml(p3).xml).ok).toBe(true);
   });
 });
 
 describe('internal surfaces between conditioned rooms', () => {
   it('are flagged only when both sides are air-conditioned or cooled', () => {
-    const p = buildProject(c, emptyAnswers());
+    // Isolate the partition rule from changes to the default category of a mixed-use room.
+    const conditioned=emptyAnswers();
+    for(const room of buildProject(c,conditioned).building.spaces) conditioned.spaces[room.id]={ conditioning:'ac' };
+    const p = buildProject(c, conditioned);
     const S = p.building.spaces, by = (id: string) => S.find((x) => x.id === id)!;
     const comfort = (x: string) => x === 'ac' || x === 'cooling';
     let flagged = 0;
@@ -173,7 +178,7 @@ describe('internal surfaces between conditioned rooms', () => {
     }
     expect(flagged).toBeGreaterThan(0);
     // a special (process) neighbour keeps the partition listed
-    const a = emptyAnswers(); const t = S.find((s) => s.surfaces.some((x) => notApplicable(p, x)))!;
+    const a = clone(conditioned); const t = S.find((s) => s.surfaces.some((x) => notApplicable(p, x)))!;
     const w = t.surfaces.find((x) => notApplicable(p, x))!;
     a.spaces[w.adjacentSpaceId!] = { conditioning: 'special' } as any;
     const p2 = buildProject(c, a);
