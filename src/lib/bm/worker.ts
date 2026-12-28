@@ -20,20 +20,33 @@ async function ifcLib() {
 
 import { FILE_LIMIT_BYTES, DWG_LIMIT_BYTES, MAX_FILES } from './limits';
 const LIMIT = { files: MAX_FILES, bytes: FILE_LIMIT_BYTES };
+// One drawing at a time: each file is read from disk only when its turn comes and its bytes are dropped after extraction,
+// so peak memory is one drawing, not the whole set. 'cancel' stops before the next drawing; drawings already read are kept.
+const cancelled = new Set<number>();
+const sizeOf = (f: { buf?: ArrayBuffer; file?: Blob }) => (f.buf ? f.buf.byteLength : f.file?.size || 0);
 
 self.onmessage = async (ev: MessageEvent) => {
   const { id, type } = ev.data;
+  if (type === 'cancel') { cancelled.add(ev.data.target); return; }
   try {
     if (type === 'import') {
-      const files: { name: string; buf: ArrayBuffer }[] = ev.data.files;
+      const files: { name: string; buf?: ArrayBuffer; file?: Blob }[] = ev.data.files;
       if (files.length > LIMIT.files) throw new Error(`At most ${LIMIT.files} files per building.`);
-      if (files.reduce((s, f) => s + f.buf.byteLength, 0) > LIMIT.bytes) throw new Error(`Files exceed ${FILE_LIMIT_BYTES / 1e6} MB in total.`);
+      if (files.reduce((s, f) => s + sizeOf(f), 0) > LIMIT.bytes) throw new Error(`Files exceed ${FILE_LIMIT_BYTES / 1e6} MB in total.`);
       const parts: RawImport[] = [];
       const conditions: Record<string, string> = {};
       const errors: string[] = [];
-      for (const f of files) {
-        const ext = f.name.toLowerCase().split('.').pop();
+      const stats: { file: string; bytes: number; readMs: number; parseMs: number; ok: boolean }[] = [];
+      const skipped: string[] = [];
+      for (let k = 0; k < files.length; k++) {
+        const src = files[k];
+        if (cancelled.has(id)) { skipped.push(src.name); continue; }
+        (self as any).postMessage({ id, progress: { index: k, total: files.length, file: src.name, bytes: sizeOf(src) } });
+        const ext = src.name.toLowerCase().split('.').pop();
+        const t0 = performance.now(); let t1 = t0, ok = false;
         try {
+          const f = { name: src.name, buf: src.buf || (await src.file!.arrayBuffer()) };
+          t1 = performance.now();
           if (ext === 'dxf') { parts.push(readDxf(new Uint8Array(f.buf), f.name, f.name, { arcTol: DEFAULT_SETTINGS.arcTol, bytes: f.buf.byteLength, scale: ev.data.scales?.[f.name] })); }
           else if (ext === 'dwg') {
             const v = dwgVersion(f.buf);
@@ -46,11 +59,15 @@ self.onmessage = async (ev: MessageEvent) => {
           }
           else if (ext === 'xml' || ext === 'gbxml') { const r = readGbxml(new TextDecoder('utf-8').decode(f.buf), f.name, f.buf.byteLength); Object.assign(conditions, r.conditions); parts.push(r); }
           else if (ext === 'ifc') { await ifcLib(); parts.push(readIfc(W, ifcApi, new Uint8Array(f.buf), f.name)); }
-          else errors.push(`${f.name}: not read. Supported: DXF, DWG (AutoCAD 2018 format), IFC, gbXML (.xml).`);
-        } catch (e: any) { errors.push(e instanceof RangeError || /out of memory|allocation failed|Array buffer allocation/i.test(e?.message || '') ? `${f.name}: the browser ran out of memory reading this file. Close other tabs and try again, or split the drawing (one floor per file).` : e?.message || String(e)); }
+          else { errors.push(`${f.name}: not read. Supported: DXF, DWG (AutoCAD 2018 format), IFC, gbXML (.xml).`); continue; }
+          ok = true;
+        } catch (e: any) { errors.push(e instanceof RangeError || /out of memory|allocation failed|Array buffer allocation/i.test(e?.message || '') ? `${src.name}: the browser ran out of memory reading this file. Close other tabs and try again, or split the drawing (one floor per file).` : e?.message || String(e)); }
+        finally { stats.push({ file: src.name, bytes: sizeOf(src), readMs: Math.round(t1 - t0), parseMs: Math.round(performance.now() - t1), ok }); src.buf = undefined; }
       }
+      if (skipped.length) errors.push(`Stopped before ${skipped.join(', ')}: not read. Add them again to continue; the drawings already read are kept.`);
+      cancelled.delete(id);
       const c: Coordinated & { conditions?: Record<string, string>; errors?: string[] } = coordinate(parts);
-      c.conditions = conditions; c.errors = errors;
+      c.conditions = conditions; c.errors = errors; (c as any).stats = stats; (c as any).skipped = skipped;
       (self as any).postMessage({ id, ok: true, coordinated: c });
     } else if (type === 'build') {
       const project = buildProject(ev.data.coordinated, ev.data.answers, ev.data.settings || DEFAULT_SETTINGS, ev.data.name);

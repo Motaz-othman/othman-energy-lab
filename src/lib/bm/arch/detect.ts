@@ -553,10 +553,13 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
   const holeList: { ring: P2[]; area: number; poly: number }[] = [];
   polys.forEach((rs, pi) => rs.slice(1).forEach((h) => holeList.push({ ring: G.cleanRing(h, 1e-4), area: Math.abs(G.signedArea(h)), poly: pi })));
   const islandsOf = holeList.map(() => [] as number[]);
+  // bounding boxes only skip points that cannot be inside (same result, without testing every pair on large floors)
+  const inBB = (q: P2, b: number[]) => q[0] >= b[0] - 1e-9 && q[0] <= b[2] + 1e-9 && q[1] >= b[1] - 1e-9 && q[1] <= b[3] + 1e-9;
+  const holeBB = holeList.map((h) => bbox(h.ring));
   polys.forEach((rs, pi) => {
     const p0 = rs[0][0];
     let best = -1, ba = Infinity;
-    holeList.forEach((h, hi) => { if (h.poly !== pi && h.area < ba && G.pointInRing(p0, h.ring)) { best = hi; ba = h.area; } });
+    holeList.forEach((h, hi) => { if (h.poly !== pi && h.area < ba && inBB(p0, holeBB[hi]) && G.pointInRing(p0, h.ring)) { best = hi; ba = h.area; } });
     if (best >= 0) islandsOf[best].push(pi);
   });
   const rooms: ArchRoom[] = [];
@@ -567,7 +570,7 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     const isl = islandsOf[hi].map((pi) => polys[pi]);
     const holes = isl.filter((rs) => Math.abs(G.signedArea(rs[0])) >= 2).map((rs) => G.cleanRing(rs[0], 1e-4, false));
     const columns = isl.filter((rs) => Math.abs(G.signedArea(rs[0])) < 2).map((rs) => rs[0]);
-    const inRoom = (p: P2) => G.pointInRing(p, h.ring) && !holes.some((x) => G.pointInRing(p, x));
+    const inRoom = (p: P2) => inBB(p, holeBB[hi]) && G.pointInRing(p, h.ring) && !holes.some((x) => G.pointInRing(p, x));
     let named = labelText.filter((t) => inRoom(t.at) && isName(t));
     if (!named.length && nameLayerExists) named = labelText.filter((t) => inRoom(t.at) && fallbackName(t));
     // an unlabelled sliver (wall cavity, small duct space between walls) is not a room
@@ -658,11 +661,14 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
   function roomTags(): RoomLabel[] {
     const NUMLINE = /^(?:[A-Z]{0,3}[-.]?)?\d{1,4}(?:[-.]\d{1,3})?[A-Z]?$/i;
     const out: RoomLabel[] = [];
+    const seen = new Map<string, P2[]>();
     for (const t of P.texts) {
       if (!t.text || (nameLayerExists ? !NAME_LAYER.test(t.layer) : role(t.layer) === 'annotation' && !/text|txt|note/i.test(t.layer)) || /dim|axis|grid|level/i.test(t.layer)) continue;
       const first = t.text.split(/\r?\n|\\P/)[0].trim();
       if (!NUMLINE.test(first) || /^\d{1,2}$/.test(first)) continue;
-      if (out.some((x) => x.text === first && G.dist(x.at, t.at) < 1.5)) continue;
+      const same = seen.get(first);
+      if (same?.some((a) => G.dist(a, t.at) < 1.5)) continue;
+      if (same) same.push(t.at); else seen.set(first, [t.at]);
       out.push({ text: first, at: t.at, ref: t.ref, kind: 'name' });
     }
     if (nameLayerExists) return out;

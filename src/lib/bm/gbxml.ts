@@ -63,6 +63,7 @@ export function exportGbxml(p: Project): GbxmlResult {
   L.push(`      <Area>${f6(totalArea)}</Area>`);
   for (const f of B.floors) L.push(`      <BuildingStorey id="${esc('L-' + f.id.replace(/[^A-Za-z0-9_.-]/g, '_'))}"><Name>${esc(f.name)}</Name><Level>${f6(f.elevation)}</Level></BuildingStorey>`);
   const exp = exportedSurfaces(p);
+  const expBy = new Map<string, Surface>(); for (const e of exp) if (!expBy.has(e.physicalId)) expBy.set(e.physicalId, e);
   for (const s of B.spaces) {
     const f = floors.get(s.floorId)!;
     L.push(`      <Space id="${esc(s.id)}" conditionType="${COND[s.conditioning]}" buildingStoreyIdRef="${esc('L-' + f.id.replace(/[^A-Za-z0-9_.-]/g, '_'))}">`);
@@ -74,7 +75,7 @@ export function exportGbxml(p: Project): GbxmlResult {
     for (const x of s.surfaces) L.push(loop(x.vertices, '          '));
     L.push('        </ClosedShell></ShellGeometry>');
     for (const x of s.surfaces) {
-      const ex = exp.find((e) => e.physicalId === x.physicalId);
+      const ex = expBy.get(x.physicalId);
       if (ex) L.push(`        <SpaceBoundary isSecondLevelBoundary="false" surfaceIdRef="${esc(ex.id)}"><PlanarGeometry>\n${loop(x.vertices, '          ')}\n        </PlanarGeometry></SpaceBoundary>`);
     }
     L.push('      </Space>');

@@ -29,14 +29,23 @@ function download(name, data, type) {
 }
 function useWorker() {
   const ref = useRef(null), pending = useRef(new Map()), seq = useRef(0);
-  useEffect(() => {
+  const start = () => {
     const w = new Worker(new URL('../../lib/bm/worker.ts', import.meta.url), { type: 'module' });
-    w.onmessage = (e) => { const p = pending.current.get(e.data.id); if (!p) return; pending.current.delete(e.data.id); e.data.ok ? p.res(e.data) : p.rej(new Error(e.data.error)); };
+    w.onmessage = (e) => {
+      const p = pending.current.get(e.data.id); if (!p) return;
+      if (e.data.progress) { p.onProgress?.(e.data.progress); return; }
+      pending.current.delete(e.data.id); e.data.ok ? p.res(e.data) : p.rej(new Error(e.data.error));
+    };
     w.onerror = (e) => { for (const [, p] of pending.current) p.rej(new Error(e.message || 'Worker error')); pending.current.clear(); };
     ref.current = w;
-    return () => w.terminate();
-  }, []);
-  return (msg, transfer) => new Promise((res, rej) => { const id = ++seq.current; pending.current.set(id, { res, rej }); ref.current.postMessage({ ...msg, id }, transfer || []); });
+  };
+  useEffect(() => { start(); return () => ref.current?.terminate(); }, []);
+  const call = (msg, transfer, onProgress) => new Promise((res, rej) => { const id = ++seq.current; pending.current.set(id, { res, rej, onProgress }); ref.current.postMessage({ ...msg, id }, transfer || []); });
+  // stop before the next drawing (drawings already read are kept)
+  call.cancel = () => { for (const id of pending.current.keys()) ref.current.postMessage({ type: 'cancel', target: id }); };
+  // stop now: the worker is replaced; the current import is abandoned
+  call.stopNow = () => { ref.current?.terminate(); for (const [, p] of pending.current) p.rej(new Error('Reading stopped. Nothing from this import was kept; add the drawings again, a few at a time if one is very large.')); pending.current.clear(); start(); };
+  return call;
 }
 
 export default function BuildingModelApp() {
@@ -45,6 +54,7 @@ export default function BuildingModelApp() {
   const [files, setFiles] = useState([]);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState('');
+  const [stopping, setStopping] = useState(false);
   const [msgs, setMsgs] = useState([]);
   const [raw, setRaw] = useState(null);
   const [answers, setAnswers] = useState(emptyAnswers());
@@ -62,10 +72,10 @@ export default function BuildingModelApp() {
   async function importFiles(list, sc = scales) {
     // checked before anything is read; the File objects are kept (read again from disk when units change), not copies
     const total = list.reduce((t, f) => t + f.size, 0);
-    if (total > FILE_LIMIT_BYTES) throw new Error(`The files total ${(total / 1e6).toFixed(0)} MB; at most ${FILE_LIMIT_BYTES / 1e6} MB can be read in one go in the browser.`);
-    const fs = await Promise.all(list.map(async (f) => ({ name: f.name, buf: await f.arrayBuffer() })));
+    if (total > FILE_LIMIT_BYTES) throw new Error(`The files total ${(total / 1e6).toFixed(0)} MB; at most ${FILE_LIMIT_BYTES / 1e6} MB can be read in one go in the browser. Read the floors in smaller groups, or save very large drawings as one floor per file.`);
+    // the File handles go to the worker (no bytes copied); it reads one drawing at a time
     bufs.current = list;
-    const r = await call({ type: 'import', files: fs, scales: sc }, fs.map((f) => f.buf));
+    const r = await call({ type: 'import', files: list.map((f) => ({ name: f.name, file: f })), scales: sc }, [], (p) => setBusy(`Reading drawing ${p.index + 1} of ${p.total}: ${p.file} (${(p.bytes / 1e6).toFixed(p.bytes < 1e7 ? 1 : 0)} MB)…`));
     return r.coordinated;
   }
   async function rebuild(c, a, s = settings) {
@@ -79,7 +89,7 @@ export default function BuildingModelApp() {
     if (!files.length) return;
     setPhase('reading');
     say({ role: 'user', text: note.trim() || '', files: files.map((f) => f.name) });
-    setBusy('Reading drawings…');
+    setBusy('Reading drawings…'); setStopping(false);
     try {
       const c = await importFiles(files);
       setRaw(c);
@@ -160,7 +170,7 @@ export default function BuildingModelApp() {
 
   if (phase === 'upload') return <Upload files={files} setFiles={setFiles} note={note} setNote={setNote} onSubmit={submit} ai={ai} setAi={setAi} />;
   const chat = (
-    <Chat msgs={msgs} busy={busy}>
+    <Chat msgs={msgs} busy={busy} stopping={stopping} onStop={busy.startsWith('Reading drawing') ? () => { if (stopping) call.stopNow(); else { setStopping(true); call.cancel(); } } : null}>
       {phase === 'workspace' && project && <OpenItems questions={questions} edit={edit} setUnits={setUnits} disabled={!!busy} onReview={() => setNav({ t: Date.now(), tab: 'assumptions' })} />}
     </Chat>
   );
@@ -225,7 +235,7 @@ function Upload({ files, setFiles, note, setNote, onSubmit, ai, setAi }) {
 }
 
 // ---------------- assistant panel ----------------
-function Chat({ msgs, busy, children }) {
+function Chat({ msgs, busy, onStop, stopping, children }) {
   const end = useRef(null);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs, busy]);
   return (
@@ -240,7 +250,7 @@ function Chat({ msgs, busy, children }) {
         </div>
       ))}
       {children}
-      {busy && <div className="bm-busy">{busy}</div>}
+      {busy && <div className="bm-busy">{busy}{onStop && <> <button type="button" className="bm-link" onClick={onStop} title={stopping ? 'Stops the drawing being read now; nothing from this import is kept' : 'Stops after the drawing being read; drawings already read are kept'}>{stopping ? 'Stop now' : 'Stop'}</button></>}</div>}
       <div ref={end} />
     </div>
   );

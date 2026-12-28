@@ -118,7 +118,8 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
     // snap vertices of different rooms that lie within snapTol (minor drafting gaps): justified only by near-coincident source points
     const rings = list.map((r) => G.cleanRing(r.ring, 1e-3));
     let snapped = 0;
-    for (let i = 0; i < rings.length; i++) for (let j = i + 1; j < rings.length; j++)
+    const nbr = neighbourLists(rings.map((r) => bboxOf([r])), 3 * S.snapTol);
+    for (let i = 0; i < rings.length; i++) for (const j of nbr[i]) if (j > i)
       for (const p of rings[i]) for (const q of rings[j]) {
         const d = G.dist(p, q);
         if (d > 1e-6 && d <= S.snapTol) { q[0] = p[0]; q[1] = p[1]; snapped++; }
@@ -127,17 +128,18 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
     // enclosed rooms become holes of the room around them (room drawn around a shaft or core)
     const holes: P2[][][] = rings.map(() => []);
     const enclosedBy = rings.map(() => -1);
+    const nbr2 = neighbourLists(rings.map((r) => bboxOf([r])), 1e-3);
     rings.forEach((ri, i) => {
       let best = -1, bestA = Infinity;
-      rings.forEach((rj, j) => {
-        if (i === j) return;
+      nbr2[i].forEach((j) => {
+        const rj = rings[j];
         const Aj = Math.abs(G.signedArea(rj));
         if (Aj > Math.abs(G.signedArea(ri)) && ri.every((p) => G.pointInRing(p, rj) || onRing(p, rj)) && Aj < bestA && !(ri.every((p) => onRing(p, rj)))) { best = j; bestA = Aj; }
       });
       enclosedBy[i] = best;
     });
     list.forEach((r, i) => {
-      const own = rings.map((_, j) => j).filter((j) => enclosedBy[j] === i);
+      const own = nbr2[i].filter((j) => enclosedBy[j] === i);
       holes[i] = own.map((j) => G.cleanRing(rings[j], 1e-6, false));
       if (r.holes) holes[i].push(...r.holes.map((h) => G.cleanRing(h, 1e-3, false)));
     });
@@ -206,7 +208,8 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
   // overlaps on the same floor are drawing errors (not repaired)
   for (const fl of floors) {
     const L = spaces.filter((s) => s.floorId === fl.id);
-    for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+    const nb = neighbourLists(L.map((s) => bboxOf(s.rings)), 1e-6);
+    for (let i = 0; i < L.length; i++) for (const j of nb[i]) if (j > i) {
       const ov = G.mpArea(G.mpIntersect(G.mpFromRings(L[i].rings), G.mpFromRings(L[j].rings)));
       if (ov > 0.05) { const f = F({ severity: 'error', code: 'overlap', message: `Rooms ${L[i].number} and ${L[j].number} overlap by ${ov.toFixed(2)} m².`, spaceIds: [L[i].id, L[j].id] }); L[i].findings.push(f.id); L[j].findings.push(f.id); }
     }
@@ -243,9 +246,11 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
   const strips = new Map<string, G.MP[]>();  // floor id → partition strips
   const edgeKey = (s: Space, k: number) => s.id + '|' + k;
   const bands = floors.map((f) => ({ f, z0: f.elevation, z1: f.elevation + f.floorToFloor }));
+  const near2d = neighbourLists(spaces.map((s) => bboxOf(s.rings)), S.maxWall + S.snapTol + 0.1);
+  const nearOf = new Map(spaces.map((A, i) => [A, near2d[i].map((j) => spaces[j])]));
   for (const A of spaces) {
     const EA = edges.get(A.id)!;
-    const others = spaces.filter((B) => B !== A && zOverlap(A, B));
+    const others = nearOf.get(A)!.filter((B) => zOverlap(A, B));
     EA.forEach((e, k) => {
       const list: Cand[] = [];
       for (const B of others) {
@@ -330,7 +335,7 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
           let near: Space | undefined;
           for (let d = 0.05; d <= S.maxWall + 1e-9 && !near; d += 0.05) {
             const q = G.add(G.add(e.a, G.mul(e.u, tm)), G.mul(e.n, d));
-            near = spaces.find((B) => B !== A && B.z0 <= zm && zmax(B) >= zm && G.pointInRings(q, B.rings));
+            near = nearOf.get(A)!.find((B) => B.z0 <= zm && zmax(B) >= zm && G.pointInRings(q, B.rings));
           }
           if (near) { cells.push({ t0, t1, key: 'R|' + near.id, boundary: 'interior', adj: near, adjEdge: -1, note: 'matched by proximity (faces not parallel)', matched: true }); continue; }
           const cls = envClass(p, zm);
@@ -600,6 +605,34 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
   }
 }
 
+// Neighbour lists from a uniform grid over bounding boxes: for each item, the indices (ascending) of the other items whose
+// boxes come within pad of its own. Used only to skip pairs that cannot pass the exact tests that follow, so results are
+// the same as comparing every pair; it keeps large floors (thousands of rooms) from growing with the square of the count.
+type BB = [number, number, number, number];
+export function bboxOf(rings: P2[][]): BB {
+  const b: BB = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const r of rings) for (const q of r) { if (q[0] < b[0]) b[0] = q[0]; if (q[1] < b[1]) b[1] = q[1]; if (q[0] > b[2]) b[2] = q[0]; if (q[1] > b[3]) b[3] = q[1]; }
+  return b;
+}
+export function neighbourLists(boxes: BB[], pad: number): number[][] {
+  const n = boxes.length, out: number[][] = boxes.map(() => []);
+  if (n < 2) return out;
+  let w = 0; for (const b of boxes) w += Math.max(b[2] - b[0], b[3] - b[1]);
+  const cell = Math.max(w / n, pad, 1e-6) * 2;
+  const grid = new Map<string, number[]>();
+  const cellsOf = (b: BB, f: (k: string) => void) => {
+    for (let x = Math.floor((b[0] - pad) / cell); x <= Math.floor((b[2] + pad) / cell); x++)
+      for (let y = Math.floor((b[1] - pad) / cell); y <= Math.floor((b[3] + pad) / cell); y++) f(x + ',' + y);
+  };
+  boxes.forEach((b, i) => { if (Number.isFinite(b[0])) cellsOf(b, (k) => { const l = grid.get(k); l ? l.push(i) : grid.set(k, [i]); }); });
+  boxes.forEach((b, i) => {
+    if (!Number.isFinite(b[0])) return;
+    const seen = new Set<number>();
+    cellsOf(b, (k) => { for (const j of grid.get(k) || []) if (j !== i && !seen.has(j)) { seen.add(j); const c = boxes[j]; if (c[0] <= b[2] + pad && c[2] >= b[0] - pad && c[1] <= b[3] + pad && c[3] >= b[1] - pad) out[i].push(j); } });
+    out[i].sort((a, c) => a - c);
+  });
+  return out;
+}
 function onRing(p: P2, r: P2[]): boolean {
   for (let i = 0; i < r.length; i++) {
     const a = r[i], b = r[(i + 1) % r.length], ab = G.sub(b, a), L = G.len(ab);
