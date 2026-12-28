@@ -102,3 +102,7 @@ it('stops on revocation after reserve, timeouts and malformed usage, redacts err
   expect(l.committed(Date.now())).toBeGreaterThan(0);
   expect(JSON.stringify(bad.trace)).not.toContain('secret');
 });
+it('refuses AI requests from other websites', async () => {
+  const r = await POST(new Request('https://x/', { method: 'POST', headers: { origin: 'https://evil.example' }, body: '{}' }));
+  expect(r.status).toBe(403);
+});

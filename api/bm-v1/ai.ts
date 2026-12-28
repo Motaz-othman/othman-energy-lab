@@ -15,14 +15,17 @@ const sha = async (s: string) => [...new Uint8Array(await crypto.subtle.digest('
 export function GET() {
   return Response.json({ enabled: ready(), models: ready() ? MODELS : null }, { headers: { 'cache-control': 'no-store' } });
 }
+// browsers send Origin on cross-site POSTs: only this site's pages (and its previews) may drive the agents
+const originOk = (o: string | null) => !o || /^https:\/\/(www\.)?oenergylab\.com$/.test(o) || /^https:\/\/[a-z0-9-]+-mutaz-othmans-projects\.vercel\.app$/.test(o) || /^http:\/\/localhost:\d+$/.test(o);
 export async function POST(req: Request) {
+  if (!originOk(req.headers.get('origin'))) return Response.json({ error: 'Not allowed.' }, { status: 403 });
   return handle(req, {
     enabled: ready(),
     verifyToken: async (token) => {
       const r = await fetch(`${E.PUBLIC_SUPABASE_URL}/auth/v1/user`, { headers: { apikey: E.PUBLIC_SUPABASE_ANON_KEY!, authorization: 'Bearer ' + token } });
       if (!r.ok) return null; const u = await r.json(); return typeof u?.id === 'string' ? u.id : null;
     },
-    guestId: (r) => sha([(r.headers.get('x-forwarded-for') || '').split(',')[0].trim(), r.headers.get('user-agent') || '', E.PUBLIC_SUPABASE_ANON_KEY || ''].join('|')),
+    guestId: (r) => sha([r.headers.get('x-real-ip') || (r.headers.get('x-forwarded-for') || '').split(',')[0].trim(), E.PUBLIC_SUPABASE_ANON_KEY || ''].join('|')),
     ledger: new PostgresLedger({ query: async (q, args) => ({ rows: await db().unsafe(q, args as any[]) }) }),
     adapter: (role) => anthropicAdapter(E.ANTHROPIC_API_KEY!, role === 'architect' ? 'medium' : 'low'),
     log: (o) => console.log(JSON.stringify(o)),
