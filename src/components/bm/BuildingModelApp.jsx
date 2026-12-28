@@ -12,11 +12,12 @@ import { buildingSummary, requirements, outstanding } from '../../lib/bm/schedul
 import { exportGbxml, verifyRoundTrip } from '../../lib/bm/gbxml';
 import { Tip, plural, num, COND_OPTS } from './bm-ui.jsx';
 import { FILE_LIMIT_BYTES } from '../../lib/bm/limits';
+import { serializeProject, parseProject, PROJECT_EXT } from '../../lib/bm/projectfile';
 import { BuildingPanel, FloorPanel, SpacePanel } from './BuildingSheets.jsx';
 import PlanView from './PlanView.jsx';
 const ModelView = lazy(() => import('./ModelView.jsx'));
 
-const ACCEPT = '.dxf,.dwg,.ifc,.xml,.gbxml';
+const ACCEPT = '.dxf,.dwg,.ifc,.xml,.gbxml,.oelbm';
 const f2 = (x) => (Number.isFinite(x) ? x.toFixed(2) : '–');
 const fq = (x, d = 2) => (x.v === null ? 'missing' : x.v.toFixed(d));   // text form of a quantity for messages
 
@@ -72,7 +73,7 @@ export default function BuildingModelApp() {
   async function importFiles(list, sc = scales) {
     // checked before anything is read; the File objects are kept (read again from disk when units change), not copies
     const total = list.reduce((t, f) => t + f.size, 0);
-    if (total > FILE_LIMIT_BYTES) throw new Error(`The files total ${(total / 1e6).toFixed(0)} MB; at most ${FILE_LIMIT_BYTES / 1e6} MB can be read in one go in the browser. Read the floors in smaller groups, or save very large drawings as one floor per file.`);
+    if (total > FILE_LIMIT_BYTES) throw new Error(`The files total ${(total / 1e6).toFixed(total > FILE_LIMIT_BYTES * 0.98 ? 1 : 0)} MB; at most ${FILE_LIMIT_BYTES / 1e6} MB can be read in one go in the browser. Read the floors in smaller groups, or save very large drawings as one floor per file.`);
     // the File handles go to the worker (no bytes copied); it reads one drawing at a time
     bufs.current = list;
     const r = await call({ type: 'import', files: list.map((f) => ({ name: f.name, file: f })), scales: sc }, [], (p) => setBusy(`Reading drawing ${p.index + 1} of ${p.total}: ${p.file} (${(p.bytes / 1e6).toFixed(p.bytes < 1e7 ? 1 : 0)} MB)…`));
@@ -87,6 +88,8 @@ export default function BuildingModelApp() {
   async function submit(e) {
     e.preventDefault();
     if (!files.length) return;
+    const proj = files.filter((f) => f.name.toLowerCase().endsWith(PROJECT_EXT));
+    if (proj.length) return openProject(proj[0], files.length > 1);
     setPhase('reading');
     say({ role: 'user', text: note.trim() || '', files: files.map((f) => f.name) });
     setBusy('Reading drawings…'); setStopping(false);
@@ -112,6 +115,24 @@ export default function BuildingModelApp() {
     setBusy('');
   }
 
+  // Open a saved project: the model is rebuilt from the saved extraction and edits; no drawing is needed
+  async function openProject(file, extra) {
+    setPhase('reading'); say({ role: 'user', text: '', files: [file.name] }); setBusy('Opening project…');
+    try {
+      const f = parseProject(await file.text());
+      bufs.current = []; setRaw(f.coordinated); setAnswers(f.answers); setSettings(f.settings); setScales(f.scales || {});
+      const r = await rebuild(f.coordinated, f.answers, f.settings);
+      say({ role: 'checker', text: `Project opened (saved ${new Date(f.savedAt).toLocaleString()}): ${plural(r.project.building.spaces.length, 'room')} from ${f.sources.map((x) => x.file).join(', ') || 'no source list'}. The original drawings are not part of the project file; schedules, edits and exports work without them.${extra ? ' Only the project file was opened; to add drawings, start a new import.' : ''}` });
+      setPhase('workspace');
+    } catch (err) { say({ role: 'checker', text: err.message, error: true }); }
+    setBusy('');
+  }
+  function saveProject() {
+    const text = serializeProject({ name: 'Building 01', coordinated: raw, answers, settings, scales });
+    const base = (raw.sources?.[0]?.file || 'building-model').replace(/\.[^.]+$/, '');
+    download(base + PROJECT_EXT, text, 'application/json');
+    say({ role: 'checker', text: `Project saved to your device (${(text.length / 1e6).toFixed(text.length < 1e6 ? 2 : 1)} MB): extracted geometry, your edits and settings. Drawings are not included; open the file here later with ＋ Attach.` });
+  }
   async function askAi(message, c, a, p) {
     try {
       const rooms = (p ? p.building.spaces.map((s) => ({ id: s.id, number: s.number, name: s.name, category: s.category })) : c.rooms.map((r, i) => ({ id: 'r' + i, number: r.number, name: r.name, category: '' })));
@@ -145,6 +166,7 @@ export default function BuildingModelApp() {
   }
   // drawing units are the one answer that changes the geometry itself: the drawings are read again at the new scale
   async function setUnits(unit, fileList) {
+    if (!bufs.current.length) { say({ role: 'checker', text: 'Changing the drawing units re-reads the drawings, which are not part of a saved project. Start a new import with the drawings to change the units.', error: true }); return; }
     setBusy('Re-reading drawings at the new scale…');
     const before = project ? outstanding(project) : [];
     try {
@@ -175,7 +197,7 @@ export default function BuildingModelApp() {
     </Chat>
   );
   if (phase !== 'workspace' || !project) return <div className="bm-chatonly">{chat}</div>;
-  return <Workspace project={project} chat={chat} ai={ai} setAi={setAi} onSend={workspaceMessage} edit={edit} answers={answers} settings={settings} say={say} busy={busy} nav={nav} />;
+  return <Workspace onSave={saveProject} project={project} chat={chat} ai={ai} setAi={setAi} onSend={workspaceMessage} edit={edit} answers={answers} settings={settings} say={say} busy={busy} nav={nav} />;
 }
 
 function interpretation(c, p) {
@@ -224,7 +246,7 @@ function Upload({ files, setFiles, note, setNote, onSubmit, ai, setAi }) {
         <div className="bm-boxbar">
           <button type="button" className="bm-attach" onClick={() => input.current.click()} aria-label="Attach drawings">＋ Attach</button>
           <input ref={input} type="file" multiple accept={ACCEPT} hidden onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
-          <span className="bm-formats">DXF · DWG · IFC · gbXML <Tip text="DXF: ASCII, one floor per file; rooms as closed polylines on a ROOM/SPACE/AREA layer, or walls the detector can close; windows and doors as blocks; sections with level marks (FFL +3.500) give heights. IFC 2x3/IFC4 with IfcSpace. gbXML 0.37 or later. Revit (RVT is not read): File → Export → gbXML with Use Room/Space Volumes and export category Rooms; or File → Export → IFC, IFC4 Reference View or IFC2x3 Coordination View 2.0, Space boundaries 1st Level, rooms exported. Rooms must be placed and bounded. DWG: AutoCAD 2018 format only (written by AutoCAD 2018 and later), converted to DXF in your browser with LibreDWG; older DWG files are refused, save them as 2018 DWG or DXF. Size: up to 500 MB in total; a DWG up to 40 MB (larger drawings: save as DXF, which is read up to 500 MB). PDF is not read." /></span>
+          <span className="bm-formats">DXF · DWG · IFC · gbXML <Tip text="DXF: ASCII, one floor per file; rooms as closed polylines on a ROOM/SPACE/AREA layer, or walls the detector can close; windows and doors as blocks; sections with level marks (FFL +3.500) give heights. IFC 2x3/IFC4 with IfcSpace. gbXML 0.37 or later. Revit (RVT is not read): File → Export → gbXML with Use Room/Space Volumes and export category Rooms; or File → Export → IFC, IFC4 Reference View or IFC2x3 Coordination View 2.0, Space boundaries 1st Level, rooms exported. Rooms must be placed and bounded. DWG: AutoCAD 2018 format only (written by AutoCAD 2018 and later), converted to DXF in your browser with LibreDWG; older DWG files are refused, save them as 2018 DWG or DXF. A saved project (.oelbm) reopens here without the drawings. Size: up to 500 MB in total; a DWG up to 40 MB (larger drawings: save as DXF, which is read up to 500 MB). PDF is not read." /></span>
           {ai.enabled && <label className="bm-consent"><input type="checkbox" checked={ai.consent} onChange={(e) => setAi({ ...ai, consent: e.target.checked })} /> Use AI <Tip text="Sends room numbers, names and your messages to the AI provider (Anthropic). Drawings and geometry are never sent." /></label>}
           <button type="submit" className="bm-primary" disabled={!files.length}>Submit</button>
         </div>
@@ -277,7 +299,7 @@ function OpenItems({ questions, edit, setUnits, disabled, onReview }) {
 }
 
 // ---------------- workspace ----------------
-function Workspace({ project, chat, ai, setAi, onSend, edit, answers, settings, say, busy, nav }) {
+function Workspace({ onSave, project, chat, ai, setAi, onSend, edit, answers, settings, say, busy, nav }) {
   const p = project;
   const [sel, setSel] = useState({ type: 'building' });
   const [bTab, setBTab] = useState('floors');
@@ -342,6 +364,7 @@ function Workspace({ project, chat, ai, setAi, onSend, edit, answers, settings, 
           <span className="bm-sp" />
           {out.length > 0 && <button type="button" className={'bm-outst' + (cnt('missing') || cnt('conflict') ? ' warn' : '')} onClick={() => { setSel({ type: 'building' }); setBTab('assumptions'); }} title="Open the assumptions register">
             {[cnt('missing') && `${cnt('missing')} missing`, cnt('conflict') && `${cnt('conflict')} conflict${cnt('conflict') > 1 ? 's' : ''}`, cnt('assumed') && `${cnt('assumed')} assumed`].filter(Boolean).join(' · ')}</button>}
+          <button type="button" onClick={onSave} title="Save the project to your device (extracted geometry, edits, settings; not the drawings). Open it later with ＋ Attach.">Save project</button>
           <button type="button" className="bm-primary" onClick={exportExcel}>Export Building Excel</button>
           <button type="button" className={'bm-primary' + (gb.ready ? '' : ' wait')} onClick={exportXml} title={gb.ready ? '' : 'Needs: ' + gb.blockers.join(' ')}>Export gbXML</button>
         </div>
