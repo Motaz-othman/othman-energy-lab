@@ -236,14 +236,29 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
   const lineIdx = new Set(wallIdx.filter((i) => !outlineEdges.has(i)));
   const quads: { ring: P2[]; d: number; refs: string[]; ends: [P2, P2][]; ax: P2 }[] = [];
   {
-    const best = new Map<string, Pair>();
+    // the nearest partner at each point along a line, not one partner for the whole line: an exported face line is split
+    // at junctions, and a short stub or a column face beside part of a long wall must not take the whole wall's partner
+    const cand = new Map<string, { p: Pair; a: number; b: number }[]>();
+    const along = (k: number, q: P2) => { const s0 = P.segs[k]; return G.dot(G.sub(q, s0.a), G.unit(G.sub(s0.b, s0.a))); };
     for (const p of pairs) {
       if (!lineIdx.has(p.i) || !lineIdx.has(p.j) || !fits(p.d)) continue;
       const sa = P.segs[p.i], sb = P.segs[p.j];
       const sideA = Math.sign(G.cross(G.sub(sa.b, sa.a), G.sub(sb.a, sa.a))), sideB = Math.sign(G.cross(G.sub(sb.b, sb.a), G.sub(sa.a, sb.a)));
-      for (const k of [p.i + ':' + sideA, p.j + ':' + sideB]) { const q = best.get(k); if (!q || p.d < q.d - 1e-6) best.set(k, p); }
+      const u = G.unit(G.sub(sa.b, sa.a)), a0 = G.add(sa.a, G.mul(u, p.t0)), a1 = G.add(sa.a, G.mul(u, p.t1));
+      const ib = [along(p.j, a0), along(p.j, a1)].sort((x, y) => x - y);
+      for (const [k, a, b] of [[p.i + ':' + sideA, p.t0, p.t1], [p.j + ':' + sideB, ib[0], ib[1]]] as const) { if (!cand.has(k)) cand.set(k, []); cand.get(k)!.push({ p, a, b }); }
     }
-    for (const p of new Set(best.values())) {
+    const keep = new Set<Pair>();
+    for (const list of cand.values()) {
+      list.sort((x, y) => x.p.d - y.p.d || (y.b - y.a) - (x.b - x.a));
+      const cov: [number, number][] = [];
+      for (const c of list) {
+        let free = c.b - c.a;
+        for (const [x, y] of cov) free -= Math.max(0, Math.min(y, c.b) - Math.max(x, c.a));
+        if (free > 0.05) { keep.add(c.p); cov.push([c.a, c.b]); }
+      }
+    }
+    for (const p of keep) {
       const sa = P.segs[p.i], sb = P.segs[p.j];
       const u = G.unit(G.sub(sa.b, sa.a)), n: P2 = [-u[1], u[0]];
       const s = Math.sign(G.dot(G.sub(sb.a, sa.a), n)) * p.d;

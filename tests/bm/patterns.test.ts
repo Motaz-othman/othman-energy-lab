@@ -3,7 +3,7 @@
 // room numbers written apart from the names, lift tags in the lobby, stairs, many wall families.
 import { describe, it, expect } from 'vitest';
 import { readDxf } from '../../src/lib/bm/dxf';
-import { mpUnion, mpFromRings, mpArea } from '../../src/lib/bm/geom';
+import { mpUnion, mpFromRings, mpArea, pointInRing } from '../../src/lib/bm/geom';
 import { DEFAULT_SETTINGS } from '../../src/lib/bm/types';
 import { dxf, arc } from './dxf-writer';
 
@@ -120,5 +120,20 @@ describe('boolean operations on near-coincident edges', () => {
     const u = mpUnion(rs);
     expect(u.length).toBe(1);
     expect(mpArea(u)).toBeCloseTo(20, 3);
+  });
+});
+
+describe('a wall face split at a junction (exported stub beside the long face)', () => {
+  // an electrical room above a lift shaft: the 300 wall between them is two full-length face lines, plus 300 mm stubs
+  // collinear with each face where a side wall meets it (as Revit exports it); each stub is as near as the opposite face
+  const div: S[] = [L([150, 3300], [450, 3300]), L([3550, 3000], [3850, 3000]), L([150, 3000], [3850, 3000]), L([150, 3300], [3850, 3300])];
+  const plan = dxf({ rooms: [], lines: [...shell(0, 0, 4000, 6000), ...div], texts: [T([2000, 4500], 'ELEC. ROOM'), T([2000, 1500], 'LIFT 3')] });
+  const raw = read(plan);
+  it('builds the whole wall, so the shaft stays apart from the room', () => {
+    expect(own(raw, 'ELEC. ROOM', 'LIFT 3')).toBe(true);
+    const r = roomWith(raw, 'ELEC. ROOM')[0];
+    expect(Math.min(...r.ring.map((p: P) => p[1]))).toBeGreaterThan(3.2);
+    // a solid wall, not a doorway closed across a 3.1 m gap
+    expect(raw.arch![0].bodies.some((b) => b.kind === 'wall' && pointInRing([2.0, 3.15], b.ring))).toBe(true);
   });
 });
