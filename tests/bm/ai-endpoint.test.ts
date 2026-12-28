@@ -1,0 +1,62 @@
+// Live endpoint logic against the real ledger SQL (0001-0005 on embedded Postgres) with a scripted model: switch off by
+// default, verified month required, guests quick only, identity from the token only, budget settled, content-free log.
+import { describe, it, expect, beforeAll } from 'vitest';
+import fs from 'node:fs';
+import { PGlite } from '@electric-sql/pglite';
+import { handle, type Deps } from '../../src/lib/bm/ai/endpoint';
+import { PostgresLedger } from '../../src/lib/bm/agents/postgres';
+import type { ModelAdapter, ModelTurn } from '../../src/lib/bm/ai/controller';
+
+let db: PGlite; let ledger: PostgresLedger; const logs: any[] = [];
+const end = (text: string): ModelTurn => ({ text, toolCalls: [], usage: { input: 900, output: 80 }, stop: 'end', raw: [{ type: 'text', text }] });
+const script = (...t: ModelTurn[]): ModelAdapter => ({ async call() { return t.shift() || end('done'); } });
+let adapter: ModelAdapter = script();
+const deps = (o: Partial<Deps> = {}): Deps => ({ enabled: true, verifyToken: async (t) => (t === 'good' ? '11111111-1111-1111-1111-111111111111' : null), guestId: async () => 'guesthash01', ledger, adapter: () => adapter, log: (x) => logs.push(x), ...o });
+let n = 0;
+const post = (body: any, token?: string, d?: Partial<Deps>) => handle(new Request('https://x/api', { method: 'POST', headers: token ? { authorization: 'Bearer ' + token } : {}, body: JSON.stringify({ consent: true, project: 'local-p1', revision: 'rev1', requestId: 'req' + ++n + 'abcdef', rooms: [{ id: 'S1', number: '101', name: 'SERVER ROOM CONFIDENTIAL', category: 'other' }], entities: [{ id: 'E1', kind: 'TEXT', text: 'SERVER ROOM' }], ...body }) }), deps(d));
+
+beforeAll(async () => {
+  db = new PGlite();
+  await db.exec(`create role anon; create role authenticated; create role service_role; create schema auth; create table auth.users (id uuid primary key, email text);
+create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+create schema storage; create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, owner uuid, metadata jsonb);
+create function storage.foldername(name text) returns text[] language sql immutable as $$ select string_to_array(name, '/') $$;`);
+  for (const f of fs.readdirSync('db/bm').filter((x) => x.endsWith('.sql')).sort()) await db.exec(fs.readFileSync('db/bm/' + f, 'utf8').replace(/^(begin|commit);$/gm, ''));
+  ledger = new PostgresLedger({ query: async (q, a) => ({ rows: (await db.query(q, a as any[])).rows }) });
+});
+
+describe('AI endpoint with the database ledger', () => {
+  it('server switch off: refused before anything else', async () => {
+    expect((await post({ task: 'hi' }, undefined, { enabled: false })).status).toBe(503);
+  });
+  it('database switch off (as created): refused, no model call', async () => {
+    let called = false; adapter = { async call() { called = true; return end('x'); } };
+    const r = await post({ task: 'What is room 101?' });
+    expect(r.status).toBe(429); expect((await r.json()).code).toBe('ai-switched-off'); expect(called).toBe(false);
+  });
+  it('switched on but month not verified: refused', async () => {
+    await db.exec(`update bm_ai_settings set killed = false`);
+    expect((await (await post({ task: 'x' })).json()).code).toMatch(/ai-switched-off|unverified-budget/);
+  });
+  it('guest quick question works and is settled in the ledger; guest recognition needs sign-in', async () => {
+    await db.exec(`update bm_ai_settings set verified_month = date_trunc('month', now() at time zone 'UTC')::date`);
+    adapter = script(end('Room 101 is a server room.'));
+    const r = await post({ task: 'What is room 101?' });
+    const j = await r.json();
+    expect(r.status).toBe(200); expect(j.reply).toMatch(/server room/);
+    const row = (await db.query<any>(`select status, actual_usd, user_id from bm_ai_reservations order by created_at desc limit 1`)).rows[0];
+    expect(row.status).toBe('settled'); expect(Number(row.actual_usd)).toBeGreaterThan(0); expect(row.user_id).toBe('g:guesthash01');
+    expect((await post({ role: 'architect', task: 'x' })).status).toBe(401);
+  });
+  it('identity only from a verified token; a bad token is refused, a good one runs the architect with proposals', async () => {
+    expect((await post({ task: 'x', user: 'someone-else' }, 'forged')).status).toBe(401);
+    adapter = script({ text: '', toolCalls: [{ id: 't1', name: 'propose', input: { kind: 'classify-room', targets: ['S1'], evidence: ['E1'], change: { category: 'server' }, reason: 'label' } }], usage: { input: 1200, output: 150 }, stop: 'tool_use', raw: [{ type: 'tool_use', id: 't1', name: 'propose', input: {} }] }, end('Proposed: server room.'));
+    const j = await (await post({ role: 'architect', task: 'Check categories' }, 'good')).json();
+    expect(j.ok).toBe(true); expect(j.proposals[0].change).toEqual({ category: 'server' });
+    expect((await db.query<any>(`select count(*)::int n from bm_ai_reservations where user_id like 'u:%' and status='settled'`)).rows[0].n).toBe(2);
+  });
+  it('the log carries no room names or texts', () => {
+    expect(JSON.stringify(logs)).not.toMatch(/CONFIDENTIAL|SERVER|server room/i);
+  });
+});

@@ -84,3 +84,10 @@ describe('Building Model cloud projects (SQL)', () => {
     expect(t.sort()).toEqual(['bm_ai_counts', 'bm_ai_reservations', 'bm_ai_settings', 'bm_projects']);
   });
 });
+
+// A missing migration must fail by name here, not only as a hook error that marks the other tests skipped.
+it('every live migration file is present and revokes the default grants', () => {
+  const files = fs.readdirSync('db/bm').filter((f) => f.endsWith('.sql')).sort();
+  expect(files.slice(0, 5)).toEqual(['0001_bm_ai_ledger.sql', '0002_bm_projects.sql', '0003_bm_revoke_defaults.sql', '0004_bm_admission.sql', '0005_bm_project_permissions.sql']);
+  expect(fs.readFileSync('db/bm/0003_bm_revoke_defaults.sql', 'utf8')).toMatch(/revoke[\s\S]+from[\s\S]*anon/i);
+});

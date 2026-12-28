@@ -109,7 +109,8 @@ export class MemoryLedger implements Ledger {
 
 // ---------------- provider adapter ----------------
 export interface ToolCall { id: string; name: string; input: any }
-export interface ModelTurn { text: string; toolCalls: ToolCall[]; usage: Usage; stop: 'end' | 'tool_use' | 'max_tokens' | 'refusal' }
+// raw: the provider's assistant content blocks (thinking, text, tool use), sent back unchanged on the next turn
+export interface ModelTurn { text: string; toolCalls: ToolCall[]; usage: Usage; stop: 'end' | 'tool_use' | 'max_tokens' | 'refusal'; raw?: unknown[] }
 export interface ModelRequest { model: string; system: string; messages: any[]; tools: ToolSpec[]; maxTokens: number; signal?: AbortSignal }
 export interface ModelAdapter { call(req: ModelRequest): Promise<ModelTurn> }
 export interface ToolSpec { name: string; description: string; input_schema: any }
@@ -257,7 +258,7 @@ export async function runAgent(inp: RunInput, adapter: ModelAdapter, ledger: Led
       else r = execTool(inp.role, c, inp.view, out);
       results.push({ type: 'tool_result', tool_use_id: c.id, content: JSON.stringify(r).slice(0, 8000) });
     }
-    messages.push({ role: 'assistant', content: turn.toolCalls.map((c) => ({ type: 'tool_use', id: c.id, name: c.name, input: c.input })) });
+    messages.push({ role: 'assistant', content: Array.isArray(turn.raw) && turn.raw.length ? turn.raw : turn.toolCalls.map((c) => ({ type: 'tool_use', id: c.id, name: c.name, input: c.input })) });
     messages.push({ role: 'user', content: results });
   }
   out.ok = true; out.reply ||= 'Stopped at the step or cost limit; the proposals so far are listed for review.';

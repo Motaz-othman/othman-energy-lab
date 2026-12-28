@@ -147,7 +147,7 @@ export class AgentWorkspace {
     const current = () => this.#epoch === epoch && this.#consent && this.#access();
     try {
       const result = await runAgent({ role,kind:role === 'architect'?'advanced':'quick',user:owner,project,
-        requestId:traceId, model:role === 'architect'?'claude-sonnet-5-5':'claude-haiku-5-5',
+        requestId:traceId, model:role === 'architect'?'claude-sonnet-5-6':'claude-haiku-5-5',
         system:'Review the selected rooms. Propose supported edits for approval only.',
         task:change ? JSON.stringify(change) : 'Match labels and check ambiguities.',
         documents: info.entities.map(([id,e]) => ({id,text:e.text ?? ''})), view:this.#index.view(targets),

@@ -1,0 +1,60 @@
+// Building Model AI request handler (server). Pure function of its dependencies so it can be tested without network:
+// identity comes from the verified sign-in token (never from the body), money from the durable ledger, the model from the
+// adapter. Requests carry only what the user consented to send: entity ids, short label texts, room numbers and names.
+import { runAgent, DEFAULT_CAPS, type Ledger, type ModelAdapter, type Role, type Tier } from './controller';
+import { MODELS } from './anthropic';
+
+export interface Deps {
+  enabled: boolean;
+  verifyToken: (token: string) => Promise<string | null>;   // user id or null
+  guestId: (req: Request) => Promise<string>;
+  ledger: Ledger;
+  adapter: (role: Role) => ModelAdapter;
+  log?: (o: unknown) => void;                               // content-free trace only
+}
+export const LIMITS = { bodyBytes: 65536, task: 2000, docs: 40, docText: 1500, entities: 1500, rooms: 2000 };
+
+const SYSTEM: Record<Role, string> = {
+  architect: `You are the architectural recognition agent of an HVAC building-model tool. You review how a floor plan was read: room labels, room categories, wall candidates and opening types.
+Skills: (1) match labels to rooms; (2) classify a room's category from its label (office, meeting, toilet, stair, lift, shaft, store, electrical, server, mechanical, kitchen, parking, circulation, residential, retail, other); (3) flag a wall candidate or an opening type when the evidence supports it.
+Rules: look up entities with get_entities or find_text before proposing. Every proposal cites the entity ids that are its evidence. Never state coordinates, areas, volumes or dimensions: code computes them. If the evidence is not enough, say "Insufficient evidence" and propose nothing. Keep the reply to three sentences.`,
+  assistant: `You are the engineering assistant of an HVAC building-model tool. You answer questions about the model and prepare edits for the engineer to approve.
+Skills: explain a quantity from the room data given; find rooms by number or name with get_rooms; prepare edits of category, conditioning, clear height (m), name or number with preview_edit. Nothing changes until the engineer approves.
+Rules: use only the data given. Never invent dimensions or quantities. If the data does not answer the question, say so. Reply in at most three short sentences.`,
+};
+
+const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+const str = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : '');
+const idOk = (v: unknown) => typeof v === 'string' && /^[A-Za-z0-9:._-]{1,80}$/.test(v);
+
+export async function handle(req: Request, d: Deps): Promise<Response> {
+  if (!d.enabled) return json({ error: 'AI is not enabled.' }, 503);
+  const raw = await req.text();
+  if (new TextEncoder().encode(raw).length > LIMITS.bodyBytes) return json({ error: 'Request too large.' }, 413);
+  let b: any; try { b = JSON.parse(raw); } catch { return json({ error: 'Invalid request.' }, 400); }
+  if (b?.consent !== true) return json({ error: 'Consent required.' }, 400);
+  const role: Role = b.role === 'architect' ? 'architect' : 'assistant';
+  const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  const uid = token ? await d.verifyToken(token).catch(() => null) : null;
+  if (token && !uid) return json({ error: 'Your session has expired. Sign in again.' }, 401);
+  const tier: Tier = uid ? 'registered' : 'guest';
+  const kind = role === 'architect' || b.kind === 'advanced' ? 'advanced' : 'quick';
+  if (kind === 'advanced' && tier === 'guest') return json({ error: 'Sign in to use AI recognition.' }, 401);
+  const user = uid ? 'u:' + uid : 'g:' + (await d.guestId(req));
+  if (!idOk(b.project) || !idOk(b.requestId) || !idOk(b.revision)) return json({ error: 'Invalid request.' }, 400);
+  const entities = new Map<string, any>(), rooms = new Map<string, any>();
+  for (const e of (Array.isArray(b.entities) ? b.entities : []).slice(0, LIMITS.entities)) if (idOk(e?.id)) entities.set(e.id, { kind: str(e.kind, 20), layer: str(e.layer, 60), text: str(e.text, 200) });
+  for (const r of (Array.isArray(b.rooms) ? b.rooms : []).slice(0, LIMITS.rooms)) if (idOk(r?.id)) rooms.set(r.id, { number: str(r.number, 20), name: str(r.name, 80), category: str(r.category, 20), conditioning: str(r.conditioning, 20), floorArea: Number.isFinite(r.floorArea) ? r.floorArea : undefined, clearHeight: Number.isFinite(r.clearHeight) ? r.clearHeight : undefined });
+  const documents = (Array.isArray(b.documents) ? b.documents : []).slice(0, LIMITS.docs).filter((x: any) => idOk(x?.id)).map((x: any) => ({ id: x.id, text: str(x.text, LIMITS.docText) }));
+  const project = (uid ? 'u' : 'g') + ':' + b.project;
+  const res = await runAgent({
+    role, kind, user: { id: user, tier }, project, requestId: b.requestId.replace(/#/g, ''), model: MODELS[role],
+    system: SYSTEM[role], task: str(b.task, LIMITS.task) || (role === 'architect' ? 'Check room labels and categories.' : 'Answer the question.'),
+    documents, view: { revision: b.revision, entities, rooms }, consent: true,
+    caps: DEFAULT_CAPS, maxSteps: role === 'architect' ? 6 : 4, maxTokens: role === 'architect' ? 3000 : 1200, timeoutMs: 28000,
+  }, d.adapter(role), d.ledger);
+  d.log?.({ bm_ai: { role, tier, ok: res.ok, error: res.error, steps: res.steps, usd: +res.usd.toFixed(6), proposals: res.proposals.length, rejected: res.rejected.length, trace: res.trace.map((t) => ({ e: t.event, ms: t.ms, usd: t.usd, model: t.model, in: t.usage?.input, out: t.usage?.output })) } });
+  const msg: Record<string, string> = { 'ai-switched-off': 'AI is switched off at the moment.', 'daily-allowance': 'Daily AI allowance used up; it renews tomorrow. Everything else keeps working.', 'monthly-credits': 'Monthly AI credits used up.', 'product-month-cap': 'The monthly AI budget is used up; AI is paused until next month.', 'day-cap': 'Today\'s AI budget is used up; try again tomorrow.', 'busy': 'AI is busy; try again in a minute.', 'user-month-cap': 'Your monthly AI allowance is used up.', 'project-month-cap': 'This project\'s monthly AI allowance is used up.', 'unverified-budget': 'AI is paused while the monthly budget is checked.', 'provider-error': 'The AI service did not answer. Nothing was changed.', timeout: 'The AI took too long. Nothing was changed.', declined: 'The request was declined.' };
+  if (!res.ok) return json({ error: msg[res.error || ''] || 'AI request failed. Nothing was changed.', code: res.error }, res.error === 'sign-in-required' ? 401 : 429);
+  return json({ ok: true, reply: res.reply, proposals: res.proposals, rejected: res.rejected.map((r) => ({ why: r.why })), usd: res.usd, model: MODELS[role] });
+}
