@@ -1,5 +1,5 @@
 -- Building Model AI ledger: separate from OEnergy Studio's ai_reservations / ai_usage (Studio's ceiling is not charged).
--- Proposed for the shared Supabase project; NOT applied. Additive: creates new objects only, changes nothing of Studio's.
+-- Applied to the shared Supabase project (oenergy-studio-db) 2026-12-28 after a logical backup. Additive: creates new objects only, changes nothing of Studio's.
 -- Rollback: drop function bm_ai_reserve, bm_ai_settle, bm_ai_release, bm_ai_count; drop table bm_ai_reservations, bm_ai_counts, bm_ai_settings;
 create table if not exists bm_ai_settings (id int primary key default 1 check (id = 1), killed boolean not null default true,
   product_month_usd numeric not null default 200, other_committed_usd numeric not null default 0, updated_at timestamptz not null default now());

@@ -20,11 +20,21 @@ alter table storage.objects enable row level security;
 create function storage.foldername(name text) returns text[] language sql immutable as $$ select string_to_array(name, '/') $$;
 grant usage on schema public, auth, storage to authenticated, anon, service_role;
 grant select, insert, update, delete on storage.objects to authenticated;
-insert into auth.users values ('${U1}', 'a@example.test'), ('${U2}', 'b@example.test');`);
-  await db.exec(fs.readFileSync('db/bm/0002_bm_projects.sql', 'utf8'));
+insert into auth.users values ('${U1}', 'a@example.test'), ('${U2}', 'b@example.test');
+-- as on Supabase: new public tables and functions are granted to anon and authenticated by default
+alter default privileges in schema public grant all on tables to anon, authenticated;
+alter default privileges in schema public grant execute on functions to anon, authenticated;`);
+  for (const f of ['0001_bm_ai_ledger.sql', '0002_bm_projects.sql', '0003_bm_revoke_defaults.sql']) await db.exec(fs.readFileSync('db/bm/' + f, 'utf8'));
 });
 
 describe('Building Model cloud projects (SQL)', () => {
+  it('despite Supabase default grants, only the server can use the AI ledger', async () => {
+    for (const u of [null, U1]) {
+      await expect(as(u, "select bm_ai_count('x','quick',10)")).rejects.toThrow(/permission denied/);
+      await expect(as(u, "select bm_ai_reserve('key-12345678','u','p',0.01,1,1,1)")).rejects.toThrow(/permission denied/);
+      await expect(as(u, 'select * from bm_ai_reservations')).rejects.toThrow(/permission denied/);
+    }
+  });
   let p1: string;
   it('a user creates and reads their own project; another user and guests see nothing', async () => {
     p1 = (await as(U1, `insert into bm_projects (name, model_bytes) values ('Tower A', 1000) returning id`))[0].id;
@@ -65,6 +75,6 @@ describe('Building Model cloud projects (SQL)', () => {
     await db.exec(`delete from auth.users where id = '${U2}'`);
     expect((await db.query<any>(`select count(*)::int n from bm_projects where owner = '${U2}'`)).rows[0].n).toBe(0);
     const t = (await db.query<any>("select table_name from information_schema.tables where table_schema = 'public'")).rows.map((r) => r.table_name);
-    expect(t).toEqual(['bm_projects']);
+    expect(t.sort()).toEqual(['bm_ai_counts', 'bm_ai_reservations', 'bm_ai_settings', 'bm_projects']);
   });
 });

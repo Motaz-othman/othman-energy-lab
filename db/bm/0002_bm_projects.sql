@@ -1,4 +1,4 @@
--- Building Model cloud projects in the shared Supabase project (Studio's sign-in and accounts are reused; Studio's own
+-- Building Model cloud projects in the shared Supabase project (applied 2026-12-28 after a logical backup; Studio's sign-in and accounts are reused; Studio's own
 -- tables, buckets and policies are not changed). Additive. Rollback: drop table public.bm_projects cascade;
 -- drop function public.bm_projects_guard, public.bm_storage_used; delete the bm-projects bucket and its policies.
 -- What is saved: the processed engineering model (.oelbm); original drawings only when the user ticks
