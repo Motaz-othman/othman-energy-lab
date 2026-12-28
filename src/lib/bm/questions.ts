@@ -17,7 +17,7 @@ export function essentialQuestions(c: Coordinated, ans: Answers, preview?: Proje
   const inferred = c.findings.filter((f) => f.code === 'units-inferred');
   if (inferred.length && !ans.unitsConfirmed)
     q.push({ kind: 'units', affects: 'all dimensions', text: `Drawing units are not stated in ${inferred.map((f) => f.source?.file).join(', ')}. Room sizes indicate millimetres.`, files: inferred.map((f) => f.source!.file) });
-  if (!c.north && ans.north === undefined) q.push({ kind: 'north', affects: 'compass orientation of walls and windows; gbXML', text: 'True north is not identified. Orientations are drawing-relative meanwhile.', tip: 'Angle of true north measured clockwise from the top of the plan. 0 when plan up is north.' });
+  if (!c.north && ans.north === undefined) q.push({ kind: 'north', affects: 'compass orientation of walls and windows; gbXML', text: 'True north is not identified; plan up is assumed to be north (0°). Enter the angle, or turn the north arrow on the plan.', tip: 'Angle of true north measured clockwise from the top of the plan. 0 when plan up is north.' });
   if (preview) {
     const n = register(preview).filter((r) => r.st === 'assumed').length;
     if (n) q.push({ kind: 'assumptions', affects: 'quantities marked Assumed', text: `${n} preliminary assumption${n > 1 ? 's' : ''} applied (heights, boundaries, categories, conditioning).`, count: n });

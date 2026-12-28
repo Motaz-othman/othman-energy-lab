@@ -4,7 +4,32 @@ import { useMemo, useRef, useState, useEffect } from 'react';
 
 const COND_FILL = { ac: '#dbe9f6', cooling: '#d5eef0', ventilated: '#eef1d9', unconditioned: '#eceef1', excluded: '#f3e4e4' };
 
-export default function PlanView({ project, floorId, selSpace, selSurface, onPick }) {
+// North arrow: always shown; drag to turn it (0.5° steps) or click to type the angle. The plan itself never rotates;
+// orientations of walls and windows (schedules, Excel, gbXML) follow the arrow. Status: detected, assumed (plan up) or set.
+function NorthArrow({ north, status, onNorth }) {
+  const [deg, setDeg] = useState(north); const [typing, setTyping] = useState(false); const [val, setVal] = useState('');
+  useEffect(() => setDeg(north), [north]);
+  const ref = useRef(null), dr = useRef(null);
+  const angle = (e) => { const r = ref.current.getBoundingClientRect(); const a = (Math.atan2(e.clientX - (r.left + r.width / 2), -(e.clientY - (r.top + r.height / 2))) * 180) / Math.PI; return Math.round(((a % 360) + 360) % 360 * 2) / 2; };
+  const label = status === 'confirmed' ? 'set by you' : status === 'extracted' ? 'from the drawing' : 'assumed: plan up';
+  return (
+    <div className={'bm-north st-' + (status === 'assumed' ? 'assumed' : 'ok')} title={`True north ${deg}° clockwise from plan up (${label}). Drag to turn, or click to enter the angle.`}>
+      <svg ref={ref} viewBox="-20 -20 40 40" width="40" height="40" role="slider" aria-label="True north, degrees clockwise from plan up" aria-valuenow={deg} aria-valuemin={0} aria-valuemax={360} tabIndex={0}
+        onKeyDown={(e) => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { e.preventDefault(); onNorth(((deg + d * (e.shiftKey ? 15 : 1)) % 360 + 360) % 360); } else if (e.key === 'Enter') { setVal(String(deg)); setTyping(true); } }}
+        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); dr.current = { moved: false, start: deg }; }}
+        onPointerMove={(e) => { if (!dr.current) return; const a = angle(e); if (a !== dr.current.start) dr.current.moved = true; if (dr.current.moved) setDeg(a); }}
+        onPointerUp={() => { const d = dr.current; dr.current = null; if (!d) return; if (d.moved) onNorth(deg); else { setVal(String(deg)); setTyping(true); } }}>
+        <circle r="18" fill="#fff" stroke="#9aa7b4" strokeWidth="1" />
+        <g transform={`rotate(${deg})`}><path d="M0,-15 L5,4 L0,1 L-5,4 Z" fill={status === 'assumed' ? '#b26b00' : '#0f1b2d'} /><text y="14" fontSize="8" textAnchor="middle" fill="#0f1b2d">N</text></g>
+      </svg>
+      <span className="bm-north-v">{deg}°{status === 'assumed' ? ' assumed' : ''}</span>
+      {typing && <form onSubmit={(e) => { e.preventDefault(); const v = parseFloat(val); if (Number.isFinite(v)) onNorth(((v % 360) + 360) % 360); setTyping(false); }}>
+        <input autoFocus inputMode="decimal" value={val} onChange={(e) => setVal(e.target.value)} onBlur={() => setTyping(false)} aria-label="True north angle, degrees" size={5} /> °</form>}
+    </div>
+  );
+}
+
+export default function PlanView({ project, floorId, selSpace, selSurface, onPick, onNorth }) {
   const [mode, setMode] = useState('both');
   const svg = useRef(null);
   const spaces = project.building.spaces.filter((s) => s.floorId === floorId);
@@ -67,6 +92,7 @@ export default function PlanView({ project, floorId, selSpace, selSurface, onPic
           return <line key={o.id} x1={v0[0] + u[0] * a} y1={-(v0[1] + u[1] * a)} x2={v0[0] + u[0] * b} y2={-(v0[1] + u[1] * b)} stroke={o.type === 'window' ? '#1c7ed6' : o.type === 'door' ? '#5c940d' : '#868e96'} strokeWidth={7 * k} strokeDasharray={o.type === 'passage' ? `${14 * k} ${8 * k}` : undefined} />;
         })}
       </svg>
+      {onNorth && <NorthArrow north={project.north.deg} status={project.basis.north} onNorth={onNorth} />}
       {!layers.length && <p className="bm-note">No original linework for this floor.</p>}
     </div>
   );

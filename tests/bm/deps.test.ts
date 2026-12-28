@@ -65,10 +65,11 @@ describe('nothing answered: a usable model at once', () => {
     expect(sm.roof.v).toBeCloseTo(sm.grossArea.v!, 6); expect(sm.roof.st).toBe('assumed');
     expect(sm.groundFloor.v).toBeCloseTo(sm.grossArea.v!, 6);
   });
-  it('true north stays missing: compass orientation waits, plan directions are kept', () => {
-    expect(p.basis.north).toBe('missing');
-    const w = surfaceRow(p, p.building.spaces[0].surfaces.find((x) => x.kind === 'wall' && x.boundary === 'exterior')!);
-    expect(w.azimuth.v).toBeNull(); expect(w.orientation).toMatch(/^plan /);
+  it('no north evidence: plan up is assumed (0°), directions are given and marked assumed', () => {
+    expect(p.basis.north).toBe('assumed'); expect(p.north.deg).toBe(0);
+    const s = p.building.spaces[0].surfaces.find((x) => x.kind === 'wall' && x.boundary === 'exterior')!;
+    const w = surfaceRow(p, s);
+    expect(w.azimuth.v).toBe(s.azimuth); expect(w.azimuth.st).toBe('assumed'); expect(w.orientation).toMatch(/^(N|NE|E|SE|S|SW|W|NW) /);
   });
   it('register lists every assumption; questions only ask what cannot be assumed', () => {
     const r = register(p), keys = r.map((x) => x.key);
@@ -77,10 +78,10 @@ describe('nothing answered: a usable model at once', () => {
     expect(keys.some((k) => k.startsWith('cath:'))).toBe(true);
     expect(essentialQuestions(c, emptyAnswers(), p).map((q) => q.kind)).toEqual(['north', 'assumptions']);
   });
-  it('gbXML waits only for true north; Excel exports with the register', async () => {
+  it('gbXML and Excel export at once (north assumed plan up is listed, not blocking)', async () => {
     expect(requirements(p, 'excel').ready).toBe(true);
     const g = requirements(p, 'gbxml');
-    expect(g.blockers).toEqual(['True north.']);
+    expect(g.blockers).toEqual([]);
     const wb = buildWorkbook(ExcelJS, p);
     const back = new ExcelJS.Workbook(); await back.xlsx.load(await wb.xlsx.writeBuffer());
     const rooms = back.getWorksheet('Rooms')!;
@@ -139,19 +140,21 @@ describe('height priority and inheritance', () => {
 });
 
 describe('confirming assumptions', () => {
-  it('bulk confirmation leaves only what cannot be assumed; gbXML exports after true north', () => {
+  it('bulk confirmation of routine assumptions leaves north for the engineer; exports work before and after it is set', () => {
     const p = buildProject(c, emptyAnswers());
     const a = emptyAnswers();
     for (const r of register(p).filter((x) => x.confirmable)) confirmItem(p, a, r.key);
     const p2 = buildProject(c, a);
-    expect(register(p2).filter((x) => x.st === 'assumed').map((x) => x.key)).toEqual([]);
+    expect(register(p2).filter((x) => x.st === 'assumed').map((x) => x.key)).toEqual(['north']);
     expect(register(p2).map((x) => x.key)).toEqual(['north']);
+    expect(requirements(p2, 'gbxml').ready).toBe(true);
     // the values did not change, only their status
     expect(buildingSummary(p2).extWallGross.v).toBeCloseTo(buildingSummary(p).extWallGross.v!, 9);
     expect(buildingSummary(p2).conditionedArea.st).toBe('calculated');
     a.north = 0;
     const p3 = buildProject(c, a);
     expect(requirements(p3, 'gbxml').ready).toBe(true);
+    expect(register(p3).map((x) => x.key)).toEqual([]);
     expect(verifyRoundTrip(p3, exportGbxml(p3).xml).ok).toBe(true);
   });
 });

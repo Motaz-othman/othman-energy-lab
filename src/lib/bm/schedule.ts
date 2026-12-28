@@ -61,8 +61,8 @@ export function boundaryStatus(p: Project, s: Surface): { st: Status; why?: stri
 export function orientation(p: Project, s: Surface): { text: string; az: Q } {
   const vertical = s.kind === 'wall' || (s.kind === 'roof' && s.tilt > 1 && s.tilt < 89);
   if (!vertical) return { text: s.kind === 'floor' ? 'Down' : 'Up', az: q(s.azimuth, 'calculated') };
-  // without true north the stored azimuth is the plan direction (plan up = 0°)
-  if (p.basis.north === 'missing') return { text: `plan ${s.azimuth.toFixed(0)}°`, az: { v: null, st: 'missing', why: 'true north' } };
+  // without north evidence plan up is assumed to be north (0°): directions are given and marked assumed
+  if (p.basis.north === 'assumed') return { text: `${cardinal(s.azimuth)} ${s.azimuth.toFixed(0)}°`, az: { v: s.azimuth, st: 'assumed', why: 'true north assumed plan up' } };
   return { text: `${cardinal(s.azimuth)} ${s.azimuth.toFixed(0)}°`, az: q(s.azimuth, 'calculated') };
 }
 // one engineering category per surface: External wall, Wall / Floor / Ceiling partition, Roof, Ground floor ...
@@ -162,7 +162,7 @@ export function buildingSummary(p: Project) {
     exposedFloor: sumQ([G(exp.filter((s) => s.kind === 'floor' && s.boundary === 'exterior')), ...pending((s) => s.kind === 'floor', 'condition below the lowest floor')]),
     partitions: G(exp.filter((s) => s.kind === 'wall' && s.boundary !== 'exterior' && s.boundary !== 'ground')),
     undergroundWalls: G(exp.filter((s) => s.kind === 'wall' && s.boundary === 'ground')),
-    byDir, plan: p.basis.north === 'missing', count, physicalSurfaces: exp.length, roomSideSurfaces: S.reduce((t, s) => t + s.surfaces.length, 0),
+    byDir, plan: p.basis.north === 'assumed', count, physicalSurfaces: exp.length, roomSideSurfaces: S.reduce((t, s) => t + s.surfaces.length, 0),
     errors: p.findings.filter((f) => f.severity === 'error').length, warnings: p.findings.filter((f) => f.severity === 'warning').length,
   };
 }
@@ -181,7 +181,7 @@ export function register(p: Project): RegItem[] {
   const flagged = (st: Status) => st === 'assumed' || st === 'missing' || st === 'conflict';
   const b = p.basis;
   if (b.units === 'assumed') out.push({ key: 'units', scope: 'Building', target: 'Project', item: 'Drawing units', value: 'from the drawing extent', st: 'assumed', affects: 'all dimensions', confirmable: true });
-  if (b.north === 'missing') out.push({ key: 'north', scope: 'Building', target: 'Project', item: 'True north', value: 'plan up (drawing-relative)', st: 'missing', affects: 'orientation of walls and windows; required for gbXML', confirmable: false });
+  if (b.north === 'assumed') out.push({ key: 'north', scope: 'Building', target: 'Project', item: 'True north', value: 'plan up = north (0°)', st: 'assumed', affects: 'orientation of walls and windows in schedules, Excel and gbXML', confirmable: false });
   if (b.below === 'assumed') out.push({ key: 'below', scope: 'Building', target: 'Project', item: 'Below the lowest floor', value: BELOW_L.ground, st: 'assumed', affects: 'ground slab / exposed floor', confirmable: true });
   if (b.above === 'assumed') out.push({ key: 'above', scope: 'Building', target: 'Project', item: 'Above the top floor', value: ABOVE_L.exterior, st: 'assumed', affects: 'roof area', confirmable: true });
   if (b.gaps === 'assumed') out.push({ key: 'gaps', scope: 'Building', target: 'Project', item: 'Undrawn enclosed areas', value: 'Unconditioned', st: 'assumed', affects: 'boundaries of the surfaces facing them', confirmable: true });
@@ -301,7 +301,6 @@ export function requirements(p: Project, op: 'excel' | 'gbxml'): { ready: boolea
   if (op === 'gbxml') {
     for (const f of p.building.floors) if (f.st.floorToFloor === 'missing') blockers.push(`${f.name}: floor-to-floor height.`);
     // assumed values do not block: they are exported and listed in the assumptions register
-    if (p.basis.north === 'missing') blockers.push('True north.');
     const un = p.building.spaces.flatMap((s) => s.surfaces.filter((x) => x.boundary === 'unresolved'));
     if (un.length) blockers.push(`Thermal boundary of ${un.length} surface${un.length > 1 ? 's' : ''}: ${[...new Set(un.map((x) => boundaryStatus(p, x).why))].join('; ')}.`);
     blockers.push(...p.findings.filter((f) => f.severity === 'error').map((f) => f.message));

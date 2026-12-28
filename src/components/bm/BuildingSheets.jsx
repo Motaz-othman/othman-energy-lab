@@ -132,7 +132,7 @@ function RegEditor({ p, r, edit, openSpace, openFloor }) {
   const f = p.building.floors.find((x) => x.id === id), s = p.building.spaces.find((x) => x.id === id);
   if (k === 'ftf' && f) return <NumIn className="bm-cin n" value={+f.floorToFloor.toFixed(3)} onCommit={(v) => edit((a) => { a.floors[id] = { ...(a.floors[id] || {}), floorToFloor: v }; }, `${f.name}: floor-to-floor ${v} m.`)} />;
   if (k === 'el' && f) return <NumIn className="bm-cin n" value={+f.elevation.toFixed(3)} onCommit={(v) => edit((a) => { a.floors[id] = { ...(a.floors[id] || {}), elevation: v }; }, `${f.name}: level ${v} m.`)} />;
-  if (k === 'north') return <><NumIn className="bm-cin n st-missing" aria-label="True north, degrees clockwise from plan up" value={undefined} onCommit={(v) => edit((a) => { a.north = ((v % 360) + 360) % 360; }, `True north ${v}° clockwise from plan up.`)} /> °</>;
+  if (k === 'north') return <><NumIn className="bm-cin n st-assumed" aria-label="True north, degrees clockwise from plan up" value={p.north.deg} onCommit={(v) => edit((a) => { a.north = ((v % 360) + 360) % 360; }, `True north ${v}° clockwise from plan up.`)} /> °</>;
   const sel = (opts, key, label, cur) => <CellSel value={cur} st="assumed" options={opts} label={label} onChange={(v) => edit((a) => { a[key] = v; }, `${label}: ${opts.find((o) => o[0] === v)[1].toLowerCase()}.`)} />;
   if (k === 'below') return sel(BELOW_OPTS, 'below', 'Below the lowest floor', 'ground');
   if (k === 'above') return sel(ABOVE_OPTS, 'above', 'Above the top floor', 'exterior');

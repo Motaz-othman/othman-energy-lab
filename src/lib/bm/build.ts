@@ -582,7 +582,7 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
     north: { deg: north, source: ans.north !== undefined ? 'user' : c.north ? 'drawing' : 'unset', ref: c.north?.ref },
     building: { id: 'B01', name, floors, spaces }, findings, assumptions, sources: c.sources, drawing: c.drawing, settings: S,
     basis: {
-      north: ans.north !== undefined ? 'confirmed' : c.north ? 'extracted' : 'missing',
+      north: ans.north !== undefined ? 'confirmed' : c.north ? 'extracted' : 'assumed',   // no evidence: plan up assumed (0°), editable
       below: ans.below ? 'confirmed' : 'assumed', above: ans.above ? 'confirmed' : 'assumed',
       gaps: voidAreas.length ? (ans.gaps ? 'confirmed' : 'assumed') : undefined,
       units: ans.unitsConfirmed ? 'confirmed' : c.findings.some((f) => f.code === 'units-inferred') ? 'assumed' : 'extracted',
