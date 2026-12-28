@@ -34,7 +34,20 @@ From the room list and the engineer's message:
 - categoryConditioning, floors, north, below, above, gaps: fill only what the engineer actually stated in this message (metres, degrees clockwise from plan up). Use null or an empty list for anything not stated. Never invent values.
 - reply: short and specific; state what you set and anything you could not interpret.`;
 
-export async function GET() { return json({ enabled: enabled(), model: enabled() ? MODEL : null }); }
+export async function GET(req: Request) {
+  // Preview only: ?check=1 tests the key and model access with the Models API (no tokens, no cost); returns no key material
+  if (new URL(req.url).searchParams.get('check') === '1' && process.env.VERCEL_ENV !== 'production') {
+    if (!process.env.ANTHROPIC_API_KEY) return json({ key: 'missing' });
+    const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 0 });
+    const models: Record<string, string> = {};
+    for (const id of ['claude-sonnet-5-6', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-5']) {
+      try { await client.models.retrieve(id); models[id] = 'available'; }
+      catch (e: any) { models[id] = e instanceof Anthropic.AuthenticationError ? 'key rejected' : e instanceof Anthropic.NotFoundError ? 'not found' : 'error ' + (e?.status || ''); }
+    }
+    return json({ key: Object.values(models).includes('key rejected') ? 'rejected' : 'ok', models, enabled: enabled() });
+  }
+  return json({ enabled: enabled(), model: enabled() ? MODEL : null });
+}
 
 export async function POST(req: Request) {
   if (!enabled()) return json({ error: 'AI is not enabled on this server.' }, 503);
