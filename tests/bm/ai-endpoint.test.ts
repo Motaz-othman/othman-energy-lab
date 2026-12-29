@@ -3,7 +3,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import fs from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
-import { handle, handleUsage, allowanceView, type Deps } from '../../src/lib/bm/ai/endpoint';
+import { handle, handleUsage, allowanceView, LIMITS, type Deps } from '../../src/lib/bm/ai/endpoint';
 import { PostgresLedger } from '../../src/lib/bm/agents/postgres';
 import type { ModelAdapter, ModelTurn } from '../../src/lib/bm/ai/controller';
 
@@ -78,6 +78,19 @@ describe('AI endpoint with the database ledger', () => {
     const j = await (await post({ role: 'architect', task: 'Check categories' }, 'good')).json();
     expect(j.ok).toBe(true); expect(j.proposals[0].change).toEqual({ category: 'server' });
     expect((await db.query<any>(`select count(*)::int n from bm_ai_reservations where user_id like 'u:%' and status='settled'`)).rows[0].n).toBe(2);
+  });
+  it('verifier: sign-in (or the preview evaluation identity) required, offered options enforced, decisions returned, size limits', async () => {
+    const items = [{ id: 'I1', kind: 'classify', options: ['keep', 'category'] }];
+    const decide: ModelTurn = { text: '', toolCalls: [{ id: 'd1', name: 'decide', input: { decisions: [{ item: 'I1', option: 'category', category: 'storage', confidence: 0.9, reason: 'store' }, { item: 'I1', option: 'merge:R2', confidence: 1, reason: 'x' }] } }], usage: { input: 2500, output: 300 }, stop: 'tool_use', raw: [{ type: 'tool_use', id: 'd1', name: 'decide', input: {} }] };
+    expect((await post({ role: 'verifier', review: 'I1 classify R1 | name:MISC', items })).status).toBe(401);
+    let first: any; adapter = { async call(r) { first = r; return decide; } };
+    const j = await (await post({ role: 'verifier', review: 'I1 classify R1 | name:MISC', items }, undefined, { evalUser: () => 'eval-owner' })).json();
+    expect(j.ok).toBe(true); expect(j.decisions).toEqual([expect.objectContaining({ item: 'I1', option: 'category', category: 'storage' })]);
+    expect(first.messages[0].content).toContain('name:MISC');
+    expect(first.tools.map((x: any) => x.name)).toEqual(['decide']);
+    const big = 'x'.repeat(LIMITS.bodyBytes + 10);
+    expect((await post({ task: big }, 'good')).status).toBe(413);
+    expect((await post({ role: 'verifier', review: 'I1', items, pad: 'y'.repeat(LIMITS.verifierBytes) }, 'good')).status).toBe(413);
   });
   it('the log carries no room names or texts', () => {
     expect(JSON.stringify(logs)).not.toMatch(/CONFIDENTIAL|SERVER|server room/i);

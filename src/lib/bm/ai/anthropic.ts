@@ -3,7 +3,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { ModelAdapter, ModelRequest, ModelTurn } from './controller.js';
 
-export const MODELS = { architect: 'claude-sonnet-5-6', assistant: 'claude-haiku-5-5' } as const;
+export const MODELS = { architect: 'claude-sonnet-5-6', assistant: 'claude-haiku-5-5', verifier: 'claude-sonnet-5-6' } as const;
 
 export function anthropicAdapter(apiKey: string, effort: 'low' | 'medium' = 'low'): ModelAdapter {
   const client = new Anthropic({ apiKey, maxRetries: 0 });   // retries are separate ledger reservations, never silent

@@ -21,6 +21,14 @@ const deps = (): Deps => ({
   guestId: (r) => sha([r.headers.get('x-real-ip') || (r.headers.get('x-forwarded-for') || '').split(',')[0].trim(), E.PUBLIC_SUPABASE_ANON_KEY || ''].join('|')),
   ledger: new PostgresLedger({ query: async (q, args) => ({ rows: await db().unsafe(q, args as any[]) }) }),
   adapter: (role) => anthropicAdapter(E.ANTHROPIC_API_KEY!, role === 'architect' ? 'medium' : 'low'),
+  // the owner's automated evaluation runs on preview deployments only, with their own secret (never on production); they
+  // are an ordinary registered user for the ledger, caps and allowances
+  evalUser: (req) => {
+    const want = E.BM_EVAL_TOKEN || '', got = req.headers.get('x-bm-eval') || '';
+    if (E.VERCEL_ENV !== 'preview' || want.length < 32 || got.length !== want.length) return null;
+    let diff = 0; for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ got.charCodeAt(i);
+    return diff === 0 ? 'eval-owner' : null;
+  },
   log: (o) => console.log(JSON.stringify(o)),
 });
 // status and the caller's own allowance (a database read; no AI call, nothing is spent)

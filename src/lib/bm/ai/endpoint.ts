@@ -11,11 +11,18 @@ export interface Deps {
   ledger: Ledger;
   adapter: (role: Role) => ModelAdapter;
   log?: (o: unknown) => void;                               // content-free trace only
+  evalUser?: (req: Request) => string | null;               // preview deployments only: the owner's evaluation runs (own secret)
 }
 import { LIMITS } from './limits.js';
 export { LIMITS };
 
 const SYSTEM: Record<Role, string> = {
+  verifier: `You are the verification agent of an HVAC building-model tool. Code has read a floor plan into rooms; you check the rooms code was unsure about and choose, for each item, one of the options code offers.
+Items (one per line in <document id="items">): item id, kind, room ref | no: room number | name: room name as drawn | floor | area, long x short side, exterior wall length | name could mean: candidate categories | next to: neighbouring rooms (ref, number and name, category, shared wall length, connection: door, passage = open opening without a door, window, or wall) | options.
+Kinds and options:
+- classify: the name did not give one category. Option category with the category code the name means in context (abbreviations, hospital and back-of-house terms, the neighbours); keep if it cannot be told.
+- untagged: a space with no label. Option name: give it a short generic name (Corridor, Lobby, Shaft, Store, Toilet, Duct, Plant, Void …) and its category, judged from its size, proportions and neighbours (a long narrow space linking many rooms is a corridor; a small space between toilets with no door is a duct or shaft). Option merge:<ref>: the space is part of that neighbour (an alcove, a recess, the rest of an open area joined by a passage). keep: it cannot be told.
+Rules: decide from the facts given; never invent rooms, numbers or dimensions. Give a confidence from 0 to 1: 0.9 only when the facts leave little doubt. Conditioning only when the category default clearly does not fit. Set needs_view only when an image of the drawing would decide it. Record all decisions with one call of decide, then stop.`,
   architect: `You are the architectural recognition agent of an HVAC building-model tool. You review how a floor plan was read: room labels, room categories, wall candidates and opening types.
 Skills: (1) match labels to rooms; (2) classify a room's category from its label (office, meeting, toilet, stair, lift, shaft, store, electrical, server, mechanical, kitchen, parking, circulation, residential, retail, other); (3) flag a wall candidate or an opening type when the evidence supports it.
 Rules: look up entities with get_entities or find_text before proposing. Every proposal cites the entity ids that are its evidence. Never state coordinates, areas, volumes or dimensions: code computes them. If the evidence is not enough, say "Insufficient evidence" and propose nothing. In the reply name rooms by number and name, never by internal room id. Keep the reply to three sentences.`,
@@ -31,22 +38,29 @@ const idOk = (v: unknown) => typeof v === 'string' && /^[A-Za-z0-9:._-]{1,80}$/.
 export async function handle(req: Request, d: Deps): Promise<Response> {
   if (!d.enabled) return json({ error: 'AI is not enabled.' }, 503);
   const raw = await req.text();
-  if (new TextEncoder().encode(raw).length > LIMITS.bodyBytes) return json({ error: 'Request too large.' }, 413);
+  if (new TextEncoder().encode(raw).length > LIMITS.verifierBytes) return json({ error: 'Request too large.' }, 413);
   let b: any; try { b = JSON.parse(raw); } catch { return json({ error: 'Invalid request.' }, 400); }
   if (b?.consent !== true) return json({ error: 'Consent required.' }, 400);
-  const role: Role = b.role === 'architect' ? 'architect' : 'assistant';
+  const role: Role = b.role === 'architect' ? 'architect' : b.role === 'verifier' ? 'verifier' : 'assistant';
   const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
-  const uid = token ? await d.verifyToken(token).catch(() => null) : null;
+  const ev = d.evalUser?.(req) || null;
+  const uid = ev || (token ? await d.verifyToken(token).catch(() => null) : null);
   if (token && !uid) return json({ error: 'Your session has expired. Sign in again.' }, 401);
+  if (role !== 'verifier' && new TextEncoder().encode(raw).length > LIMITS.bodyBytes) return json({ error: 'Request too large.' }, 413);
   const tier: Tier = uid ? 'registered' : 'guest';
-  const kind = role === 'architect' || b.kind === 'advanced' ? 'advanced' : 'quick';
+  const kind = role === 'architect' || (role !== 'verifier' && b.kind === 'advanced') ? 'advanced' : 'quick';
+  if (role === 'verifier' && tier === 'guest') return json({ error: 'Sign in to use AI verification.' }, 401);
   if (kind === 'advanced' && tier === 'guest') return json({ error: 'Sign in to use AI recognition.' }, 401);
   const user = uid ? 'u:' + uid : 'g:' + (await d.guestId(req));
   if (!idOk(b.project) || !idOk(b.requestId) || !idOk(b.revision)) return json({ error: 'Invalid request.' }, 400);
   const entities = new Map<string, any>(), rooms = new Map<string, any>();
   for (const e of (Array.isArray(b.entities) ? b.entities : []).slice(0, LIMITS.entities)) if (idOk(e?.id)) entities.set(e.id, { kind: str(e.kind, 20), layer: str(e.layer, 60), text: str(e.text, 200) });
   for (const r of (Array.isArray(b.rooms) ? b.rooms : []).slice(0, LIMITS.rooms)) if (idOk(r?.id)) rooms.set(r.id, { number: str(r.number, 20), name: str(r.name, 80), category: str(r.category, 20), conditioning: str(r.conditioning, 20), floorArea: Number.isFinite(r.floorArea) ? r.floorArea : undefined, clearHeight: Number.isFinite(r.clearHeight) ? r.clearHeight : undefined });
-  const documents = (Array.isArray(b.documents) ? b.documents : []).slice(0, LIMITS.docs).filter((x: any) => idOk(x?.id)).map((x: any) => ({ id: x.id, text: str(x.text, LIMITS.docText) }));
+  const documents = role === 'verifier' ? [{ id: 'items', text: str(b.review, LIMITS.reviewText) }]
+    : (Array.isArray(b.documents) ? b.documents : []).slice(0, LIMITS.docs).filter((x: any) => idOk(x?.id)).map((x: any) => ({ id: x.id, text: str(x.text, LIMITS.docText) }));
+  const items = new Map<string, { kind: string; options: string[] }>();
+  if (role === 'verifier') for (const it of (Array.isArray(b.items) ? b.items : []).slice(0, LIMITS.items)) if (idOk(it?.id) && Array.isArray(it.options)) items.set(it.id, { kind: str(it.kind, 12), options: it.options.slice(0, 12).map((o: unknown) => str(o, 20)) });
+  const images = role === 'verifier' && Array.isArray(b.images) ? b.images.slice(0, LIMITS.images).filter((im: any) => (im?.mediaType === 'image/png' || im?.mediaType === 'image/jpeg') && typeof im.data === 'string' && im.data.length <= LIMITS.imageChars && /^[A-Za-z0-9+/=]+$/.test(im.data)).map((im: any) => ({ mediaType: im.mediaType, data: im.data })) : [];
   const c = b.context && typeof b.context === 'object' ? b.context : {};
   const context = {
     floor: str(c.floor, 60), room: idOk(c.room) && rooms.has(c.room) ? c.room : '', surface: str(c.surface, 120),
@@ -55,14 +69,14 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
   const project = (uid ? 'u' : 'g') + ':' + b.project;
   const res = await runAgent({
     role, kind, user: { id: user, tier }, project, requestId: b.requestId.replace(/#/g, ''), model: MODELS[role],
-    system: SYSTEM[role], task: str(b.task, LIMITS.task) || (role === 'architect' ? 'Check room labels and categories.' : 'Answer the question.'),
-    documents, context, view: { revision: b.revision, entities, rooms }, consent: true,
-    caps: DEFAULT_CAPS, maxSteps: role === 'architect' ? 6 : 4, maxTokens: role === 'architect' ? 3000 : 1200, timeoutMs: 28000,
+    system: SYSTEM[role], task: str(b.task, LIMITS.task) || (role === 'architect' ? 'Check room labels and categories.' : role === 'verifier' ? 'Decide each item.' : 'Answer the question.'),
+    documents, context, view: { revision: b.revision, entities, rooms, items }, consent: true, images,
+    caps: DEFAULT_CAPS, maxSteps: role === 'architect' ? 6 : role === 'verifier' ? 2 : 4, maxTokens: role === 'architect' ? 3000 : role === 'verifier' ? 4000 : 1200, timeoutMs: role === 'verifier' ? 60000 : 28000, credits: role === 'verifier' ? 0 : undefined,
   }, d.adapter(role), d.ledger);
-  d.log?.({ bm_ai: { role, tier, ok: res.ok, error: res.error, steps: res.steps, usd: +res.usd.toFixed(6), proposals: res.proposals.length, rejected: res.rejected.length, trace: res.trace.map((t) => ({ e: t.event, ms: t.ms, usd: t.usd, model: t.model, in: t.usage?.input, out: t.usage?.output })) } });
+  d.log?.({ bm_ai: { role, tier, ok: res.ok, error: res.error, steps: res.steps, usd: +res.usd.toFixed(6), proposals: res.proposals.length, decisions: res.decisions?.length, images: images.length, rejected: res.rejected.length, trace: res.trace.map((t) => ({ e: t.event, ms: t.ms, usd: t.usd, model: t.model, in: t.usage?.input, out: t.usage?.output })) } });
   const msg: Record<string, string> = { 'ai-switched-off': 'AI is switched off at the moment.', 'daily-allowance': 'Daily AI allowance used up; it renews tomorrow. Everything else keeps working.', 'monthly-credits': 'Monthly AI credits used up.', 'product-month-cap': 'The monthly AI budget is used up; AI is paused until next month.', 'day-cap': 'Today\'s AI budget is used up; try again tomorrow.', 'busy': 'AI is busy; try again in a minute.', 'user-month-cap': 'Your monthly AI allowance is used up.', 'project-month-cap': 'This project\'s monthly AI allowance is used up.', 'unverified-budget': 'AI is paused while the monthly budget is checked.', 'provider-error': 'The AI service did not answer. Nothing was changed.', timeout: 'The AI took too long. Nothing was changed.', declined: 'The request was declined.' };
   if (!res.ok) return json({ error: msg[res.error || ''] || 'AI request failed. Nothing was changed.', code: res.error }, res.error === 'sign-in-required' ? 401 : 429);
-  return json({ ok: true, reply: res.reply, proposals: res.proposals, rejected: res.rejected.map((r) => ({ why: r.why })), usd: res.usd, model: MODELS[role] });
+  return json({ ok: true, reply: res.reply, decisions: res.decisions, proposals: res.proposals, rejected: res.rejected.map((r) => ({ why: r.why })), usd: res.usd, model: MODELS[role] });
 }
 
 // The signed-in user's (or this guest's) AI allowance: uses today and this month, and when each renews. No other

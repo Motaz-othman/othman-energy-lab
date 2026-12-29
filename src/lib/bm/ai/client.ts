@@ -68,3 +68,21 @@ export function applyApproved(answers: Answers, ps: Proposal[], approved: Set<st
   }
   return { answers: na, applied, skipped };
 }
+
+// background verification: the review queue in batches (at most LIMITS.items items each). Each batch carries only its
+// own rows (room refs, numbers, names, areas, proportions, neighbours) and the options per item: no ids, no geometry.
+import type { Review } from './review';
+import { itemRows } from './review';
+export function verifyRequests(rv: Review, project: Project, projectId: string, size = 40) {
+  const n = Math.max(1, Math.min(size, LIMITS.items)), out = [] as { body: any; items: string[] }[];
+  for (let k = 0; k < rv.items.length; k += n) {
+    const part = { ...rv, items: rv.items.slice(k, k + n) };
+    out.push({ items: part.items.map((x) => x.id), body: {
+      consent: true, role: 'verifier', kind: 'quick', task: 'Decide each item.',
+      project: projectId.replace(/[^A-Za-z0-9:._-]/g, '').slice(0, 80) || 'local', revision: revisionOf(project),
+      requestId: 'v' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10),
+      review: itemRows(part).slice(0, LIMITS.reviewText), items: part.items.map((x) => ({ id: x.id, kind: x.kind, options: x.options })),
+    } });
+  }
+  return out;
+}

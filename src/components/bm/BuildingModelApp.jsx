@@ -5,7 +5,7 @@
 // individual or bulk confirmation. Each edit recalculates the model without re-reading the drawings.
 // All drawing processing runs in a browser worker (src/lib/bm/worker.ts); nothing is uploaded. The optional AI step
 // (api/bm-v1/ai) receives room numbers, names, categories, areas, heights, label texts (recognition) and the user's message,
-// after explicit consent, only when the server enables it; AI proposals change nothing until the engineer approves them.
+// after explicit consent, only when the server enables it; AI proposals change nothing until the engineer approves them, except the background check's confident names and categories (one undoable step).
 import { useMemo, useEffect, useRef, useState, lazy, Suspense } from 'react';
 import { emptyAnswers } from '../../lib/bm/build';
 import { DEFAULT_SETTINGS } from '../../lib/bm/types';
@@ -25,7 +25,8 @@ import '../account/account.css';
 import * as cloudApi from '../../lib/bm/cloud';
 import PlanView from './PlanView.jsx';
 import { useAccount, SignIn, CloudProjects, Proposals } from './Cloud.jsx';
-import { buildRequest, payloadSummary, viewOf, applyApproved } from '../../lib/bm/ai/client';
+import { buildRequest, payloadSummary, viewOf, applyApproved, verifyRequests, revisionOf } from '../../lib/bm/ai/client';
+import { buildReview, planDecisions, applyPlan } from '../../lib/bm/ai/review';
 const loadModelView = () => import('./ModelView.jsx');
 const ModelView = lazy(loadModelView);
 
@@ -33,7 +34,7 @@ const ACCEPT = '.pdf,.dxf,.dwg,.ifc,.xml,.gbxml,.oelbm';
 const f2 = (x) => (Number.isFinite(x) ? x.toFixed(2) : '–');
 const fq = (x, d = 2) => (x.v === null ? 'missing' : x.v.toFixed(d));   // text form of a quantity for messages
 
-const AI_TIP = 'Sends room numbers, names, categories, floor areas and clear heights, your message and, for label checks, the label texts found in each room to the AI provider (Anthropic) through this site. Drawings, linework and coordinates are never sent. AI proposals change nothing until you approve them. Questions work without an account (small daily allowance); label checks need sign-in.';
+const AI_TIP = 'Sends room numbers, names, categories, floor areas and clear heights, your message and, for label checks, the label texts found in each room to the AI provider (Anthropic) through this site. Drawings, linework and coordinates are never sent. When you are signed in, AI also checks in the background the rooms the reader was unsure about (unclassified names, untagged spaces), from their numbers, names, sizes and neighbours: confident names and categories are applied as one step you can undo; merges and unsure changes wait for you. Questions work without an account (small daily allowance); label checks and the background check need sign-in. Your choice is remembered on this device.';
 const UNIT_OPTS = [[0.001, 'Millimetres'], [0.01, 'Centimetres'], [1, 'Metres'], [0.0254, 'Inches'], [0.3048, 'Feet']];
 
 function download(name, data, type) {
@@ -76,7 +77,9 @@ export default function BuildingModelApp() {
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [project, setProject] = useState(null);
   const [questions, setQuestions] = useState([]);
-  const [ai, setAi] = useState({ enabled: null, consent: false });
+  const [ai, setAi0] = useState(() => ({ enabled: null, consent: typeof localStorage !== 'undefined' && localStorage.getItem('bm-ai-consent') === '1' }));
+  // the engineer's AI choice is remembered on this device (on once ticked, until unticked)
+  const setAi = (u) => setAi0((cur) => { const n = typeof u === 'function' ? u(cur) : u; if (n.consent !== cur.consent) try { localStorage.setItem('bm-ai-consent', n.consent ? '1' : '0'); } catch {} return n; });
   const [scales, setScales] = useState({});
   const [nav, setNav] = useState(null);              // navigation request from the assistant panel (e.g. open the register)
   const [sheet,setSheet]=useState(null), [paused,setPaused]=useState(false);
@@ -133,6 +136,7 @@ export default function BuildingModelApp() {
       if (note.trim() && !(ai.enabled && ai.consent)) say({ role: 'checker', text: 'Your instructions are kept with the project. AI interpretation is off, so they were not applied automatically.' });
       setPhase('workspace'); setCloudRow(null);
       if (note.trim() && ai.enabled && ai.consent) await askAi(note.trim(), 'assistant', c, r.project);
+      verifyAi(r.project, a);
     } catch (err) { say({ role: 'checker', text: err.message, error: true }); }
     setBusy('');
   }
@@ -175,14 +179,56 @@ export default function BuildingModelApp() {
     } catch { say({ role: 'checker', text: 'AI request failed. Nothing was changed.', error: true }); }
     finally { loadAi(); }
   }
+  // background verification (signed in, AI allowed): the preliminary model is already shown; the agent checks the rooms
+  // code was unsure about (unclassified names, untagged spaces) from room facts only, in batches, while the engineer works
+  async function verifyAi(p, a) {
+    if (!(ai.enabled && ai.consent && user?.token) || !p) return;
+    const rv = buildReview(p, a); if (!rv.items.length) return;
+    const ds = []; let usd = 0, failed = '';
+    for (const q of verifyRequests(rv, p, cloudRow?.id || 'local')) {
+      try {
+        const res = await fetch('/api/bm-v1/ai/', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + user.token }, body: JSON.stringify(q.body) });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) { failed = d.error || 'AI check failed.'; break; }
+        ds.push(...(d.decisions || [])); usd += Number(d.usd) || 0;
+      } catch { failed = 'AI check failed.'; break; }
+    }
+    loadAi();
+    setVerify({ plan: planDecisions(ds, rv, new Map(p.building.spaces.map((x) => [x.id, x]))), revision: revisionOf(p), usd, failed, count: rv.items.length });
+  }
+  const [verify, setVerify] = useState(null);
+  useEffect(() => { (async () => {
+    if (!verify || busy || proposal || changing.current || !project) return;
+    const v = verify; setVerify(null);
+    const cost = v.usd ? ` · US${v.usd.toFixed(4)}` : '';
+    if (v.failed && !v.plan.auto.length && !v.plan.ask.length && !v.plan.merges.length) { say({ role: 'checker', text: 'Background AI check stopped: ' + v.failed + ' The model is unchanged.' }); return; }
+    if (revisionOf(project) !== v.revision) { say({ role: 'checker', text: 'The model changed while AI was checking it, so its suggestions were not applied.' }); return; }
+    const { auto, ask, merges } = v.plan;
+    if (auto.length) {
+      const before = history.current.past.length;
+      await edit((a) => { a.spaces = applyPlan(a, { ...v.plan, merges: [] }).spaces; }, '');
+      if (history.current.past.length > before) say({ role: 'ai', text: `AI checked ${v.count} rooms the reader was unsure about${cost}.`, proposals: [], done: `Applied ${auto.length} names and categories; the model was recalculated.`, undoAt: history.current.past.length });
+    }
+    // unsure names and categories, and every merge (it changes room geometry), wait for the engineer
+    const props = [
+      ...ask.map((x, i) => ({ id: 'va' + i, role: 'assistant', kind: 'set-property', targets: [x.room], evidence: [], consequential: false, reason: x.decision.reason, change: Object.fromEntries(Object.entries({ name: x.decision.option === 'name' ? x.decision.name : undefined, category: x.decision.category, conditioning: x.decision.conditioning }).filter(([, y]) => y)) })),
+      ...merges.map((x, i) => ({ id: 'vm' + i, merge: i, kind: 'merge', targets: [project.building.spaces.find((s) => s.source.file + '|' + s.source.entity === x.rooms[0])?.id].filter(Boolean), evidence: [], reason: x.reason, change: { 'merge with': (() => { const o = project.building.spaces.find((s) => s.source.file + '|' + s.source.entity === x.rooms[1]); return o ? [o.number, o.name].filter(Boolean).join(' ') : 'neighbour'; })() } })),
+    ].filter((x) => x.targets.length && Object.keys(x.change).length);
+    if (props.length) say({ role: 'ai', text: `AI suggests ${props.length} more change${props.length > 1 ? 's' : ''} it was not sure enough to apply${auto.length ? '' : cost}. Tick the ones to apply.`, proposals: props, verify: v.plan });
+    else if (!auto.length) say({ role: 'checker', text: `AI checked ${v.count} rooms${cost}: no change needed.` });
+  })(); }, [verify, busy, proposal, project]);
   async function applyAi(m, picked) {
     const done = (t, extra) => setMsgs((l) => l.map((x) => (x.id === m.id ? { ...x, done: t, ...extra } : x)));
     if (!picked.size) { done('Discarded. Nothing was changed.'); return; }
     const v = viewOf(project, m.entities);
-    const r = applyApproved(answers, m.proposals, picked, v);
-    if (!r.applied.length) { done('Not applied: ' + r.skipped.map((x) => x.why).join('; ') + '.'); return; }
+    const plain = m.verify ? m.proposals.filter((p) => p.kind !== 'merge').map((p) => ({ ...p, revision: v.revision })) : m.proposals;
+    const mergeIdx = new Set(m.verify ? m.proposals.filter((p) => p.kind === 'merge' && picked.has(p.id)).map((p) => p.merge) : []);
+    const r = applyApproved(answers, plain, picked, v);
+    if (mergeIdx.size) r.applied.push(...[...mergeIdx].map((i) => 'vm' + i));
+    if (!r.applied.length) { done('Not applied: ' + r.skipped.filter((x) => x.why !== 'not approved').map((x) => x.why).join('; ') + '.'); return; }
     const before = history.current.past.length;
-    await edit((a) => { a.spaces = r.answers.spaces; }, `AI proposal approved (${r.applied.length}).`);
+    const merged = mergeIdx.size ? applyPlan({ spaces: {}, edits: [] }, { ...m.verify, auto: [] }, mergeIdx).edits : [];
+    await edit((a) => { a.spaces = r.answers.spaces; if (merged.length) a.edits = [...(a.edits || []), ...merged]; }, `AI proposal approved (${r.applied.length}).`);
     if (history.current.past.length === before) { done('Not applied: the model could not be recalculated. Nothing was changed.'); return; }
     done(`Applied ${r.applied.length} of ${m.proposals.length}; the model was recalculated.${r.skipped.length ? ' Skipped: ' + r.skipped.map((x) => x.why).join('; ') + '.' : ''}`, { undoAt: history.current.past.length });
   }
@@ -224,7 +270,7 @@ export default function BuildingModelApp() {
       h.past.push({a:answers,s:settings,raw,files:bufs.current});h.future.length=0;
       if(h.past.length>20)h.past.shift();
       bufs.current=proposal.files;setRaw(proposal.next);setProject(proposal.after);setQuestions(proposal.questions);
-      setAi(current=>({...current,consent:false}));
+      setAi0(current=>({...current,consent:false}));
       say({role:'checker',text:'Revision accepted. '+proposal.delta.length+' changed rooms. Undo restores the previous model.'});
     }
     setProposal(null);
@@ -250,7 +296,7 @@ export default function BuildingModelApp() {
       if(direction)from.pop();else h.future.length=0;
       const dest=direction==='undo'?h.future:h.past;
       dest.push({a:answers,s:settings,raw,files:bufs.current});if(dest.length>20)dest.shift();
-      if(state.raw&&state.raw!==raw){setRaw(state.raw);bufs.current=state.files;setAi(current=>({...current,consent:false}));}
+      if(state.raw&&state.raw!==raw){setRaw(state.raw);bufs.current=state.files;setAi0(current=>({...current,consent:false}));}
       setAnswers(a);setSettings(s);setProject(r.project);setQuestions(r.questions);
       if(label) say({role:'checker',text:label+' '+recalcText(outstanding(project),outstanding(r.project),r.project)});
     } catch(err){say({role:'checker',text:err.message,error:true});window.alert(err.message);}
