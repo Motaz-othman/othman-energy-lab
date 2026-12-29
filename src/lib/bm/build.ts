@@ -564,6 +564,18 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
     if (rooms.length > 1) F({ severity: 'info', code: 'opening-shared', message: `${OPENING_LABEL[o.type]} ${o.ref.entity} (${o.width.toFixed(2)} m) spans the boundary between ${rooms.map((A) => A.name || A.number).join(' and ')}; its area is divided between them (${pieces.map((pc) => (pc.s1 - pc.s0).toFixed(2)).join(' + ')} m).`, spaceIds: rooms.map((A) => A.id), source: o.ref, resolved: 'auto' });
   }
   if (unplaced) void unplaced;
+  // a void over the space it opens into: the slab drawn between them is not there. The model keeps the agreed method
+  // (an interior floor/ceiling between the two spaces) and says so, with the area, so the engineer can join them as one
+  // multi-storey space in the load calculation or confirm the slab.
+  for (const V of spaces) {
+    if (V.category !== 'void') continue;
+    for (const s of V.surfaces) {
+      if (s.kind !== 'floor' || s.boundary !== 'interior' || !s.adjacentSpaceId) continue;
+      const B = spaces.find((x) => x.id === s.adjacentSpaceId); if (!B) continue;
+      const nm = (x: Space) => [x.number, x.name].filter(Boolean).join(' ') || x.id;
+      V.findings.push(F({ severity: 'warning', code: 'void-slab', message: `Void ${nm(V)} lies over ${nm(B)}: the ${s.grossArea.toFixed(1)} m² between them is modelled as an interior slab, not as an opening. Treat them as one multi-storey space in the load calculation, or confirm the slab.`, spaceIds: [V.id, B.id] }).id);
+    }
+  }
   // openings on one wall may not overlap (a duplicate or a door drawn over a window): the overlap is removed from the
   // opening whose id sorts later, keeping its larger remaining part; ordering by id gives both sides of a partition
   // the same result. Reported, never silent.
