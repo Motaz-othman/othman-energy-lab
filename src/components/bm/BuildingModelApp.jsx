@@ -71,7 +71,7 @@ export default function BuildingModelApp() {
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [project, setProject] = useState(null);
   const [questions, setQuestions] = useState([]);
-  const [ai, setAi] = useState({ enabled: false, consent: false });
+  const [ai, setAi] = useState({ enabled: null, consent: false });
   const [scales, setScales] = useState({});
   const [nav, setNav] = useState(null);              // navigation request from the assistant panel (e.g. open the register)
   const [sheet,setSheet]=useState(null), [paused,setPaused]=useState(false);
@@ -81,7 +81,7 @@ export default function BuildingModelApp() {
   const [cloudRow, setCloudRow] = useState(null);     // the cloud project this model was opened from or saved to
   const say = (m) => setMsgs((l) => [...l, { id: Math.random().toString(36).slice(2), ...m }]);
 
-  useEffect(() => { fetch('/api/bm-v1/ai/', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : { enabled: false })).then((d) => setAi((a) => ({ ...a, enabled: !!d.enabled }))).catch(() => {}); }, []);
+  useEffect(() => { fetch('/api/bm-v1/ai/', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : { enabled: false })).then((d) => setAi((a) => ({ ...a, enabled: !!d.enabled }))).catch(() => setAi((a) => ({ ...a, enabled: false }))); }, []);
 
   async function importFiles(list, sc = scales) {
     // checked before anything is read; the File objects are kept (read again from disk when units change), not copies
@@ -323,7 +323,7 @@ function Upload({ pref,setPref,sample,files, setFiles, note, setNote, onSubmit, 
       onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); add(e.dataTransfer.files); }}>
       <div className="bm-uphead"><h1>Upload your architectural drawings.</h1>{account}</div>
       <div className="bm-box">
-        <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={4} placeholder={ai.enabled?"Instructions (optional)":"Optional project note · AI is off"} aria-label="Instructions (optional)" />
+        <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={4} placeholder={ai.enabled!==false?"Instructions (optional)":"Optional project note · AI is off"} aria-label="Instructions (optional)" />
         {!!files.length && <ul className="bm-chips">{files.map((f) => <li key={f.name + f.size}>{f.name}<button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles((l) => l.filter((x) => x !== f))}>×</button></li>)}</ul>}
         <div className="bm-boxbar">
           <button type="button" className="bm-attach" onClick={() => input.current.click()} aria-label="Attach drawings">＋ Attach</button>
@@ -461,7 +461,7 @@ function Workspace({ revise,sources,canUndo,canRedo,partial,onSave,user,account,
             <label className="bm-consent"><input type="checkbox" checked={ai.consent} onChange={(e) => setAi({ ...ai, consent: e.target.checked })} /> Use AI <Tip text={AI_TIP} /></label>
             <textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder={ai.consent ? 'Ask a question or for a change' : 'Tick “Use AI” to send'} disabled={!ai.consent || !!busy} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.form.requestSubmit(); } }} />
             <button type="button" className="bm-tool" disabled={!ai.consent || !!busy || !user} title={user ? 'The recognition agent checks room labels and categories against the label texts in each room' : 'Sign in to use AI recognition'} onClick={() => onSend(text.trim() || 'Check room labels and categories.', 'architect')}>Check labels</button>
-          </> : <p className="bm-aioff">AI conversation is off. Edit values in the schedules; the model recalculates. <Tip text="The AI service needs the site owner's approval for its running cost. Geometry, classification, schedules, calculations and exports do not depend on it." /></p>}
+          </> : ai.enabled === false && <p className="bm-aioff">AI conversation is off. Edit values in the schedules; the model recalculates. <Tip text="The AI service needs the site owner's approval for its running cost. Geometry, classification, schedules, calculations and exports do not depend on it." /></p>}
         </form>
       </aside>
       <section className="bm-right">
