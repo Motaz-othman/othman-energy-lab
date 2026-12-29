@@ -22,7 +22,7 @@ export interface CloudRow { id: string; name: string; version: number; model_byt
 // started elsewhere on the site (the account page) is sent back there once the session exists
 const RETURN = '/hvac/building-model/', AFTER = 'oel-after-signin';
 const here = () => { if (location.pathname !== RETURN) try { localStorage.setItem(AFTER, JSON.stringify({ p: location.pathname, t: Date.now() })); } catch {} return location.origin + RETURN; };
-export function afterSignIn() { try { const raw = localStorage.getItem(AFTER); if (!raw) return; localStorage.removeItem(AFTER); const { p: a, t } = JSON.parse(raw); if (Date.now() - t > 15 * 60e3) return; if (typeof a === 'string' && a !== location.pathname && /^\/[a-z0-9\/-]*$/.test(a)) location.assign(a); } catch {} }
+export function afterSignIn() { try { const raw = localStorage.getItem(AFTER); if (!raw) return; localStorage.removeItem(AFTER); const { p: a, t } = JSON.parse(raw); if (Date.now() - t > 15 * 60e3) return; if (typeof a === 'string' && a !== location.pathname && /^\/(?!\/)[a-z0-9\/-]*$/.test(a)) location.assign(a); } catch {} }
 export async function currentUser() { const { data } = await (await sb()).auth.getSession(); return data.session?.user ? { id: data.session.user.id as string, email: (data.session.user.email || '') as string, token: data.session.access_token as string } : null; }
 export async function onAuth(cb: (u: { id: string; email: string; token: string } | null) => void) {
   const c = await sb(); const { data } = c.auth.onAuthStateChange((_e: string, s: any) => cb(s?.user ? { id: s.user.id, email: s.user.email || '', token: s.access_token } : null));
