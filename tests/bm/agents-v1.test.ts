@@ -82,7 +82,7 @@ describe('two fixture agents on imported geometry',()=>{
     expect(()=>w.metrics()).toThrow('forbidden');
   });
   it('keeps the HTTP gateway closed unless every server setting is present',async()=>{
-    expect((await GET().json()).enabled).toBe(false);
+    expect((await (await GET(new Request('https://x/'))).json()).enabled).toBe(false);
     expect((await POST(new Request('https://x/',{method:'POST',body:'{}'}))).status).toBe(503);
   });
 });
