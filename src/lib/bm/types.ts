@@ -199,6 +199,7 @@ export interface RawImport {
   sources: { file: string; kind: string; role: string; bytes: number }[];
   arch?: ArchFloor[];
   maxWallHint?: number;  // thickest wall found by detection (m): partition matching uses at least this
+  storeys?: { family: string; elevation: number; file: string; estimated?: boolean }[];   // storey levels read from a section (level code of the room numbers)
 }
 
 // ------- architectural geometry (detected from drawings without room boundaries) -------

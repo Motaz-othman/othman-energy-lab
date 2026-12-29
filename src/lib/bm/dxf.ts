@@ -7,6 +7,7 @@ import type { P2, RawImport, RawOpening, RawRoom, SourceRef, LevelMark, DrawingL
 import { bulgePoints, arcPoints, cleanRing, pointInRing, signedArea, selfIntersects } from './geom';
 import { parseLabel } from './classify';
 import { detectRooms, type PArc, type PIns } from './arch/detect';
+import { sheetKind, sectionStoreys } from './arch/sheet';
 
 type Pair = [number, string];
 interface Ent { type: string; layer: string; handle: string; g: Pair[]; children?: Ent[] }
@@ -300,6 +301,7 @@ export function readDxf(text: string | Uint8Array, file: string, floorKey: strin
 
   // ---- no room outlines: detect rooms from walls, openings and labels ----
   let detected: ReturnType<typeof detectRooms> | null = null;
+  let storeys: { family: string; elevation: number; file: string; estimated?: boolean }[] = [];
   if (!rooms.length && segs.length && !/(section|elevation|\bsect\b|\belev\b)/i.test(file)) {
     const T = (p: P2): P2 => [p[0] * scale, p[1] * scale];
     const ins: PIns[] = inserts.map((i) => { const bb = i.block ? blockBBox(i.block, blk) : null; return { name: i.name, layer: i.layer, ref: i.handle, box: bb ? ([[bb[0], bb[1]], [bb[2], bb[1]], [bb[2], bb[3]], [bb[0], bb[3]]] as P2[]).map((p) => T(ap(i.t, p))) : undefined }; });
@@ -309,8 +311,18 @@ export function readDxf(text: string | Uint8Array, file: string, floorKey: strin
       arcs: arcs.map((a) => ({ ...a, c: T(a.c), r: a.r * scale })),
       texts: texts.map((t) => ({ at: T(t.at), text: t.text, h: t.h * scale, layer: t.layer, ref: t.handle })), inserts: ins,
     }, file, floorKey, { pref: opts.wallPref || [0.05, 0.6], arcTol: opts.arcTol, units: unitName });
-    if (detected.rooms.length || detected.arch.layers.some((l) => l.role === 'wall')) findings.push(...detected.findings);
-    rooms.push(...detected.rooms);
+    // a section drawn without "section" in its file name: its storeys' rooms are not a floor plan
+    const sk = sheetKind((detected.arch as any).tags || []);
+    if (sk.kind === 'section') {
+      findings.push({ severity: 'info', code: 'section-sheet', message: `${file} is a section (${sk.why}); it is used for level marks only, not as a floor plan.`, source: { file, entity: '-' } });
+      detected = { ...detected, rooms: [] };
+      const marks: { y: number; value: number }[] = [];
+      for (const t of texts) { const m = t.text.replace(/\n/g, ' ').match(LEVEL_TXT); if (!m || !m[1] && !/[+±]/.test(m[2])) continue; const v = parseFloat(m[2].replace(/[±\s]/g, '').replace(',', '.')); if (Number.isFinite(v) && Math.abs(v) < 300) marks.push({ y: t.at[1] * scale, value: v }); }
+      storeys = sectionStoreys(sk.bands, marks).map((x) => ({ ...x, file }));
+    } else {
+      if (detected.rooms.length || detected.arch.layers.some((l) => l.role === 'wall')) findings.push(...detected.findings);
+      rooms.push(...detected.rooms);
+    }
   }
 
   // ---- labels ----
@@ -403,6 +415,7 @@ export function readDxf(text: string | Uint8Array, file: string, floorKey: strin
     floors: [], rooms, openings, north, levelMarks, findings, drawing: role === 'plan' ? [drawing] : [],
     sources: [{ file, kind: 'DXF', role, bytes: opts.bytes }], unitsStated, unitName, scale,
     arch: detected && detected.rooms.length ? [detected.arch] : undefined, maxWallHint: detected?.rooms.length ? detected.maxWall : undefined,
+    storeys: storeys.length ? storeys : undefined,
   };
 }
 

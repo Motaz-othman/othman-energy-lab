@@ -2,6 +2,8 @@
 // elevations from level marks found in sections and elevations, and a plan alignment check between floors.
 import type { RawImport, RawFloor, LevelMark, Conditioning } from './types';
 import { mpFromRings, mpIntersect, mpArea, mpUnion, ringsArea } from './geom';
+import { storeyFromTags, levelFamily } from './arch/sheet';
+import { classifySpace } from './classify';
 
 const ORD = ['ground', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
 const ORDN = ['g', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th'];
@@ -35,16 +37,33 @@ export function coordinate(parts: (RawImport & { conditions?: Record<string, Con
     out.openings.push(...p.openings); out.levelMarks.push(...p.levelMarks);
     out.findings.push(...p.findings); out.drawing.push(...p.drawing); out.sources.push(...p.sources);
     if (p.arch) (out.arch ||= []).push(...p.arch);
+    if (p.storeys) (out.storeys ||= []).push(...p.storeys);
     if (p.maxWallHint) out.maxWallHint = Math.max(out.maxWallHint || 0, p.maxWallHint);
     if (p.north && !out.north) out.north = p.north;
     else if (p.north && out.north && Math.abs(((p.north.deg - out.north.deg) % 360 + 540) % 360 - 180) > 0.5)
       out.findings.push({ severity: 'warning', code: 'north-conflict', message: `North differs between ${out.north.ref.file} (${out.north.deg.toFixed(1)}°) and ${p.north.ref.file} (${p.north.deg.toFixed(1)}°). The first is used.`, source: p.north.ref });
   }
-  // floors that came from plans (DXF): key = file; order from the file name
+  // a plan sheet without a single named room, uploaded with plans whose rooms are named, is a roof or site plan: its
+  // outlines are not rooms of a storey
+  {
+    const keys = [...new Set(out.rooms.map((r) => r.floorKey))];
+    // numbered rooms, or rooms whose name is a recognised room type (a roof plant room counts; a drainage note does not)
+    const named = (k: string) => out.rooms.filter((r) => r.floorKey === k && (r.number || (r.name && classifySpace(r.name).cat.id !== 'other'))).length;
+    const total = keys.reduce((q, k) => q + named(k), 0);
+    for (const k of keys) if (keys.length > 1 && named(k) < 2 && !out.rooms.some((r) => r.floorKey === k && r.number) && total >= 10) {
+      out.rooms = out.rooms.filter((r) => r.floorKey !== k);
+      out.findings.push({ severity: 'info', code: 'roof-sheet', message: `${k} has no numbered or recognisable rooms while the other plans do; it is read as a roof or site plan, not a storey.`, source: { file: k, entity: '-' } });
+    }
+  }
+  // floors that came from plans (DXF): key = file; order from the file name, else from the level code of its room numbers
   const used = new Set(out.rooms.map((r) => r.floorKey));
   for (const key of used) {
     if (out.floors.some((f) => f.key === key)) continue;
-    const o = floorOrder(key.replace(/\.[a-z0-9]+$/i, ''));
+    let o = floorOrder(key.replace(/\.[a-z0-9]+$/i, ''));
+    if (o === null) {
+      const st = storeyFromTags((out.arch || []).filter((a) => a.floorKey === key).flatMap((a) => (a as any).tags || []));
+      if (st) { o = st.order; out.notes.push(`${key}: storey read from its room numbers (${st.family}…, ${Math.round(st.share * 100)} % of them).`); }
+    }
     out.floors.push({ key, name: o === null ? key.replace(/\.[a-z0-9]+$/i, '') : floorName(o, key), order: o ?? undefined, src: {}, file: key });
   }
   // plans without a floor name: order by upload sequence after the named ones (stated, not hidden)
@@ -65,6 +84,20 @@ export function coordinate(parts: (RawImport & { conditions?: Record<string, Con
 
   // elevations from level marks (sections/elevations): matched by floor name
   applyLevelMarks(out.floors, out.levelMarks, out.notes);
+  // storey levels read from sections, matched by the level code of each plan's room numbers (B1…, GF…, L1…)
+  if (out.storeys?.length) for (const f of out.floors) {
+    if (f.elevation !== undefined) continue;
+    const tags = (out.arch || []).filter((a) => a.floorKey === f.key).flatMap((a) => (a as any).tags || []) as { text: string }[];
+    if (tags.length < 5) continue;
+    const n = new Map<string, number>(); for (const t of tags) { const k = levelFamily(t.text); n.set(k, (n.get(k) || 0) + 1); }
+    const [fam, k] = [...n].sort((a, b) => b[1] - a[1])[0]; if (k < 0.6 * tags.length) continue;
+    const hits = out.storeys.filter((s) => s.family === fam);
+    if (!hits.length) continue;
+    const vals = [...new Set(hits.map((h) => h.elevation))];
+    if (vals.length > 1) out.notes.push(`Sections disagree on the level of ${f.name}: ${vals.join(', ')} m; the first is used.`);
+    const h = hits.find((x) => !x.estimated) || hits[0];
+    f.elevation = h.elevation; f.src.elevation = h.estimated ? `${h.file}: estimated from the storey spacing in the section (no level mark below the ${fam}… rooms)` : `${h.file}: section level below the ${fam}… room tags`;
+  }
 
   // alignment between consecutive plans: their outlines must overlap when drawn on a shared origin
   for (let i = 1; i < out.floors.length; i++) {

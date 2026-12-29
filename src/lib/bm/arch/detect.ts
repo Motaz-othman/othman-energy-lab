@@ -456,7 +456,7 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
   const nameLike = (t: PText) => {
     const s = t.text.trim().replace(/^[A-Z]{0,3}[-.]?\d{1,4}[A-Z]?\s*\n/i, '');
     if ((s.match(/[A-Za-z؀-ۿ]/g) || []).length < 2 || isSize(s) || s.length > 60 || s.split(/\s+/).length > 8) return false;
-    return !/\b(FFL|SSL|TOS|TOW|FL)\b/i.test(s) && !/^[+±-]?\s?\d/.test(s) && !/^(TRENCH|PIT|RAMP|SLOPE|OPENING ABOVE|MATCH ?LINE|ROUTE)\b/i.test(s);
+    return !/\b(FFL|SSL|TOS|TOW|FL)\b/i.test(s) && !/\d\s*%|\b(SLOPES?|FALLS?|GRADIENT)\b/i.test(s) && !/^[+±-]?\s?\d/.test(s) && !/^(TRENCH|PIT|RAMP|SLOPE|OPENING ABOVE|MATCH ?LINE|ROUTE)\b/i.test(s);
   };
   const isName = (t: PText) => nameLike(t) && (nameLayerExists ? NAME_LAYER.test(t.layer) : true);
   // a room with no label on the name layers may still carry a plain name text (shafts, plant, rooms without a tag)
