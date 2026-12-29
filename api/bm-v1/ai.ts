@@ -3,13 +3,13 @@
 // Identity comes only from a verified sign-in token; the browser never supplies identities or ledgers.
 import postgres from 'postgres';
 import { handle } from '../../src/lib/bm/ai/endpoint.js';
-import { PostgresLedger } from '../../src/lib/bm/agents/postgres.js';
+import { PostgresLedger, connectionUrl } from '../../src/lib/bm/agents/postgres.js';
 import { anthropicAdapter, MODELS } from '../../src/lib/bm/ai/anthropic.js';
 
 const E = process.env;
 const ready = () => E.BM_AI_ENABLED === '1' && !!E.ANTHROPIC_API_KEY && !!E.BM_DATABASE_URL && !!E.PUBLIC_SUPABASE_URL && !!E.PUBLIC_SUPABASE_ANON_KEY;
 let sql: ReturnType<typeof postgres> | null = null;
-const db = () => (sql ||= postgres(E.BM_DATABASE_URL!.replace(/[?&]sslmode=[^&]*/, ''), { ssl: 'require', max: 1, prepare: false, idle_timeout: 10, connect_timeout: 8 }));
+const db = () => (sql ||= postgres(connectionUrl(E.BM_DATABASE_URL!), { ssl: 'require', max: 1, prepare: false, idle_timeout: 10, connect_timeout: 8 }));
 const sha = async (s: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map((x) => x.toString(16).padStart(2, '0')).join('').slice(0, 24);
 
 export function GET() {

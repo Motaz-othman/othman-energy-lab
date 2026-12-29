@@ -2,6 +2,11 @@ import type { Caps, Ledger, Admission } from '../ai/controller.js';
 
 // Bind only to a trusted server connection. Verify rates and allocated non-AI
 // costs before setting verified_month to the first UTC day of each month.
+// Connection string for the server client: ssl is set as an option, so the sslmode and Supabase pooler tag
+// parameters are dropped (left in, a broken strip turned them into the database name).
+export function connectionUrl(u: string) {
+  const v = new URL(u); v.searchParams.delete('sslmode'); v.searchParams.delete('supa'); return v.toString();
+}
 export interface Database {
   query(sql: string, args: unknown[]): Promise<{ rows: unknown[] }>;
 }
