@@ -335,6 +335,10 @@
 .bm-fab{position:fixed;right:18px;bottom:18px;z-index:60;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border:1px solid var(--rule);border-radius:20px;background:#fff;color:var(--ink);font-size:13px;box-shadow:0 4px 14px rgba(15,27,45,.16);cursor:pointer}
 .bm-fab:hover{border-color:var(--acc)}
 .bm-badge{background:var(--acc);color:#fff;border-radius:9px;font-size:11px;padding:0 6px;line-height:17px}
+.bm-allow{margin:0;padding:5px 12px;font-size:12px;color:var(--mut);border-bottom:1px solid var(--rule2)}
+.bm-allow.low{color:#9a6100;background:#fff8e6}
+.bm-allow.out{color:var(--ink);background:#fff1f0;font-size:12.5px}
+.bm-allow-more{color:var(--acc)}
 .bm-chips-ctx{display:flex;flex-wrap:wrap;gap:6px;padding:6px 12px 0}
 .bm-chip{border:1px solid var(--rule);background:#fff;border-radius:12px;padding:2px 9px;font-size:12px;color:var(--ink2);cursor:pointer}
 .bm-chip:hover{border-color:var(--acc);color:var(--acc)}

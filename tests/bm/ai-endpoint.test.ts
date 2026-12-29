@@ -3,7 +3,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import fs from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
-import { handle, type Deps } from '../../src/lib/bm/ai/endpoint';
+import { handle, handleUsage, allowanceView, type Deps } from '../../src/lib/bm/ai/endpoint';
 import { PostgresLedger } from '../../src/lib/bm/agents/postgres';
 import type { ModelAdapter, ModelTurn } from '../../src/lib/bm/ai/controller';
 
@@ -67,5 +67,25 @@ describe('AI endpoint with the database ledger', () => {
   });
   it('the log carries no room names or texts', () => {
     expect(JSON.stringify(logs)).not.toMatch(/CONFIDENTIAL|SERVER|server room/i);
+  });
+  const usage = async (token?: string, d?: Partial<Deps>) => (await handleUsage(new Request('https://x/api', { headers: token ? { authorization: 'Bearer ' + token } : {} }), deps(d))).json();
+  it('allowance: each caller sees only their own uses, with renewal times; no money amounts are returned', async () => {
+    const g = await usage(), u = await usage('good');
+    expect(g.tier).toBe('guest'); expect(g.quick.used).toBeGreaterThanOrEqual(1); expect(g.quick.limit).toBe(10); expect(g.advanced.limit).toBe(0);
+    expect(u.tier).toBe('registered'); expect(u.advanced.used).toBeGreaterThanOrEqual(1); expect(u.quick.limit).toBe(100);
+    const other = await usage(undefined, { guestId: async () => 'otherguest9' });
+    expect(other.quick.used).toBe(0); expect(other.month.usedPct).toBe(0);
+    expect(new Date(u.resets.daily).getUTCHours()).toBe(0); expect(new Date(u.resets.monthly).getUTCDate()).toBe(1);
+    expect(JSON.stringify([g, u])).not.toMatch(/usd|Usd|\$/);
+    expect((await handleUsage(new Request('https://x/api', { headers: { authorization: 'Bearer bad' } }), deps())).status).toBe(401);
+    expect(await (await handleUsage(new Request('https://x/api'), deps({ enabled: false }))).json()).toEqual({ enabled: false });
+  });
+  it('allowance states: a discreet warning when low, a clear stop when used up or paused', () => {
+    expect(allowanceView({ quick: 10, advanced: 0, monthUsd: 0.5, paused: false }, 'registered').state).toBe('ok');
+    expect(allowanceView({ quick: 85, advanced: 0, monthUsd: 0.5, paused: false }, 'registered').state).toBe('low');
+    expect(allowanceView({ quick: 10, advanced: 0, monthUsd: 4.2, paused: false }, 'registered').state).toBe('low');
+    expect(allowanceView({ quick: 100, advanced: 0, monthUsd: 0, paused: false }, 'registered').state).toBe('exhausted');
+    expect(allowanceView({ quick: 1, advanced: 0, monthUsd: 5, paused: false }, 'registered').state).toBe('exhausted');
+    expect(allowanceView({ quick: 0, advanced: 0, monthUsd: 0, paused: true }, 'guest').state).toBe('exhausted');
   });
 });

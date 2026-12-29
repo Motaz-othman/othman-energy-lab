@@ -1,4 +1,4 @@
-import type { Caps, Ledger, Admission } from '../ai/controller.js';
+import type { Caps, Ledger, Admission, UsageRaw } from '../ai/controller.js';
 
 // Bind only to a trusted server connection. Verify rates and allocated non-AI
 // costs before setting verified_month to the first UTC day of each month.
@@ -33,4 +33,13 @@ export class PostgresLedger implements Ledger {
       throw Error('settlement');
   }
   async release(key: string) { await this.value('select bm_ai_release($1) result', [key]); }
+  // read only, same counting rules as bm_ai_admit / bm_ai_reserve (UTC day and month; open reservations at worst case)
+  async usage(user: string): Promise<UsageRaw> {
+    const r = await this.value(`select json_build_object(
+      'quick',(select count(*) from bm_ai_reservations where user_id=$1 and kind='quick' and created_at>=date_trunc('day',now(),'UTC') and key like '%#0'),
+      'advanced',(select count(*) from bm_ai_reservations where user_id=$1 and kind='advanced' and created_at>=date_trunc('day',now(),'UTC') and key like '%#0'),
+      'monthUsd',(select coalesce(sum(case status when 'open' then max_usd when 'settled' then coalesce(actual_usd,max_usd) else 0 end),0) from bm_ai_reservations where (created_at>=date_trunc('month',now(),'UTC') or status='open') and user_id=$1),
+      'paused',(select killed or verified_month is distinct from date_trunc('month',now() at time zone 'UTC')::date from bm_ai_settings where id=1)) result`, [user]) as any;
+    return { quick: Number(r?.quick) || 0, advanced: Number(r?.advanced) || 0, monthUsd: Number(r?.monthUsd) || 0, paused: r?.paused !== false };
+  }
 }

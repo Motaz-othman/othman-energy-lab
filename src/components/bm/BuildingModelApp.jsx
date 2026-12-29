@@ -83,7 +83,9 @@ export default function BuildingModelApp() {
   const [cloudRow, setCloudRow] = useState(null);     // the cloud project this model was opened from or saved to
   const say = (m) => setMsgs((l) => [...l, { id: Math.random().toString(36).slice(2), ...m }]);
 
-  useEffect(() => { fetch('/api/bm-v1/ai/', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : { enabled: false })).then((d) => setAi((a) => ({ ...a, enabled: !!d.enabled }))).catch(() => setAi((a) => ({ ...a, enabled: false }))); }, []);
+  // AI status and this user's own allowance (read only; refreshed on sign-in and after each AI request)
+  const loadAi = () => fetch('/api/bm-v1/ai/', { cache: 'no-store', headers: user?.token ? { authorization: 'Bearer ' + user.token } : {} }).then((r) => (r.ok ? r.json() : { enabled: false })).then((d) => setAi((a) => ({ ...a, enabled: !!d.enabled, allow: d.quick ? d : null }))).catch(() => setAi((a) => ({ ...a, enabled: false, allow: null })));
+  useEffect(() => { loadAi(); }, [user?.token]);
 
   async function importFiles(list, sc = scales) {
     // checked before anything is read; the File objects are kept (read again from disk when units change), not copies
@@ -163,6 +165,7 @@ export default function BuildingModelApp() {
       const cost = Number.isFinite(d.usd) ? ` · ${d.model}, US$${d.usd.toFixed(4)}` : '';
       say({ role: 'ai', text: (d.reply || (d.proposals?.length ? '' : 'No change proposed.')) + cost, proposals: d.proposals?.length ? d.proposals : undefined, entities: body.entities, rejected: d.rejected?.length || 0 });
     } catch { say({ role: 'checker', text: 'AI request failed. Nothing was changed.', error: true }); }
+    finally { loadAi(); }
   }
   function applyAi(m, picked) {
     const done = (t) => setMsgs((l) => l.map((x) => (x.id === m.id ? { ...x, done: t } : x)));
@@ -391,6 +394,20 @@ function OpenItems({ questions, edit, setUnits, disabled, onReview }) {
   );
 }
 
+// ---------------- AI allowance ----------------
+// The user's own allowance, shown quietly; a discreet warning when low and a clear message when used up.
+// Deterministic work (reading, schedules, checks, edits, exports) never depends on it.
+const until = (iso) => { const ms = new Date(iso) - Date.now(), h = Math.floor(ms / 3.6e6), m = Math.max(1, Math.round((ms % 3.6e6) / 6e4)); return h >= 24 ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : h ? `${h} h ${m} min` : `${m} min`; };
+export function Allowance({ a, signedIn }) {
+  const q = Math.max(0, a.quick.limit - a.quick.used), adv = Math.max(0, a.advanced.limit - a.advanced.used);
+  const tip = `Questions renew daily at 00:00 UTC (in ${until(a.resets?.daily)}); the monthly allowance renews on ${new Date(a.resets?.monthly).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}. Reading drawings, schedules, checks, edits and exports never use it.`;
+  if (a.state === 'exhausted') return <p className="bm-allow out" role="status">{a.paused ? 'AI is paused while the monthly budget is checked.' : a.month.usedPct >= 100 ? `Your monthly AI allowance is used up; it renews on ${new Date(a.resets?.monthly).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}.` : `Today's AI questions are used up; they renew in ${until(a.resets?.daily)}.`} Everything else keeps working. <Tip text={tip} /></p>;
+  return <p className={'bm-allow' + (a.state === 'low' ? ' low' : '')}>
+    {a.state === 'low' ? 'AI allowance running low: ' : 'AI today: '}{q} of {a.quick.limit} questions left{a.advanced.limit ? ` · ${adv} of ${a.advanced.limit} label checks` : ''} · month {a.month.usedPct} % used <Tip text={tip} />
+    {!signedIn && <span className="bm-allow-more"> Sign in for 100 questions and label checks a day.</span>}
+  </p>;
+}
+
 // ---------------- workspace ----------------
 function Workspace({ revise,sources,canUndo,canRedo,partial,onSave,user,account, project, chat, msgCount = 0, ai, setAi, onSend, edit, answers, settings, say, busy, nav }) {
   const p = project;
@@ -410,7 +427,7 @@ function Workspace({ revise,sources,canUndo,canRedo,partial,onSave,user,account,
     el.addEventListener('pointermove',mv);el.addEventListener('pointerup',up);
   };
   // assistant status: what the button and the panel show
-  const aiState=busy?['busy','Working…']:ai.enabled===false?['off','AI off: checks and schedules work without it']:ai.enabled&&!ai.consent?['idle','Ready · tick “Use AI” to send to the AI']:ai.enabled?['ok','Available']:['idle','Checking AI service…'];
+  const aiState=busy?['busy','Working…']:ai.allow?.state==='exhausted'?['off',ai.allow.paused?'AI paused':'AI allowance used up']:ai.enabled===false?['off','AI off: checks and schedules work without it']:ai.enabled&&!ai.consent?['idle','Ready · tick “Use AI” to send to the AI']:ai.enabled?['ok','Available']:['idle','Checking AI service…'];
   const [treeWidth,setTreeWidth]=useState(18);
   const [checks,setChecks]=useState(false);
   const issues=new Map();
@@ -532,8 +549,9 @@ function Workspace({ revise,sources,canUndo,canRedo,partial,onSave,user,account,
       <aside className="bm-left bm-assist" hidden={!assistant} aria-label="Assistant">
         <div className="bm-assist-grip" role="separator" aria-orientation="vertical" aria-label="Resize the assistant" tabIndex={0} onPointerDown={gripAssist} onKeyDown={(e)=>{if(e.key==='ArrowLeft')setAssistW((w)=>Math.min(900,w+20));if(e.key==='ArrowRight')setAssistW((w)=>Math.max(260,w-20));}}/>
         <div className="bm-assist-head"><span className={'bm-dot '+aiState[0]} aria-hidden="true"/><b>Assistant</b><span className="bm-assist-st">{aiState[1]}</span><button type="button" className="bm-link" onClick={()=>setAssistant(false)} title="Hide the assistant; the conversation is kept">Hide</button></div>
+        {ai.enabled && ai.allow && <Allowance a={ai.allow} signedIn={!!user} />}
         {chat}
-        {ai.enabled && ai.consent && !busy && <div className="bm-chips-ctx" aria-label="Suggested questions">
+        {ai.enabled && ai.consent && !busy && ai.allow?.state !== 'exhausted' && <div className="bm-chips-ctx" aria-label="Suggested questions">
           {(space?[[`Explain the quantities of ${space.number}`,`Explain the areas, volume and envelope quantities of room ${space.number} ${space.name||''}.`],[`Check ${space.number} category`,`Check the label and space category of room ${space.number}.`]]:[]).concat([['What is still open?','Summarise the open items and assumptions in this model and what each affects.']]).map(([l,q])=><button key={l} type="button" className="bm-chip" onClick={()=>onSend(q,'assistant')}>{l}</button>)}
         </div>}
         <form className="bm-compose" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onSend(text.trim(), 'assistant'); setText(''); } }}>

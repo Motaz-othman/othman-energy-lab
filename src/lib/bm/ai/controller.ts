@@ -45,7 +45,9 @@ export interface Ledger {
   settle(key: string, actualUsd: number): Promise<void>;
   release(key: string): Promise<void>;
   killed(): Promise<boolean>;
+  usage?(user: string, now: number): Promise<UsageRaw>;   // read only: what this user has used today and this month
 }
+export interface UsageRaw { quick: number; advanced: number; monthUsd: number; paused: boolean }
 const validCaps = (c: Caps) => [c.productMonthUsd,c.otherCommittedUsd,c.userMonthUsd,c.projectMonthUsd,c.requestUsd]
   .every(x => Number.isFinite(x) && x >= 0 && x <= 200);
 const monthStart = (now: number) => { const d = new Date(now); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1); };
@@ -103,6 +105,9 @@ export class MemoryLedger implements Ledger {
   countToday(user: string, kind: 'quick' | 'advanced', now: number) { return Promise.resolve(this.counts.get(`${user}|${kind}|${day(now)}`) || 0); }
   addCount(user: string, kind: 'quick' | 'advanced', now: number) { const k = `${user}|${kind}|${day(now)}`; this.counts.set(k, (this.counts.get(k) || 0) + 1); return Promise.resolve(); }
   killed() { return Promise.resolve(this.kill); }
+  usage(user: string, now: number): Promise<UsageRaw> {
+    return Promise.resolve({ quick: this.counts.get(`${user}|quick|${day(now)}`) || 0, advanced: this.counts.get(`${user}|advanced|${day(now)}`) || 0, monthUsd: this.committed(now, (x) => x.user === user), paused: this.kill });
+  }
   snapshot() { return JSON.stringify({ rows: [...this.rows], counts: [...this.counts], kill: this.kill }); }
   static restore(s: string) { const o = JSON.parse(s), l = new MemoryLedger(); l.rows = new Map(o.rows); l.counts = new Map(o.counts); l.kill = o.kill; return l; }
 }

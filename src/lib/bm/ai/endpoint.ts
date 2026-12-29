@@ -1,7 +1,7 @@
 // Building Model AI request handler (server). Pure function of its dependencies so it can be tested without network:
 // identity comes from the verified sign-in token (never from the body), money from the durable ledger, the model from the
 // adapter. Requests carry only what the user consented to send: entity ids, short label texts, room numbers and names.
-import { runAgent, DEFAULT_CAPS, type Ledger, type ModelAdapter, type Role, type Tier } from './controller.js';
+import { runAgent, DEFAULT_CAPS, ALLOWANCE, type Ledger, type ModelAdapter, type Role, type Tier } from './controller.js';
 import { MODELS } from './anthropic.js';
 
 export interface Deps {
@@ -58,4 +58,27 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
   const msg: Record<string, string> = { 'ai-switched-off': 'AI is switched off at the moment.', 'daily-allowance': 'Daily AI allowance used up; it renews tomorrow. Everything else keeps working.', 'monthly-credits': 'Monthly AI credits used up.', 'product-month-cap': 'The monthly AI budget is used up; AI is paused until next month.', 'day-cap': 'Today\'s AI budget is used up; try again tomorrow.', 'busy': 'AI is busy; try again in a minute.', 'user-month-cap': 'Your monthly AI allowance is used up.', 'project-month-cap': 'This project\'s monthly AI allowance is used up.', 'unverified-budget': 'AI is paused while the monthly budget is checked.', 'provider-error': 'The AI service did not answer. Nothing was changed.', timeout: 'The AI took too long. Nothing was changed.', declined: 'The request was declined.' };
   if (!res.ok) return json({ error: msg[res.error || ''] || 'AI request failed. Nothing was changed.', code: res.error }, res.error === 'sign-in-required' ? 401 : 429);
   return json({ ok: true, reply: res.reply, proposals: res.proposals, rejected: res.rejected.map((r) => ({ why: r.why })), usd: res.usd, model: MODELS[role] });
+}
+
+// The signed-in user's (or this guest's) AI allowance: uses today and this month, and when each renews. No other
+// user's data and no product-wide amounts are returned. The monthly part is shown as a share, not as money.
+export async function handleUsage(req: Request, d: Deps): Promise<Response> {
+  if (!d.enabled) return json({ enabled: false });
+  const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  const uid = token ? await d.verifyToken(token).catch(() => null) : null;
+  if (token && !uid) return json({ enabled: true, error: 'Your session has expired. Sign in again.' }, 401);
+  const tier: Tier = uid ? 'registered' : 'guest';
+  const user = uid ? 'u:' + uid : 'g:' + (await d.guestId(req));
+  const now = Date.now(), t = new Date(now);
+  const raw = await d.ledger.usage?.(user, now).catch(() => null);
+  if (!raw) return json({ enabled: true, tier });
+  return json({ enabled: true, ...allowanceView(raw, tier, now), resets: { daily: new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate() + 1)).toISOString(), monthly: new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 1)).toISOString() } });
+}
+export function allowanceView(raw: { quick: number; advanced: number; monthUsd: number; paused: boolean }, tier: Tier, _now = Date.now()) {
+  const lim = ALLOWANCE[tier], cap = DEFAULT_CAPS.userMonthUsd;
+  const monthPct = Math.min(100, Math.round((raw.monthUsd / cap) * 100));
+  const quickLeft = Math.max(0, lim.quick - raw.quick), advLeft = Math.max(0, lim.advanced - raw.advanced);
+  const exhausted = raw.paused || monthPct >= 100 || quickLeft === 0;
+  const low = !exhausted && (quickLeft <= Math.ceil(lim.quick * 0.2) || monthPct >= 80);
+  return { tier, quick: { used: raw.quick, limit: lim.quick }, advanced: { used: raw.advanced, limit: lim.advanced }, month: { usedPct: monthPct }, paused: raw.paused, state: exhausted ? 'exhausted' : low ? 'low' : 'ok' };
 }
