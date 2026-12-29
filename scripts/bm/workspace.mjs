@@ -171,6 +171,20 @@ if(process.argv.includes('--large')){
    assert.ok(observed.domRows>0&&observed.domRows<=60);
    await page.getByLabel('Find floor or room').fill('');
  }
+ {
+   // bulk edit: filter, select all shown, set the clear height of every room, recalculate, then undo
+   await page.getByLabel('Filter rooms by number or name').fill('OFFICE');
+   await page.getByLabel('Select all shown').check();
+   await page.getByLabel('Set clear height').fill('3.2');
+   const tb=performance.now();
+   await page.locator('.bm-bar.bulk button',{hasText:'Apply'}).click();
+   await page.waitForFunction(()=>[...document.querySelectorAll('.bm-msg')].some(m=>/Updated 5000 rooms/.test(m.textContent)));
+   console.log('5000 rooms, bulk clear height and recalculation ms',Math.round(performance.now()-tb));
+   const tu=performance.now();
+   await page.getByRole('button',{name:'Undo',exact:true}).click();
+   await page.waitForFunction(()=>[...document.querySelectorAll('.bm-msg')].some(m=>/^Undo/.test(m.querySelector('p,div:last-child')?.textContent||m.textContent.replace(/^Model check/,''))));
+   console.log('5000 rooms, undo ms',Math.round(performance.now()-tu));
+ }
 }
 assert.deepEqual(errors,[]);
 } finally{await browser.close();server.close();}
