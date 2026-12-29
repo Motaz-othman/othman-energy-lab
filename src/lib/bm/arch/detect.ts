@@ -16,6 +16,8 @@
 import type { P2, ArchFloor, ArchLayer, ArchBody, ArchOpening, ArchRoom, LayerRole, RawRoom, RawOpening, RoomLabel, RawImport } from '../types';
 import * as G from '../geom';
 import { parseLabel, classifySpace } from '../classify';
+import { followLeaders, movedPositions, settleMoves } from './leaders';
+import { partitionByCuts } from './partition';
 
 export interface PSeg { a: P2; b: P2; ref: string; layer: string; poly?: number }
 export interface PPoly { pts: P2[]; closed: boolean; layer: string; ref: string }
@@ -376,7 +378,9 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     const halves = near.filter((a) => a.r >= 0.35 * g && a.r <= 0.6 * g);
     if (single.length) return { type: 'door', symbols: single.map((a) => a.ref), basis: 'door swing' };
     if (halves.length >= 2) return { type: 'door', symbols: halves.map((a) => a.ref), basis: 'door swings (double door)' };
-    const di = doorIns.filter((i) => boxHit(bbox(i.box!), qb, 0.05));
+    // a door block closes this gap only when it spans it (a door in a cross wall at the jamb does not make a 7 m gap a door)
+    const gapDir = G.unit(G.sub(m1, m0)), spanOf = (box: P2[]) => { const t = box.map((q) => G.dot(G.sub(q, m0), gapDir)); return Math.max(...t) - Math.min(...t); };
+    const di = doorIns.filter((i) => boxHit(bbox(i.box!), qb, 0.05) && spanOf(i.box!) >= 0.45 * g && spanOf(i.box!) <= 1.4 * g + 0.1);
     if (di.length) return { type: 'door', symbols: di.map((i) => i.ref), basis: `door block ${di[0].name}` };
     // sliding / folding leaves: door-layer lines along the wall inside the opening
     const axis = G.unit(G.sub(jambs[2], jambs[0]));
@@ -563,7 +567,14 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     if (best >= 0) islandsOf[best].push(pi);
   });
   const rooms: ArchRoom[] = [];
-  const tagList = roomTags();
+  // labels written outside their room with a leader line are read where the leader ends
+  // a point inside an enclosed area big enough to be a room (not a cavity, not inside an island)
+  const roomish = (p: P2) => holeList.some((h, hi) => h.area >= 1.5 && inBB(p, holeBB[hi]) && G.pointInRing(p, h.ring) && !islandsOf[hi].some((pi) => G.pointInRing(p, polys[pi][0])));
+  const leaderMoves = settleMoves(followLeaders(roomTags(), labelText, P.segs, { annotation: (l) => role(l) === 'annotation' || NAME_LAYER.test(l) }), roomish);
+  const movedAt = movedPositions(leaderMoves, labelText);
+  const tagList = roomTags().map((t) => (movedAt.has(t.ref) ? { ...t, at: movedAt.get(t.ref)! } : t));
+  const labelTextM = labelText.map((t) => (movedAt.has(t.ref) ? { ...t, at: movedAt.get(t.ref)! } : t));
+  if (leaderMoves.length) findings.push({ severity: 'info', code: 'leader-labels', message: `${leaderMoves.length} room labels written outside their rooms were read at the end of their leader lines (${leaderMoves.slice(0, 6).map((m) => m.tag).join(', ')}${leaderMoves.length > 6 ? ', …' : ''}).`, source: src('-'), resolved: 'auto' });
   let slivers = 0;
   holeList.forEach((h, hi) => {
     if (h.area < 0.3) return;
@@ -571,8 +582,8 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     const holes = isl.filter((rs) => Math.abs(G.signedArea(rs[0])) >= 2).map((rs) => G.cleanRing(rs[0], 1e-4, false));
     const columns = isl.filter((rs) => Math.abs(G.signedArea(rs[0])) < 2).map((rs) => rs[0]);
     const inRoom = (p: P2) => inBB(p, holeBB[hi]) && G.pointInRing(p, h.ring) && !holes.some((x) => G.pointInRing(p, x));
-    let named = labelText.filter((t) => inRoom(t.at) && isName(t));
-    if (!named.length && nameLayerExists) named = labelText.filter((t) => inRoom(t.at) && fallbackName(t));
+    let named = labelTextM.filter((t) => inRoom(t.at) && isName(t));
+    if (!named.length && nameLayerExists) named = labelTextM.filter((t) => inRoom(t.at) && fallbackName(t));
     // an unlabelled sliver (wall cavity, small duct space between walls) is not a room
     if (!named.length && h.area < 1.5) { slivers++; return; }
     // an unnamed long strip between parallel lines (ramp edges, route lines, trenches) is not a room
@@ -598,6 +609,24 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
         if (best) { best.labels.push(l); R.labels.splice(R.labels.indexOf(l), 1); }
       }
     }
+  }
+  // an enclosure holding several room tags, divided by a screen, stub or column line that stops short of the opposite
+  // wall: divided along the continuation of that element; each implied boundary is reported for confirmation
+  {
+    const out: ArchRoom[] = []; const names: string[] = [];
+    for (const R of rooms) {
+      const inR = (p: P2) => G.pointInRing(p, R.ring) && !R.holes.some((x) => G.pointInRing(p, x));
+      const tg = tagList.filter((t) => inR(t.at)), uniq = tg.filter((t, i) => tg.findIndex((u) => u.text === t.text) === i);
+      const parts = uniq.length >= 2 ? partitionByCuts([R.ring, ...R.holes], uniq.map((t) => t.at)) : null;
+      if (!parts) { out.push(R); continue; }
+      names.push(uniq.map((t) => t.text).join('/'));
+      for (const pt of parts) {
+        const rs = pt.rings, inP = (p: P2) => G.pointInRing(p, rs[0]) && !rs.slice(1).some((x) => G.pointInRing(p, x)), c = G.centroid(rs[0]);
+        out.push({ id: 'R' + Math.round(c[0] * 100).toString(36) + '_' + Math.round(c[1] * 100).toString(36), ring: rs[0], holes: rs.slice(1), labels: R.labels.filter((l) => inP(l.at)), columns: R.columns.filter((q) => inP(q[0])) });
+      }
+    }
+    rooms.splice(0, rooms.length, ...out);
+    if (names.length) findings.push({ severity: 'warning', code: 'implied-boundary', message: `${names.length} enclosures holding several room tags were divided where a screen, wall end or column line stops short of the opposite wall (${names.slice(0, 5).join(', ')}${names.length > 5 ? ', …' : ''}). Check these boundaries.`, source: src('-') });
   }
   if (slivers) findings.push({ severity: 'info', code: 'slivers', message: `${slivers} enclosed spaces without a name: under 1.5 m² (cavities between walls, small ducts) and unnamed long strips (ramp or route lines) were not modelled as rooms.`, source: src('-'), resolved: 'auto' });
   const tags = tagList;

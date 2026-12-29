@@ -1,0 +1,90 @@
+// An enclosure holding several room tags, where the drawing shows where one room ends but does not close it: a screen,
+// a wall stub or a column line stops short of the opposite wall (X-ray control bays, open offices beside a corridor).
+// The boundary the architect implies runs on from the free end of that element to the opposite face. Candidate cuts
+// are the straight continuations of the edges at each concave corner and at each island inside the enclosure; the
+// shortest cut that leaves each part with at least one tag is taken, repeatedly, until every part has one tag or no
+// cut qualifies. Parts keep an exact shared boundary. No cut is invented across open space without such an element:
+// an undivided zone with several tags stays one zone and is reported for the engineer to confirm.
+import type { P2 } from '../types';
+import * as G from '../geom';
+
+export interface Part { rings: P2[][]; tags: number[] }
+export interface PartitionOpts { maxCut?: number; minArea?: number }
+
+const sub = (a: P2, b: P2): P2 => [a[0] - b[0], a[1] - b[1]];
+const cross = (a: P2, b: P2) => a[0] * b[1] - a[1] * b[0];
+function unit(v: P2): P2 { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; }
+
+// first crossing of the ray p + t·d (t > 0) with any edge of the rings, skipping the edges that meet at p
+function cast(p: P2, d: P2, rings: P2[][]): number {
+  let best = Infinity;
+  for (const r of rings) for (let k = 0; k < r.length; k++) {
+    const a = r[k], b = r[(k + 1) % r.length];
+    if (Math.hypot(a[0] - p[0], a[1] - p[1]) < 1e-6 || Math.hypot(b[0] - p[0], b[1] - p[1]) < 1e-6) continue;
+    const e = sub(b, a), den = cross(d, e); if (Math.abs(den) < 1e-12) continue;
+    const w = sub(a, p), t = cross(w, e) / den, s = cross(w, d) / den;
+    if (t > 1e-6 && s >= -1e-9 && s <= 1 + 1e-9 && t < best) best = t;
+  }
+  return best;
+}
+const inside = (p: P2, rings: P2[][]) => G.pointInRing(p, rings[0]) && !rings.slice(1).some((h) => G.pointInRing(p, h));
+
+function candidates(rings: P2[][], maxCut: number): { a: P2; b: P2; L: number }[] {
+  const out: { a: P2; b: P2; L: number }[] = [];
+  rings.forEach((r, ri) => {
+    const n = r.length;
+    for (let k = 0; k < n; k++) {
+      const v = r[k], prev = r[(k + n - 1) % n], next = r[(k + 1) % n];
+      const turn = cross(sub(v, prev), sub(next, v));
+      // outer ring (CCW): a concave corner turns right; island (CW): every corner points into the enclosure
+      if (ri === 0 ? turn > -1e-9 : false) continue;
+      // only the long sides of an element run on (never the short end face of a stub or screen); at a true L corner both do
+      const lp = Math.hypot(v[0] - prev[0], v[1] - prev[1]), ln = Math.hypot(next[0] - v[0], next[1] - v[1]);
+      const ok = (l: number, other: number) => l >= 0.25 && (l >= 1.5 * other || (l >= 1 && other >= 1));
+      for (const d of [...(ok(lp, ln) ? [unit(sub(v, prev))] : []), ...(ok(ln, lp) ? [unit(sub(v, next))] : [])]) {
+        const t = cast(v, d, rings);
+        if (!(t > 0.2 && t <= maxCut)) continue;
+        const mid: P2 = [v[0] + d[0] * t * 0.5, v[1] + d[1] * t * 0.5];
+        if (!inside(mid, rings)) continue;
+        out.push({ a: v, b: [v[0] + d[0] * t, v[1] + d[1] * t], L: t });
+      }
+    }
+  });
+  return out;
+}
+
+// the part on each side of a cut, with an exact shared boundary (the thin cut band goes to the first part)
+function cutAlong(rings: P2[][], a: P2, b: P2): P2[][][] | null {
+  const u = unit(sub(b, a)), nrm: P2 = [-u[1] * 0.0005, u[0] * 0.0005], ext: P2 = [u[0] * 0.002, u[1] * 0.002];
+  const a2: P2 = [a[0] - ext[0], a[1] - ext[1]], b2: P2 = [b[0] + ext[0], b[1] + ext[1]];
+  const band = G.mpFromRings([[[a2[0] + nrm[0], a2[1] + nrm[1]], [b2[0] + nrm[0], b2[1] + nrm[1]], [b2[0] - nrm[0], b2[1] - nrm[1]], [a2[0] - nrm[0], a2[1] - nrm[1]]]]);
+  const room = G.mpFromRings(rings);
+  const pieces = G.mpRings(G.mpDiff(room, band));
+  if (pieces.length !== 2) return null;
+  const second = G.mpFromRings(pieces[1]);
+  const first = G.mpRings(G.mpDiff(room, second));
+  if (first.length !== 1) return null;
+  return [first[0], pieces[1]];
+}
+
+export function partitionByCuts(rings: P2[][], tags: P2[], o: PartitionOpts = {}): Part[] | null {
+  const maxCut = o.maxCut ?? 6, minArea = o.minArea ?? 1.5;
+  let parts: Part[] = [{ rings, tags: tags.map((_, i) => i) }];
+  for (let guard = 0; guard < 2 * tags.length; guard++) {
+    const k = parts.findIndex((p) => p.tags.length > 1);
+    if (k < 0) break;
+    const P = parts[k];
+    let best: { pieces: P2[][][]; split: number[][]; L: number } | null = null;
+    for (const c of candidates(P.rings, maxCut).sort((x, y) => x.L - y.L)) {
+      if (best && c.L >= best.L) break;
+      const pieces = cutAlong(P.rings, c.a, c.b); if (!pieces) continue;
+      const split = pieces.map((rs) => P.tags.filter((i) => inside(tags[i], rs)));
+      if (split.some((s) => !s.length) || split[0].length + split[1].length !== P.tags.length) continue;
+      if (pieces.some((rs) => G.ringsArea(rs) < minArea)) continue;
+      best = { pieces, split, L: c.L };
+    }
+    if (!best) { if (parts.every((p, i) => i === k || p.tags.length <= 1)) break; parts.push(parts.splice(k, 1)[0]); continue; }
+    parts.splice(k, 1, { rings: best.pieces[0], tags: best.split[0] }, { rings: best.pieces[1], tags: best.split[1] });
+  }
+  return parts.length > 1 ? parts : null;
+}
