@@ -103,7 +103,7 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
   let fid = 0;
   const F = (f: Omit<Finding, 'id'>) => { const x = { ...f, id: 'F' + String(++fid).padStart(3, '0') }; findings.push(x); return x; };
   // corrections first: findings about rooms that were corrected are re-evaluated on the corrected outlines
-  const ed = applyEdits(c.rooms, ans.edits);
+  const ed = applyEdits(c.rooms, ans.edits, S.maxWall);
   const liveKeys = new Set(ed.rooms.map(roomKey));
   const stale = (f: { roomRef?: string; source?: { file: string } }) => !!f.roomRef && (!liveKeys.has((f.source?.file || '') + '|' + f.roomRef) || ed.touched.has((f.source?.file || '') + '|' + f.roomRef));
   c.findings.filter((f) => !stale(f)).forEach((f) => F(f));

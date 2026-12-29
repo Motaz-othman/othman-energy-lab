@@ -17,7 +17,7 @@ export const roomKey = (r: { ref: { file: string; entity: string } }) => r.ref.f
 
 export interface EditResult { rooms: RawRoom[]; findings: RawImport['findings']; applied: number; skipped: string[]; touched: Set<string> }
 
-export function applyEdits(input: RawRoom[], edits: Edit[] | undefined): EditResult {
+export function applyEdits(input: RawRoom[], edits: Edit[] | undefined, maxWall = 0.75): EditResult {
   const findings: RawImport['findings'] = [], skipped: string[] = [];
   if (!edits?.length) return { rooms: input, findings, applied: 0, skipped, touched: new Set() };
   let rooms = input.map((r) => ({ ...r, ring: r.ring.map((p) => [p[0], p[1]] as P2), holes: (r.holes || []).map((h) => h.map((p) => [p[0], p[1]] as P2)) }));
@@ -60,8 +60,10 @@ export function applyEdits(input: RawRoom[], edits: Edit[] | undefined): EditRes
       made.forEach((m) => touched.add(roomKey(m))); applied++;
     } else if (e.op === 'merge') {
       const a = find(e.rooms[0]), b = find(e.rooms[1]); if (!a || !b || a === b) { fail('rooms not found'); continue; }
-      const u = G.mpRings(G.mpUnion([G.mpFromRings([a.ring, ...(a.holes || [])]), G.mpFromRings([b.ring, ...(b.holes || [])])]));
-      if (u.length !== 1) { fail('the rooms do not touch'); continue; }
+      // rooms on either side of a wall: the wall between them (where their faces look at each other, up to the partition
+      // thickness limit) becomes part of the merged room; the walls that remain keep their faces
+      const u = G.mpRings(G.mpUnion([G.mpFromRings([a.ring, ...(a.holes || [])]), G.mpFromRings([b.ring, ...(b.holes || [])]), ...wallBetween(a.ring, b.ring, maxWall).map((q) => G.mpFromRings([q]))]));
+      if (u.length !== 1) { fail(`the rooms are not next to each other (no shared wall up to ${maxWall} m thick)`); continue; }
       a.ring = G.cleanRing(u[0][0], 1e-4); a.holes = u[0].slice(1).map((h) => G.cleanRing(h, 1e-4, false));
       a.labels = [...(a.labels || []), ...(b.labels || [])];
       rooms = rooms.filter((x) => x !== b); touched.add(roomKey(a)); applied++;
@@ -76,6 +78,31 @@ export function applyEdits(input: RawRoom[], edits: Edit[] | undefined): EditRes
   }
   if (skipped.length) findings.push({ severity: 'warning', code: 'edit-skipped', message: `${skipped.length} correction${skipped.length > 1 ? 's' : ''} could not be applied: ${skipped.slice(0, 3).join('; ')}.` });
   return { rooms, findings, applied, skipped, touched };
+}
+
+// The footprint of the wall separating two rooms: for each pair of facing edges (antiparallel, room B on the outer side
+// of room A's edge, 1 mm to maxWall apart) the quadrilateral between the parts of the two faces that overlap.
+export function wallBetween(ra: P2[], rb: P2[], maxWall: number): P2[][] {
+  const A = G.signedArea(ra) > 0 ? ra : [...ra].reverse(), B = G.signedArea(rb) > 0 ? rb : [...rb].reverse();
+  const out: P2[][] = [];
+  for (let i = 0; i < A.length; i++) {
+    const p = A[i], q = A[(i + 1) % A.length], La = G.dist(p, q); if (La < 0.05) continue;
+    const ua = G.unit(G.sub(q, p));
+    for (let j = 0; j < B.length; j++) {
+      const s = B[j], t = B[(j + 1) % B.length]; if (G.dist(s, t) < 0.05) continue;
+      const ub = G.unit(G.sub(t, s)), cosab = G.dot(ua, ub);
+      if (cosab > -0.995) continue;                                  // facing faces run in opposite directions
+      const side = (x: P2) => ua[0] * (x[1] - p[1]) - ua[1] * (x[0] - p[0]);   // > 0 inside A (left of a CCW edge)
+      const d0 = -side(s), d1 = -side(t);
+      if (Math.min(d0, d1) < 0.001 || Math.max(d0, d1) > maxWall) continue;
+      const ts = G.dot(G.sub(s, p), ua), tt = G.dot(G.sub(t, p), ua);
+      const t0 = Math.max(0, Math.min(ts, tt)), t1 = Math.min(La, Math.max(ts, tt));
+      if (t1 - t0 < 0.05) continue;
+      const onB = (x: number): P2 => G.add(s, G.mul(ub, (x - ts) / cosab));
+      out.push([G.add(p, G.mul(ua, t0)), G.add(p, G.mul(ua, t1)), onB(t1), onB(t0)]);
+    }
+  }
+  return out;
 }
 
 // Clip by the full line to avoid cutting spurious end caps. Require the actual cut to lie within the extended stroke.
