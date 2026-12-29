@@ -49,6 +49,15 @@ describe('AI endpoint with the database ledger', () => {
     expect(row.status).toBe('settled'); expect(Number(row.actual_usd)).toBeGreaterThan(0); expect(row.user_id).toBe('g:guesthash01');
     expect((await post({ role: 'architect', task: 'x' })).status).toBe(401);
   });
+  it('the agent is told which rooms exist: a fenced room index in the first message', async () => {
+    let first = '';
+    adapter = { async call(r) { first = r.messages[0].content; return end('ok'); } };
+    const r = await post({ task: 'Which rooms are conditioned?', rooms: [{ id: 'S1', number: '101', name: 'Office', category: 'office', conditioning: 'conditioned', floorArea: 24.5, clearHeight: 2.7 }, { id: 'S2', number: '102', name: 'Store <x>', category: 'storage' }] });
+    expect(r.status).toBe(200);
+    expect(first).toMatch(/<rooms count="2" shown="2">/);
+    expect(first).toContain('S1 | 101 | Office | office | conditioned | 24.5 | 2.7');
+    expect(first).toContain('S2 | 102 | Store  x');
+  });
   it('identity only from a verified token; a bad token is refused, a good one runs the architect with proposals', async () => {
     expect((await post({ task: 'x', user: 'someone-else' }, 'forged')).status).toBe(401);
     adapter = script({ text: '', toolCalls: [{ id: 't1', name: 'propose', input: { kind: 'classify-room', targets: ['S1'], evidence: ['E1'], change: { category: 'server' }, reason: 'label' } }], usage: { input: 1200, output: 150 }, stop: 'tool_use', raw: [{ type: 'tool_use', id: 't1', name: 'propose', input: {} }] }, end('Proposed: server room.'));
