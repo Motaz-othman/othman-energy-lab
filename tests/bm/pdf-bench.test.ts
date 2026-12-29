@@ -41,3 +41,14 @@ describe('vector PDF plan sets', () => {
     expect(res.within5Pct).toBeGreaterThanOrEqual(floor[n][1]);
   }, 300000);
 });
+
+describe('small single-plan sheet', () => {
+  it('the site sample (12 segments) is read, not skipped as a text page', async () => {
+    const b = fs.readFileSync(path.join(__dirname, '../../public/hvac/building-model/samples/Suite.pdf'));
+    let asked = false;
+    const r = await readPdf(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), 'Suite.pdf', async (s: any) => { asked = true; return s.suggested; }, () => false);
+    expect(asked).toBe(true);
+    expect(r.errors).toEqual([]);
+    expect(r.parts[0].rooms.map((x: any) => x.name).sort()).toEqual(['MEETING', 'OFFICE']);
+  }, 120000);
+});

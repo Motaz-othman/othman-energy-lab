@@ -112,6 +112,7 @@
 .bm-legend i{display:inline-block;width:11px;height:11px;border:1px solid #9aa8b5;margin:0 2px 0 8px}
 .bm-3d{flex:1;position:relative;min-height:0}
 .bm-3d canvas{display:block}
+.bm-3d-progress{position:absolute;left:10px;top:8px;margin:0;padding:3px 8px;background:#fffd;border-radius:4px;pointer-events:none}
 
 /* tables (base.css right-aligns and nowraps every cell) */
 .bm-app td,.bm-app th{text-align:left;white-space:normal}

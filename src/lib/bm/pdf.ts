@@ -127,7 +127,10 @@ export function splitViews(lines: Seg[], textAt: P2[], bounds: number[]): SheetV
   }
   const groups = new Map<number, number[]>();
   for (const i of keep) { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r)!.push(i); }
-  const views: SheetView[] = [...groups.values()].filter((g) => g.length >= 30).map((g) => {
+  // views of 30 segments or more; a small sheet with one simple plan keeps its largest group (12 segments or more)
+  let chosen = [...groups.values()].filter((g) => g.length >= 30);
+  if (!chosen.length) { const big = [...groups.values()].sort((a, b) => b.length - a.length)[0]; if (big && big.length >= 12) chosen = [big]; }
+  const views: SheetView[] = chosen.map((g) => {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const i of g) for (const q of lines[i]) { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }
     return { segs: g, texts: [], box: [x0, y0, x1, y1] as [number, number, number, number] };
@@ -189,7 +192,7 @@ export async function readPdf(buf:ArrayBuffer, filename:string, calibrate:(x:any
       try{
         page=await doc.getPage(n);
         const lines=extractLines(await page.getOperatorList(),pdf.OPS,page.view) as Seg[];
-        if(lines.length<60){ if(lines.length===0 && !(await page.getTextContent()).items.length) errors.push(pageKey+' — No vector paths. Scans require tracing.'); else textOnly.push(n); continue; }
+        if(lines.length<12){ if(lines.length===0 && !(await page.getTextContent()).items.length) errors.push(pageKey+' — No vector paths. Scans require tracing.'); else textOnly.push(n); continue; }
         const labels=(await page.getTextContent()).items.filter((a:any)=>a.str?.trim()) as any[];
         const views=splitViews(lines,labels.map((x)=>[x.transform[4],x.transform[5]] as P2),page.view);
         if(!views.length){ textOnly.push(n); continue; }

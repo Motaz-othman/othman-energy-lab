@@ -84,6 +84,36 @@ if(process.argv.includes('--large')){
  await button('Submit').click();
  await page.locator('.bm-tree').waitFor();
  console.log('5000 rooms, workspace ms',Math.round(performance.now()-t));
+ {
+   // 3D: time to the first picture and to the whole model drawn (three.js is prefetched while the plan is open)
+   await page.waitForTimeout(2000);
+   const t3=performance.now();
+   await page.getByRole('tab',{name:'3D model'}).click();
+   await page.locator('.bm-3d canvas').waitFor();
+   const first=Math.round(performance.now()-t3);
+   await page.waitForFunction(()=>!document.querySelector('.bm-3d-progress'));
+   console.log('5000 rooms, 3D first canvas ms',first,'all drawn ms',Math.round(performance.now()-t3));
+   const t4=performance.now();
+   await page.getByLabel('Find floor or room').fill('5999');
+   await page.locator('.bm-tree .t2').click();
+   await page.waitForTimeout(50);
+   console.log('5000 rooms, 3D select room ms',Math.round(performance.now()-t4));
+   await page.getByLabel('Find floor or room').fill('');
+   const shots=process.env.BM_SHOTS;
+   if(shots) await page.locator('.bm-3d').screenshot({path:shots+'/3d-5000.png'});
+   await page.getByRole('tab',{name:'Drawing'}).click();
+   if(shots){
+     await page.locator('.bm-plan svg').first().waitFor();
+     await page.locator('.bm-plan').screenshot({path:shots+'/plan-5000-fit.png'});
+     const box=await page.locator('.bm-plan svg').first().boundingBox();
+     await page.mouse.move(box.x+box.width*0.3,box.y+box.height*0.4);
+     for(let i=0;i<14;i++){ await page.mouse.wheel(0,-200); await page.waitForTimeout(30); }
+     await page.waitForTimeout(300);
+     await page.locator('.bm-plan').screenshot({path:shots+'/plan-5000-zoom.png'});
+     const lab=await page.locator('.bm-labels text').count();
+     console.log('labels shown after zoom-in',lab);
+   }
+ }
  for(const [width,height] of [[1366,768],[1920,1080]]){
    await page.setViewportSize({width,height});
    const then=performance.now();

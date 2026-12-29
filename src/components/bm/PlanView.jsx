@@ -4,6 +4,7 @@ import { pointInRings } from '../../lib/bm/geom';
 import { useMemo, useRef, useState, useEffect } from 'react';
 
 import {measurement,closest,nearestEdge} from '../../lib/bm/measure';
+import { anchorsFor, placeLabels } from '../../lib/bm/labels';
 const sourceKey=s=>s.source.file+'|'+s.source.entity;
 const COND_FILL = { ac: '#dbe9f6', cooling: '#d5eef0', ventilated: '#eef1d9', unconditioned: '#eceef1', excluded: '#f3e4e4' };
 
@@ -48,14 +49,16 @@ export default function PlanView({ project, floorId, selSpace, selSurface, onPic
   }, [project, floorId]);
   const [vb, update] = useState(()=>views?.current.get(floorId));
   const setVb=v=>{views?.current.set(floorId,v);update(v);};
-  const [tool,choose]=useState(''),[marks,mark]=useState([]),[overlay,setOverlay]=useState(false);
+  const [tool,choose]=useState(''),[marks,mark]=useState([]),[overlay,setOverlay]=useState(false),[hover,setHover]=useState(null),[box,setBox]=useState([900,600]);
   const selected=spaces.find(s=>s.id===selSpace);
   const geometry=project.architecture?.find(a=>a.floorKey===floorId);
   useEffect(()=>{update(views?.current.get(floorId));mark([]);choose('');},[floorId]);
   useEffect(()=>{mark([]);},[selSpace,project]);
   const snaps=useMemo(()=>[...spaces.flatMap(s=>s.rings[0]),...layers.flatMap(l=>l.segs.flatMap(g=>[g.a,g.b]))],[project,floorId]);
   const view = vb || [bb[0], -bb[3], bb[2] - bb[0], bb[3] - bb[1]];
-  const k = view[2] / 900;   // metres per screen px (approx.)
+  // plan metres per screen pixel, from the drawing area's real size (the viewBox is fitted inside it)
+  useEffect(()=>{const el=svg.current;if(!el||typeof ResizeObserver==='undefined')return;const ro=new ResizeObserver(()=>setBox([el.clientWidth||900,el.clientHeight||600]));ro.observe(el);return()=>ro.disconnect();},[]);
+  const k = Math.max(view[2] / box[0], view[3] / box[1]);
   const P = (p) => `${p[0]},${-p[1]}`;
   const ring = (r) => 'M' + r.map(P).join('L') + 'Z';
   const sel = selSurface && selected?.surfaces.find(x=>x.id===selSurface);
@@ -71,6 +74,10 @@ export default function PlanView({ project, floorId, selSpace, selSurface, onPic
     }
     return [...buckets].map(([cond,items])=>[cond,items.join(' ')]);
   },[spaces,dense]);
+  // room numbers placed without overlap (selected and hovered rooms first, then larger rooms); more appear on zoom-in
+  const anchors=useMemo(()=>anchorsFor(spaces),[spaces]);
+  const placed=useMemo(()=>mode==='original'?[]:placeLabels(anchors,(()=>{const cx=view[0]+view[2]/2,cy=-(view[1]+view[3]/2),hw=box[0]*k/2,hh=box[1]*k/2;return [cx-hw,cy-hh,cx+hw,cy+hh];})(),k,{pinned:[selSpace,hover]}),[anchors,view[0],view[1],view[2],view[3],k,box[0],box[1],selSpace,hover,mode]);
+  const byId=useMemo(()=>new Map(spaces.map(s=>[s.id,s])),[spaces]);
   const drag = useRef(null);
   const toLocal=e=>{
     const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.current.getScreenCTM().inverse());
@@ -146,17 +153,22 @@ export default function PlanView({ project, floorId, selSpace, selSurface, onPic
           }}/>)}
         {mode !== 'original' && (dense?(selected?[selected]:[]):spaces).map((s) => (
           <path key={s.id} d={s.rings.map(ring).join(' ')} fillRule="evenodd" fill={COND_FILL[s.conditioning]} stroke={s.id === selSpace ? '#0b5cad' : '#7d8fa0'} strokeWidth={(s.id === selSpace ? 2.2 : 0.8) * k}
-            data-space={s.id} onClick={() => { if (!tool&&!drag.current?.moved) onPick(s.id); }} style={{ cursor: 'pointer' }}>
+            data-space={s.id} onClick={() => { if (!tool&&!drag.current?.moved) onPick(s.id); }} onMouseEnter={()=>setHover(s.id)} onMouseLeave={()=>setHover(h=>h===s.id?null:h)} style={{ cursor: 'pointer' }}>
             <title>{[s.number, s.name].filter(Boolean).join(' ')} · {s.floorArea.toFixed(2)} m²</title>
           </path>
         ))}
         {mode !== 'extracted' && segCount < 60000 && layers.map((l, i) => (
           <path key={i} d={l.segs.map((g) => `M${P(g.a)}L${P(g.b)}`).join('')} stroke="#2b3a4a" strokeOpacity={mode === 'both' ? 0.55 : 0.9} strokeWidth={0.7 * k} fill="none" pointerEvents="none" />
         ))}
-        {mode !== 'original' && (dense?(selected?[selected]:[]):spaces).map((s) => {
-          const c = s.rings[0].reduce((a, p) => [a[0] + p[0] / s.rings[0].length, a[1] + p[1] / s.rings[0].length], [0, 0]);
-          return <text key={'t' + s.id} x={c[0]} y={-c[1]} fontSize={11 * k} textAnchor="middle" fill="#0f1b2d" pointerEvents="none">{s.number}</text>;
-        })}
+        <g pointerEvents="none" className="bm-labels">
+          {placed.map((a) => {
+            const s = byId.get(a.id), on = a.id === selSpace || a.id === hover;
+            return <g key={'t' + a.id}>
+              <text x={a.at[0]} y={-a.at[1] + 4 * k} fontSize={11 * k} fontWeight={a.id === selSpace ? 700 : 400} textAnchor="middle" fill={a.id === selSpace ? '#0b5cad' : '#0f1b2d'} stroke="#fff" strokeWidth={on ? 3 * k : 0} paintOrder="stroke">{a.text}</text>
+              {on && s && <text x={a.at[0]} y={-a.at[1] + 17 * k} fontSize={10 * k} textAnchor="middle" fill="#0f1b2d" stroke="#fff" strokeWidth={3 * k} paintOrder="stroke">{[s.name, s.floorArea.toFixed(1) + ' m²'].filter(Boolean).join(' · ')}</text>}
+            </g>;
+          })}
+        </g>
         {sel && (sel.kind === 'wall'
           ? <line x1={sel.vertices[0][0]} y1={-sel.vertices[0][1]} x2={sel.vertices[1][0]} y2={-sel.vertices[1][1]} stroke="#d9480f" strokeWidth={5 * k} strokeLinecap="round" />
           : <path d={'M' + sel.vertices.map((v) => `${v[0]},${-v[1]}`).join('L') + 'Z'} fill="#d9480f" fillOpacity="0.25" stroke="#d9480f" strokeWidth={2 * k} />)}

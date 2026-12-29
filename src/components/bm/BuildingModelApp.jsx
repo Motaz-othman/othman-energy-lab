@@ -23,7 +23,8 @@ import {ModelNavigation,Viewer} from './ModelNavigation.jsx';
 import PlanView from './PlanView.jsx';
 import { useAccount, SignIn, CloudProjects, Proposals } from './Cloud.jsx';
 import { buildRequest, payloadSummary, viewOf, applyApproved } from '../../lib/bm/ai/client';
-const ModelView = lazy(() => import('./ModelView.jsx'));
+const loadModelView = () => import('./ModelView.jsx');
+const ModelView = lazy(loadModelView);
 
 const ACCEPT = '.pdf,.dxf,.dwg,.ifc,.xml,.gbxml,.oelbm';
 const f2 = (x) => (Number.isFinite(x) ? x.toFixed(2) : '–');
@@ -419,6 +420,8 @@ function Workspace({ revise,sources,canUndo,canRedo,partial,onSave,user,account,
   const out = useMemo(()=>outstanding(p),[p]);
   const cnt = (s) => out.filter((o) => o.st === s).length;
   useEffect(() => { if (sel.type === 'space' && !space) setSel({ type: 'building' }); }, [p]);
+  // fetch the 3D viewer and three.js while the engineer reviews the plan, so the model view opens without waiting
+  useEffect(() => { if (!p) return; const go = () => loadModelView().then((m) => m.preloadThree?.()).catch(() => {}); const id = window.requestIdleCallback ? requestIdleCallback(go, { timeout: 4000 }) : setTimeout(go, 1500); return () => (window.cancelIdleCallback ? cancelIdleCallback(id) : clearTimeout(id)); }, [!!p]);
   useEffect(() => { if (nav) { setSel({ type: 'building' }); setBTab(nav.tab); } }, [nav]);
   const pickSpace = (id) => { const f=p.building.spaces.find(r=>r.id===id)?.floorId;setOpen(o=>new Set([...o,'B',f]));setPlanFloor(f);setSel({ type: 'space', id }); setSurf(null); };
   const openFloor = (id) => { setVisited(id);setSurf(null);setPlanFloor(id);setSel({ type: 'floor', id }); setHi(null); setOpen((s) => new Set([...s, id])); };
