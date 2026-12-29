@@ -49,10 +49,17 @@ export function openingPolygon(s: Surface, o: { t0: number; width: number; sill:
   return [P(a, z0), P(b, z0), P(b, z1), P(a, z1)];
 }
 
+// xsd:decimal never accepts exponent notation (JS writes 1e-7) or non-finite values; 1 nm resolution, trailing zeros dropped
+export function dec(x: number): string {
+  if (!Number.isFinite(x)) throw new Error('gbXML export: a non-finite number reached the file.');
+  const t = x.toFixed(9).replace(/\.?0+$/, '');
+  return t === '-0' || t === '' ? '0' : t;
+}
+
 export function exportGbxml(p: Project): GbxmlResult {
   const R = rotation(p.north.deg);
   // Preserve model precision, including small pieces of tessellated slabs.
-  const loop = (v: P3[], ind: string) => `${ind}<PolyLoop>\n${v.map((q) => { const r = R(q); return `${ind}  <CartesianPoint><Coordinate>${r[0]}</Coordinate><Coordinate>${r[1]}</Coordinate><Coordinate>${r[2]}</Coordinate></CartesianPoint>`; }).join('\n')}\n${ind}</PolyLoop>`;
+  const loop = (v: P3[], ind: string) => `${ind}<PolyLoop>\n${v.map((q) => { const r = R(q); return `${ind}  <CartesianPoint><Coordinate>${dec(r[0])}</Coordinate><Coordinate>${dec(r[1])}</Coordinate><Coordinate>${dec(r[2])}</Coordinate></CartesianPoint>`; }).join('\n')}\n${ind}</PolyLoop>`;
   const B = p.building, floors = new Map(B.floors.map((f) => [f.id, f]));
   const sid = new Map(B.spaces.map((s) => [s.id, s]));
   const notes: TransferNote[] = [];
@@ -60,18 +67,18 @@ export function exportGbxml(p: Project): GbxmlResult {
   notes.push({ item: 'Preliminary model', detail: `${p.id} · ${p.createdAt} · ${B.floors.length} floors. North ${p.north.deg}° (${p.basis.north}) applied to coordinates. ${coverage.length ? 'Check coverage and open issues (' + coverage.length + '). ' : ''}Review assumptions in Excel.` });
   for (const f of coverage) notes.push({ item: f.id, detail: f.message });
   let nOpen = 0, nCurved = 0;
+  const usedTypes = new Set<string>(); // one placeholder construction per surface type (schema requires constructionIdRef)
   const L: string[] = [];
   L.push('<?xml version="1.0" encoding="UTF-8"?>');
   L.push('<gbXML xmlns="http://www.gbxml.org/schema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" temperatureUnit="C" lengthUnit="Meters" areaUnit="SquareMeters" volumeUnit="CubicMeters" useSIUnitsForResults="true" version="0.37">');
   L.push(`  <Campus id="campus-${esc(p.id)}">`);
   L.push(`    <Name>${esc(p.name)}</Name>`);
   L.push(`    <Description>${esc(notes[0].detail)} Preliminary export.</Description>`);
-  L.push(`    <Location><Name>${esc(p.name)}</Name><CADModelAzimuth>0</CADModelAzimuth></Location>`);
   const totalArea = B.spaces.reduce((q, s) => q + s.floorArea, 0);
   L.push(`    <Building id="${esc(B.id)}" buildingType="Unknown">`);
   L.push(`      <Name>${esc(B.name)}</Name>`);
-  L.push(`      <Area>${totalArea}</Area>`);
-  for (const f of B.floors) L.push(`      <BuildingStorey id="${esc(storeyId(f.id))}"><Name>${esc(f.name)}</Name><Level>${f.elevation}</Level></BuildingStorey>`);
+  L.push(`      <Area>${dec(totalArea)}</Area>`);
+  for (const f of B.floors) L.push(`      <BuildingStorey id="${esc(storeyId(f.id))}"><Name>${esc(f.name)}</Name><Level>${dec(f.elevation)}</Level></BuildingStorey>`);
   const exp = exportedSurfaces(p);
   const expBy = new Map(exp.map((e) => [e.physicalId, e]));
   for (const s of B.spaces) {
@@ -79,8 +86,8 @@ export function exportGbxml(p: Project): GbxmlResult {
     L.push(`      <Space id="${esc(s.id)}" conditionType="${COND[s.conditioning]}" buildingStoreyIdRef="${esc(storeyId(f.id))}">`);
     L.push(`        <Name>${esc([s.number, s.name].filter(Boolean).join(' '))}</Name>`);
     L.push(`        <Description>${esc(`${CONDITIONING_LABEL[s.conditioning]}; clear height ${s.clearHeight} m; clear air volume ${s.airVolume} m3; enclosed air volume ${s.enclosedStatus === 'missing' ? 'missing' : s.enclosedVolume + ' m3'} (${s.enclosedStatus}); ACH basis ${s.achBasis}`)}</Description>`);
-    L.push(`        <Area>${s.floorArea}</Area>`);
-    L.push(`        <Volume>${s.shellVolume}</Volume>`);
+    L.push(`        <Area>${dec(s.floorArea)}</Area>`);
+    L.push(`        <Volume>${dec(s.shellVolume)}</Volume>`);
     L.push(`        <ShellGeometry id="sh-${esc(s.id)}" unit="Meters"><ClosedShell>`);
     for (const x of s.surfaces) L.push(loop(x.vertices, '          '));
     L.push('        </ClosedShell></ShellGeometry>');
@@ -96,13 +103,14 @@ export function exportGbxml(p: Project): GbxmlResult {
     const type = surfaceType(s, f.belowGrade);
     const adj = [s.spaceId, ...(s.boundary === 'interior' && s.adjacentSpaceId ? [s.adjacentSpaceId] : [])];
     const sun = s.boundary === 'exterior';
-    L.push(`  <Surface id="${esc(s.id)}" surfaceType="${type}" exposedToSun="${sun}">`);
+    usedTypes.add(type);
+    L.push(`  <Surface id="${esc(s.id)}" surfaceType="${type}" constructionIdRef="con-${type}" exposedToSun="${sun}">`);
     L.push(`    <Name>${esc(`${sp.number} ${s.kind}${s.adjacentSpaceId ? ' / ' + (sid.get(s.adjacentSpaceId)?.number ?? '') : ''}`)}</Name>`);
     for (const a of adj) L.push(`    <AdjacentSpaceId spaceIdRef="${esc(a)}"/>`);
     if (s.kind === 'wall') {
       const w = Math.hypot(s.vertices[1][0] - s.vertices[0][0], s.vertices[1][1] - s.vertices[0][1]);
       const zs = s.vertices.map((v) => v[2]); const r0 = R(s.vertices[0]);
-      L.push(`    <RectangularGeometry><Azimuth>${s.azimuth}</Azimuth><CartesianPoint><Coordinate>${r0[0]}</Coordinate><Coordinate>${r0[1]}</Coordinate><Coordinate>${r0[2]}</Coordinate></CartesianPoint><Tilt>90</Tilt><Width>${w}</Width><Height>${Math.max(...zs) - Math.min(...zs)}</Height></RectangularGeometry>`);
+      L.push(`    <RectangularGeometry><Azimuth>${dec(s.azimuth)}</Azimuth><CartesianPoint><Coordinate>${dec(r0[0])}</Coordinate><Coordinate>${dec(r0[1])}</Coordinate><Coordinate>${dec(r0[2])}</Coordinate></CartesianPoint><Tilt>90</Tilt><Width>${dec(w)}</Width><Height>${dec(Math.max(...zs) - Math.min(...zs))}</Height></RectangularGeometry>`);
     }
     L.push(`    <PlanarGeometry>\n${loop(s.vertices, '      ')}\n    </PlanarGeometry>`);
     for (const o of s.openings) {
@@ -112,6 +120,7 @@ export function exportGbxml(p: Project): GbxmlResult {
     L.push('  </Surface>');
   }
   L.push('  </Campus>');
+  for (const t of [...usedTypes].sort()) L.push(`  <Construction id="con-${t}"><Name>Unassigned ${t.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()}</Name><Description>Placeholder: no construction data in this export. Assign the construction in the receiving software.</Description></Construction>`);
   L.push(`  <DocumentHistory><ProgramInfo id="oel-bm"><CompanyName>OEnergy Lab</CompanyName><ProductName>AI Building Model and Area Schedule Generator</ProductName><Version>Stage 1 beta</Version><Platform>Web browser</Platform></ProgramInfo><CreatedBy programId="oel-bm" date="${new Date().toISOString().slice(0, 19)}" personId="user"/><PersonInfo id="user"><FirstName>OEL</FirstName><LastName>User</LastName></PersonInfo></DocumentHistory>`);
   L.push('</gbXML>');
 
@@ -126,7 +135,7 @@ export function exportGbxml(p: Project): GbxmlResult {
     notes.push({ item: s.id, detail: `${CONDITIONING_LABEL[s.conditioning]} mapped to ${COND[s.conditioning]}. Review in the receiving tool.` });
   notes.push({ item: 'Air volume', detail: 'gbXML carries the analytical (floor-to-floor) volume. The clear-height air volume is in each space Description and in the Excel schedule.' });
   notes.push({ item: 'Wall reference', detail: 'Walls are at the room-side face. Partition thickness is not represented.' });
-  notes.push({ item: 'Constructions', detail: 'No construction or material data (outside Stage 1). Assign constructions in the target software.' });
+  notes.push({ item: 'Constructions', detail: 'No construction or material data (outside Stage 1). Each surface type refers to an empty placeholder construction named "Unassigned …"; assign constructions in the target software.' });
   return { xml: L.join('\n'), notes, surfaces: exp.length, openings: nOpen };
 }
 
@@ -305,7 +314,9 @@ export function verifyRoundTrip(p: Project, xml: string): { ok: boolean; rows: {
     gb.attrs.areaUnit === 'SquareMeters' && gb.attrs.volumeUnit === 'CubicMeters');
   requireMatch('Building ' + B.id, kids(root, 'gbXML').length === 1 && kids(gb, 'Campus').length === 1 &&
     kids(campus, 'Building').length === 1 && bld?.attrs.id === B.id && spaces.length > 0);
-  compare('CADModelAzimuth', 0, number(kid(campus, 'Location'), 'CADModelAzimuth'));
+  // north is applied to the coordinates, so no further rotation may be stated (absent = 0, the gbXML default)
+  const cadAz = kid(kid(campus, 'Location'), 'CADModelAzimuth');
+  compare('CADModelAzimuth', 0, cadAz ? number(kid(campus, 'Location'), 'CADModelAzimuth') : 0);
   compare('Building area', B.spaces.reduce((sum, s) => sum + s.floorArea, 0), number(bld, 'Area'));
   const levels = index('Storey', kids(bld, 'BuildingStorey'), B.floors.map((f) => storeyId(f.id)));
   for (const f of B.floors) compare(f.id + ' level', f.elevation, number(levels.get(storeyId(f.id)), 'Level'));

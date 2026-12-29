@@ -11,6 +11,7 @@ import { emptyAnswers } from '../../lib/bm/build';
 import { DEFAULT_SETTINGS } from '../../lib/bm/types';
 import { buildingSummary, requirements, outstanding } from '../../lib/bm/schedule';
 import { exportGbxml, verifyRoundTrip } from '../../lib/bm/gbxml';
+import { checkGbxml } from '../../lib/bm/gbxml-check';
 import { Tip, plural, num, COND_OPTS } from './bm-ui.jsx';
 import {changes} from '../../lib/bm/revision';
 import Revision from './Revision.jsx';
@@ -442,14 +443,22 @@ function Workspace({ revise,sources,canUndo,canRedo,partial,onSave,user,account,
     download('building-envelope-schedule.xlsx', buf, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     say({ role: 'checker', text: `Excel exported: ${plural(p.building.spaces.length, 'room')}, ${plural(p.building.spaces.reduce((s, x) => s + x.surfaces.length, 0), 'room-side surface')}.${out.length ? ` ${plural(out.length, 'open item')} in the "Assumptions register" sheet; assumed cells yellow, missing amber, conflicts red.` : ' Nothing is open.'}` });
   }
-  function exportXml() {
+  async function exportXml() {
     if(incomplete())return;
     if (!gb.ready) { say({ role: 'checker', text: 'gbXML waits for the following (assumed values do not block it). The Excel schedule can be exported meanwhile.', table: gb.blockers.slice(0, 12).map((b) => [b]), error: true }); return; }
     const g = exportGbxml(p), v = verifyRoundTrip(p, g.xml);
     if (!v.ok) { say({ role: 'checker', text: 'gbXML not exported: the read-back check did not reproduce the model quantities.', table: v.rows.map((r) => [r.check, f2(r.model), f2(r.gbxml)]), error: true }); return; }
+    // independent checks of the written file: geometry and references (own reader), then the official schema
+    const geo = checkGbxml(g.xml);
+    if (!geo.ok) { say({ role: 'checker', text: `gbXML not exported: the independent geometry check found ${plural(geo.errors.length, 'problem')} in the written file. Correct the rooms involved (Model Check) and export again.`, table: geo.errors.slice(0, 12).map((e) => [e]), error: true }); return; }
+    say({ role: 'checker', text: 'Checking the gbXML file against the official gbXML schema…' });
+    const { validateSchema, groupErrors } = await import('../../lib/bm/gbxml-validate');
+    const sc = await validateSchema(g.xml).catch((e) => ({ ran: false, errors: [], why: e.message }));
+    if (sc.ran && sc.errors.length) { say({ role: 'checker', text: `gbXML not exported: the file breaks the gbXML schema in ${plural(sc.errors.length, 'place')}. This is a fault in the export, not in your drawing; please report it.`, table: groupErrors(sc.errors).slice(0, 10).map((e) => [e]), error: true }); return; }
     download('building-model.xml', g.xml, 'application/xml');
+    const schemaNote = sc.ran ? ' Valid against the official gbXML schema (release 7.03, version 0.37); independent geometry check passed.' : ` Independent geometry check passed; the schema check could not run (${sc.why}), so validate the file in the receiving software.`;
     const nA = cnt('assumed');
-    say({ role: 'checker', text: `gbXML 0.37 exported: ${plural(g.surfaces, 'surface')}, ${plural(g.openings, 'opening')}. Read-back check passed (rooms, areas, volumes, envelope, openings).${nA ? ` Includes ${plural(nA, 'unconfirmed assumption')} (Building › Assumptions).` : ''} Import into HAP, IES VE or TRACE 3D Plus and confirm there; not transferred or interpreted differently:`, table: g.notes.map((n) => [n.item, n.detail]) });
+    say({ role: 'checker', text: `gbXML 0.37 exported: ${plural(g.surfaces, 'surface')}, ${plural(g.openings, 'opening')}. Read-back check passed (rooms, areas, volumes, envelope, openings).${schemaNote}${nA ? ` Includes ${plural(nA, 'unconfirmed assumption')} (Building › Assumptions).` : ''} Import into HAP, IES VE or TRACE 3D Plus and confirm there; not transferred or interpreted differently:`, table: g.notes.map((n) => [n.item, n.detail]) });
   }
   const toggle = (k) => setOpen((s) => { const n = new Set(s); n.has(k) ? n.delete(k) : n.add(k); return n; });
   return (
