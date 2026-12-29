@@ -6,7 +6,10 @@ import type { Project, RawImport, Space } from '../types';
 import { validateProposal, type Proposal, type RevisionView, type Role } from './controller';
 import { LIMITS } from './limits';
 
-export interface AiRequestInput { role: Role; task: string; projectId: string; raw: RawImport; project: Project }
+// what the engineer is looking at (selected floor, room, surface) and the last turns of the conversation: text only, no geometry
+export interface AiFocus { floor?: string; room?: string; surface?: string }
+export interface AiTurn { who: 'engineer' | 'assistant' | 'tool'; text: string }
+export interface AiRequestInput { role: Role; task: string; projectId: string; raw: RawImport; project: Project; focus?: AiFocus; recent?: AiTurn[] }
 const roomOf = (s: Space) => ({ id: s.id, number: s.number || '', name: s.name || '', category: s.category, conditioning: s.conditioning, floorArea: +s.floorArea.toFixed(2), clearHeight: +s.clearHeight.toFixed(2) });
 
 function fnv(s: string) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36); }
@@ -24,7 +27,15 @@ function labelEntities(raw: RawImport, project: Project) {
 }
 
 export function buildRequest(i: AiRequestInput) {
-  const rooms = i.project.building.spaces.slice(0, LIMITS.rooms).map(roomOf);
+  // the selected room and its floor go first, so the short room index the agent reads always includes them
+  const sp = i.project.building.spaces, f = sp.find((s) => s.id === i.focus?.room)?.floorId;
+  const rank = (s: Space) => (s.id === i.focus?.room ? 0 : f && s.floorId === f ? 1 : 2);
+  const rooms = (i.focus?.room ? [...sp].sort((a, b) => rank(a) - rank(b)) : sp).slice(0, LIMITS.rooms).map(roomOf);
+  const roomOk = rooms.some((r) => r.id === i.focus?.room);
+  const context = {
+    floor: (i.focus?.floor || '').slice(0, 60), room: roomOk ? i.focus!.room! : '', surface: (i.focus?.surface || '').slice(0, 120),
+    recent: (i.recent || []).filter((t) => t.text?.trim()).slice(-LIMITS.recent).map((t) => ({ who: t.who, text: t.text.slice(0, LIMITS.recentText) })),
+  };
   const ents = i.role === 'architect' ? labelEntities(i.raw, i.project) : [];
   // the recognition agent sees which label lies in which room as a short document per room
   const byRoom = new Map<string, string[]>(); for (const e of ents) byRoom.set(e.room, [...(byRoom.get(e.room) || []), `${e.id}="${e.text}"`]);
@@ -33,13 +44,14 @@ export function buildRequest(i: AiRequestInput) {
     consent: true, role: i.role, kind: i.role === 'architect' ? 'advanced' : 'quick', task: i.task.slice(0, LIMITS.task),
     project: i.projectId.replace(/[^A-Za-z0-9:._-]/g, '').slice(0, 80) || 'local', revision: revisionOf(i.project),
     requestId: 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10),
-    rooms, entities: ents.map(({ id, kind, text }) => ({ id, kind, text })), documents,
+    rooms, entities: ents.map(({ id, kind, text }) => ({ id, kind, text })), documents, context,
   };
 }
 // what leaves the device, in words, for the consent line
 export function payloadSummary(body: ReturnType<typeof buildRequest>) {
   const kb = new TextEncoder().encode(JSON.stringify(body)).length / 1024;
-  return `${body.rooms.length} rooms (number, name, category, area, height)${body.entities.length ? `, ${body.entities.length} label texts` : ''} and your message, ${kb.toFixed(kb < 10 ? 1 : 0)} kB`;
+  const c = body.context, sel = [c.floor && 'floor', c.room && 'room', c.surface && 'surface'].filter(Boolean).join(', ');
+  return `${body.rooms.length} rooms (number, name, category, area, height)${body.entities.length ? `, ${body.entities.length} label texts` : ''}${sel ? `, your selection (${sel})` : ''}${c.recent.length ? `, the last ${c.recent.length} chat lines` : ''} and your message, ${kb.toFixed(kb < 10 ? 1 : 0)} kB`;
 }
 
 export function viewOf(project: Project, entities: { id: string; kind: string; text: string }[] = []): RevisionView {

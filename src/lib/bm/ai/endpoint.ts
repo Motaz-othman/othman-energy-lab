@@ -21,7 +21,7 @@ Skills: (1) match labels to rooms; (2) classify a room's category from its label
 Rules: look up entities with get_entities or find_text before proposing. Every proposal cites the entity ids that are its evidence. Never state coordinates, areas, volumes or dimensions: code computes them. If the evidence is not enough, say "Insufficient evidence" and propose nothing. In the reply name rooms by number and name, never by internal room id. Keep the reply to three sentences.`,
   assistant: `You are the engineering assistant of an HVAC building-model tool. You answer questions about the model and prepare edits for the engineer to approve.
 Skills: explain a quantity from the room data given; find rooms by number or name with get_rooms; prepare edits of category, conditioning, clear height (m), name or number with preview_edit. Nothing changes until the engineer approves.
-Rules: use only the data given. Never invent dimensions or quantities. If the data does not answer the question, say so. In the reply name rooms by number and name, never by internal id. Reply in at most three short sentences.`,
+Rules: use only the data given. Never invent dimensions or quantities. If the data does not answer the question, say so. In the reply name rooms by number and name, never by internal id. If the task is ambiguous (several rooms could be meant, or "this room" with no room selected), ask one short clarifying question and propose nothing. "This room", "here" or "it" mean the selected room in <context>. Reply in at most three short sentences.`,
 };
 
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
@@ -47,11 +47,16 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
   for (const e of (Array.isArray(b.entities) ? b.entities : []).slice(0, LIMITS.entities)) if (idOk(e?.id)) entities.set(e.id, { kind: str(e.kind, 20), layer: str(e.layer, 60), text: str(e.text, 200) });
   for (const r of (Array.isArray(b.rooms) ? b.rooms : []).slice(0, LIMITS.rooms)) if (idOk(r?.id)) rooms.set(r.id, { number: str(r.number, 20), name: str(r.name, 80), category: str(r.category, 20), conditioning: str(r.conditioning, 20), floorArea: Number.isFinite(r.floorArea) ? r.floorArea : undefined, clearHeight: Number.isFinite(r.clearHeight) ? r.clearHeight : undefined });
   const documents = (Array.isArray(b.documents) ? b.documents : []).slice(0, LIMITS.docs).filter((x: any) => idOk(x?.id)).map((x: any) => ({ id: x.id, text: str(x.text, LIMITS.docText) }));
+  const c = b.context && typeof b.context === 'object' ? b.context : {};
+  const context = {
+    floor: str(c.floor, 60), room: idOk(c.room) && rooms.has(c.room) ? c.room : '', surface: str(c.surface, 120),
+    recent: (Array.isArray(c.recent) ? c.recent : []).slice(-LIMITS.recent).map((t: any) => ({ who: ['engineer', 'assistant', 'tool'].includes(t?.who) ? t.who : 'tool', text: str(t?.text, LIMITS.recentText) })).filter((t: any) => t.text.trim()),
+  };
   const project = (uid ? 'u' : 'g') + ':' + b.project;
   const res = await runAgent({
     role, kind, user: { id: user, tier }, project, requestId: b.requestId.replace(/#/g, ''), model: MODELS[role],
     system: SYSTEM[role], task: str(b.task, LIMITS.task) || (role === 'architect' ? 'Check room labels and categories.' : 'Answer the question.'),
-    documents, view: { revision: b.revision, entities, rooms }, consent: true,
+    documents, context, view: { revision: b.revision, entities, rooms }, consent: true,
     caps: DEFAULT_CAPS, maxSteps: role === 'architect' ? 6 : 4, maxTokens: role === 'architect' ? 3000 : 1200, timeoutMs: 28000,
   }, d.adapter(role), d.ledger);
   d.log?.({ bm_ai: { role, tier, ok: res.ok, error: res.error, steps: res.steps, usd: +res.usd.toFixed(6), proposals: res.proposals.length, rejected: res.rejected.length, trace: res.trace.map((t) => ({ e: t.event, ms: t.ms, usd: t.usd, model: t.model, in: t.usage?.input, out: t.usage?.output })) } });

@@ -26,6 +26,15 @@ describe('AI client', () => {
     expect(payloadSummary(body)).toMatch(/rooms .* your message/);
     expect(buildRequest({ role: 'assistant', task: 'x', projectId: 'local', raw, project: p }).entities).toEqual([]);
   });
+  it('the selected room goes first and the selection and last chat lines are sent as text only', () => {
+    const last = p.building.spaces.at(-1)!;
+    const body = buildRequest({ role: 'assistant', task: 'its height?', projectId: 'local', raw, project: p, focus: { floor: 'Ground', room: last.id, surface: 'exterior wall' }, recent: Array.from({ length: 12 }, (_, i) => ({ who: 'engineer' as const, text: 'q' + i + 'x'.repeat(400) })) });
+    expect(body.rooms[0].id).toBe(last.id);
+    expect(body.context.room).toBe(last.id); expect(body.context.recent).toHaveLength(LIMITS.recent);
+    expect(body.context.recent[0].text.length).toBe(LIMITS.recentText); expect(body.context.recent.at(-1)!.text.startsWith('q11')).toBe(true);
+    expect(payloadSummary(body)).toMatch(/your selection \(floor, room, surface\), the last 8 chat lines/);
+    expect(buildRequest({ role: 'assistant', task: 'x', projectId: 'local', raw, project: p, focus: { room: 'nope' } }).context.room).toBe('');
+  });
   it('applies only approved, current proposals as answers', () => {
     const v = viewOf(p);
     const ok: Proposal = { id: 'assistant-1', role: 'assistant', revision: v.revision, kind: 'set-property', targets: [s0.id], evidence: [], change: { clearHeight: 2.7 }, consequential: true, reason: 'r' };

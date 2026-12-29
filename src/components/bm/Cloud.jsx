@@ -81,16 +81,19 @@ export function CloudProjects({ user, current, onOpen, getText, originals, onSav
 }
 
 // AI proposals: nothing changes until the engineer ticks and applies; each row shows the rooms, the change and the reason
-export function Proposals({ m, rooms, onApply, disabled }) {
+// each change shows the current value next to the proposed one; nothing changes until Apply, and Undo reverses it
+const fmt = (v) => (typeof v === 'number' ? (Math.round(v * 100) / 100).toString() : String(v ?? '—'));
+export function Proposals({ m, rooms, onApply, onUndo, disabled }) {
   const [pick, setPick] = useState(() => new Set(m.proposals.map((p) => p.id)));
-  if (m.done) return <p className="bm-prop-done">{m.done}</p>;
+  if (m.done) return <p className="bm-prop-done">{m.done}{m.undoAt && onUndo ? <> <button type="button" className="bm-link" disabled={disabled} onClick={() => onUndo(m)}>Undo</button></> : null}</p>;
+  const now = (p, k) => { const v = [...new Set(p.targets.map((id) => fmt(rooms.get(id)?.[k])))]; return v.length === 1 ? v[0] : 'various'; };
   const label = (id) => { const r = rooms.get(id); return r ? [r.number, r.name].filter(Boolean).join(' ') || id : id; };
   return (
     <div className="bm-props">
       <table className="bm-mini"><tbody>{m.proposals.map((p) => <tr key={p.id}>
         <td><input type="checkbox" aria-label={'Approve ' + p.id} checked={pick.has(p.id)} onChange={(e) => setPick((s) => { const n = new Set(s); e.target.checked ? n.add(p.id) : n.delete(p.id); return n; })} /></td>
         <td>{p.targets.slice(0, 6).map(label).join(', ')}{p.targets.length > 6 ? ` +${p.targets.length - 6}` : ''}</td>
-        <td>{Object.entries(p.change).map(([k, v]) => `${k} → ${v}`).join(', ')}</td>
+        <td>{Object.entries(p.change).map(([k, v]) => { const c = now(p, k); return <span key={k} className="bm-prop-chg">{k}: <s>{c}</s> → <b>{fmt(v)}</b>{c === fmt(v) ? ' (no change)' : ''}</span>; })}</td>
         <td>{p.reason}</td>
       </tr>)}</tbody></table>
       <button type="button" className="bm-primary" disabled={disabled || !pick.size} onClick={() => onApply(m, pick)}>Apply {pick.size} selected</button>

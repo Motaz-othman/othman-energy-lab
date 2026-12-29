@@ -80,6 +80,41 @@ for(const accept of [false,true]){
 await button('Undo').click();
 await page.waitForFunction(()=>document.querySelector('.bm-plan path[data-space] title')?.textContent.includes('30.00'));
 console.log('Revision preview, discard, accept and rollback passed');
+{
+ // AI flow with a scripted local reply (no provider is called): the selected room and recent chat go with the question,
+ // the card shows current → proposed, Apply recalculates, Undo on the card restores the previous value
+ const ai=await browser.newPage();ai.on('pageerror',e=>errors.push(e.message));ai.on('dialog',d=>d.accept());ai.setDefaultTimeout(90000);await ai.setViewportSize({width:1366,height:768});
+ let sent=null;
+ await ai.route('**/*',r=>{const u=r.request().url();
+  if(u.includes('/api/bm-v1/ai/')){
+   if(r.request().method()==='GET')return r.fulfill({json:{enabled:true,tier:'guest',quick:{used:0,limit:10},advanced:{used:0,limit:0},month:{usedPct:0},paused:false,state:'ok',resets:{daily:new Date(Date.now()+3600e3).toISOString(),monthly:new Date(Date.now()+864e5).toISOString()}}});
+   sent=JSON.parse(r.request().postData());
+   return r.fulfill({json:{ok:true,reply:'Room 101 OFFICE can be set to 3.1 m.',usd:0.0001,model:'scripted',rejected:[],proposals:[{id:'assistant-1',role:'assistant',revision:sent.revision,kind:'set-property',targets:[sent.context.room],evidence:[],change:{clearHeight:3.1},consequential:true,reason:'asked'}]}});
+  }
+  return u.startsWith(root+'/')?r.continue():r.abort();});
+ await ai.goto(root+'/hvac/building-model/');
+ await ai.locator('input[type=file]').setInputFiles(file(6000));
+ await ai.getByRole('button',{name:'Submit',exact:true}).click();
+ await ai.locator('.bm-tree').waitFor();
+ await ai.getByLabel('Find floor or room').fill('101');
+ await ai.locator('.bm-tree .t2').click();
+ if(await ai.locator('.bm-fab').isVisible()) await ai.locator('.bm-fab').click();
+ await ai.locator('.bm-compose .bm-consent input').check();
+ await ai.locator('.bm-compose textarea').fill('Set the clear height of this room to 3.1 m');
+ await ai.keyboard.press('Enter');
+ await ai.locator('.bm-props').waitFor();
+ assert.ok(sent.context.room&&sent.context.floor,'selection sent');
+ assert.ok(sent.context.recent.length>0,'recent chat sent');
+ assert.ok(!JSON.stringify(sent).match(/"rings"|"vertices"|\.dxf/),'no geometry or file names sent');
+ assert.match(await ai.locator('.bm-prop-chg').textContent(),/clearHeight: .+ → 3\.1/);
+ await ai.getByRole('button',{name:/^Apply 1 selected$/}).click();
+ await ai.locator('.bm-prop-done button',{hasText:'Undo'}).waitFor();
+ await ai.waitForFunction(()=>/3\.10? m|3\.1/.test(document.querySelector('.bm-chat, .bm-msgs')?.textContent||''));
+ await ai.locator('.bm-prop-done button',{hasText:'Undo'}).click();
+ await ai.locator('.bm-prop-done',{hasText:'Undone'}).waitFor();
+ await ai.close();
+ console.log('AI context, preview, apply and undo passed');
+}
 if(process.argv.includes('--large')){
  const rooms=Array.from({length:5000},(_,i)=>{
    const x=(i%100)*4000,y=Math.floor(i/100)*4000;
