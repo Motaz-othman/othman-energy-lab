@@ -48,7 +48,12 @@ export async function saveProject(o: { id?: string; version?: number; name: stri
   const model = new Blob([o.text], { type: 'application/json' });
   const originals = o.includeOriginals ? (o.originals || []) : [];
   const originalsBytes = originals.reduce((s, f) => s + f.size, 0);
-  const fields = { name: o.name.slice(0, 120) || 'Building model', model_bytes: model.size, originals_bytes: originalsBytes, include_originals: o.includeOriginals && originals.length > 0, updated_at: new Date().toISOString() };
+  // Reopening restores the model only. An empty FileList is never a request to
+  // delete saved originals or release their quota. Leave those columns untouched.
+  const drawingFields = !o.id || originals.length
+    ? { originals_bytes: originalsBytes, include_originals: originals.length > 0 }
+    : {};
+  const fields = { name: o.name.slice(0, 120) || 'Building model', model_bytes: model.size, ...drawingFields, updated_at: new Date().toISOString() };
   const isNew = !o.id;
   const q = isNew ? c.from('bm_projects').insert(fields) : c.from('bm_projects').update({ ...fields, version: (o.version || 1) + 1 }).eq('id', o.id);
   const { data: row, error } = await q.select('id,name,version,model_bytes,originals_bytes,include_originals,updated_at').single();
@@ -57,11 +62,12 @@ export async function saveProject(o: { id?: string; version?: number; name: stri
   try {
     const up = await c.storage.from(BUCKET).upload(dir + 'model' + PROJECT_EXT, model, { upsert: true, contentType: 'application/json' });
     if (up.error) throw up.error;
+    if (!originals.length) return row;
+    for (const f of originals) { const r = await c.storage.from(BUCKET).upload(dir + 'originals/' + f.name, f, { upsert: true }); if (r.error) throw r.error; }
     const { data: old } = await c.storage.from(BUCKET).list(dir + 'originals', { limit: 100 });
     const keep = new Set(originals.map((f) => f.name));
     const stale = (old || []).filter((x: any) => !keep.has(x.name)).map((x: any) => dir + 'originals/' + x.name);
     if (stale.length) await c.storage.from(BUCKET).remove(stale);
-    for (const f of originals) { const r = await c.storage.from(BUCKET).upload(dir + 'originals/' + f.name, f, { upsert: true }); if (r.error) throw r.error; }
   } catch (e) {
     if (isNew) { await c.storage.from(BUCKET).remove([dir + 'model' + PROJECT_EXT]); await c.from('bm_projects').delete().eq('id', row.id); }
     throw new Error(friendly(e));

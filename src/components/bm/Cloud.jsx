@@ -61,7 +61,8 @@ export function CloudProjects({ user, current, onOpen, getText, originals, onSav
       {open && <div className="bm-pop" role="dialog" aria-label="Cloud projects">
         <p className="bm-acct-who">{user.email} <button type="button" className="bm-link" onClick={() => cloud.signOut()}>Sign out</button></p>
         {getText && <div className="bm-acct-save">
-          <label className="bm-consent"><input type="checkbox" checked={inc} onChange={(e) => setInc(e.target.checked)} disabled={!originals?.length} /> Include original drawings in cloud storage <Tip text={originals?.length ? `Uploads ${originals.length} drawing file(s), ${mb(originals.reduce((s, f) => s + f.size, 0))}, to your private storage. Without it only the project file (geometry, edits, settings) is saved.` : 'No drawings in this session (a reopened project has none).'} /></label>
+          <label className="bm-consent"><input type="checkbox" checked={inc} onChange={(e) => setInc(e.target.checked)} disabled={!originals?.length} /> Include original drawings in cloud storage <Tip text={originals?.length ? `Uploads ${originals.length} drawing file(s), ${mb(originals.reduce((s, f) => s + f.size, 0))}, to your private storage. Unchecked saves only model changes and keeps previously stored drawings.` : 'No local drawings. Saving preserves any originals already stored in this project.'} /></label>
+          {current?.include_originals && !inc && <small>Save keeps stored drawings. Save as new copies only the model.</small>}
           <button type="button" className="bm-primary" disabled={!!busy || !!working} onClick={() => save(false)}>{current ? 'Save' : 'Save to cloud'}</button>
           {current && <button type="button" className="bm-tool" disabled={!!busy || !!working} onClick={() => save(true)}>Save as new</button>}
         </div>}
