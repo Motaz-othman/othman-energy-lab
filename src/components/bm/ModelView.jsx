@@ -4,6 +4,7 @@
 // appears at once on large models; selecting a room or surface only redraws a small overlay, never the whole model.
 import { useEffect, useRef, useState } from 'react';
 import { emptyMesh, addSpaces, isFaint, triangulate3 } from '../../lib/bm/mesh3d';
+import { VIEWER_RESIZE } from './ModelNavigation.jsx';
 
 const COL = { exterior: 0x8aa4bd, ground: 0x8d7b68, interior: 0xd9dee4, 'unconditioned-external': 0xc9b98f, adiabatic: 0xc5d7c7, unresolved: 0xe03131 };
 const OPEN = { window: 0x4dabf7, door: 0x82c91e };
@@ -11,7 +12,7 @@ const SLICE = 300;   // rooms per drawing step
 
 export function preloadThree() { return Promise.all([import('three'), import('three/examples/jsm/controls/OrbitControls.js')]); }
 
-export default function ModelView({ project, selSpace, selSurface, onPick, floorOnly }) {
+export default function ModelView({ project, selSpace, selSurface, onPick, floorOnly, camera }) {
   const host = useRef(null), st = useRef(null);
   const [ready, setReady] = useState(false), [built, setBuilt] = useState(0), [progress, setProgress] = useState(null);
   useEffect(() => {
@@ -33,10 +34,11 @@ export default function ModelView({ project, selSpace, selSurface, onPick, floor
       // draw only when something changed (camera, damping, new geometry): an idle model costs no GPU time
       let raf = 0, dirty = true;
       const loop = () => { raf = requestAnimationFrame(loop); if (ctl.update() || dirty) { renderer.render(scene, cam); dirty = false; } };
-      ctl.addEventListener('change', () => { dirty = true; });
+      ctl.addEventListener('change', () => { dirty = true; if (camera && st.current?.camKey) camera.current = { key: st.current.camKey, pos: cam.position.toArray(), target: ctl.target.toArray() }; });
       loop();
       const onResize = () => { const w = el.clientWidth, h = el.clientHeight || 400; renderer.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); dirty = true; };
       const ro = new ResizeObserver(onResize); ro.observe(el);
+      window.addEventListener(VIEWER_RESIZE, onResize);
       let down = null;
       const onDown = (e) => { down = [e.clientX, e.clientY]; };
       const onUp = (e) => {
@@ -55,7 +57,7 @@ export default function ModelView({ project, selSpace, selSurface, onPick, floor
       const geo = (arr) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); g.computeVertexNormals(); return g; };
       st.current = { THREE, scene, cam, ctl, base, overlay, mats, mat, lambert, geo, fitted: false, pick: onPick, touch: () => { dirty = true; } };
       setReady(true);
-      cleanup = () => { cancelAnimationFrame(raf); ro.disconnect(); ctl.dispose(); for (const g of [base, overlay]) g.children.forEach((c) => c.geometry?.dispose()); mats.forEach((m) => m.dispose()); renderer.dispose(); el.removeChild(renderer.domElement); };
+      cleanup = () => { cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener(VIEWER_RESIZE, onResize); ctl.dispose(); for (const g of [base, overlay]) g.children.forEach((c) => c.geometry?.dispose()); mats.forEach((m) => m.dispose()); renderer.dispose(); el.removeChild(renderer.domElement); };
     })();
     return () => { dead = true; cleanup(); };
   }, []);
@@ -71,11 +73,17 @@ export default function ModelView({ project, selSpace, selSurface, onPick, floor
     const tri2 = (p) => THREE.ShapeUtils.triangulateShape(p.map(([x, y]) => new THREE.Vector2(x, y)), []);
     let cancelled = false, i = 0;
     // camera fitted once, on the whole model, before the first slice is drawn
+    // (the camera the engineer left, for the same building, is kept: tab switches and the separate window keep the view)
     if (!s.fitted && spaces.length) {
       const b = new THREE.Box3();
       for (const sp of spaces) for (const x of sp.surfaces) for (const v of x.vertices) b.expandByPoint(new THREE.Vector3(v[0], v[1], v[2]));
       const c = b.getCenter(new THREE.Vector3()), r = b.getSize(new THREE.Vector3()).length();
-      s.ctl.target.copy(c); s.cam.position.set(c.x - r * 0.6, c.y - r * 0.9, c.z + r * 0.7); s.cam.near = r / 1000; s.cam.far = r * 20; s.cam.updateProjectionMatrix(); s.fitted = true;
+      s.camKey = spaces.length + ':' + [...b.min.toArray(), ...b.max.toArray()].map((v) => v.toFixed(1)).join(',');
+      s.cam.near = r / 1000; s.cam.far = r * 20;
+      const kept = camera?.current?.key === s.camKey ? camera.current : null;
+      if (kept) { s.ctl.target.fromArray(kept.target); s.cam.position.fromArray(kept.pos); }
+      else { s.ctl.target.copy(c); s.cam.position.set(c.x - r * 0.6, c.y - r * 0.9, c.z + r * 0.7); }
+      s.cam.updateProjectionMatrix(); s.ctl.update(); s.fitted = true;
     }
     const step = () => {
       if (cancelled) return;

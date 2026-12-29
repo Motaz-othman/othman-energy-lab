@@ -41,9 +41,17 @@ for(const [width,height] of [[1366,768],[1920,1080]]){
  await page.getByLabel('Find floor or room').fill('MEETING');
  await page.locator('.bm-tree .t2').click();
  await page.getByLabel('Find floor or room').fill('');
+ await button('Maximise').click();
+ await page.locator('.bm-view.bm-view-max').waitFor();
+ await page.keyboard.press('Escape');
+ await page.waitForFunction(()=>!document.querySelector('.bm-view.bm-view-max'));
  const popup=page.waitForEvent('popup');
- await page.locator('.bm-pop').click();
+ await button('Pop out ↗').click();
  const viewer=await popup;
+ await viewer.locator('.bm-plan svg').first().waitFor();
+ await viewer.getByRole('tab',{name:'3D model'}).click();
+ await viewer.locator('.bm-3d canvas').waitFor();
+ await viewer.getByRole('tab',{name:'Drawing'}).click();
  await viewer.locator('.bm-plan svg').first().waitFor();
  await viewer.close();
  await page.locator('.bm-plan svg').first().waitFor();

@@ -19,7 +19,7 @@ import Calibration from "./Calibration.jsx";
 import { checkBatch, IMPORT_HINT } from '../../lib/bm/limits';
 import { serializeProject, parseProject, PROJECT_EXT } from '../../lib/bm/projectfile';
 import { BuildingPanel, FloorPanel, SpacePanel } from './BuildingSheets.jsx';
-import {ModelNavigation,Viewer} from './ModelNavigation.jsx';
+import {ModelNavigation,Viewer,VIEWER_RESIZE} from './ModelNavigation.jsx';
 import PlanView from './PlanView.jsx';
 import { useAccount, SignIn, CloudProjects, Proposals } from './Cloud.jsx';
 import { buildRequest, payloadSummary, viewOf, applyApproved } from '../../lib/bm/ai/client';
@@ -280,7 +280,7 @@ export default function BuildingModelApp() {
     {!busy?<button className="bm-primary" onClick={()=>setPhase('upload')}>Back to drawings</button>:
     busy.startsWith('Reading drawing') && !stopping && <button onClick={()=>{call.signal(paused?'resume':'pause');setPaused(!paused);}}>{paused?'Resume':'Pause after drawing'}</button>}</div>;
   if(proposal)return <Revision proposal={proposal} finish={finishRevision}/>;
-  return <Workspace revise={revise} sources={bufs.current.filter(f=>/\.(dxf|dwg|ifc|gbxml|xml)$/i.test(f.name)&&!bufs.current.some(g=>/\.pdf$/i.test(g.name)))} canUndo={!!history.current.past.length} canRedo={!!history.current.future.length} partial={raw.errors||[]} onSave={saveProject} user={user} account={user ? <CloudProjects user={user} current={cloudRow} getText={projectText} originals={bufs.current} onSaved={setCloudRow} onOpen={(t, row) => openProjectText(t, row.name + PROJECT_EXT, false, row)} busy={busy} say={say} /> : <SignIn compact />} project={project} chat={chat} ai={ai} setAi={setAi} onSend={workspaceMessage} edit={edit} answers={answers} settings={settings} say={say} busy={busy} nav={nav} />;
+  return <Workspace revise={revise} sources={bufs.current.filter(f=>/\.(dxf|dwg|ifc|gbxml|xml)$/i.test(f.name)&&!bufs.current.some(g=>/\.pdf$/i.test(g.name)))} canUndo={!!history.current.past.length} canRedo={!!history.current.future.length} partial={raw.errors||[]} onSave={saveProject} user={user} account={user ? <CloudProjects user={user} current={cloudRow} getText={projectText} originals={bufs.current} onSaved={setCloudRow} onOpen={(t, row) => openProjectText(t, row.name + PROJECT_EXT, false, row)} busy={busy} say={say} /> : <SignIn compact />} project={project} chat={chat} msgCount={msgs.length} ai={ai} setAi={setAi} onSend={workspaceMessage} edit={edit} answers={answers} settings={settings} say={say} busy={busy} nav={nav} />;
 }
 
 function interpretation(c, p) {
@@ -392,12 +392,25 @@ function OpenItems({ questions, edit, setUnits, disabled, onReview }) {
 }
 
 // ---------------- workspace ----------------
-function Workspace({ revise,sources,canUndo,canRedo,partial,onSave,user,account, project, chat, ai, setAi, onSend, edit, answers, settings, say, busy, nav }) {
+function Workspace({ revise,sources,canUndo,canRedo,partial,onSave,user,account, project, chat, msgCount = 0, ai, setAi, onSend, edit, answers, settings, say, busy, nav }) {
   const p = project;
   const [sel, setSel] = useState({ type: 'building' });
   const [visited,setVisited]=useState(null);
   const replaceInput=useRef(null), replaceName=useRef('');
-  const [assistant,setAssistant]=useState(false);
+  const [assistant,setAssistant]=useState(()=>localStorage.getItem('bm-assist-open')==='1');
+  const [assistW,setAssistW]=useState(()=>{const w=+localStorage.getItem('bm-assist-w');return w>=260&&w<=900?w:360;});
+  const seen=useRef(msgCount);
+  if(assistant) seen.current=msgCount;
+  const unread=Math.max(0,msgCount-seen.current);
+  useEffect(()=>{localStorage.setItem('bm-assist-open',assistant?'1':'0');},[assistant]);
+  const gripAssist=(e)=>{
+    e.preventDefault(); const x0=e.clientX,w0=assistW,el=e.currentTarget; el.setPointerCapture?.(e.pointerId);
+    const mv=(ev)=>setAssistW(Math.round(Math.max(260,Math.min(Math.min(900,window.innerWidth*0.6),w0+(x0-ev.clientX)))));
+    const up=()=>{el.removeEventListener('pointermove',mv);el.removeEventListener('pointerup',up);setAssistW((w)=>{localStorage.setItem('bm-assist-w',String(w));return w;});window.dispatchEvent(new Event(VIEWER_RESIZE));};
+    el.addEventListener('pointermove',mv);el.addEventListener('pointerup',up);
+  };
+  // assistant status: what the button and the panel show
+  const aiState=busy?['busy','Working…']:ai.enabled===false?['off','AI off: checks and schedules work without it']:ai.enabled&&!ai.consent?['idle','Ready · tick “Use AI” to send to the AI']:ai.enabled?['ok','Available']:['idle','Checking AI service…'];
   const [treeWidth,setTreeWidth]=useState(18);
   const [checks,setChecks]=useState(false);
   const issues=new Map();
@@ -407,6 +420,7 @@ function Workspace({ revise,sources,canUndo,canRedo,partial,onSave,user,account,
   }
   const incomplete=()=>partial.length>0&&!window.confirm('Preliminary export. Some drawings were not processed.\n'+partial.join('\n')+'\nExport completed rooms only?');
   const views=useRef(new Map());
+  const camera=useRef(null);   // 3D camera kept across tab switches and when the viewer moves between windows
   const [bTab, setBTab] = useState('floors');
   const [surf, setSurf] = useState(null);
   const [hi, setHi] = useState(null);                 // room highlighted from the floor schedule
@@ -465,20 +479,9 @@ function Workspace({ revise,sources,canUndo,canRedo,partial,onSave,user,account,
   }
   const toggle = (k) => setOpen((s) => { const n = new Set(s); n.has(k) ? n.delete(k) : n.add(k); return n; });
   return (
-    <div className={'bm-ws'+(assistant?'':' bm-wide')} style={{'--tree':treeWidth+'%'}}>
-      <aside className="bm-left" hidden={!assistant}>
-        {chat}
-        <form className="bm-compose" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onSend(text.trim(), 'assistant'); setText(''); } }}>
-          {ai.enabled ? <>
-            <label className="bm-consent"><input type="checkbox" checked={ai.consent} onChange={(e) => setAi({ ...ai, consent: e.target.checked })} /> Use AI <Tip text={AI_TIP} /></label>
-            <textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder={ai.consent ? 'Ask a question or for a change' : 'Tick “Use AI” to send'} disabled={!ai.consent || !!busy} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.form.requestSubmit(); } }} />
-            <button type="button" className="bm-tool" disabled={!ai.consent || !!busy || !user} title={user ? 'The recognition agent checks room labels and categories against the label texts in each room' : 'Sign in to use AI recognition'} onClick={() => onSend(text.trim() || 'Check room labels and categories.', 'architect')}>Check labels</button>
-          </> : ai.enabled === false && <p className="bm-aioff">AI conversation is off. Edit values in the schedules; the model recalculates. <Tip text="The AI service needs the site owner's approval for its running cost. Geometry, classification, schedules, calculations and exports do not depend on it." /></p>}
-        </form>
-      </aside>
+    <div className={'bm-ws'+(assistant?' bm-assist-on':' bm-wide')} style={{'--tree':treeWidth+'%','--assist':assistW+'px'}}>
       <section className="bm-right">
         <div className="bm-top">
-          <button aria-expanded={assistant} onClick={()=>setAssistant(!assistant)}>Review</button>
           <button aria-expanded={checks} onClick={()=>setChecks(!checks)}>Model Check ({issues.size})</button>
           {space && <button onClick={()=>openFloor(space.floorId)}>← Floor</button>}
           <button disabled={!canUndo||!!busy} onClick={()=>edit(null,'Undo','undo')}>Undo</button>
@@ -514,17 +517,34 @@ function Workspace({ revise,sources,canUndo,canRedo,partial,onSave,user,account,
               {space && <SpacePanel key={space.id} p={p} answers={answers} s={space} edit={edit} surf={surf} setSurf={setSurf} />}
             </div>
             {view !== 'hide' && <div className="bm-split" role="separator" aria-orientation="horizontal" aria-label="Resize schedule and drawing" aria-valuenow={Math.round(split * 100)} aria-valuemin={15} aria-valuemax={85} tabIndex={0} onPointerDown={drag} onDoubleClick={() => setSplitS(0.55)} onKeyDown={(e) => { if (e.key === 'ArrowUp') setSplitS(split - 0.03); if (e.key === 'ArrowDown') setSplitS(split + 0.03); }} />}
-            <Viewer>
+            <Viewer>{(controls) => <>
               <div className="bm-tabs" role="tablist">
                 {[['drawing', 'Drawing'], ['model', '3D model'], ['hide', 'Hide']].map(([v, l]) => <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}>{l}</button>)}
                 <span className="bm-floorname">{p.building.floors.find((f) => f.id === floorId)?.name}</span>
+                {controls}
               </div>
               {view === 'drawing' && <PlanView views={views} onCorrection={(op,label)=>edit(a=>{(a.edits||=[]).push({...op,t:Date.now()});},label)} onNorth={(v) => edit((a) => { a.north = v; }, `True north ${v}° clockwise from plan up.`)} project={p} floorId={floorId} selSpace={space?.id || (sel.type === 'floor' ? hi : null)} selSurface={surf} onPick={planPick} />}
-              {view === 'model' && <Suspense fallback={<p className="bm-note">Loading 3D view…</p>}><ModelView project={p} selSpace={space?.id || (sel.type === 'floor' ? hi : null)} selSurface={surf} onPick={pickSurface} floorOnly={false} /></Suspense>}
-            </Viewer>
+              {view === 'model' && <Suspense fallback={<p className="bm-note">Loading 3D view…</p>}><ModelView project={p} camera={camera} selSpace={space?.id || (sel.type === 'floor' ? hi : null)} selSurface={surf} onPick={pickSurface} floorOnly={false} /></Suspense>}
+            </>}</Viewer>
           </div>
         </div>
       </section>
+      <aside className="bm-left bm-assist" hidden={!assistant} aria-label="Assistant">
+        <div className="bm-assist-grip" role="separator" aria-orientation="vertical" aria-label="Resize the assistant" tabIndex={0} onPointerDown={gripAssist} onKeyDown={(e)=>{if(e.key==='ArrowLeft')setAssistW((w)=>Math.min(900,w+20));if(e.key==='ArrowRight')setAssistW((w)=>Math.max(260,w-20));}}/>
+        <div className="bm-assist-head"><span className={'bm-dot '+aiState[0]} aria-hidden="true"/><b>Assistant</b><span className="bm-assist-st">{aiState[1]}</span><button type="button" className="bm-link" onClick={()=>setAssistant(false)} title="Hide the assistant; the conversation is kept">Hide</button></div>
+        {chat}
+        {ai.enabled && ai.consent && !busy && <div className="bm-chips-ctx" aria-label="Suggested questions">
+          {(space?[[`Explain the quantities of ${space.number}`,`Explain the areas, volume and envelope quantities of room ${space.number} ${space.name||''}.`],[`Check ${space.number} category`,`Check the label and space category of room ${space.number}.`]]:[]).concat([['What is still open?','Summarise the open items and assumptions in this model and what each affects.']]).map(([l,q])=><button key={l} type="button" className="bm-chip" onClick={()=>onSend(q,'assistant')}>{l}</button>)}
+        </div>}
+        <form className="bm-compose" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onSend(text.trim(), 'assistant'); setText(''); } }}>
+          {ai.enabled ? <>
+            <label className="bm-consent"><input type="checkbox" checked={ai.consent} onChange={(e) => setAi({ ...ai, consent: e.target.checked })} /> Use AI <Tip text={AI_TIP} /></label>
+            <textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder={ai.consent ? 'Ask a question or for a change' : 'Tick “Use AI” to send'} disabled={!ai.consent || !!busy} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.form.requestSubmit(); } }} />
+            <button type="button" className="bm-tool" disabled={!ai.consent || !!busy || !user} title={user ? 'The recognition agent checks room labels and categories against the label texts in each room' : 'Sign in to use AI recognition'} onClick={() => onSend(text.trim() || 'Check room labels and categories.', 'architect')}>Check labels</button>
+          </> : ai.enabled === false && <p className="bm-aioff">AI conversation is off. Edit values in the schedules; the model recalculates. <Tip text="The AI service needs the site owner's approval for its running cost. Geometry, classification, schedules, calculations and exports do not depend on it." /></p>}
+        </form>
+      </aside>
+      {!assistant && <button type="button" className="bm-fab" onClick={()=>setAssistant(true)} aria-label={'Open the assistant'+(unread?`, ${unread} new`:'')} title={aiState[1]}><span className={'bm-dot '+aiState[0]} aria-hidden="true"/>Assistant{unread>0&&<span className="bm-badge">{unread}</span>}</button>}
     </div>
   );
 }

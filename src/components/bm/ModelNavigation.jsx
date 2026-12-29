@@ -57,30 +57,45 @@ export function ModelNavigation({p,space,open,toggle,pickSpace,openFloor,sel,hom
 }
 
 // Keep a single React tree, worker and project. Move the viewer host, never serialize project data into a URL.
+// The viewer can be maximised over the workspace (Esc restores) or moved to a separate window (Dock brings it back);
+// zoom, camera and selection are kept because the same components move, they are never rebuilt.
+export const VIEWER_RESIZE='bm-viewer-resize';
 export function Viewer({children}){
   const dock=useRef(null), popup=useRef(null);
   const [host]=useState(()=>document.createElement('div'));
-  const [out,setOut]=useState(false);
+  const [out,setOut]=useState(false),[max,setMax]=useState(false);
+  const resized=()=>requestAnimationFrame(()=>window.dispatchEvent(new Event(VIEWER_RESIZE)));
   useEffect(()=>{
     host.className='bm-view';dock.current.append(host);
     return ()=>{popup.current?.close();host.remove();};
   },[]);
+  useEffect(()=>{
+    host.classList.toggle('bm-view-max',max&&!out); resized();
+    if(!max||out)return;
+    const esc=e=>{if(e.key==='Escape')setMax(false);};
+    window.addEventListener('keydown',esc); return ()=>window.removeEventListener('keydown',esc);
+  },[max,out]);
   function move(){
     if(popup.current){popup.current.close();return;}
     const w=window.open('','_blank','popup,width=1120,height=780');
-    if(!w)return window.alert('Allow pop-ups for this site to detach the viewer.');
+    if(!w)return window.alert('Allow pop-ups for this site to open the viewer in its own window.');
     popup.current=w;
     w.document.title='Drawing and model · OEnergy Lab';
     for(const el of document.querySelectorAll('link[rel=stylesheet],style'))w.document.head.append(el.cloneNode(true));
-    w.document.body.className='bm-app';
-    w.document.body.style.cssText='margin:0;height:100vh;min-height:0';
+    w.document.body.className='bm-app bm-viewer-window';
+    w.document.body.style.cssText='margin:0;height:100vh;min-height:0;display:flex;flex-direction:column';
     w.document.body.append(host);
-    setOut(true);
-    w.addEventListener('pagehide',()=>{dock.current?.append(host);popup.current=null;setOut(false);},{once:true});
+    setOut(true); setMax(false); resized();
+    w.addEventListener('resize',resized);
+    w.addEventListener('pagehide',()=>{dock.current?.append(host);popup.current=null;setOut(false);resized();},{once:true});
   }
+  const controls=<span className="bm-viewctl">
+    {!out&&<button type="button" onClick={()=>setMax(!max)} aria-pressed={max} title={max?'Restore the viewer to its place (Esc)':'Enlarge the viewer over the workspace'}>{max?'Restore':'Maximise'}</button>}
+    <button type="button" onClick={move} title={out?'Bring the viewer back into the workspace':'Open the viewer in a separate window (for a second screen); selection stays linked'}>{out?'Dock':'Pop out ↗'}</button>
+  </span>;
   return <>
     <div ref={dock} className="bm-dock" style={{display:out?'none':'contents'}}/>
-    {out&&<button className="bm-link" onClick={move}>Return viewer here</button>}
-    {createPortal(<><button className="bm-pop" onClick={move}>{out?'Dock':'Pop out ↗'}</button>{children}</>,host)}
+    {out&&<p className="bm-note bm-viewer-away">The drawing and 3D model are open in a separate window. <button className="bm-link" onClick={move}>Return viewer here</button></p>}
+    {createPortal(typeof children==='function'?children(controls):<>{controls}{children}</>,host)}
   </>;
 }

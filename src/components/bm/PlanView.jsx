@@ -5,6 +5,7 @@ import { useMemo, useRef, useState, useEffect } from 'react';
 
 import {measurement,closest,nearestEdge} from '../../lib/bm/measure';
 import { anchorsFor, placeLabels } from '../../lib/bm/labels';
+import { VIEWER_RESIZE } from './ModelNavigation.jsx';
 const sourceKey=s=>s.source.file+'|'+s.source.entity;
 const COND_FILL = { ac: '#dbe9f6', cooling: '#d5eef0', ventilated: '#eef1d9', unconditioned: '#eceef1', excluded: '#f3e4e4' };
 
@@ -57,7 +58,7 @@ export default function PlanView({ project, floorId, selSpace, selSurface, onPic
   const snaps=useMemo(()=>[...spaces.flatMap(s=>s.rings[0]),...layers.flatMap(l=>l.segs.flatMap(g=>[g.a,g.b]))],[project,floorId]);
   const view = vb || [bb[0], -bb[3], bb[2] - bb[0], bb[3] - bb[1]];
   // plan metres per screen pixel, from the drawing area's real size (the viewBox is fitted inside it)
-  useEffect(()=>{const el=svg.current;if(!el||typeof ResizeObserver==='undefined')return;const ro=new ResizeObserver(()=>setBox([el.clientWidth||900,el.clientHeight||600]));ro.observe(el);return()=>ro.disconnect();},[]);
+  useEffect(()=>{const el=svg.current;if(!el||typeof ResizeObserver==='undefined')return;const on=()=>setBox([el.clientWidth||900,el.clientHeight||600]);const ro=new ResizeObserver(on);ro.observe(el);window.addEventListener(VIEWER_RESIZE,on);return()=>{ro.disconnect();window.removeEventListener(VIEWER_RESIZE,on);};},[]);
   const k = Math.max(view[2] / box[0], view[3] / box[1]);
   const P = (p) => `${p[0]},${-p[1]}`;
   const ring = (r) => 'M' + r.map(P).join('L') + 'Z';
