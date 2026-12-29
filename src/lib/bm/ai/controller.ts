@@ -9,7 +9,7 @@
 //   cost only, never drawing content or conversation text.
 // Geometry, areas and volumes are always computed by code; the agents classify, link and propose.
 
-import { categoryById } from '../classify.js';
+import { categoryById, ALL_CATEGORIES } from '../classify.js';
 import { CONDITIONING_LABEL } from '../types.js';
 
 export type Role = 'architect' | 'assistant';
@@ -135,15 +135,21 @@ export interface Proposal {
   targets: string[]; evidence: string[]; change: Record<string, unknown>; consequential: boolean; reason: string;
 }
 const ALLOWED_PROPERTIES = new Set(['category', 'conditioning', 'clearHeight', 'name', 'number']);
+// the codes the validator accepts, given to the model in the tool schema so it proposes valid values
+const CHANGE_SCHEMA = { type: 'object', additionalProperties: false, minProperties: 1, properties: {
+  category: { type: 'string', enum: ALL_CATEGORIES.map((c) => c.id), description: 'Room category id' },
+  conditioning: { type: 'string', enum: Object.keys(CONDITIONING_LABEL), description: Object.entries(CONDITIONING_LABEL).map(([k, v]) => `${k} = ${v}`).join('; ') },
+  clearHeight: { type: 'number', exclusiveMinimum: 1.5, exclusiveMaximum: 30, description: 'Clear height in m' },
+  name: { type: 'string', maxLength: 100 }, number: { type: 'string', maxLength: 100 } } };
 const TOOLS: Record<Role, ToolSpec[]> = {
   architect: [
     { name: 'get_entities', description: 'Read drawing entities by id (kind, layer, text). Returns data only.', input_schema: { type: 'object', additionalProperties: false, required: ['ids'], properties: { ids: { type: 'array', items: { type: 'string' }, maxItems: 200 } } } },
     { name: 'find_text', description: 'Find text entities whose text contains a phrase. Returns ids.', input_schema: { type: 'object', additionalProperties: false, required: ['phrase'], properties: { phrase: { type: 'string', maxLength: 60 } } } },
-    { name: 'propose', description: 'Propose a change by entity or room id, with the entity ids that are the evidence. Code validates and applies it.', input_schema: { type: 'object', additionalProperties: false, required: ['kind', 'targets', 'evidence', 'change', 'reason'], properties: { kind: { type: 'string', enum: ['classify-room', 'link-label'] }, targets: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 20 }, evidence: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 20 }, change: { type: 'object' }, reason: { type: 'string', maxLength: 300 } } } },
+    { name: 'propose', description: 'Propose a change by entity or room id, with the entity ids that are the evidence. Code validates and applies it.', input_schema: { type: 'object', additionalProperties: false, required: ['kind', 'targets', 'evidence', 'change', 'reason'], properties: { kind: { type: 'string', enum: ['classify-room', 'link-label'] }, targets: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 20 }, evidence: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 20 }, change: CHANGE_SCHEMA, reason: { type: 'string', maxLength: 300 } } } },
   ],
   assistant: [
     { name: 'get_rooms', description: 'Read rooms by id or number (number, name, category, conditioning).', input_schema: { type: 'object', additionalProperties: false, required: ['ids'], properties: { ids: { type: 'array', items: { type: 'string' }, maxItems: 200 } } } },
-    { name: 'preview_edit', description: 'Prepare an edit of room properties for the engineer to approve. Nothing changes until approved.', input_schema: { type: 'object', additionalProperties: false, required: ['targets', 'change', 'reason'], properties: { targets: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 500 }, change: { type: 'object' }, reason: { type: 'string', maxLength: 300 } } } },
+    { name: 'preview_edit', description: 'Prepare an edit of room properties for the engineer to approve. Nothing changes until approved.', input_schema: { type: 'object', additionalProperties: false, required: ['targets', 'change', 'reason'], properties: { targets: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 500 }, change: CHANGE_SCHEMA, reason: { type: 'string', maxLength: 300 } } } },
   ],
 };
 export const toolsFor = (role: Role) => TOOLS[role];

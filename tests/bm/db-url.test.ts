@@ -15,3 +15,16 @@ describe('database connection string', () => {
     expect(u.searchParams.has('sslmode')).toBe(false);
   });
 });
+
+import { toolsFor } from '../../src/lib/bm/ai/controller';
+describe('edit tools tell the model the accepted codes', () => {
+  it('conditioning and category are enums matching the validator', () => {
+    for (const role of ['assistant', 'architect'] as const) {
+      const t = toolsFor(role).find((x) => x.name === 'preview_edit' || x.name === 'propose')!;
+      const c = (t.input_schema as any).properties.change.properties;
+      expect(c.conditioning.enum).toContain('ac');
+      expect(c.conditioning.enum).toContain('unconditioned');
+      expect(c.category.enum).toContain('other');
+    }
+  });
+});
