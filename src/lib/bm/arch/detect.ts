@@ -15,7 +15,7 @@
 //    or enclosed blocks (cut out). Names and size tags: texts inside each room.
 import type { P2, ArchFloor, ArchLayer, ArchBody, ArchOpening, ArchRoom, LayerRole, RawRoom, RawOpening, RoomLabel, RawImport } from '../types';
 import * as G from '../geom';
-import { parseLabel } from '../classify';
+import { parseLabel, classifySpace } from '../classify';
 
 export interface PSeg { a: P2; b: P2; ref: string; layer: string; poly?: number }
 export interface PPoly { pts: P2[]; closed: boolean; layer: string; ref: string }
@@ -709,7 +709,12 @@ export function sizeArea(s: string): number | null {
 }
 export function nameRoom(r: RawRoom) {
   const labels = r.labels || [];
-  const nm = labels.filter((l) => l.kind === 'name').sort((a, b) => b.at[1] - a.at[1] || a.at[0] - b.at[0]);
+  let nm = labels.filter((l) => l.kind === 'name').sort((a, b) => b.at[1] - a.at[1] || a.at[0] - b.at[0]);
+  // a room holding a proper name label (recognised, or a short capitalised title): notes, remarks and title-block marks
+  // printed inside it are not names
+  const known = (t: string) => classifySpace(t).cat.id !== 'other';
+  const note = (t: string) => /[a-z]/.test(t) || t.replace(/\([^)]*\)?/g, ' ').replace(/\//g, ' ').trim().split(/\s+/).length > 3 || /[·:=]|\bCC BY\b|NOT FOR CONSTRUCTION|\bORIGIN \(/i.test(t);
+  if (nm.length > 1 && nm.some((l) => known(l.text) || !note(l.text))) nm = nm.filter((l) => known(l.text) || !note(l.text));
   if (nm.length) { const L = parseLabel(nm.map((l) => l.text)); r.number = L.number;
     // several labels in one room: names joined (each label parsed on its own, so tag numbers stay out of the name)
     // the same name written twice (a tag and a plain text, or with different spacing) is listed once

@@ -531,7 +531,6 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
     pieces.sort((p, q) => p.s0 - q.s0).forEach((pc, n) => {
       const { s, e } = pc.k, w = pc.s1 - pc.s0, mid = G.add(o.at, G.mul(ax, (pc.s0 + pc.s1) / 2));
       const op: Opening = { id: baseId + (pieces.length > 1 ? '-' + (n + 1) : ''), type: o.type, width: w, height, sill: z0 - fl.elevation, area: w * height, t0: G.dot(G.sub(mid, e.a), e.u) - w / 2, source: o.ref, heightSource: o.height !== undefined ? 'drawing' : (o.type === 'window' ? ans.openings?.windowHeight : ans.openings?.doorHeight) !== undefined ? 'user' : 'default' };
-      checkOpening(s, op, z0, F);
       // an opening cannot extend past the wall that hosts it: the overhang (a drawing or detection artefact) is clipped
       // to the wall's length and top, and reported with both sizes so the engineer can correct the source
       const se = s.edge!, a0 = Math.max(op.t0, se.t0), a1 = Math.min(op.t0 + op.width, se.t1), top = Math.min(z0 + op.height, se.z1);
@@ -548,7 +547,16 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
         if (twin && twin.edge) {
           const eb = edges.get(B.id)!.find((x) => x.ring === twin.edge!.ring && x.i === twin.edge!.index)!;
           const tmid = G.add(e.a, G.mul(e.u, op.t0 + op.width / 2));
-          twin.openings.push({ ...op, t0: G.dot(G.sub(tmid, eb.a), eb.u) - op.width / 2 });
+          // one opening through one wall: where the other face is shorter (wall ends at angled junctions) the opening is
+          // reduced to the part both faces share, identically on both sides, and reported
+          const t0 = G.dot(G.sub(tmid, eb.a), eb.u) - op.width / 2, b0 = Math.max(t0, twin.edge.t0), b1 = Math.min(t0 + op.width, twin.edge.t1), btop = Math.min(op.height, twin.edge.z1 - z0);
+          if (b1 - b0 < 0.05 || btop < 0.05) { s.openings.splice(s.openings.indexOf(op), 1); F({ severity: 'warning', code: 'opening-dropped', message: `${OPENING_LABEL[o.type]} ${o.ref.entity}: no usable part lies on both faces of its wall; not used. Check its position in the drawing.`, spaceIds: [s.spaceId, B.id], source: o.ref }); return; }
+          if (b0 > t0 + 1e-6 || b1 < t0 + op.width - 1e-6 || btop < op.height - 1e-6) {
+            const h = [b0, b1].map((t) => G.dot(G.sub(G.add(eb.a, G.mul(eb.u, t)), e.a), e.u));
+            F({ severity: 'warning', code: 'opening-clipped', message: `${OPENING_LABEL[o.type]} ${o.ref.entity}: ${op.width.toFixed(2)} × ${op.height.toFixed(2)} m reduced to ${(b1 - b0).toFixed(2)} × ${btop.toFixed(2)} m, the part shared by both faces of its wall. Check the drawing.`, spaceIds: [s.spaceId, B.id], source: o.ref });
+            op.t0 = Math.min(...h); op.width = b1 - b0; op.height = btop; op.area = op.width * op.height;
+          }
+          twin.openings.push({ ...op, t0: b0 });
         }
       }
     });
@@ -581,7 +589,12 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
     }
     s.openings = kept;
   }
-  for (const A of spaces) for (const s of A.surfaces) s.netArea = Math.max(0, s.grossArea - s.openings.reduce((q, o) => q + o.area, 0));
+  for (const A of spaces) for (const s of A.surfaces) {
+    const tot = s.openings.reduce((q, o) => q + o.area, 0);
+    // after clipping and overlap removal: openings filling more than the wall's gross area remain a real contradiction
+    if (tot > s.grossArea + 1e-6) F({ severity: 'error', code: 'opening-area', message: `Openings (${tot.toFixed(2)} m²) exceed their wall (${s.grossArea.toFixed(2)} m²).`, spaceIds: [s.spaceId], source: s.openings[0].source });
+    s.netArea = Math.max(0, s.grossArea - tot);
+  }
   // opening heads against the room: above the clear ceiling or the floor-to-floor contradicts the heights (kept, flagged)
   let headConf = 0;
   for (const A of spaces) {
@@ -776,12 +789,3 @@ function interiorPoint(rs: P2[][]): P2 {
   return c;
 }
 
-function checkOpening(s: Surface, o: Opening, z0: number, F: (f: Omit<Finding, 'id'>) => Finding) {
-  const e = s.edge!;
-  if (o.t0 < e.t0 - 0.02 || o.t0 + o.width > e.t1 + 0.02)
-    F({ severity: 'warning', code: 'opening-extent', message: `${OPENING_LABEL[o.type]} ${o.source.entity} (${o.width.toFixed(2)} m) extends beyond its wall segment (${(e.t1 - e.t0).toFixed(2)} m).`, spaceIds: [s.spaceId], source: o.source });
-  if (z0 + o.height > e.z1 + 0.01)
-    F({ severity: 'warning', code: 'opening-height', message: `${OPENING_LABEL[o.type]} ${o.source.entity}: head at ${(z0 + o.height).toFixed(2)} m is above the wall top ${e.z1.toFixed(2)} m.`, spaceIds: [s.spaceId], source: o.source });
-  const tot = s.openings.reduce((q, x) => q + x.area, 0);
-  if (tot > s.grossArea + 1e-6) F({ severity: 'error', code: 'opening-area', message: `Openings (${tot.toFixed(2)} m²) exceed their wall (${s.grossArea.toFixed(2)} m²).`, spaceIds: [s.spaceId], source: o.source });
-}

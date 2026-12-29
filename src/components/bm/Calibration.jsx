@@ -6,7 +6,7 @@ export default function Calibration({sheet,finish}){
   const scale=points.length ? (dist && Number(length)>0 ? Number(length)/dist : null) : sheet.suggested;
   return <section className="bm-cal" aria-label="Calibrate sheet">
     <strong>{sheet.key}</strong>
-    <p>{sheet.suggested?'Check the detected scale or ': 'No unique scale. '}Select two points and enter their distance. Skip mixed-scale plans and crop each viewport separately.</p>
+    <p>{sheet.suggested?`Check the detected scale${sheet.basis?` (from ${sheet.basis})`:''} or `: 'No unique scale. '}Select two points and enter their distance. Skip mixed-scale plans and crop each viewport separately.</p>
     <svg viewBox={[x,-Y,X-x,Y-y].join(' ')} onClick={e=>{
       const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(e.currentTarget.getScreenCTM().inverse());
       setPoints(points.length===2?[p]:[...points,p]);
