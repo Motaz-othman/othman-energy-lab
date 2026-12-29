@@ -100,7 +100,9 @@ function findPairs(segs: PSeg[], idx: number[], dMax: number): Pair[] {
       if (d < 0.02 || d > dMax) continue;
       const ta = G.dot(G.sub(sb.a, sa.a), A.u), tb = G.dot(G.sub(sb.b, sa.a), A.u);
       const t0 = Math.max(0, Math.min(ta, tb)), t1 = Math.min(A.L, Math.max(ta, tb));
-      if (t1 - t0 < Math.max(0.05, 0.3 * Math.min(A.L, B.L))) continue;
+      // long face lines run past T-junctions and face different partners along their length: a short shared stretch is
+      // still a wall piece when it is several thicknesses long (a fraction of the shorter line alone dropped such pieces)
+      if (t1 - t0 < Math.max(0.05, Math.min(0.3 * Math.min(A.L, B.L), Math.max(0.3, 3 * d)))) continue;
       out.push({ i: A.i, j: B.i, d, t0, t1, len: t1 - t0 });
     }
   });
@@ -322,7 +324,7 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
   // 4 openings
   const bodyBox = bodies.map((b) => bbox(b.ring));
   const bgrid = new Grid<number>(2); bodies.forEach((b, i) => bgrid.add(bodyBox[i], i));
-  interface End { a: P2; b: P2; mid: P2; n: P2; l: number; body: number }
+  interface End { a: P2; b: P2; mid: P2; n: P2; l: number; body: number; nib: boolean }
   const ends: End[] = [];
   bodies.forEach((B, bi) => {
     if (B.kind === 'column') return;
@@ -333,6 +335,8 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
       const prev = r[(k - 1 + n) % n], next = r[(k + 2) % n];
       // a jamb spans one of the wall thicknesses found in the drawing, or is short against the wall's own sides (thick walls)
       if (!fits(l) && (G.dist(prev, a) < 1.5 * l || G.dist(next, b) < 1.5 * l)) continue;
+      // the long side of a nib (a short piece of wall between two doors): both sides a wall thickness, clearly shorter than the face
+      const nib = fits(G.dist(prev, a)) && fits(G.dist(next, b)) && l > 1.5 * Math.max(G.dist(prev, a), G.dist(next, b));
       const e = G.unit(G.sub(b, a)), ep = G.unit(G.sub(a, prev)), en = G.unit(G.sub(next, b));
       if (Math.abs(G.dot(e, ep)) > 0.2 || Math.abs(G.dot(e, en)) > 0.2) continue;
       const out: P2 = [e[1], -e[0]];                      // CCW ring: outward normal
@@ -340,7 +344,7 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
       const mid: P2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       const probe = G.add(mid, G.mul(out, 0.006));
             const touching = [...bgrid.near([probe[0] - 0.01, probe[1] - 0.01, probe[0] + 0.01, probe[1] + 0.01])].some((j) => j !== bi && (inOrOn(probe, bodies[j].ring, 0.004)));
-      if (!touching) ends.push({ a, b, mid, n: out, l, body: bi });
+      if (!touching) ends.push({ a, b, mid, n: out, l, body: bi, nib });
     }
   });
   const glazSegs = P.segs.filter((s) => role(s.layer) === 'glazing');
@@ -366,11 +370,17 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     const gl = glazSegs.filter((s) => inQ(s.a) && inQ(s.b));
     const glLen = gl.reduce((m, s) => Math.max(m, G.dist(s.a, s.b)), 0);
     if (glLen >= 0.6 * g) return { type: 'window', symbols: [...new Set(gl.map((s) => s.ref))].slice(0, 6), basis: 'glazing lines in the opening' };
-    const wi = winIns.filter((i) => i.box!.some(inQ));
+    const m0: P2 = [(jambs[0][0] + jambs[1][0]) / 2, (jambs[0][1] + jambs[1][1]) / 2], m1: P2 = [(jambs[2][0] + jambs[3][0]) / 2, (jambs[2][1] + jambs[3][1]) / 2];
+    // a door or window block closes this gap only when it spans it: a block at one jamb (a louvre in the façade, a door in
+    // a cross wall) does not make a 7 m gap across a room a window or a door
+    const gapDir = G.unit(G.sub(m1, m0)), spanOf = (box: P2[]) => { const t = box.map((q) => G.dot(G.sub(q, m0), gapDir)); return Math.max(...t) - Math.min(...t); };
+    // ... and lies on it: the gap's centre line passes through the block (a door in the side wall next to the gap does not)
+    const onLine = (box: P2[]) => { const bb = bbox(box), e = 0.05; for (let k = 0; k <= 20; k++) { const p = G.add(m0, G.mul(G.sub(m1, m0), k / 20)); if (p[0] >= bb[0] - e && p[0] <= bb[2] + e && p[1] >= bb[1] - e && p[1] <= bb[3] + e) return true; } return false; };
+    const spans = (box: P2[]) => spanOf(box) >= 0.45 * g && spanOf(box) <= 1.4 * g + 0.1 && onLine(box);
+    const wi = winIns.filter((i) => i.box!.some(inQ) && spans(i.box!));
     if (wi.length) return { type: 'window', symbols: wi.map((i) => i.ref), basis: `window block ${wi[0].name}` };
     // a single leaf swings about one jamb with the opening width as radius; a double door has two half-width leaves
     // the hinge of the leaf sits in this opening (not at a neighbouring door's jamb)
-    const m0: P2 = [(jambs[0][0] + jambs[1][0]) / 2, (jambs[0][1] + jambs[1][1]) / 2], m1: P2 = [(jambs[2][0] + jambs[3][0]) / 2, (jambs[2][1] + jambs[3][1]) / 2];
     const half = Math.max(G.dist(jambs[0], jambs[1]), G.dist(jambs[2], jambs[3])) / 2;
     const onAxis = (p: P2) => { const d = G.sub(m1, m0), L = G.len(d) || 1, t = G.dot(G.sub(p, m0), d) / L; return t >= -0.05 && t <= L + 0.05 && Math.abs(G.cross(d, G.sub(p, m0))) / L <= half + 0.03; };
     const near = doorArcs.filter((a) => onAxis(a.c));
@@ -378,9 +388,7 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     const halves = near.filter((a) => a.r >= 0.35 * g && a.r <= 0.6 * g);
     if (single.length) return { type: 'door', symbols: single.map((a) => a.ref), basis: 'door swing' };
     if (halves.length >= 2) return { type: 'door', symbols: halves.map((a) => a.ref), basis: 'door swings (double door)' };
-    // a door block closes this gap only when it spans it (a door in a cross wall at the jamb does not make a 7 m gap a door)
-    const gapDir = G.unit(G.sub(m1, m0)), spanOf = (box: P2[]) => { const t = box.map((q) => G.dot(G.sub(q, m0), gapDir)); return Math.max(...t) - Math.min(...t); };
-    const di = doorIns.filter((i) => boxHit(bbox(i.box!), qb, 0.05) && spanOf(i.box!) >= 0.45 * g && spanOf(i.box!) <= 1.4 * g + 0.1);
+    const di = doorIns.filter((i) => boxHit(bbox(i.box!), qb, 0.05) && spans(i.box!));
     if (di.length) return { type: 'door', symbols: di.map((i) => i.ref), basis: `door block ${di[0].name}` };
     // sliding / folding leaves: door-layer lines along the wall inside the opening
     const axis = G.unit(G.sub(jambs[2], jambs[0]));
@@ -397,6 +405,7 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
   const cands: { i: number; j: number; g: number }[] = [];
   ends.forEach((e, i) => ends.forEach((f, j) => {
     if (j <= i || e.body === f.body) return;
+    if (e.nib && f.nib) return;   // two nibs facing across a lobby are not the jambs of one opening
     if (G.dot(e.n, f.n) > -Math.cos((10 * Math.PI) / 180)) return;
     const v = G.sub(f.mid, e.mid), g = G.dot(v, e.n), lat = Math.abs(G.cross(e.n, v));
     if (g < 0.03 || g > 8 || lat > Math.max(0.5 * Math.max(e.l, f.l), 0.03)) return;
