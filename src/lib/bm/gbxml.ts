@@ -366,6 +366,8 @@ export function verifyRoundTrip(p: Project, xml: string): { ok: boolean; rows: {
     compare(s.id + ' floor polygons', s.floorArea, floorArea);
   }
   const openingIds = new Set<string>();
+  const physOwners = new Map<string, Set<string>>();
+  for (const sp of B.spaces) for (const x of sp.surfaces) { if (!physOwners.has(x.physicalId)) physOwners.set(x.physicalId, new Set()); physOwners.get(x.physicalId)!.add(sp.id); }
   for (const s of exp) {
     const face = faces.get(s.id), floor = roomFloor.get(s.spaceId);
     if (!face || !floor) continue;
@@ -373,8 +375,11 @@ export function verifyRoundTrip(p: Project, xml: string): { ok: boolean; rows: {
     if (s.boundary === 'interior') adj.push(s.adjacentSpaceId!);
     const refs = kids(face, 'AdjacentSpaceId').map((a) => a.attrs.spaceIdRef);
     const sides = owners.get(s.id) || [];
-    requireMatch(s.id + ' adjacency ' + adj.join('/'), refs.length === adj.length && sides.length === adj.length &&
-      new Set(adj).size === adj.length && adj.every((id) => rooms.has(id) && refs.includes(id) && sides.includes(id)));
+    // the spaces whose shells contain this piece in the model must be exactly the ones that reference it in the file
+    // (a wall-end strip at an angled junction is adjacent to two spaces but lies in one shell only)
+    const shellOwners = [...(physOwners.get(s.physicalId) || [])];
+    requireMatch(s.id + ' adjacency ' + adj.join('/'), refs.length === adj.length && new Set(adj).size === adj.length &&
+      adj.every((id) => rooms.has(id) && refs.includes(id)) && sides.length === shellOwners.length && shellOwners.every((id) => sides.includes(id)) && sides.includes(s.spaceId));
     requireMatch(s.id + ' type', face.attrs.surfaceType === surfaceType(s, floor.belowGrade) && face.attrs.exposedToSun === String(s.boundary === 'exterior'));
     const v = checkLoop(s.id, s.vertices, planar(face));
     compare(s.id + ' area', s.grossArea, G.polyArea3(v));

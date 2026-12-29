@@ -2,6 +2,9 @@
 // exporter used), so an exporter error cannot hide itself. Tolerances are fixed engineering values and are never relaxed
 // to let a file pass: 1 mm for planarity, containment and closure, 0.5 % (or 0.01 m³) for space volume.
 import { parseXml, kids, kid, all, txt, type XNode } from './xml';
+// loops, not Math.min(...list): large meshes exceed the engine's argument limit (stack overflow)
+const lo = (a: number[]) => { let m = Infinity; for (const x of a) if (x < m) m = x; return m; };
+const hi = (a: number[]) => { let m = -Infinity; for (const x of a) if (x > m) m = x; return m; };
 
 type V = [number, number, number];
 export interface GbxmlCheck { ok: boolean; errors: string[]; stats: { spaces: number; surfaces: number; openings: number; constructions: number } }
@@ -43,7 +46,7 @@ function convexOverlap(a: [number, number][], b: [number, number][]) {
     const p = poly[i], q = poly[(i + 1) % poly.length]; const ax = [q[1] - p[1], p[0] - q[0]]; const L = Math.hypot(ax[0], ax[1]); if (!L) continue;
     const pr = (s: [number, number][]) => s.map((v) => (v[0] * ax[0] + v[1] * ax[1]) / L);
     const A = pr(a), B = pr(b);
-    if (Math.max(...A) <= Math.min(...B) + TOL || Math.max(...B) <= Math.min(...A) + TOL) return false;
+    if (hi(A) <= lo(B) + TOL || hi(B) <= lo(A) + TOL) return false;
   }
   return true;
 }
@@ -75,7 +78,7 @@ export function checkGbxml(xml: string): GbxmlCheck {
     const n = newell(poly), area = len(n) / 2;
     if (area < 1e-6) { err(`${where}: zero area.`); continue; }
     const nz: V = [n[0] / (2 * area), n[1] / (2 * area), n[2] / (2 * area)];
-    const off = Math.max(...poly.map((v) => Math.abs(dot(sub(v, poly[0]), nz))));
+    const off = hi(poly.map((v) => Math.abs(dot(sub(v, poly[0]), nz))));
     if (off > TOL) err(`${where}: not planar (${(off * 1000).toFixed(1)} mm out of plane).`);
     const B = basis(n), p2 = to2(poly, poly[0], B);
     const opens: [number, number][][] = [];
@@ -83,7 +86,7 @@ export function checkGbxml(xml: string): GbxmlCheck {
       nOpen++;
       const op = loopOf(kid(kid(o, 'PlanarGeometry'), 'PolyLoop')), ow = `Opening ${o.attrs.id} in ${sid}`;
       if (op.length < 3) { err(`${ow}: invalid polygon.`); continue; }
-      const d = Math.max(...op.map((v) => Math.abs(dot(sub(v, poly[0]), nz))));
+      const d = hi(op.map((v) => Math.abs(dot(sub(v, poly[0]), nz))));
       if (d > TOL) { err(`${ow}: ${(d * 1000).toFixed(1)} mm off the surface plane.`); continue; }
       const o2 = to2(op, poly[0], B);
       if (!o2.every((q) => insideOrOn(q, p2))) err(`${ow}: extends outside its surface.`);
@@ -102,7 +105,7 @@ export function checkGbxml(xml: string): GbxmlCheck {
     const sum: V = [0, 0, 0]; let vol = 0, total = 0;
     for (const q of shell) { const n = newell(q); sum[0] += n[0] / 2; sum[1] += n[1] / 2; sum[2] += n[2] / 2; total += len(n) / 2; vol += dot(q[0], n) / 6; }
     // an open shell leaves a net area vector of the size of the gap; 1 mm × the shell's extent is the closure tolerance
-    const ext = Math.max(...shell.flat().map((v) => len(sub(v, shell[0][0]))));
+    const ext = hi(shell.flat().map((v) => len(sub(v, shell[0][0]))));
     if (len(sum) > TOL * Math.max(1, ext)) err(`${where}: shell not closed (net area ${len(sum).toFixed(4)} m²).`);
     if (vol <= 0) err(`${where}: shell faces point inwards (volume ${vol.toFixed(3)} m³).`);
     const stated = Number(txt(kid(sp, 'Volume')));

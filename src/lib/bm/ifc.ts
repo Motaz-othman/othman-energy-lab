@@ -4,6 +4,9 @@
 import type { P2, P3, RawImport, RawRoom, RawOpening, RawFloor, Top } from './types';
 import * as G from './geom';
 import { parseLabel } from './classify';
+// loops, not Math.min(...list): large meshes exceed the engine's argument limit (stack overflow)
+const lo = (a: number[]) => { let m = Infinity; for (const x of a) if (x < m) m = x; return m; };
+const hi = (a: number[]) => { let m = -Infinity; for (const x of a) if (x > m) m = x; return m; };
 
 // web-ifc type codes (stable IFC schema hashes, as exported by web-ifc)
 export interface IfcLib { IfcAPI: any; IFCSPACE: number; IFCWINDOW: number; IFCDOOR: number; IFCBUILDINGSTOREY: number; IFCSIUNIT: number; IFCCONVERSIONBASEDUNIT: number; IFCGEOMETRICREPRESENTATIONCONTEXT: number; IFCWALL: number; IFCWALLSTANDARDCASE: number; IFCCURTAINWALL: number }
@@ -48,9 +51,24 @@ export function readIfc(W: IfcLib, api: any, data: Uint8Array, file: string): Ra
   try {
     const ids = (t: number) => { const v = api.GetLineIDsWithType(model, t); const o: number[] = []; for (let i = 0; i < v.size(); i++) o.push(v.get(i)); return o; };
     // length unit for attribute values (geometry from web-ifc is already in metres)
-    let k = 1;
-    for (const id of ids(W.IFCSIUNIT)) { const u = api.GetLine(model, id); if (val(u.UnitType) === 'LENGTHUNIT') { const p = val(u.Prefix); k = p === 'MILLI' ? 0.001 : p === 'CENTI' ? 0.01 : p === 'DECI' ? 0.1 : 1; } }
-    for (const id of ids(W.IFCCONVERSIONBASEDUNIT)) { const u = api.GetLine(model, id); if (val(u.UnitType) === 'LENGTHUNIT') { const n = String(val(u.Name)).toUpperCase(); k = n.includes('FOOT') ? 0.3048 : n.includes('INCH') ? 0.0254 : k; } }
+    // the project's length unit is the one IfcProject.UnitsInContext assigns; files may declare other length units too
+    // (Revit writes millimetres for the project and an extra metre unit), so never take "the last one found"
+    const lengthFactor = (u: any): number | null => {
+      if (!u || val(u.UnitType) !== 'LENGTHUNIT') return null;
+      if (u.Prefix !== undefined || u.Name?.value === 'METRE' || val(u.Name) === 'METRE') { const p = val(u.Prefix); return p === 'MILLI' ? 0.001 : p === 'CENTI' ? 0.01 : p === 'DECI' ? 0.1 : p === 'KILO' ? 1000 : 1; }
+      const n = String(val(u.Name)).toUpperCase(); return n.includes('FOOT') || n.includes('FEET') ? 0.3048 : n.includes('INCH') ? 0.0254 : null;
+    };
+    let k: number | null = null;
+    for (const pid of ids(W.IFCPROJECT)) {
+      const pr = api.GetLine(model, pid); const ua = pr.UnitsInContext && api.GetLine(model, val(pr.UnitsInContext));
+      for (const ref of ua?.Units || []) { const f = lengthFactor(api.GetLine(model, val(ref))); if (f) { k = f; break; } }
+      if (k) break;
+    }
+    if (k == null) { // no assignment: fall back to the only declared length unit, else metres, and say so
+      const all = [...ids(W.IFCSIUNIT), ...ids(W.IFCCONVERSIONBASEDUNIT)].map((id) => lengthFactor(api.GetLine(model, id))).filter((x): x is number => x != null);
+      k = new Set(all).size === 1 ? all[0] : 1;
+      findings.push({ severity: 'warning', code: 'ifc-unit', message: `${file}: no project length unit assigned; ${k === 1 ? 'metres' : k + ' m per unit'} assumed for door/window sizes and storey levels.`, source: { file, entity: 'IfcProject' } });
+    }
     // true north
     let north: RawImport['north'];
     for (const id of ids(W.IFCGEOMETRICREPRESENTATIONCONTEXT)) {
@@ -72,7 +90,7 @@ export function readIfc(W: IfcLib, api: any, data: Uint8Array, file: string): Ra
       const line = api.GetLine(model, m.id);
       const ref = { file, entity: String(val(line.GlobalId) || '#' + m.id), note: '#' + m.id };
       if (!m.tris.length) continue;
-      const z0 = Math.min(...m.tris.flat().map((p) => p[2]));
+      const z0 = lo(m.tris.flat().map((p) => p[2]));
       const bottom = m.tris.filter((t) => triN(t)[2] < -0.99 && t.every((p) => Math.abs(p[2] - z0) < 0.005));
       if (!bottom.length) { findings.push({ severity: 'error', code: 'ifc-nofloor', message: `Space ${ref.entity}: no horizontal floor face.`, source: ref }); continue; }
       const fp = G.mpRings(G.mpUnion(bottom.map((t) => G.mpFromRings([G.cleanRing(t.map((p) => [p[0], p[1]] as P2), 1e-6)]))))
@@ -83,7 +101,7 @@ export function readIfc(W: IfcLib, api: any, data: Uint8Array, file: string): Ra
       let top: Top | undefined, hint: string | undefined;
       if (up.length) {
         const tp = up.flat(), zs = tp.map((p) => p[2]);
-        if (Math.max(...zs) - Math.min(...zs) < 0.002) top = { kind: 'flat', z: Math.max(...zs) };
+        if (hi(zs) - lo(zs) < 0.002) top = { kind: 'flat', z: hi(zs) };
         else { const pl = G.fitPlane(tp); top = { kind: 'plane', a: pl.a, b: pl.b, c: pl.c }; if (pl.maxRes > 0.02) hint = `Space ${ref.entity}: the top is not one plane (up to ${pl.maxRes.toFixed(2)} m off); approximated by a single plane.`; }
       }
       if (top) {
@@ -100,7 +118,7 @@ export function readIfc(W: IfcLib, api: any, data: Uint8Array, file: string): Ra
     const last = floors[floors.length - 1];
     if (last && last.floorToFloor === undefined) {
       const t = rooms.filter((r) => r.floorKey === last.key && r.top?.kind === 'flat').map((r) => (r.top as { z: number }).z);
-      if (t.length) { last.floorToFloor = Math.max(...t) - last.elevation!; last.src.floorToFloor = `${file}: highest space top`; }
+      if (t.length) { last.floorToFloor = hi(t) - last.elevation!; last.src.floorToFloor = `${file}: highest space top`; }
     }
     // openings
     const openings: RawOpening[] = [];
@@ -116,12 +134,12 @@ export function readIfc(W: IfcLib, api: any, data: Uint8Array, file: string): Ra
         const ang = 0.5 * Math.atan2(2 * sxy, sxx - syy), dir: P2 = [Math.cos(ang), Math.sin(ang)];
         const ts = pts.map((p) => (p[0] - cx) * dir[0] + (p[1] - cy) * dir[1]), zs = pts.map((p) => p[2]);
         const ow = val(line.OverallWidth), oh = val(line.OverallHeight);
-        const zmin = Math.min(...zs);
+        const zmin = lo(zs);
         const fl = [...floors].reverse().find((f) => f.elevation! <= zmin + 0.1) || floors[0];
         if (!fl) continue;
-        const mid = (Math.max(...ts) + Math.min(...ts)) / 2;
+        const mid = (hi(ts) + lo(ts)) / 2;
         openings.push({ ref: { file, entity: String(val(line.GlobalId) || '#' + m.id), note: String(val(line.Name) || '') }, floorKey: fl.key, type, at: [cx + dir[0] * mid, cy + dir[1] * mid], dir,
-          width: ow ? ow * k : Math.max(...ts) - Math.min(...ts), height: oh ? oh * k : Math.max(...zs) - zmin, sill: zmin - fl.elevation! });
+          width: ow ? ow * k : hi(ts) - lo(ts), height: oh ? oh * k : hi(zs) - zmin, sill: zmin - fl.elevation! });
       }
     }
     // original model linework: plan outlines of walls (top faces' boundary edges) per storey
@@ -130,9 +148,9 @@ export function readIfc(W: IfcLib, api: any, data: Uint8Array, file: string): Ra
       const z1 = floors[i + 1]?.elevation ?? Infinity;
       const segs: { a: P2; b: P2; ref: string; layer: string }[] = [];
       for (const m of wallM) {
-        const zmin = Math.min(...m.tris.flat().map((p) => p[2]));
+        const zmin = lo(m.tris.flat().map((p) => p[2]));
         if (zmin < f.elevation! - 0.3 || zmin >= z1 - 0.3) continue;
-        const zt = Math.max(...m.tris.flat().map((p) => p[2]));
+        const zt = hi(m.tris.flat().map((p) => p[2]));
         const cnt = new Map<string, [P2, P2, number]>();
         for (const t of m.tris) {
           if (triN(t)[2] < 0.99 || t.some((p) => Math.abs(p[2] - zt) > 0.01)) continue;

@@ -531,15 +531,24 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
     pieces.sort((p, q) => p.s0 - q.s0).forEach((pc, n) => {
       const { s, e } = pc.k, w = pc.s1 - pc.s0, mid = G.add(o.at, G.mul(ax, (pc.s0 + pc.s1) / 2));
       const op: Opening = { id: baseId + (pieces.length > 1 ? '-' + (n + 1) : ''), type: o.type, width: w, height, sill: z0 - fl.elevation, area: w * height, t0: G.dot(G.sub(mid, e.a), e.u) - w / 2, source: o.ref, heightSource: o.height !== undefined ? 'drawing' : (o.type === 'window' ? ans.openings?.windowHeight : ans.openings?.doorHeight) !== undefined ? 'user' : 'default' };
-      s.openings.push(op);
       checkOpening(s, op, z0, F);
+      // an opening cannot extend past the wall that hosts it: the overhang (a drawing or detection artefact) is clipped
+      // to the wall's length and top, and reported with both sizes so the engineer can correct the source
+      const se = s.edge!, a0 = Math.max(op.t0, se.t0), a1 = Math.min(op.t0 + op.width, se.t1), top = Math.min(z0 + op.height, se.z1);
+      if (a1 - a0 < 0.05 || top - z0 < 0.05) { F({ severity: 'warning', code: 'opening-dropped', message: `${OPENING_LABEL[o.type]} ${o.ref.entity}: no usable part lies on its wall; not used. Check its position in the drawing.`, spaceIds: [s.spaceId], source: o.ref }); return; }
+      if (a0 > op.t0 + 1e-6 || a1 < op.t0 + op.width - 1e-6 || top < z0 + op.height - 1e-6) {
+        F({ severity: 'warning', code: 'opening-clipped', message: `${OPENING_LABEL[o.type]} ${o.ref.entity}: ${op.width.toFixed(2)} × ${op.height.toFixed(2)} m reduced to ${(a1 - a0).toFixed(2)} × ${(top - z0).toFixed(2)} m to fit its wall (${(se.t1 - se.t0).toFixed(2)} m long, top ${(se.z1 - fl.elevation).toFixed(2)} m). Check the drawing.`, spaceIds: [s.spaceId], source: o.ref });
+        op.t0 = a0; op.width = a1 - a0; op.height = top - z0; op.area = op.width * op.height;
+      }
+      s.openings.push(op);
       // the other side of a partition gets the same opening
       if (s.boundary === 'interior' && s.adjacentSpaceId) {
         const B = spaces.find((x) => x.id === s.adjacentSpaceId)!;
         const twin = B.surfaces.find((x) => x.physicalId === s.physicalId && x.kind === 'wall');
         if (twin && twin.edge) {
           const eb = edges.get(B.id)!.find((x) => x.ring === twin.edge!.ring && x.i === twin.edge!.index)!;
-          twin.openings.push({ ...op, t0: G.dot(G.sub(mid, eb.a), eb.u) - w / 2 });
+          const tmid = G.add(e.a, G.mul(e.u, op.t0 + op.width / 2));
+          twin.openings.push({ ...op, t0: G.dot(G.sub(tmid, eb.a), eb.u) - op.width / 2 });
         }
       }
     });
@@ -547,6 +556,31 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
     if (rooms.length > 1) F({ severity: 'info', code: 'opening-shared', message: `${OPENING_LABEL[o.type]} ${o.ref.entity} (${o.width.toFixed(2)} m) spans the boundary between ${rooms.map((A) => A.name || A.number).join(' and ')}; its area is divided between them (${pieces.map((pc) => (pc.s1 - pc.s0).toFixed(2)).join(' + ')} m).`, spaceIds: rooms.map((A) => A.id), source: o.ref, resolved: 'auto' });
   }
   if (unplaced) void unplaced;
+  // openings on one wall may not overlap (a duplicate or a door drawn over a window): the overlap is removed from the
+  // opening whose id sorts later, keeping its larger remaining part; ordering by id gives both sides of a partition
+  // the same result. Reported, never silent.
+  for (const A of spaces) for (const s of A.surfaces) {
+    if (s.openings.length < 2) continue;
+    const kept: Opening[] = [];
+    for (const o of [...s.openings].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+      let lo = o.t0, hi = o.t0 + o.width;
+      for (const k of kept) {
+        const vOver = Math.min(o.sill + o.height, k.sill + k.height) - Math.max(o.sill, k.sill);
+        const k0 = k.t0, k1 = k.t0 + k.width;
+        if (vOver <= 0.001 || k1 <= lo + 0.001 || k0 >= hi - 0.001) continue;
+        const left = k0 - lo, right = hi - k1;
+        if (left <= 0.05 && right <= 0.05) { lo = hi; break; }
+        if (left >= right) hi = Math.min(hi, k0); else lo = Math.max(lo, k1);
+      }
+      if (hi - lo < 0.05) { F({ severity: 'warning', code: 'opening-overlap', message: `${OPENING_LABEL[o.type]} ${o.source.entity} lies on another opening of the same wall; not used twice.`, spaceIds: [s.spaceId], source: o.source }); continue; }
+      if (lo > o.t0 + 1e-6 || hi < o.t0 + o.width - 1e-6) {
+        F({ severity: 'warning', code: 'opening-overlap', message: `${OPENING_LABEL[o.type]} ${o.source.entity} overlapped another opening on the same wall; its width was reduced from ${o.width.toFixed(2)} to ${(hi - lo).toFixed(2)} m.`, spaceIds: [s.spaceId], source: o.source });
+        o.t0 = lo; o.width = hi - lo; o.area = o.width * o.height;
+      }
+      kept.push(o);
+    }
+    s.openings = kept;
+  }
   for (const A of spaces) for (const s of A.surfaces) s.netArea = Math.max(0, s.grossArea - s.openings.reduce((q, o) => q + o.area, 0));
   // opening heads against the room: above the clear ceiling or the floor-to-floor contradicts the heights (kept, flagged)
   let headConf = 0;
