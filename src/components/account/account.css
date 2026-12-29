@@ -1,0 +1,31 @@
+/* Personal area (account page and the Building Model sidebar): compact, the site's engineering style */
+.acc{display:flex;flex-direction:column;gap:10px;font-size:14px;color:#1d2b3a}
+.acc button{font:inherit;cursor:pointer}
+.acc-who{display:flex;align-items:center;gap:10px}
+.acc-av{width:30px;height:30px;border-radius:50%;background:#0f1b2d;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:600;flex:none}
+.acc-mail{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#3b4b5c}
+.acc-tabs{display:flex;border-bottom:1px solid #d9e0e7;gap:2px;flex-wrap:wrap}
+.acc-tabs button{background:none;border:0;border-bottom:2px solid transparent;padding:6px 10px;color:#526273;font-size:13px}
+.acc-tabs button[aria-selected=true]{border-bottom-color:#0b5cad;color:#1d2b3a;font-weight:600}
+.acc-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.acc-list li{display:flex;align-items:stretch;gap:4px;border-radius:4px}
+.acc-list li.on{background:#eef4fb}
+.acc-open{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;text-align:left;background:none;border:0;padding:6px 8px;border-radius:4px}
+.acc-open:hover{background:#f1f4f7}.acc-open.static{cursor:default}.acc-open.static:hover{background:none}
+.acc-open b{font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acc-open small{color:#6b7b8c;font-size:12px}
+.acc-star{background:none;border:0;color:#c3ccd5;font-size:15px;padding:0 4px}
+.acc-star.on{color:#d98e04}
+.acc-usage{display:flex;flex-direction:column;gap:10px}
+.acc-usage label{display:grid;grid-template-columns:1fr;gap:3px;font-size:13px}
+.acc-usage meter{width:100%;height:10px}
+.acc-usage span{color:#526273;font-size:12px}
+.acc-settings{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.acc-settings button,.acc-signin form button{background:#fff;border:1px solid #c9d2db;border-radius:4px;padding:6px 12px}
+.acc-signin{display:flex;flex-direction:column;gap:10px;max-width:420px}
+.acc-signin p{margin:0}
+.acc-signin form{display:flex;gap:6px}.acc-signin input{flex:1;min-width:0;padding:6px 8px;border:1px solid #c9d2db;border-radius:4px;font:inherit}
+.acc-primary{background:#0b5cad!important;color:#fff!important;border:0!important;border-radius:4px;padding:8px 14px}
+.acc-note{margin:0;color:#6b7b8c;font-size:12.5px}
+.acc-err{margin:0;color:#b42318;font-size:13px}
+.acc-compact{font-size:13px}

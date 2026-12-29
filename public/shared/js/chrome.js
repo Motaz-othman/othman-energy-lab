@@ -34,6 +34,7 @@
   ${kind === 'tool' ? crumbs(o.crumbs, 'oel-crumbs') : ''}
   ${nav}
   <button class="oel-search" type="button" aria-label="Search all resources" aria-keyshortcuts="/">${SEARCH_ICON}</button>
+  <a class="oel-acct" href="/account/" data-acct${o.path === '/account/' ? ' aria-current="page"' : ''}>Sign in</a>
   <button class="oel-menu" type="button" aria-expanded="false" aria-controls="oel-nav" aria-label="Open menu"><span aria-hidden="true"></span></button>
 </div></header>`;
   }

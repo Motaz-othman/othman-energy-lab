@@ -1,0 +1,33 @@
+---
+// Account: sign-in with the OEnergy Studio account, cloud projects, recent work, storage and AI allowance, settings.
+// Private page: not indexed, not in the sitemap.
+import AccountPanel from '../../components/account/AccountPanel.jsx';
+import '../../components/account/account.css';
+const title = 'Your account · OEnergy Lab';
+---
+<!DOCTYPE html>
+<html lang="en" class="eng">
+<head>
+<script is:inline async src="/shared/js/analytics.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Sign in to OEnergy Lab with your OEnergy Studio account: cloud projects, storage and AI allowance.">
+<link rel="icon" href="../shared/img/icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0f1b2d">
+<link rel="stylesheet" href="../shared/css/base.css">
+<link rel="stylesheet" href="../shared/css/theme-eng.css?v=9">
+<style is:inline>.acc-page{max-width:720px;margin:0 auto;padding:28px 20px 60px}.acc-page h1{font-size:26px;margin:0 0 18px}</style>
+</head>
+<body>
+<header class="sitebar" data-root="../" data-page="account"></header>
+<main class="acc-page" id="main">
+  <h1>Your account</h1>
+  <AccountPanel client:load />
+  <noscript><p>Signing in needs JavaScript.</p></noscript>
+</main>
+<footer class="sitefoot" data-root="../"></footer>
+<script is:inline src="../shared/js/site.js"></script>
+</body>
+</html>

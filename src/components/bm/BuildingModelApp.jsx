@@ -20,6 +20,9 @@ import { checkBatch, IMPORT_HINT } from '../../lib/bm/limits';
 import { serializeProject, parseProject, PROJECT_EXT } from '../../lib/bm/projectfile';
 import { BuildingPanel, FloorPanel, SpacePanel } from './BuildingSheets.jsx';
 import {ModelNavigation,Viewer,VIEWER_RESIZE} from './ModelNavigation.jsx';
+import AccountPanel, { SignInBox, remember } from '../account/AccountPanel.jsx';
+import '../account/account.css';
+import * as cloudApi from '../../lib/bm/cloud';
 import PlanView from './PlanView.jsx';
 import { useAccount, SignIn, CloudProjects, Proposals } from './Cloud.jsx';
 import { buildRequest, payloadSummary, viewOf, applyApproved } from '../../lib/bm/ai/client';
@@ -108,6 +111,7 @@ export default function BuildingModelApp() {
     if (!filesToUse.length) return;
     const proj = filesToUse.filter((f) => f.name.toLowerCase().endsWith(PROJECT_EXT));
     if (proj.length) return openProject(proj[0], filesToUse.length > 1);
+    if (!filesOverride) remember({ name: filesToUse.map((f) => f.name).join(', ').slice(0, 120), kind: 'Drawings' });
     setPhase('reading');
     say({ role: 'user', text: note.trim() || '', files: filesToUse.map((f) => f.name) });
     setBusy('Reading drawings…'); setStopping(false);
@@ -143,6 +147,7 @@ export default function BuildingModelApp() {
       const r = await rebuild(f.coordinated, f.answers, f.settings);
       say({ role: 'checker', text: `Project opened (saved ${new Date(f.savedAt).toLocaleString()}): ${plural(r.project.building.spaces.length, 'room')} from ${f.sources.map((x) => x.file).join(', ') || 'no source list'}. The original drawings are not part of the project file; schedules, edits and exports work without them.${extra ? ' Only the project file was opened; to add drawings, start a new import.' : ''}` });
       setPhase('workspace'); setCloudRow(row); history.current = { past: [], future: [] };
+      remember(row ? { id: row.id, name: row.name, kind: 'Cloud project' } : { name, kind: 'Project file' });
     } catch (err) { say({ role: 'checker', text: err.message, error: true }); if (!raw) setPhase('upload'); }
     setBusy('');
   }
@@ -265,15 +270,32 @@ export default function BuildingModelApp() {
     setBusy('');
   }
 
+  const linked = useRef(false);
+  useEffect(() => {
+    const id = new URLSearchParams(location.search).get('project');
+    if (!id || !user || linked.current || phase !== 'upload') return;
+    linked.current = true;
+    history.replaceState(null, '', location.pathname);
+    cloudApi.openProject(id).then((o) => openProjectText(o.text, o.row.name + PROJECT_EXT, false, o.row)).catch((e) => say({ role: 'checker', text: e.message, error: true }));
+  }, [user?.id]);
+  // personal sidebar: projects, recent work, usage and account; overlays the page so the workspace keeps its space
+  const [me, setMe] = useState(false);
+  const meDrawer = me && <div className="bm-me-wrap" onClick={(e) => { if (e.target === e.currentTarget) setMe(false); }}>
+    <aside className="bm-me" aria-label="Your account">
+      <div className="bm-me-head"><b>Your account</b><button type="button" className="bm-link" onClick={() => setMe(false)}>Close</button></div>
+      <AccountPanel compact current={cloudRow} onOpen={async (row) => { setMe(false); try { const o = await cloudApi.openProject(row.id); openProjectText(o.text, o.row.name + PROJECT_EXT, false, o.row); } catch (e) { say({ role: 'checker', text: e.message, error: true }); } }} />
+      <a className="bm-me-full" href="/account/">Open the account page</a>
+    </aside></div>;
+  const meButton = cloudApi.cloudConfigured() && <button type="button" className="bm-me-btn" aria-expanded={me} onClick={() => setMe(!me)} title="Your projects, recent work, AI allowance and account">☰ My projects</button>;
   if(sheet) return <Calibration sheet={sheet} finish={v=>{call.signal('scale',v);setSheet(null);}}/>;
-  if (phase === 'upload') return <Upload pref={pref} setPref={setPref} sample={async name=>{
+  if (phase === 'upload') return <>{meDrawer}<Upload me={meButton} pref={pref} setPref={setPref} sample={async name=>{
     try {
       const r=await fetch('/hvac/building-model/samples/'+name);
       if(!r.ok) throw Error('Sample unavailable');
       await submit(null,[new File([await r.blob()],name)]);
     }catch(e){window.alert(e.message);}
-  }} files={files} setFiles={setFiles} note={note} setNote={setNote} onSubmit={submit} ai={ai} setAi={setAi}
-    account={user ? <CloudProjects user={user} onOpen={(t, row) => openProjectText(t, row.name + PROJECT_EXT, false, row)} busy={busy} say={say} /> : <SignIn />} />;
+  }} files={files} setFiles={setFiles} note={note} setNote={setNote} onSubmit={submit} ai={ai} setAi={setAi} user={user}
+    account={user ? <CloudProjects user={user} onOpen={(t, row) => openProjectText(t, row.name + PROJECT_EXT, false, row)} busy={busy} say={say} /> : <SignIn />} /></>;
   const chat = (
     <Chat msgs={msgs} busy={busy} rooms={project ? new Map(project.building.spaces.map((x) => [x.id, x])) : new Map()} onApply={applyAi} stopping={stopping} onStop={busy.startsWith('Reading drawing') ? () => { if (stopping) call.stopNow(); else { setStopping(true); call.cancel(); } } : null}>
       {phase === 'workspace' && project && <OpenItems questions={questions} edit={edit} setUnits={setUnits} disabled={!!busy} onReview={() => setNav({ t: Date.now(), tab: 'assumptions' })} />}
@@ -283,7 +305,7 @@ export default function BuildingModelApp() {
     {!busy?<button className="bm-primary" onClick={()=>setPhase('upload')}>Back to drawings</button>:
     busy.startsWith('Reading drawing') && !stopping && <button onClick={()=>{call.signal(paused?'resume':'pause');setPaused(!paused);}}>{paused?'Resume':'Pause after drawing'}</button>}</div>;
   if(proposal)return <Revision proposal={proposal} finish={finishRevision}/>;
-  return <Workspace revise={revise} sources={bufs.current.filter(f=>/\.(dxf|dwg|ifc|gbxml|xml)$/i.test(f.name)&&!bufs.current.some(g=>/\.pdf$/i.test(g.name)))} canUndo={!!history.current.past.length} canRedo={!!history.current.future.length} partial={raw.errors||[]} onSave={saveProject} user={user} account={user ? <CloudProjects user={user} current={cloudRow} getText={projectText} originals={bufs.current} onSaved={setCloudRow} onOpen={(t, row) => openProjectText(t, row.name + PROJECT_EXT, false, row)} busy={busy} say={say} /> : <SignIn compact />} project={project} chat={chat} msgCount={msgs.length} ai={ai} setAi={setAi} onSend={workspaceMessage} edit={edit} answers={answers} settings={settings} say={say} busy={busy} nav={nav} />;
+  return <>{meDrawer}<Workspace me={meButton} revise={revise} sources={bufs.current.filter(f=>/\.(dxf|dwg|ifc|gbxml|xml)$/i.test(f.name)&&!bufs.current.some(g=>/\.pdf$/i.test(g.name)))} canUndo={!!history.current.past.length} canRedo={!!history.current.future.length} partial={raw.errors||[]} onSave={saveProject} user={user} account={user ? <CloudProjects user={user} current={cloudRow} getText={projectText} originals={bufs.current} onSaved={(row) => { setCloudRow(row); remember({ id: row.id, name: row.name, kind: 'Cloud project' }); }} onOpen={(t, row) => openProjectText(t, row.name + PROJECT_EXT, false, row)} busy={busy} say={say} /> : <SignIn compact />} project={project} chat={chat} msgCount={msgs.length} ai={ai} setAi={setAi} onSend={workspaceMessage} edit={edit} answers={answers} settings={settings} say={say} busy={busy} nav={nav} /></>;
 }
 
 function interpretation(c, p) {
@@ -319,25 +341,28 @@ function recalcText(before, after, p) {
 }
 
 // ---------------- step 1 ----------------
-function Upload({ pref,setPref,sample,files, setFiles, note, setNote, onSubmit, ai, setAi, account }) {
+function Upload({ pref,setPref,sample,files, setFiles, note, setNote, onSubmit, ai, setAi, account, user, me }) {
   const input = useRef(null);
-  const [over, setOver] = useState(false);
-  const add = (list) => { const arr = [...list]; setFiles((f) => [...f, ...arr.filter((x) => !f.some((y) => y.name === x.name && y.size === x.size))]); };   // copy first: the FileList empties when the input is reset
+  const [over, setOver] = useState(false), [need, setNeed] = useState(false);
+  // your own drawings and projects need a free account (samples do not); they are still processed in this browser
+  const gated = cloudApi.cloudConfigured() && !user;
+  const add = (list) => { if (gated) { setNeed(true); return; } const arr = [...list]; setFiles((f) => [...f, ...arr.filter((x) => !f.some((y) => y.name === x.name && y.size === x.size))]); };   // copy first: the FileList empties when the input is reset
   return (
     <form className={'bm-upload' + (over ? ' over' : '')} onSubmit={onSubmit}
       onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); add(e.dataTransfer.files); }}>
-      <div className="bm-uphead"><h1>Upload your architectural drawings.</h1>{account}</div>
+      <div className="bm-uphead"><h1>Upload your architectural drawings.</h1>{user && me}{account}</div>
       <div className="bm-box">
         <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={4} placeholder={ai.enabled!==false?"Instructions (optional)":"Optional project note · AI is off"} aria-label="Instructions (optional)" />
         {!!files.length && <ul className="bm-chips">{files.map((f) => <li key={f.name + f.size}>{f.name}<button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles((l) => l.filter((x) => x !== f))}>×</button></li>)}</ul>}
         <div className="bm-boxbar">
-          <button type="button" className="bm-attach" onClick={() => input.current.click()} aria-label="Attach drawings">＋ Attach</button>
+          <button type="button" className="bm-attach" onClick={() => (gated ? setNeed(true) : input.current.click())} aria-label="Attach drawings">＋ Attach</button>
           <input ref={input} type="file" multiple accept={ACCEPT} hidden onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
           <span className="bm-formats">DXF · DWG · IFC · gbXML · PDF <Tip text={`DXF: ASCII, one floor per file; rooms as closed polylines on a ROOM/SPACE/AREA layer, or walls the detector can close; windows and doors as blocks; sections with level marks (FFL +3.500) give heights. IFC 2x3/IFC4 with IfcSpace. gbXML 0.37 or later. Revit (RVT is not read): File → Export → gbXML with Use Room/Space Volumes and export category Rooms; or File → Export → IFC, IFC4 Reference View or IFC2x3 Coordination View 2.0, Space boundaries 1st Level, rooms exported. Rooms must be placed and bounded. DWG: AutoCAD 2018 format only (written by AutoCAD 2018 and later), converted to DXF in your browser with LibreDWG; older DWG files are refused, save them as 2018 DWG or DXF. A saved project (.oelbm) reopens here without the drawings. ${IMPORT_HINT} Vector PDF only. Check the scale on each page.`}/></span>
           {ai.enabled && <label className="bm-consent"><input type="checkbox" checked={ai.consent} onChange={(e) => setAi({ ...ai, consent: e.target.checked })} /> Use AI <Tip text={AI_TIP} /></label>}
           <button type="submit" className="bm-primary" disabled={!files.length}>Submit</button>
         </div>
       </div>
+      {gated && need && <div className="bm-gate" role="dialog" aria-label="Sign in to upload"><SignInBox intro="Sign in or create a free account to upload your own drawings and save projects. The samples below work without an account. Your drawings are still read in your browser, not uploaded." /><button type="button" className="bm-link" onClick={() => setNeed(false)}>Not now</button></div>}
       <details className="bm-options"><summary>Import settings</summary>
         <label>Preferred wall thickness (mm) <input type="number" min="1" value={pref} onChange={e=>setPref(e.target.value)} placeholder="Automatic"/></label>
       </details>
@@ -409,7 +434,7 @@ export function Allowance({ a, signedIn }) {
 }
 
 // ---------------- workspace ----------------
-function Workspace({ revise,sources,canUndo,canRedo,partial,onSave,user,account, project, chat, msgCount = 0, ai, setAi, onSend, edit, answers, settings, say, busy, nav }) {
+function Workspace({ me, revise,sources,canUndo,canRedo,partial,onSave,user,account, project, chat, msgCount = 0, ai, setAi, onSend, edit, answers, settings, say, busy, nav }) {
   const p = project;
   const [sel, setSel] = useState({ type: 'building' });
   const [visited,setVisited]=useState(null);
@@ -499,6 +524,7 @@ function Workspace({ revise,sources,canUndo,canRedo,partial,onSave,user,account,
     <div className={'bm-ws'+(assistant?' bm-assist-on':' bm-wide')} style={{'--tree':treeWidth+'%','--assist':assistW+'px'}}>
       <section className="bm-right">
         <div className="bm-top">
+          {me}
           <button aria-expanded={checks} onClick={()=>setChecks(!checks)}>Model Check ({issues.size})</button>
           {space && <button onClick={()=>openFloor(space.floorId)}>← Floor</button>}
           <button disabled={!canUndo||!!busy} onClick={()=>edit(null,'Undo','undo')}>Undo</button>

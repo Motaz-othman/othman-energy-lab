@@ -61,6 +61,9 @@
 .oel-tool .oel-nav{gap:22px;font-size:14px}
 .oel-tool .oel-nav>a[aria-current]::after,.oel-tool .oel-ddb[data-current]::after{bottom:-2px}
 .oel-tool .oel-search{margin-left:14px}
+.oel-acct{margin-left:8px;padding:5px 11px;border:1px solid rgba(255,255,255,.28);border-radius:4px;color:#e8edf3;font-size:14px;line-height:1.3;text-decoration:none;white-space:nowrap;flex:none}
+.oel-acct:hover,.oel-acct[aria-current]{border-color:#df8242;color:#fff}
+.oel-acct[data-in]{padding:5px 9px}
 .oel-tool .oel-panel{right:12px}
 .oel-crumbs{margin-left:18px;padding-left:18px;border-left:1px solid #ffffff33;min-width:0;font-size:13px;color:#b5c9d6;line-height:1.3}
 .oel-crumbs ol{display:flex;list-style:none;margin:0;padding:0;white-space:nowrap;min-width:0}
@@ -162,3 +165,4 @@ html.eng[data-kind=content] main{min-height:50vh}
 .crumbs [aria-current]{color:var(--text,#0b2539)}
 html[data-kind=content] .crumbs{font-size:13px}
 html[data-kind=content] .crumbs a{color:var(--brand-ink)}
+@media (max-width:560px){.oel-acct{padding:4px 8px;font-size:13px;margin-left:4px}}

@@ -11,8 +11,8 @@ export function useAccount() {
   useEffect(() => {
     if (!cloud.cloudConfigured()) return;
     let off = () => {};
-    cloud.currentUser().then(setUser).catch(() => {});
-    cloud.onAuth(setUser).then((f) => { off = f; }).catch(() => {});
+    cloud.currentUser().then((u) => { setUser(u); if (u) cloud.afterSignIn(); }).catch(() => {});
+    cloud.onAuth((u) => { setUser(u); if (u) cloud.afterSignIn(); }).then((f) => { off = f; }).catch(() => {});
     return () => off();
   }, []);
   return user;

@@ -114,3 +114,12 @@ const SITE={name:'OEnergy Lab', tagline:'Choose the right system.', email:'Mutaz
   b.onclick=()=>{ const r=res(); const toRes=b.textContent.startsWith('Results'); (toRes?r:inp()).scrollIntoView({behavior:'smooth',block:'start'}); };
   addEventListener('scroll',label,{passive:true}); addEventListener('resize',label); label();
 })();
+
+// ---------- account link: "Account" when this browser holds a sign-in session (no auth library is loaded here) ----------
+(function(){
+  try{
+    let signed=false;
+    for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(/^sb-[a-z0-9]+-auth-token$/.test(k||'')){ const v=JSON.parse(localStorage.getItem(k)||'null'); if(v&&(v.refresh_token||(v.expires_at&&v.expires_at*1000>Date.now()))) signed=true; } }
+    if(signed) document.querySelectorAll('[data-acct]').forEach(a=>{ a.textContent='Account'; a.setAttribute('data-in',''); });
+  }catch(e){}
+})();
