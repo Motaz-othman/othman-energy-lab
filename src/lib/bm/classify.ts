@@ -61,7 +61,7 @@ const norm = (s: string) => ' ' + (s || '').toLowerCase().replace(/&/g, ' and ')
   .split(' ').map((t) => t.replace(/^([a-z]+)\d+[a-z]?$/, '$1').replace(/^\d+[a-z]?$/, '')).filter(Boolean).join(' ') + ' ';
 const has = (n: string, w: string) => n.includes(' ' + w + ' ') || n.includes(' ' + w + 's ') || (w.length >= 5 && n.includes(' ' + w.replace(/ /g, '') + ' '));
 
-export interface Classified { cat: Category; score: number; alternatives: string[]; review?: string; evidence: string }
+export interface Classified { cat: Category; score: number; alternatives: string[]; review?: string; evidence: string; matched?: string[] }  // matched: every category the name matched, strongest first
 export function classifySpace(name: string): Classified {
   const n = norm(name);
   const scored: { c: Category; s: number; ev: string[] }[] = [];
@@ -76,7 +76,7 @@ export function classifySpace(name: string): Classified {
   if (!scored.length) return { cat: UNCLASSIFIED, score: 0, alternatives: [], review: UNCLASSIFIED.review, evidence: '' };
   const best = scored[0], ties = scored.filter((x) => x.s === best.s && x.c !== best.c);
   const review = ties.length ? `name matches ${[best, ...ties].map((t) => t.c.label.toLowerCase()).join(', ')}` : best.s < 2 ? `weak evidence (“${best.ev[0]}”)` : undefined;
-  return { cat: review ? UNCLASSIFIED : best.c, score: best.s, alternatives: (review ? [best, ...ties] : []).map((t) => t.c.id), review, evidence: best.ev.join(', ') };
+  return { cat: review ? UNCLASSIFIED : best.c, score: best.s, alternatives: (review ? [best, ...ties] : []).map((t) => t.c.id), review, evidence: best.ev.join(', '), matched: scored.map((t) => t.c.id) };
 }
 export const classifyName = (name: string): Category => classifySpace(name).cat;
 

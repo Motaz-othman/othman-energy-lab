@@ -10,7 +10,7 @@ import { ALL_CATEGORIES, categoryById, classifySpace } from '../classify';
 import type { Project, Space } from '../types';
 import { CONDITIONING_LABEL, type Conditioning } from '../types';
 
-export type ItemKind = 'classify' | 'untagged';
+export type ItemKind = 'classify' | 'confirm' | 'untagged';
 export interface Neighbour { ref: string; number: string; name: string; category: string; shared: number; via: 'door' | 'passage' | 'window' | 'wall' }
 export interface ReviewItem {
   id: string;                 // I1, I2 … (opaque; maps to the room in the browser only)
@@ -75,9 +75,17 @@ export function buildReview(p: Project, answers: Answers, max = 150): Review {
     } else if (s.category === 'other') {
       const f = facts(s); f.candidates = classifySpace(s.rawName || s.name).alternatives;
       items.push({ id: '', kind: 'classify', room: s.id, facts: f, options: ['keep', 'category'] });
+    } else {
+      // classified, but only from an abbreviation, or the name also matched other categories: worth a second look
+      const c = classifySpace(s.rawName || s.name);
+      if (c.cat.id === s.category && (c.score === 2 || (c.matched?.length || 0) > 1)) {
+        const f = facts(s); f.candidates = c.matched || [s.category];
+        items.push({ id: '', kind: 'confirm', room: s.id, facts: f, options: ['keep', 'category'] });
+      }
     }
   }
-  items.sort((a, b) => (a.kind === b.kind ? b.facts.area - a.facts.area : a.kind === 'classify' ? -1 : 1));
+  const order = { classify: 0, untagged: 1, confirm: 2 };
+  items.sort((a, b) => (a.kind === b.kind ? b.facts.area - a.facts.area : order[a.kind] - order[b.kind]));
   const out = items.slice(0, max); out.forEach((it, i) => { it.id = 'I' + (i + 1); ref(it.room); });
   return { items: out, rooms, refs };
 }
@@ -86,7 +94,7 @@ export function buildReview(p: Project, answers: Answers, max = 150): Review {
 export function itemRows(rv: Review): string {
   return rv.items.map((it) => {
     const f = it.facts, nb = f.neighbours.map((x) => `${x.ref}(${[x.number, x.name].filter(Boolean).join(' ') || 'unnamed'}; ${x.category}; ${x.shared} m; ${x.via})`).join(', ');
-    return `${it.id} ${it.kind} ${rv.refs.get(it.room)} | no:${f.number || '-'} | name:${f.name || '-'} | floor:${f.floor || '-'} | ${f.area} m2, ${f.long} x ${f.short} m, exterior wall ${f.exterior} m${f.candidates.length ? ` | name could mean: ${f.candidates.join('/')}` : ''} | next to: ${nb || 'none'} | options: ${it.options.join(' ')}`;
+    return `${it.id} ${it.kind} ${rv.refs.get(it.room)} | no:${f.number || '-'} | name:${f.name || '-'} | floor:${f.floor || '-'} | ${f.area} m2, ${f.long} x ${f.short} m, exterior wall ${f.exterior} m${f.candidates.length ? ` | name could mean: ${f.candidates.join('/')}` : ''}${it.kind === 'confirm' ? ` | read as: ${it.facts.candidates[0]}` : ''} | next to: ${nb || 'none'} | options: ${it.options.join(' ')}`;
   }).join('\n');
 }
 
