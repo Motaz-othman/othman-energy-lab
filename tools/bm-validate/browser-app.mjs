@@ -43,9 +43,12 @@ await step('import ' + drawings.length + ' drawings', async () => { await app.cl
 await step('idle 5 s (responsiveness at rest)', async () => { await app.waitForTimeout(5000); });
 const selects = await app.evaluate(() => [...document.querySelectorAll('select[aria-label]')].map((s) => s.getAttribute('aria-label')));
 console.log('selects', selects.slice(0, 20).join(' | '));
-await step('edit: one category conditioning (incremental recalculation)', async () => {
-  const done = await app.evaluate(() => { const s = [...document.querySelectorAll('select[aria-label]')].find((x) => /conditioning$/i.test(x.getAttribute('aria-label')) && !x.disabled); if (!s) return null;
-    const cur = s.value, o = [...s.options].find((x) => x.value && x.value !== cur); if (!o) return null; s.value = o.value; s.dispatchEvent(new Event('change', { bubbles: true })); return s.getAttribute('aria-label') + ': ' + cur + ' → ' + o.value; });
+// the assumptions register lists each room's category; one room is changed (a category change rebuilds the storey
+// height hints, so this edit takes the full recalculation path)
+await app.evaluate(() => document.querySelector('button.bm-outst')?.click()); await app.waitForTimeout(1500);
+await step('edit: one room category (assumptions register)', async () => {
+  const done = await app.evaluate(() => { const s = [...document.querySelectorAll('select[aria-label="Category"]')].find((x) => !x.disabled); if (!s) return null;
+    const cur = s.value, o = [...s.options].find((x) => x.value && x.value !== cur); s.value = o.value; s.dispatchEvent(new Event('change', { bubbles: true })); return cur + ' → ' + o.value; });
   await idle(); return { edit: done };
 });
 await step('undo', async () => { const ok = await press('Undo'); await idle(); return { ok }; });

@@ -114,7 +114,9 @@ self.onmessage = async (ev: MessageEvent) => {
       const p = same ? thermal!.st.project : buildFull(ev.data.coordinated, ev.data.answers, settings, ev.data.name).project;   // read only
       const ExcelJS = (await import('exceljs/dist/exceljs.min.js' as any)).default;
       const { buildWorkbook } = await import('./excel');
-      const buf: ArrayBuffer = await buildWorkbook(ExcelJS, p, { transfer: exportGbxml(p).notes, answers: ev.data.answers }).xlsx.writeBuffer();
+      // ExcelJS gives a byte view (Buffer / Uint8Array), not an ArrayBuffer: its exact bytes are transferred
+      const u8 = new Uint8Array(await buildWorkbook(ExcelJS, p, { transfer: exportGbxml(p).notes, answers: ev.data.answers }).xlsx.writeBuffer());
+      const buf = u8.byteOffset === 0 && u8.byteLength === u8.buffer.byteLength ? u8.buffer : u8.slice().buffer;
       (self as any).postMessage({ id, ok: true, buf }, [buf]);
     } else if (type === 'geometry') {
       // geometric issues, local candidates and their simulated effects; with decisions, the checked proposals
