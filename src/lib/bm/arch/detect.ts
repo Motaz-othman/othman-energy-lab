@@ -333,9 +333,9 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     const onWall = (p: P2) => [...wg.near([p[0] - 0.006, p[1] - 0.006, p[0] + 0.006, p[1] + 0.006])].some((i) => segDist(p, near[i].a, near[i].b) < 0.006);
     const wallFrac = (r: P2[]) => { let w = 0, t = 0; for (let k = 0; k < r.length; k++) { const a = r[k], b = r[(k + 1) % r.length], L = G.dist(a, b); t += L; if (onWall([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2])) w += L; } return t ? w / t : 0; };
     const faces = smallFaces(short.length ? [...near, ...frames] : [], 1.0).filter((r) => wallFrac(r) >= 0.75);
-    // a column is compact: a long thin face (over 5 : 1, e.g. a wall stub beside a door closed by its end lines) is not one
-    const slender = (r: P2[]) => { const a = Math.abs(G.signedArea(r)), w = (2 * a) / G.perimeter(r), l = G.perimeter(r) / 2 - w; return l > 5 * w; };
-    for (const face of faces) if (!named.some((t) => G.pointInRing(t.at, face)) && !slender(face)) lineCols.push(face);
+    // every such face is solid, long thin ones included: a wall stub or a jamb piece drawn as a closed outline closes the
+    // opening beside it (excluding slender faces left wide openings unclosed: Duplex living room lost, Clinic rooms worse)
+    for (const face of faces) if (!named.some((t) => G.pointInRing(t.at, face))) lineCols.push(face);
   }
   // corner closure for line walls: extend a quad end by its thickness only where the extension meets another wall
   const solidsSoFar = () => bodies.map((b) => ({ ring: b.ring, box: bbox(b.ring) }));
