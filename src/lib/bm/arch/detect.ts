@@ -407,6 +407,13 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     const along = doorSegs.filter((s) => inQ(s.a) && inQ(s.b) && Math.abs(G.dot(G.unit(G.sub(s.b, s.a)), axis)) > 0.95);
     const alongLen = along.reduce((m, s) => m + G.dist(s.a, s.b), 0);
     if (alongLen >= 0.6 * g) return { type: 'door', symbols: along.slice(0, 4).map((s) => s.ref), basis: 'sliding door leaves' };
+    // folding leaves: door-layer lines zigzagging beside the opening (within half a leaf of its line) whose spans along it
+    // cover most of the width
+    { const d = G.sub(m1, m0), L = G.len(d) || 1, lat = Math.min(0.6, 0.5 * g), iv: [number, number][] = [];
+      for (const s of doorSegs) { const ta = G.dot(G.sub(s.a, m0), d) / L, tb = G.dot(G.sub(s.b, m0), d) / L, la = Math.abs(G.cross(d, G.sub(s.a, m0))) / L, lb = Math.abs(G.cross(d, G.sub(s.b, m0))) / L;
+        if (la <= lat && lb <= lat && Math.min(ta, tb) >= -0.05 && Math.max(ta, tb) <= L + 0.05) iv.push([Math.max(0, Math.min(ta, tb)), Math.min(L, Math.max(ta, tb))]); }
+      iv.sort((p, q) => p[0] - q[0]); let cov = 0, e = -Infinity; for (const [x, y] of iv) { if (y > e) { cov += y - Math.max(x, e); e = y; } }
+      if (g > 1.2 && cov >= 0.6 * L) return { type: 'door', symbols: [], basis: 'folding door leaves' }; }
     // jamb marks (short door-layer lines across the wall at both jambs): a cased opening the architect drew deliberately
     const tick = (j1: P2, j2: P2) => doorSegs.some((s) => G.dist(s.a, s.b) <= 1.5 * Math.max(G.dist(j1, j2), 0.05) && segDist(j1, s.a, s.b) + segDist(j2, s.a, s.b) <= 0.04 + Math.max(G.dist(j1, j2), 0.05) * 0.2 || segDist([(j1[0] + j2[0]) / 2, (j1[1] + j2[1]) / 2], s.a, s.b) <= 0.02 && G.dist(s.a, s.b) <= 1.5 * G.dist(j1, j2));
     if (tick(jambs[0], jambs[1]) && tick(jambs[2], jambs[3])) return { type: 'opening', symbols: [], basis: 'cased opening (jamb marks)' };
@@ -475,26 +482,37 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
   // one within 0.2 m, nothing solid lies between, and no closure covers it already.
   const bodyAt = (p: P2, tol: number, skip = -1) => { for (const j of bgrid.near([p[0] - tol, p[1] - tol, p[0] + tol, p[1] + tol])) if (j !== skip && bodies[j].kind !== 'closure' && inOrOn(p, bodies[j].ring, tol)) return j; return -1; };
   const closedAt = (p: P2) => closures.some((q) => inOrOn(p, q, 0.03));
-  for (const a of doorArcs) {
-    const sweep = a.a1 - a.a0; if (a.r < 0.4 || a.r > 1.6 || sweep < (60 * Math.PI) / 180 || sweep > (100 * Math.PI) / 180) continue;
-    const hb = bodyAt(a.c, 0.15); if (hb < 0) continue;
-    const leaves: { u: P2; e: P2; fb: number }[] = [];
-    for (const ang of [a.a0, a.a1]) {
-      const u: P2 = [Math.cos(ang), Math.sin(ang)], e = G.add(a.c, G.mul(u, a.r));
-      let fb = -1; for (let t = 0; t <= 0.2 && fb < 0; t += 0.01) fb = bodyAt(G.add(e, G.mul(u, t)), 0.005, hb);
-      if (fb >= 0) leaves.push({ u, e, fb });
-    }
-    if (leaves.length !== 1) continue;   // both or neither radius ends on a jamb: not a doorway the swing can tell
-    const { u, e, fb } = leaves[0], mid = G.add(a.c, G.mul(u, a.r / 2));
-    if (closedAt(mid) || bodyAt(mid, 0.005) >= 0) continue;
-    let t0 = 0; while (t0 < 0.15 && !inOrOn(G.sub(a.c, G.mul(u, t0)), bodies[hb].ring, 0.002)) t0 += 0.01;
-    let t1 = 0; while (t1 < 0.2 && !inOrOn(G.add(e, G.mul(u, t1)), bodies[fb].ring, 0.002)) t1 += 0.01;
-    const p0 = G.sub(a.c, G.mul(u, t0 + 0.02)), p1 = G.add(e, G.mul(u, t1 + 0.02)), n: P2 = [-u[1] * 0.025, u[0] * 0.025];
+  const swings = doorArcs.filter((a) => a.r >= 0.4 && a.r <= 1.6 && a.a1 - a.a0 >= (60 * Math.PI) / 180 && a.a1 - a.a0 <= (100 * Math.PI) / 180)
+    .map((a) => ({ a, hb: bodyAt(a.c, 0.15), rad: [a.a0, a.a1].map((ang) => { const u: P2 = [Math.cos(ang), Math.sin(ang)]; return { u, e: G.add(a.c, G.mul(u, a.r)) }; }) }))
+    .filter((w) => w.hb >= 0);
+  // a strip along the closed leaf line from body hb (behind p) to body fb (beyond q)
+  const leafClosure = (p: P2, q: P2, hb: number, fb: number, ref: string[], width: number) => {
+    const u = G.unit(G.sub(q, p)), mid: P2 = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+    if (closedAt(mid) || bodyAt(mid, 0.005) >= 0) return;
+    let t0 = 0; while (t0 < 0.15 && !inOrOn(G.sub(p, G.mul(u, t0)), bodies[hb].ring, 0.002)) t0 += 0.01;
+    let t1 = 0; while (t1 < 0.2 && !inOrOn(G.add(q, G.mul(u, t1)), bodies[fb].ring, 0.002)) t1 += 0.01;
+    const p0 = G.sub(p, G.mul(u, t0 + 0.02)), p1 = G.add(q, G.mul(u, t1 + 0.02)), n: P2 = [-u[1] * 0.025, u[0] * 0.025];
     const quad: P2[] = [G.add(p0, n), G.add(p1, n), G.sub(p1, n), G.sub(p0, n)];
-    if (blocked(quad, [hb, fb])) continue;
-    openings.push({ id: 'G' + ++oid, type: 'door', symbols: [a.ref], basis: 'door swing (closed leaf)', a: a.c, b: e, width: a.r, thickness: 0.05, closed: true });
+    if (blocked(quad, [hb, fb])) return;
+    openings.push({ id: 'G' + ++oid, type: 'door', symbols: ref, basis: ref.length > 1 ? 'door swings (closed leaves, double door)' : 'door swing (closed leaf)', a: p, b: q, width, thickness: 0.05, closed: true });
     closures.push(quad); closureOf.push(openings.length - 1);
-  }
+  };
+  const paired = new Set<number>();
+  // double doors: two leaves whose closed positions meet end to end, each hinged on a wall or column
+  swings.forEach((w, i) => swings.forEach((v, j) => {
+    if (j <= i || paired.has(i) || paired.has(j) || Math.abs(w.a.r - v.a.r) > 0.2 * Math.max(w.a.r, v.a.r)) return;
+    for (const x of w.rad) for (const y of v.rad) if (!paired.has(i) && G.dist(x.e, y.e) <= 0.1 && G.dot(x.u, y.u) < -0.98 && w.hb !== v.hb) {
+      paired.add(i); paired.add(j); leafClosure(w.a.c, v.a.c, w.hb, v.hb, [w.a.ref, v.a.ref], w.a.r + v.a.r);
+    }
+  }));
+  // single leaves: the closed leaf ends on another wall or column within 0.2 m
+  swings.forEach((w, i) => {
+    if (paired.has(i)) return;
+    const leaves: { u: P2; e: P2; fb: number }[] = [];
+    for (const { u, e } of w.rad) { let fb = -1; for (let t = 0; t <= 0.2 && fb < 0; t += 0.01) fb = bodyAt(G.add(e, G.mul(u, t)), 0.005, w.hb); if (fb >= 0) leaves.push({ u, e, fb }); }
+    if (leaves.length !== 1) return;   // both or neither radius ends on a jamb: not a doorway the swing can tell
+    leafClosure(w.a.c, leaves[0].e, w.hb, leaves[0].fb, [w.a.ref], w.a.r);
+  });
   const NAME_LAYER = /(iden|room|name|area|rm-?name|space)/i;
   const nameLayerExists = P.texts.some((t) => NAME_LAYER.test(t.layer) && !/dim/i.test(t.layer));
   const labelText = P.texts.filter((t) => t.text && !/dim/i.test(t.layer) && role(t.layer) !== 'furniture');
@@ -511,6 +529,40 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
   // 5 rooms. First with every gap closed; a wide gap without a symbol between two rooms is an open-plan link (unless both
   // rooms carry their own name) and is
   // opened again; in an external wall it stays closed as an opening (overhead door, missing window …).
+  // (before the rooms are first formed, so a door hung across a corridor does not leave a leak that makes a wide gap look
+  // like a link between two named rooms)
+  // doors hung across a corridor between two continuous walls (fire and smoke doors): no wall ends to pair, so the
+  // opening search above misses them. The closed leaf runs from the hinge towards the swing end that has no leaf panel
+  // drawn; it is carried to the wall it meets (up to 2.2 leaf widths: a double door), only from a hinge on a wall.
+  {
+    const solidNear = (p: P2, tol: number) => [...bgrid.near([p[0] - tol, p[1] - tol, p[0] + tol, p[1] + tol])].some((j) => bodies[j].kind !== 'closure' && inOrOn(p, bodies[j].ring, tol));
+    const band = (a: P2, b: P2, t = 0.03): P2[] => { const dd = G.unit(G.sub(b, a)), n: P2 = [-dd[1] * t, dd[0] * t]; return [G.add(a, n), G.add(b, n), G.sub(b, n), G.sub(a, n)]; };
+    let did = 0;
+    for (const arc of doorArcs) {
+      const sweep = arc.a1 - arc.a0; if (arc.r < 0.3 || arc.r > 1.6 || sweep < 1.2 || sweep > 1.95) continue;
+      const H = arc.c, E = [arc.a0, arc.a1].map((t) => [H[0] + arc.r * Math.cos(t), H[1] + arc.r * Math.sin(t)] as P2);
+      const leaf = (e: P2) => { const u = G.unit(G.sub(e, H)); return doorSegs.some((s) => { const v = G.unit(G.sub(s.b, s.a)); if (Math.abs(G.cross(u, v)) > 0.1) return false;
+        const ta = G.dot(G.sub(s.a, H), u), tb = G.dot(G.sub(s.b, H), u); const off = Math.abs(G.cross(u, G.sub(s.a, H)));
+        return off <= 0.08 && Math.abs(tb - ta) >= 0.6 * arc.r && Math.min(ta, tb) > -0.1 && Math.max(ta, tb) < arc.r + 0.1; }); };
+      // the face the hinge sits on: the closed leaf leaves it square, the open leaf runs along it
+      let face: P2 | null = null, fd = 0.25;
+      for (const j of bgrid.near([H[0] - 0.25, H[1] - 0.25, H[0] + 0.25, H[1] + 0.25])) { if (bodies[j].kind === 'closure') continue; const rg = bodies[j].ring;
+        for (let k = 0; k < rg.length; k++) { const p0 = rg[k], p1 = rg[(k + 1) % rg.length]; if (G.dist(p0, p1) < 0.03) continue; const dd = segDist(H, p0, p1); if (dd < fd) { fd = dd; face = G.unit(G.sub(p1, p0)); } } }
+      if (!face) continue;
+      const c0 = Math.abs(G.dot(G.unit(G.sub(E[0], H)), face)), c1 = Math.abs(G.dot(G.unit(G.sub(E[1], H)), face));
+      let closedEnd: P2;
+      if (c0 < 0.3 && c1 > 0.9) closedEnd = E[0]; else if (c1 < 0.3 && c0 > 0.9) closedEnd = E[1];
+      else { const l0 = leaf(E[0]), l1 = leaf(E[1]); if (l0 === l1) continue; closedEnd = l0 ? E[1] : E[0]; }
+      const u = G.unit(G.sub(closedEnd, H));
+      // a door already in a wall opening found above is closed there
+      const mid = G.add(H, G.mul(u, arc.r * 0.5));
+      if (closures.some((q) => inOrOn(mid, q, 0.15) || inOrOn(H, q, 0.05))) continue;
+      let hit = -1; for (let t = 0.5 * arc.r; t <= 2.2 * arc.r; t += 0.01) if (solidNear(G.add(H, G.mul(u, t)), 0.005)) { hit = t; break; }
+      if (hit < 0) continue;
+      let back = 0; for (let t = 0; t <= 0.25; t += 0.01) if (solidNear(G.sub(H, G.mul(u, t)), 0.005)) { back = t; break; }
+      bodies.push({ id: 'DX' + ++did, kind: 'closure', ring: band(G.sub(H, G.mul(u, back + 0.01)), G.add(H, G.mul(u, hit + 0.01))), layer: '(door across)', refs: [arc.ref] });
+    }
+  }
   const solid = bodies.map((b) => G.mpFromRings([G.cleanRing(b.ring, 1e-5)]));
   const holesOf = (mp: G.MP) => G.mpRings(mp).flatMap((rs) => rs.slice(1)).filter((h) => Math.abs(G.signedArea(h)) >= 0.3);
   const first = holesOf(G.mpUnion([...solid, ...closures.map((q) => G.mpFromRings([q]))]));
@@ -565,38 +617,6 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
       const end = G.add(p, G.mul(d, best)), mid = G.add(p, G.mul(d, best / 2));
       if (!doorArcs.some((a) => G.dist(a.c, mid) <= best / 2 + 0.15 && a.r >= 0.35 * best && a.r <= 1.15 * best)) continue;
       bodies.push({ id: 'GZ' + ++gid, kind: 'closure', ring: band(p, end), layer: '(door in glazed partition)', refs: [s.ref] });
-    }
-  }
-  // doors hung across a corridor between two continuous walls (fire and smoke doors): no wall ends to pair, so the
-  // opening search above misses them. The closed leaf runs from the hinge towards the swing end that has no leaf panel
-  // drawn; it is carried to the wall it meets (up to 2.2 leaf widths: a double door), only from a hinge on a wall.
-  {
-    const solidNear = (p: P2, tol: number) => [...bgrid.near([p[0] - tol, p[1] - tol, p[0] + tol, p[1] + tol])].some((j) => bodies[j].kind !== 'closure' && inOrOn(p, bodies[j].ring, tol));
-    const band = (a: P2, b: P2, t = 0.03): P2[] => { const dd = G.unit(G.sub(b, a)), n: P2 = [-dd[1] * t, dd[0] * t]; return [G.add(a, n), G.add(b, n), G.sub(b, n), G.sub(a, n)]; };
-    let did = 0;
-    for (const arc of doorArcs) {
-      const sweep = arc.a1 - arc.a0; if (arc.r < 0.3 || arc.r > 1.6 || sweep < 1.2 || sweep > 1.95) continue;
-      const H = arc.c, E = [arc.a0, arc.a1].map((t) => [H[0] + arc.r * Math.cos(t), H[1] + arc.r * Math.sin(t)] as P2);
-      const leaf = (e: P2) => { const u = G.unit(G.sub(e, H)); return doorSegs.some((s) => { const v = G.unit(G.sub(s.b, s.a)); if (Math.abs(G.cross(u, v)) > 0.1) return false;
-        const ta = G.dot(G.sub(s.a, H), u), tb = G.dot(G.sub(s.b, H), u); const off = Math.abs(G.cross(u, G.sub(s.a, H)));
-        return off <= 0.08 && Math.abs(tb - ta) >= 0.6 * arc.r && Math.min(ta, tb) > -0.1 && Math.max(ta, tb) < arc.r + 0.1; }); };
-      // the face the hinge sits on: the closed leaf leaves it square, the open leaf runs along it
-      let face: P2 | null = null, fd = 0.25;
-      for (const j of bgrid.near([H[0] - 0.25, H[1] - 0.25, H[0] + 0.25, H[1] + 0.25])) { if (bodies[j].kind === 'closure') continue; const rg = bodies[j].ring;
-        for (let k = 0; k < rg.length; k++) { const p0 = rg[k], p1 = rg[(k + 1) % rg.length]; if (G.dist(p0, p1) < 0.03) continue; const dd = segDist(H, p0, p1); if (dd < fd) { fd = dd; face = G.unit(G.sub(p1, p0)); } } }
-      if (!face) continue;
-      const c0 = Math.abs(G.dot(G.unit(G.sub(E[0], H)), face)), c1 = Math.abs(G.dot(G.unit(G.sub(E[1], H)), face));
-      let closedEnd: P2;
-      if (c0 < 0.3 && c1 > 0.9) closedEnd = E[0]; else if (c1 < 0.3 && c0 > 0.9) closedEnd = E[1];
-      else { const l0 = leaf(E[0]), l1 = leaf(E[1]); if (l0 === l1) continue; closedEnd = l0 ? E[1] : E[0]; }
-      const u = G.unit(G.sub(closedEnd, H));
-      // a door already in a wall opening found above is closed there
-      const mid = G.add(H, G.mul(u, arc.r * 0.5));
-      if (closures.some((q) => inOrOn(mid, q, 0.15) || inOrOn(H, q, 0.05))) continue;
-      let hit = -1; for (let t = 0.5 * arc.r; t <= 2.2 * arc.r; t += 0.01) if (solidNear(G.add(H, G.mul(u, t)), 0.005)) { hit = t; break; }
-      if (hit < 0) continue;
-      let back = 0; for (let t = 0; t <= 0.25; t += 0.01) if (solidNear(G.sub(H, G.mul(u, t)), 0.005)) { back = t; break; }
-      bodies.push({ id: 'DX' + ++did, kind: 'closure', ring: band(G.sub(H, G.mul(u, back + 0.01)), G.add(H, G.mul(u, hit + 0.01))), layer: '(door across)', refs: [arc.ref] });
     }
   }
   const union = G.mpUnion(bodies.map((b) => G.mpFromRings([G.cleanRing(b.ring, 1e-5)])));
