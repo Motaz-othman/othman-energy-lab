@@ -52,7 +52,7 @@ describe('review queue', () => {
       { item: 'I1', option: 'keep', confidence: 1, reason: 'duplicate ignored' },
       { item: 'I2', option: 'merge:' + r1, confidence: 0.95, reason: 'alcove of the office' },
     ], rv, sp as any);
-    expect(plan.auto).toEqual([{ room: 'S3', change: { category: 'storage' }, reason: 'store', confidence: 0.9 }]);
+    expect(plan.auto).toEqual([{ room: 'S3', change: { category: 'storage' }, reason: 'store', confidence: 0.9, skill: expect.any(String) }]);
     expect(plan.merges[0].rooms).toEqual(['a.dxf|ES2', 'a.dxf|ES1']);
     const unsure = planDecisions([{ item: 'I1', option: 'category', category: 'storage', confidence: 0.5, reason: '?' }, { item: 'I2', option: 'keep', confidence: 0.2, reason: '?', needsView: true }], rv, sp as any);
     expect(unsure.ask.length).toBe(1); expect(unsure.views).toEqual(['I2']); expect(unsure.auto.length).toBe(0);
