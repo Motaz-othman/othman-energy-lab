@@ -80,7 +80,7 @@ describe('verifier agent', () => {
     const r = await runAgent(inp(), a, new MemoryLedger());
     expect(r.ok).toBe(true); expect(a.n).toBe(1);
     expect(r.decisions!.map((d) => d.item + ':' + d.option)).toEqual(['I1:category', 'I2:name']);
-    expect(r.rejected.map((x) => x.why)).toEqual(['I2: option not offered', 'I1: category', 'I7: unknown item']);
+    expect(r.rejected.map((x) => x.why)).toEqual(['I2: option not offered', 'I1: item already decided', 'I7: unknown item']);
   });
   it('guests cannot run verification', async () => {
     const a = script();

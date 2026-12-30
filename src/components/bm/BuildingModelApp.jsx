@@ -134,6 +134,9 @@ export default function BuildingModelApp() {
     setBusy('Reading drawings…'); setStopping(false);
     try {
       const c = await importFiles(filesToUse);
+      // an unsaved project gets its own identity (kept in the project file), so its AI decisions are never shared
+      if (!c.uid) c.uid = 'local-' + (globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2));
+      runSeq.current++;
       setRaw(c);
       if (!c.rooms.length) {
         say({ role: 'checker', text: interpretation(c, null), errors: c.errors });
@@ -150,7 +153,8 @@ export default function BuildingModelApp() {
       if (note.trim() && !(ai.enabled && ai.consent)) say({ role: 'checker', text: 'Your instructions are kept with the project. AI interpretation is off, so they were not applied automatically.' });
       setPhase('workspace'); setCloudRow(null);
       if (note.trim() && ai.enabled && ai.consent) await askAi(note.trim(), 'assistant', c, r.project);
-      verifyAi(r.project, a);
+      // the current import and identity are passed explicitly: the handler must not read an earlier render's drawing
+      void verifyAi(r.project, a, c, projectIdOf(c, null)).catch((e) => say({ role: 'checker', text: 'Background AI check failed: ' + (e?.message || 'error') + '. The model is unchanged.' }));
     } catch (err) { say({ role: 'checker', text: err.message, error: true }); }
     setBusy('');
   }
@@ -161,6 +165,7 @@ export default function BuildingModelApp() {
     setPhase('reading'); say({ role: 'user', text: '', files: [name] }); setBusy('Opening project…');
     try {
       const f = parseProject(text);
+      runSeq.current++;
       bufs.current = []; setRaw(f.coordinated); setAnswers(f.answers); setSettings(f.settings); setScales(f.scales || {});
       const r = await rebuild(f.coordinated, f.answers, f.settings);
       say({ role: 'checker', text: `Project opened (saved ${new Date(f.savedAt).toLocaleString()}): ${plural(r.project.building.spaces.length, 'room')} from ${f.sources.map((x) => x.file).join(', ') || 'no source list'}. The original drawings are not part of the project file; schedules, edits and exports work without them.${extra ? ' Only the project file was opened; to add drawings, start a new import.' : ''}` });
@@ -195,12 +200,17 @@ export default function BuildingModelApp() {
   }
   // background verification (signed in, AI allowed): the preliminary model is already shown; the agent checks the rooms
   // code was unsure about (unclassified names, untagged spaces) from room facts only, in batches, while the engineer works
-  async function verifyAi(p, a) {
-    if (!(ai.enabled && ai.consent && user?.token) || !p) return;
-    const r = await runVerification(p, a, { projectId: cloudRow?.id || 'local', revision: revisionOf(p), send: aiSend, raw, cache: decisionCache() });
+  const runSeq = useRef(0);
+  const projectIdOf = (c, row) => row?.id || c?.uid || 'local';
+  async function verifyAi(p, a, currentRaw, projectId, startAt = 0) {
+    if (!(ai.enabled && ai.consent && user?.token) || !p || !currentRaw) return;
+    const seq = runSeq.current, revision = revisionOf(p);
+    const r = await runVerification(p, a, { projectId, revision, send: aiSend, raw: currentRaw, cache: decisionCache(projectId), startAt });
+    // a run started for an earlier drawing, project or account is discarded
+    if (seq !== runSeq.current) return;
     if (!r.review.items.length) return;
     loadAi();
-    verifyRun.current = { review: r.review, revision: revisionOf(p) };
+    verifyRun.current = { review: r.review, revision, raw: currentRaw, projectId, next: r.next, answers: a, project: p };
     setVerify({ plan: planDecisions(r.decisions, r.review, new Map(p.building.spaces.map((x) => [x.id, x]))), revision: revisionOf(p), usd: r.report.usd, failed: r.report.failed || '', count: r.review.items.length, report: r.report });
   }
   // one verification request (the orchestrator decides what goes in it); the answer is normalised for the run report
@@ -210,12 +220,21 @@ export default function BuildingModelApp() {
     return { ok: res.ok, status: res.status, decisions: d.decisions, usd: d.usd, rejected: d.rejected?.length || 0, trace: d.trace, error: d.error };
   }
   const verifyRun = useRef(null), dcache = useRef(null);
-  const decisionCache = () => (dcache.current ||= storageCache(typeof window !== 'undefined' ? window.localStorage : null));
+  // decisions are cached per signed-in owner and project; switching either opens another store
+  const decisionCache = (projectId) => { const scope = 'u:' + (user?.id || user?.email || 'anon') + '|p:' + projectId; if (dcache.current?.scope !== scope) dcache.current = { scope, cache: storageCache(typeof window !== 'undefined' ? window.localStorage : null, scope) }; return dcache.current.cache; };
+  useEffect(() => { dcache.current = null; verifyRun.current = null; runSeq.current++; }, [user?.id, user?.email]);
   // the engineer allowed a look at the drawing for the rooms AI could not decide: extracts are drawn here and sent once
+  // deferred rooms: the next run continues the same queue where the last one stopped, if the model is unchanged
+  async function resumeAi(m) {
+    setMsgs((l) => l.map((x) => (x.id === m.id ? { ...x, resume: false } : x)));
+    const run = verifyRun.current;
+    if (!run || run.next === undefined || !project || revisionOf(project) !== run.revision) { say({ role: 'checker', text: 'The model has changed since; the AI check starts again from the beginning.' }); if (project) void verifyAi(project, answers, raw, projectIdOf(raw, cloudRow)); return; }
+    await verifyAi(project, answers, raw, run.projectId, run.next);
+  }
   async function lookAi(m) {
     const run = verifyRun.current; if (!run || !project || revisionOf(project) !== run.revision) { setMsgs((l) => l.map((x) => (x.id === m.id ? { ...x, views: undefined, text: x.text + ' The model has changed since; run the check again.' } : x))); return; }
     setMsgs((l) => l.map((x) => (x.id === m.id ? { ...x, views: undefined } : x)));
-    const r = await runExtracts(run.review, m.views, { projectId: cloudRow?.id || 'local', revision: run.revision, send: aiSend, extract: async (id) => { const svg = extractSvg(project, id); return svg ? { mediaType: 'image/png', data: await svgToPng(svg) } : null; } });
+    const r = await runExtracts(run.review, m.views, { projectId: run.projectId, revision: run.revision, send: aiSend, extract: async (id) => { const svg = extractSvg(project, id); return svg ? { mediaType: 'image/png', data: await svgToPng(svg) } : null; } });
     loadAi();
     setVerify({ plan: planDecisions(r.decisions, run.review, new Map(project.building.spaces.map((x) => [x.id, x]))), revision: run.revision, usd: r.report.usd, failed: r.report.failed || '', count: m.views.length, report: r.report, looked: true });
   }
@@ -325,7 +344,9 @@ export default function BuildingModelApp() {
       ...merges.map((x, i) => ({ id: 'vm' + i, merge: i, kind: 'merge', targets: [project.building.spaces.find((s) => s.source.file + '|' + s.source.entity === x.rooms[0])?.id].filter(Boolean), evidence: [], reason: x.reason, change: { 'merge with': (() => { const o = project.building.spaces.find((s) => s.source.file + '|' + s.source.entity === x.rooms[1]); return o ? [o.number, o.name].filter(Boolean).join(' ') : 'neighbour'; })() } })),
     ].filter((x) => x.targets.length && Object.keys(x.change).length);
     if (props.length) say({ role: 'ai', text: `AI suggests ${props.length} more change${props.length > 1 ? 's' : ''} it was not sure enough to apply${auto.length ? '' : cost}. Tick the ones to apply.`, tip: auto.length ? undefined : line?.tip, proposals: props, verify: v.plan });
-    else if (!auto.length) say({ role: 'checker', text: `${line ? line.text : `AI checked ${v.count} rooms`}${cost}: no change needed.`, tip: line?.tip });
+    // "no change needed" only when every queued room was actually decided; otherwise the open rooms are stated
+    else if (!auto.length) { const S = v.report?.states, all = S && S.verified + S.cached === v.report.items && !v.report.deferred; say({ role: 'checker', text: `${line ? line.text : `AI checked ${v.count} rooms`}${cost}${all ? ': no change needed' : ''}.`, tip: line?.tip }); }
+    if (v.report?.deferred && verifyRun.current?.next !== undefined) say({ role: 'checker', text: `${v.report.deferred} more room${v.report.deferred > 1 ? 's wait' : ' waits'} for the next AI check (per-run limit).`, resume: true });
     // rooms the agent could only decide from the drawing: a picture is sent only if the engineer allows it here
     if (v.plan.views?.length && !v.looked) say({ role: 'ai', text: `AI could not decide ${v.plan.views.length} room${v.plan.views.length > 1 ? 's' : ''} from the room data.`, views: v.plan.views });
   })(); }, [verify, busy, proposal, project]);
@@ -381,7 +402,7 @@ export default function BuildingModelApp() {
   }} files={files} setFiles={setFiles} note={note} setNote={setNote} onSubmit={submit} ai={ai} setAi={setAi} user={user}
     account={user ? <CloudProjects user={user} onOpen={(t, row) => openProjectText(t, row.name + PROJECT_EXT, false, row)} busy={busy} say={say} /> : <SignIn />} /></>;
   const chat = (
-    <Chat msgs={msgs} busy={busy} rooms={project ? new Map(project.building.spaces.map((x) => [x.id, x])) : new Map()} onApply={applyAi} onUndo={undoAi} onLook={lookAi} stopping={stopping} onStop={busy.startsWith('Reading drawing') ? () => { if (stopping) call.stopNow(); else { setStopping(true); call.cancel(); } } : null}>
+    <Chat msgs={msgs} busy={busy} rooms={project ? new Map(project.building.spaces.map((x) => [x.id, x])) : new Map()} onApply={applyAi} onUndo={undoAi} onLook={lookAi} onResume={resumeAi} stopping={stopping} onStop={busy.startsWith('Reading drawing') ? () => { if (stopping) call.stopNow(); else { setStopping(true); call.cancel(); } } : null}>
       {phase === 'workspace' && project && <OpenItems questions={questions} edit={edit} setUnits={setUnits} disabled={!!busy} onReview={() => setNav({ t: Date.now(), tab: 'assumptions' })} />}
     </Chat>
   );
@@ -460,7 +481,7 @@ function Upload({ pref,setPref,sample,files, setFiles, note, setNote, onSubmit, 
 }
 
 // ---------------- assistant panel ----------------
-function Chat({ msgs, busy, onStop, stopping, children, rooms, onApply, onUndo, onLook }) {
+function Chat({ msgs, busy, onStop, stopping, children, rooms, onApply, onUndo, onLook, onResume }) {
   const end = useRef(null);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs, busy]);
   return (
@@ -471,6 +492,7 @@ function Chat({ msgs, busy, onStop, stopping, children, rooms, onApply, onUndo, 
           {m.files && <ul className="bm-chips small">{m.files.map((f) => <li key={f}>{f}</li>)}</ul>}
           {m.text && <p>{m.text}{m.tip && <> <Tip text={m.tip} /></>}</p>}
           {m.views?.length > 0 && onLook && <p className="bm-prop-done"><button type="button" className="bm-link" disabled={!!busy} onClick={() => onLook(m)}>Let AI look at the drawing for {m.views.length === 1 ? 'this room' : `these ${m.views.length} rooms`}</button> <Tip text="Sends a picture of the drawing around each room (linework and texts within a few metres, no file, no position in the building) to the AI provider once. Nothing is sent unless you press this." /></p>}
+          {m.resume && onResume && <p className="bm-prop-done"><button type="button" className="bm-link" disabled={!!busy} onClick={() => onResume(m)}>Check the next rooms</button></p>}
           {m.errors?.length > 0 && <ul className="bm-errs">{m.errors.map((e, i) => <li key={i}>{e}</li>)}</ul>}
           {m.proposals && <Proposals m={m} rooms={rooms} onApply={onApply} onUndo={onUndo} disabled={!!busy} />}
           {m.rejected > 0 && <p className="bm-prop-done">{m.rejected} suggestion(s) failed the code checks and were dropped.</p>}

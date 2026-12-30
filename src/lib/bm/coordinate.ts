@@ -29,7 +29,7 @@ export const floorName = (o: number, fallback: string) =>
 
 // alignments: storeys moved onto a shared origin by matching their cores (the engineer can keep them as drawn)
 export interface Alignment { floorKeys: string[]; dx: number; dy: number; n: number; anchor: string }
-export interface Coordinated extends RawImport { notes: string[]; createdAt?: string; alignments?: Alignment[] }
+export interface Coordinated extends RawImport { notes: string[]; createdAt?: string; alignments?: Alignment[]; uid?: string }   // uid: identity of an unsaved project (AI decision scope)
 
 export function coordinate(parts: (RawImport & { conditions?: Record<string, Conditioning> })[]): Coordinated {
   const out: Coordinated = { createdAt: new Date().toISOString(), floors: [], rooms: [], openings: [], levelMarks: [], findings: [], drawing: [], sources: [], notes: [] };

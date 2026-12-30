@@ -5,6 +5,7 @@ import type { Answers } from '../build';
 import type { Project, RawImport, Space } from '../types';
 import { validateProposal, type Proposal, type RevisionView, type Role } from './controller';
 import { LIMITS } from './limits';
+import { modelRevision } from './verify/fingerprint';
 
 // what the engineer is looking at (selected floor, room, surface) and the last turns of the conversation: text only, no geometry
 export interface AiFocus { floor?: string; room?: string; surface?: string }
@@ -13,7 +14,8 @@ export interface AiRequestInput { role: Role; task: string; projectId: string; r
 const roomOf = (s: Space) => ({ id: s.id, number: s.number || '', name: s.name || '', category: s.category, conditioning: s.conditioning, floorArea: +s.floorArea.toFixed(2), clearHeight: +s.clearHeight.toFixed(2) });
 
 function fnv(s: string) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36); }
-export const revisionOf = (p: Project) => 'r' + fnv(p.building.spaces.map((s) => [s.id, s.number, s.name, s.category, s.conditioning, s.clearHeight.toFixed(2)].join('|')).join('\n'));
+// the whole-model revision (geometry, boundaries, adjacencies, openings and values): a reply for another revision is stale
+export const revisionOf = (p: Project) => modelRevision(p);
 
 // label texts inside detected rooms, by room: the recognition agent's evidence. Ids are short and opaque.
 function labelEntities(raw: RawImport, project: Project) {

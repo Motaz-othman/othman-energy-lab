@@ -64,7 +64,7 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
   const items = new Map<string, { kind: string; options: string[] }>();
   if (role === 'verifier') for (const it of (Array.isArray(b.items) ? b.items : []).slice(0, LIMITS.items)) if (idOk(it?.id) && Array.isArray(it.options)) items.set(it.id, { kind: str(it.kind, 12), options: it.options.slice(0, 12).map((o: unknown) => str(o, 20)) });
   const skill = role === 'verifier' && isSkill(b.skill) ? b.skill : null, level = role === 'verifier' && [0, 1, 2].includes(b.level) ? b.level : 0;
-  const images = role === 'verifier' && Array.isArray(b.images) ? b.images.slice(0, LIMITS.images).filter((im: any) => (im?.mediaType === 'image/png' || im?.mediaType === 'image/jpeg') && typeof im.data === 'string' && im.data.length <= LIMITS.imageChars && /^[A-Za-z0-9+/=]+$/.test(im.data)).map((im: any) => ({ mediaType: im.mediaType, data: im.data })) : [];
+  const images = role === 'verifier' && Array.isArray(b.images) ? b.images.slice(0, LIMITS.images).filter((im: any) => (im?.mediaType === 'image/png' || im?.mediaType === 'image/jpeg') && typeof im.data === 'string' && im.data.length <= LIMITS.imageChars && /^[A-Za-z0-9+/=]+$/.test(im.data) && (im.item === undefined || (idOk(im.item) && items.has(im.item)))).map((im: any) => ({ ...(im.item ? { item: im.item } : {}), ...(idOk(im.room) ? { room: im.room } : {}), mediaType: im.mediaType, data: im.data })) : [];
   const c = b.context && typeof b.context === 'object' ? b.context : {};
   const context = {
     floor: str(c.floor, 60), room: idOk(c.room) && rooms.has(c.room) ? c.room : '', surface: str(c.surface, 120),
