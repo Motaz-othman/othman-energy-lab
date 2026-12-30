@@ -1,0 +1,85 @@
+// Candidate corrections for one geometric issue (brief section 8). Every candidate is generated locally from drawing
+// geometry (coverage pieces, wall-line divisions, existing rooms): the AI only chooses among their ids, it never
+// supplies coordinates. The unchanged state is always a candidate ('keep').
+import type { P2, Project, RawRoom, RoomLabel } from '../../types';
+import type { Coordinated } from '../../coordinate';
+import type { Answers } from '../../build';
+import { applyEdits, roomKey, type Edit } from '../../arch/edit';
+import { partitionByCuts } from '../../arch/partition';
+import * as G from '../../geom';
+import { digest } from '../verify/fingerprint';
+import type { GeometryIssue } from './issues';
+
+type Body<E> = E extends unknown ? Omit<E, 't' | 'why'> : never;
+export type EditBody = Body<Edit>;
+export interface Change { edits?: EditBody[]; alignment?: Record<string, 'as-drawn' | 'confirmed'> }
+export interface Candidate {
+  id: string; issueId: string; label: string; change: Change;
+  consequential: boolean;     // changes rooms (adds, deletes, divides, moves a storey): needs the engineer's confirmation
+  evidence: string[];         // source references the candidate rests on
+}
+
+export const KEEP = 'keep';
+const cid = (issue: GeometryIssue, change: Change) => 'c' + digest(issue.id + JSON.stringify(change)).slice(0, 8);
+const keep = (issue: GeometryIssue): Candidate => ({ id: KEEP, issueId: issue.id, label: 'keep the model as it is', change: {}, consequential: false, evidence: [] });
+
+// the rooms as currently corrected (the engineer's edits replayed), by source key
+export function liveRooms(c: Coordinated, ans: Answers): Map<string, RawRoom> {
+  return new Map(applyEdits(c.rooms, ans.edits).rooms.map((r) => [roomKey(r), r]));
+}
+
+export function geometryCandidates(issue: GeometryIssue, p: Project, c: Coordinated, ans: Answers): Candidate[] {
+  const out: Candidate[] = [keep(issue)];
+  const add = (label: string, change: Change, evidence: string[] = [], consequential = true) => {
+    const x: Candidate = { id: cid(issue, change), issueId: issue.id, label, change, consequential, evidence };
+    if (!out.some((o) => o.id === x.id)) out.push(x);
+  };
+  const byId = new Map(p.building.spaces.map((s) => [s.id, s]));
+  const keyOf = (id: string) => { const s = byId.get(id); return s ? s.source.file + '|' + s.source.entity : ''; };
+  const label = (id: string) => { const s = byId.get(id); return s ? s.number || s.name || id : id; };
+
+  if (issue.type === 'missing-space' && issue.region && issue.floorId) {
+    // a new room over the uncovered area, carrying the drawing labels found inside it
+    const arch = p.architecture?.find((a) => a.floorKey === issue.floorId);
+    const ring = issue.region.rings[0];
+    const labels: RoomLabel[] = arch ? [...arch.rooms.flatMap((r) => r.labels), ...arch.outside, ...(arch.tags || [])].filter((l) => G.pointInRing(l.at, ring)) : [];
+    const file = p.sources[0]?.file || 'model';
+    const room = `${file}|AI-${issue.id.slice(2, 10)}`;
+    add(`add a room of ${issue.region.area.toFixed(1)} m² over the uncovered area${labels.length ? ` (labels inside: ${[...new Set(labels.map((l) => l.text))].slice(0, 3).join(', ')})` : ''}`,
+      { edits: [{ op: 'add', room, floorKey: issue.floorId, ring, labels }] }, labels.map((l) => l.ref));
+  }
+  if (issue.type === 'duplicate-space') for (const id of issue.spaceIds) add(`delete ${label(id)} (the other room keeps the area)`, { edits: [{ op: 'delete', room: keyOf(id) }] });
+  if (issue.type === 'outside-footprint') for (const id of issue.spaceIds) add(`delete ${label(id)} (drawn outside the building)`, { edits: [{ op: 'delete', room: keyOf(id) }] });
+
+  if (issue.type === 'merged-space') {
+    // divisions along the drawn wall lines, at increasing reach: each distinct set of cuts is one candidate
+    const id = issue.spaceIds[0], r = liveRooms(c, ans).get(keyOf(id));
+    if (r) {
+      const seen = new Map<string, P2>(); for (const l of (r.labels || []).filter((x) => x.kind !== 'size')) { const t = l.text.split('\n')[0].trim(); if (t && !seen.has(t)) seen.set(t, l.at); }
+      const tags = [...seen.values()];
+      if (tags.length >= 2 && tags.length <= 6) for (const maxCut of [6, 9, 12]) {
+        const parts = partitionByCuts([r.ring, ...(r.holes || [])], tags, { maxCut });
+        if (!parts) continue;
+        const cuts: { a: P2; b: P2 }[] = []; for (const pt of parts) for (const k of pt.cuts) if (!cuts.some((x) => G.dist(x.a, k.a) < 1e-6 && G.dist(x.b, k.b) < 1e-6)) cuts.push(k);
+        const edits = splitEdits(roomKey(r), r, cuts); if (!edits) continue;
+        add(`divide ${label(id)} into ${parts.length} rooms along ${cuts.length} wall line${cuts.length > 1 ? 's' : ''} (${parts.map((x) => G.ringsArea(x.rings).toFixed(1)).join(' + ')} m²)`, { edits }, r.labels.map((l) => l.ref));
+      }
+    }
+  }
+  if (issue.type === 'floor-misalignment' && issue.floorId) add('keep this storey as drawn (undo the core alignment)', { alignment: { [issue.floorId]: 'as-drawn' } }, [], true);
+  return out;
+}
+
+// sequential split edits: each cut addresses the piece (key~1 / key~2 …) that contains it after the previous cuts
+function splitEdits(key: string, r: RawRoom, cuts: { a: P2; b: P2 }[]): EditBody[] | null {
+  let rooms: RawRoom[] = [r];
+  const out: EditBody[] = [];
+  for (const k of cuts) {
+    const mid: P2 = [(k.a[0] + k.b[0]) / 2, (k.a[1] + k.b[1]) / 2];
+    const host = rooms.find((x) => G.pointInRings(mid, [x.ring, ...(x.holes || [])])); if (!host) return null;
+    const e: EditBody = { op: 'split', room: roomKey(host), a: k.a, b: k.b };
+    const res = applyEdits(rooms, [{ ...e, t: 0 } as Edit]); if (res.skipped.length) return null;
+    rooms = res.rooms; out.push(e);
+  }
+  return out.length ? out : null;
+}

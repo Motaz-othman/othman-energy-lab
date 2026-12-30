@@ -234,7 +234,7 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
       if (!(minHeight > 0) || !(area > 0)) sp.findings.push(F({ severity: 'error', code: 'invalid-enclosure', message: `Room ${sp.number || r.ref.entity} needs positive area and enclosure height.`, spaceIds: [id] }).id);
       if (stClear === 'conflict') sp.findings.push(F({ severity: 'warning', code: 'height-conflict', message: `Room ${sp.number || r.ref.entity}: clear height ${clear.toFixed(2)} m is inconsistent with the available enclosure ${limit.toFixed(2)} m.`, spaceIds: [id] }).id);
       if (enclosedBy[i] >= 0) sp.findings.push(F({ severity: 'info', code: 'enclosed', message: `Space ${r.ref.entity} lies inside another room boundary; it was cut out of that room's area.`, source: r.ref, resolved: 'auto' }).id);
-      if (r.hint) sp.findings.push(F({ severity: 'warning', code: 'import-note', message: r.hint, source: r.ref }).id);
+      if (r.hint) sp.findings.push(F({ severity: 'warning', code: 'import-note', message: r.hint, source: r.ref, spaceIds: [sp.id] }).id);
       if (r.virtual?.length) virtualOf.set(id, r.virtual);
       spaces.push(sp);
     });
@@ -748,7 +748,7 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
     try { cv = floorCoverage(arch, mine.map((s) => ({ id: s.id, rings: s.rings }))); } catch { cv = null; }
     if (!cv) continue;
     coverage[f.id] = { footprint: cv.footprintArea, rooms: cv.roomArea, walls: cv.wallArea, exclusions: cv.exclusionArea, unexplained: cv.uncoveredArea, unexplainedPct: cv.uncoveredPct,
-      pieces: cv.pieces.map((p) => ({ kind: p.kind, area: p.area, at: p.at, labels: p.labels.map((l) => l.text), why: p.why })), outside: cv.outside, duplicates: cv.duplicates };
+      pieces: cv.pieces.map((p) => ({ kind: p.kind, area: p.area, at: p.at, labels: p.labels.map((l) => l.text), why: p.why, ...(p.kind === 'uncovered' ? { rings: p.rings } : {}) })), outside: cv.outside, duplicates: cv.duplicates };
     const un = cv.pieces.filter((p) => p.kind === 'uncovered');
     if (un.length) F({ severity: 'warning', code: 'unexplained-area', floorKeys: [f.id],
       message: `${f.name}: ${cv.uncoveredArea.toFixed(1)} m² (${cv.uncoveredPct.toFixed(1)}% of the ${cv.footprintArea.toFixed(0)} m² enclosed by the walls) is in no room: ${un.length} area${un.length > 1 ? 's' : ''}, largest ${un[0].area.toFixed(1)} m² (${un[0].why}). A room may be missing; check the plan.` });

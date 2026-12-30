@@ -236,6 +236,6 @@ export interface ArchFloor {
 // floor coverage (independent footprint): where the floor area enclosed by the walls went
 export interface FloorCoverage {
   footprint: number; rooms: number; walls: number; exclusions: number; unexplained: number; unexplainedPct: number;
-  pieces: { kind: 'uncovered' | 'courtyard' | 'shaft' | 'void'; area: number; at: P2; labels: string[]; why: string }[];
+  pieces: { kind: 'uncovered' | 'courtyard' | 'shaft' | 'void'; area: number; at: P2; labels: string[]; why: string; rings?: P2[][] }[];
   outside: { id: string; area: number }[]; duplicates: { a: string; b: string; area: number }[];
 }

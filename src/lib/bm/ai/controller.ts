@@ -314,6 +314,7 @@ function execTool(role: Role, c: ToolCall, view: RevisionView, out: RunResult): 
       for (const d of Array.isArray(i.decisions) ? i.decisions.slice(0, 80) : []) {
         const it = view.items?.get(String(d?.item));
         const why = !it ? 'unknown item' : done.has(String(d.item)) ? 'item already decided' : !it.options.includes(String(d.option)) ? 'option not offered'
+          : it.kind === 'geometry' && (d.category !== undefined || d.name !== undefined || d.conditioning !== undefined) ? 'a geometry decision is a candidate id only'
           : !(typeof d.confidence === 'number' && d.confidence >= 0 && d.confidence <= 1) ? 'confidence'
           : d.category !== undefined && categoryById(String(d.category)).id !== d.category ? 'category'
           : d.conditioning !== undefined && !Object.hasOwn(CONDITIONING_LABEL, d.conditioning) ? 'conditioning'

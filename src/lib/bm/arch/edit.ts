@@ -1,18 +1,20 @@
 // Geometry corrections made on the drawing overlay. Stored as a list (with times) in the answers and replayed on every
 // build, so every quantity of every affected room, surface and the building totals recalculates from the corrected
 // outlines. Rooms are addressed by their source key (file|entity); split pieces get key~1, key~2 …
-import type { P2, RawRoom, RawImport } from '../types';
+import type { P2, RawRoom, RawImport, RoomLabel } from '../types';
 import * as G from '../geom';
 import { nameRoom, roomFindings } from './detect';
 
-export type Edit = { t: number; anchor?: P2; next?: P2 } & (
+// why: where a correction came from (an AI-selected candidate keeps its issue, candidate id, confidence and reason)
+export interface EditOrigin { by: 'ai' | 'engineer'; issue?: string; candidate?: string; reason?: string; confidence?: number; confirmed?: boolean }
+export type Edit = { t: number; anchor?: P2; next?: P2; why?: EditOrigin } & (
   | { op: 'move'; room: string; ring: number; i: number; to: P2 }
   | { op: 'insert'; room: string; ring: number; i: number; at: P2 }   // new vertex after index i
   | { op: 'remove'; room: string; ring: number; i: number }
   | { op: 'split'; room: string; a: P2; b: P2 }
   | { op: 'merge'; rooms: [string, string] }
   | { op: 'delete'; room: string }
-  | { op: 'add'; room: string; floorKey: string; ring: P2[] }   // a room drawn over floor area no room covers (proposed by the geometry check)
+  | { op: 'add'; room: string; floorKey: string; ring: P2[]; labels?: RoomLabel[] }   // a room drawn over floor area no room covers (proposed by the geometry check); labels: drawing labels found in that area
 );
 export const roomKey = (r: { ref: { file: string; entity: string } }) => r.ref.file + '|' + r.ref.entity;
 
@@ -75,7 +77,7 @@ export function applyEdits(input: RawRoom[], edits: Edit[] | undefined, maxWall 
       const over = rooms.filter((r) => r.floorKey === e.floorKey).reduce((t, r) => t + G.mpArea(G.mpIntersect(G.mpFromRings([ring]), G.mpFromRings([r.ring, ...(r.holes || [])]))), 0);
       if (over > 0.05 * a) { fail('the area overlaps rooms already there'); continue; }
       const [file, entity] = [e.room.slice(0, e.room.indexOf('|')), e.room.slice(e.room.indexOf('|') + 1)];
-      rooms.push({ ref: { file, entity }, floorKey: e.floorKey, ring, holes: [], labels: [], hint: 'room added by the engineer over floor area no room covered; set its name and category' });
+      rooms.push({ ref: { file, entity }, floorKey: e.floorKey, ring, holes: [], labels: (e.labels || []).filter((l) => G.pointInRing(l.at, ring)).map((l) => ({ ...l })), hint: 'room added by the engineer over floor area no room covered; set its name and category' });
       applied++;
     } else if (e.op === 'delete') {
       const r = find(e.room); if (!r) { fail('room not found'); continue; }
