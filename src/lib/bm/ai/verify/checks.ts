@@ -69,7 +69,7 @@ export function suspicions(s: Space, cx: Context): Suspicion[] {
 export const suspicionScore = (l: Suspicion[]) => l.reduce((m, x) => Math.max(m, x.weight), 0);
 
 // ---------------- building geometry, independent of classification ----------------
-export interface GeoFinding { code: 'floor-alignment' | 'uncovered' | 'vertical-continuity' | 'adjacency-reciprocity' | 'exterior-faces-room' | 'roof-covered'; severity: 'warning' | 'info'; floor?: string; spaceIds?: string[]; value?: number; text: string }
+export interface GeoFinding { code: 'floor-alignment' | 'uncovered' | 'vertical-continuity' | 'adjacency-reciprocity' | 'exterior-faces-room' | 'roof-covered'; severity: 'warning' | 'info'; floor?: string; floorId?: string; ring?: [number, number][]; spaceIds?: string[]; value?: number; text: string }
 export interface GeoReport { findings: GeoFinding[]; stats: { floors: number; alignedPairs: number; pairs: number; uncoveredM2: number; verticalGroups: number; verticalContinuous: number; interiorSurfaces: number; reciprocal: number; exteriorWalls: number; exteriorFacingRoom: number } }
 
 const outline = (sp: Space[]) => G.mpUnion(sp.map((s) => G.mpFromRings(s.rings)));
@@ -128,7 +128,7 @@ export function geometryChecks(p: Project, opts: { wallGap?: number; minHole?: n
       const a = Math.abs(G.signedArea(h)), e = extent(h as [number, number][]);
       if (a < minHole || e.short < 0.6) continue;
       st.uncoveredM2 += a;
-      findings.push({ code: 'uncovered', severity: 'info', floor: f.name, value: r1(a), text: `${r1(a)} m² on ${f.name} (${r1(e.long)} x ${r1(e.short)} m) is enclosed by rooms but belongs to none.` });
+      findings.push({ code: 'uncovered', severity: 'info', floor: f.name, floorId: f.id, ring: h as [number, number][], value: r1(a), text: `${r1(a)} m² on ${f.name} (${r1(e.long)} x ${r1(e.short)} m) is enclosed by rooms but belongs to none.` });
     }
   }
   st.uncoveredM2 = r1(st.uncoveredM2);

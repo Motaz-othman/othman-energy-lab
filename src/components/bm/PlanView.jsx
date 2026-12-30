@@ -34,7 +34,7 @@ function NorthArrow({ north, status, onNorth }) {
   );
 }
 
-export default function PlanView({ project, floorId, selSpace, selSurface, onPick, onNorth, views, onCorrection }) {
+export default function PlanView({ project, floorId, selSpace, selSurface, onPick, onNorth, views, onCorrection, mark: geoMark }) {
   const [mode, setMode] = useState('both');
   const svg = useRef(null);
   const spaces = useMemo(()=>project.building.spaces.filter((s) => s.floorId === floorId),[project,floorId]);
@@ -55,6 +55,8 @@ export default function PlanView({ project, floorId, selSpace, selSurface, onPic
   const geometry=project.architecture?.find(a=>a.floorKey===floorId);
   useEffect(()=>{update(views?.current.get(floorId));mark([]);choose('');},[floorId]);
   useEffect(()=>{mark([]);},[selSpace,project]);
+  // a geometry finding shown from Model Check: frame it with room around it
+  useEffect(()=>{if(geoMark?.floorId!==floorId)return;let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;for(const[x,y]of geoMark.ring){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);}const m=Math.max(x1-x0,y1-y0,4)*1.5;setVb([x0-m,-(y1+m),x1-x0+2*m,y1-y0+2*m]);},[geoMark,floorId]);
   const snaps=useMemo(()=>[...spaces.flatMap(s=>s.rings[0]),...layers.flatMap(l=>l.segs.flatMap(g=>[g.a,g.b]))],[project,floorId]);
   const view = vb || [bb[0], -bb[3], bb[2] - bb[0], bb[3] - bb[1]];
   // plan metres per screen pixel, from the drawing area's real size (the viewBox is fitted inside it)
@@ -170,6 +172,7 @@ export default function PlanView({ project, floorId, selSpace, selSurface, onPic
             </g>;
           })}
         </g>
+        {geoMark?.floorId===floorId&&<path d={ring(geoMark.ring)} fill="#d9480f" fillOpacity="0.18" stroke="#d9480f" strokeWidth={2.5*k} strokeDasharray={`${8*k} ${5*k}`} pointerEvents="none"><title>{geoMark.label}</title></path>}
         {sel && (sel.kind === 'wall'
           ? <line x1={sel.vertices[0][0]} y1={-sel.vertices[0][1]} x2={sel.vertices[1][0]} y2={-sel.vertices[1][1]} stroke="#d9480f" strokeWidth={5 * k} strokeLinecap="round" />
           : <path d={'M' + sel.vertices.map((v) => `${v[0]},${-v[1]}`).join('L') + 'Z'} fill="#d9480f" fillOpacity="0.25" stroke="#d9480f" strokeWidth={2 * k} />)}

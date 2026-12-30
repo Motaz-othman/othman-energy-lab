@@ -87,3 +87,16 @@ describe('split, vertices, delete and undo', () => {
     expect(a.rooms).toEqual(b.rooms); expect(area(a.rooms[0])).toBeCloseTo(24, 6);
   });
 });
+
+describe('add (uncovered floor area made a room)', () => {
+  const add = (ring: P2[], k = 'X'): Edit => ({ t: 1, op: 'add', room: 'F|added-' + k, floorKey: 'F', ring });
+  it('adds a room over area no room covers', () => {
+    const r = applyEdits([room('A', rect(0, 0, 4, 3)), room('B', rect(6, 0, 9, 3))], [add(rect(4, 0, 6, 3))]);
+    expect(r.applied).toBe(1); expect(r.rooms).toHaveLength(3);
+    const n = r.rooms.find((x) => x.ref.entity === 'added-X')!; expect(n.ref.file).toBe('F'); expect(area(n)).toBeCloseTo(6, 6); expect(n.name).toBeUndefined();
+  });
+  it('refuses an area that overlaps rooms, a sliver, and a repeat', () => {
+    const r = applyEdits([room('A', rect(0, 0, 4, 3))], [add(rect(2, 0, 6, 3), 'a'), add(rect(5, 0, 5.2, 1), 'b'), add(rect(4, 0, 6, 3), 'c'), add(rect(4, 0, 6, 3), 'c')]);
+    expect(r.applied).toBe(1); expect(r.skipped).toEqual(['add: the area overlaps rooms already there', 'add: the outline is not a valid room', 'add: room already added']);
+  });
+});

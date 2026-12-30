@@ -549,13 +549,16 @@ function Workspace({ me, revise,sources,canUndo,canRedo,partial,onSave,user,acco
   const GEO_TITLE={'floor-alignment':'Storeys not lined up',uncovered:'Area in no room','vertical-continuity':'Shaft or stair not continuous','adjacency-reciprocity':'Wall seen from one side only','exterior-faces-room':'External wall facing a room','roof-covered':'Roof over a room below a storey'};
   const geoGroups=new Map();for(const g of geo?.findings||[]){if(g.severity==='info'&&g.code==='adjacency-reciprocity')continue;if(!geoGroups.has(g.code))geoGroups.set(g.code,[]);geoGroups.get(g.code).push(g);}
   const floorIdOf=(name)=>p.building.floors.find(f=>f.name===name)?.id;
+  const showGeo=(g)=>{setGeoMark({floorId:g.floorId,ring:g.ring,label:g.text});openFloor(g.floorId);setView('drawing');};
+  const addUncovered=(g)=>{setGeoMark(null);edit(a=>{(a.edits||=[]).push({op:'add',room:g.floorId+'|added-'+Date.now().toString(36),floorKey:g.floorId,ring:g.ring,t:Date.now()});},'Room added over '+g.value+' m² no room covered on '+g.floor+'.');};
   const decideAlign=(keys,v)=>edit(a=>{a.alignment={...(a.alignment||{})};for(const k of keys)a.alignment[k]=v;},v==='confirmed'?'Floor alignment confirmed.':'Floor kept as drawn (alignment undone).');
   const incomplete=()=>partial.length>0&&!window.confirm('Preliminary export. Some drawings were not processed.\n'+partial.join('\n')+'\nExport completed rooms only?');
   const views=useRef(new Map());
   const camera=useRef(null);   // 3D camera kept across tab switches and when the viewer moves between windows
   const [bTab, setBTab] = useState('floors');
   const [surf, setSurf] = useState(null);
-  const [hi, setHi] = useState(null);                 // room highlighted from the floor schedule
+  const [hi, setHi] = useState(null);
+  const [geoMark, setGeoMark] = useState(null);       // geometry finding outlined on the plan (Model Check → Show)                 // room highlighted from the floor schedule
   const [planFloor, setPlanFloor] = useState(null);
   const [open, setOpen] = useState(() => new Set(['B', ...p.building.floors.slice(0,p.building.spaces.length>300?1:undefined).map((f) => f.id)]));
   const [view, setView] = useState('drawing');
@@ -647,7 +650,7 @@ function Workspace({ me, revise,sources,canUndo,canRedo,partial,onSave,user,acco
           {[...issues].map(([code,list])=><details key={code} open={code==='plans-aligned-by-cores'}><summary>{code==='plans-aligned-by-cores'?'Storeys moved onto a shared origin':code.replaceAll('-',' ')} ({list.length})</summary>
           {list.map(x=><div key={x.id}>{x.message} {code==='plans-aligned-by-cores'&&x.floorKeys?.length>0&&<span className="bm-geo-act"><button className="bm-link" onClick={()=>{openFloor(x.floorKeys[0]);setView('drawing');}}>Show</button><button className="bm-link" disabled={!!busy} onClick={()=>decideAlign(x.floorKeys,'confirmed')}>Confirm alignment</button><button className="bm-link" disabled={!!busy} onClick={()=>decideAlign(x.floorKeys,'as-drawn')}>Keep as drawn</button><Tip text="Confirm keeps the storey moved so its stairs, lifts and shafts sit above the ones below. Keep as drawn puts it back where the drawing has it. Either choice can be undone with Undo."/></span>} {x.spaceIds?.map(id=><button className="bm-link" key={id} onClick={()=>{pickSpace(id);setSurf(x.surfaceIds?.[0]);setView('drawing');setChecks(false);}}>Locate {p.building.spaces.find(s=>s.id===id)?.number}</button>)}</div>)}</details>)}
           {[...geoGroups].map(([code,list])=><details key={'g-'+code}><summary>{GEO_TITLE[code]||code} ({list.length}) <Tip text="Independent geometry check, separate from how rooms were classified. Nothing is changed until you act."/></summary>
-          {list.slice(0,40).map((g,i)=><div key={i}>{g.text} {g.spaceIds?.length?g.spaceIds.slice(0,4).map(id=><button className="bm-link" key={id} onClick={()=>{pickSpace(id);setView('drawing');setChecks(false);}}>Locate {p.building.spaces.find(s=>s.id===id)?.number||'room'}</button>):g.floor&&floorIdOf(g.floor)&&<button className="bm-link" onClick={()=>{openFloor(floorIdOf(g.floor));setView('drawing');setChecks(false);}}>Show floor</button>}</div>)}</details>)}
+          {list.slice(0,40).map((g,i)=><div key={i}>{g.text} {g.ring&&g.floorId?<span className="bm-geo-act"><button className="bm-link" onClick={()=>showGeo(g)}>Show</button><button className="bm-link" disabled={!!busy} onClick={()=>addUncovered(g)}>Add as room</button><Tip text="Show outlines the area on the plan. Add as room makes it a room (unnamed, to be identified); Undo removes it again. If the area is a wall, void or courtyard, leave it."/></span>:g.spaceIds?.length?g.spaceIds.slice(0,4).map(id=><button className="bm-link" key={id} onClick={()=>{pickSpace(id);setView('drawing');setChecks(false);}}>Locate {p.building.spaces.find(s=>s.id===id)?.number||'room'}</button>):g.floor&&floorIdOf(g.floor)&&<button className="bm-link" onClick={()=>{openFloor(floorIdOf(g.floor));setView('drawing');setChecks(false);}}>Show floor</button>}</div>)}</details>)}
         </div>}
         <div className="bm-body">
           <ModelNavigation {...{p,space,open,toggle,pickSpace,openFloor,sel}} home={()=>setSel({type:'building'})}/>
@@ -665,7 +668,7 @@ function Workspace({ me, revise,sources,canUndo,canRedo,partial,onSave,user,acco
                 <span className="bm-floorname">{p.building.floors.find((f) => f.id === floorId)?.name}</span>
                 {controls}
               </div>
-              {view === 'drawing' && <PlanView views={views} onCorrection={(op,label)=>edit(a=>{(a.edits||=[]).push({...op,t:Date.now()});},label)} onNorth={(v) => edit((a) => { a.north = v; }, `True north ${v}° clockwise from plan up.`)} project={p} floorId={floorId} selSpace={space?.id || (sel.type === 'floor' ? hi : null)} selSurface={surf} onPick={planPick} />}
+              {view === 'drawing' && <PlanView views={views} onCorrection={(op,label)=>edit(a=>{(a.edits||=[]).push({...op,t:Date.now()});},label)} onNorth={(v) => edit((a) => { a.north = v; }, `True north ${v}° clockwise from plan up.`)} project={p} floorId={floorId} selSpace={space?.id || (sel.type === 'floor' ? hi : null)} selSurface={surf} onPick={planPick} mark={geoMark} />}
               {view === 'model' && <Suspense fallback={<p className="bm-note">Loading 3D view…</p>}><ModelView project={p} camera={camera} selSpace={space?.id || (sel.type === 'floor' ? hi : null)} selSurface={surf} onPick={pickSurface} floorOnly={false} /></Suspense>}
             </>}</Viewer>
           </div>

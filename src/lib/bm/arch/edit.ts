@@ -12,6 +12,7 @@ export type Edit = { t: number; anchor?: P2; next?: P2 } & (
   | { op: 'split'; room: string; a: P2; b: P2 }
   | { op: 'merge'; rooms: [string, string] }
   | { op: 'delete'; room: string }
+  | { op: 'add'; room: string; floorKey: string; ring: P2[] }   // a room drawn over floor area no room covers (proposed by the geometry check)
 );
 export const roomKey = (r: { ref: { file: string; entity: string } }) => r.ref.file + '|' + r.ref.entity;
 
@@ -67,6 +68,15 @@ export function applyEdits(input: RawRoom[], edits: Edit[] | undefined, maxWall 
       a.ring = G.cleanRing(u[0][0], 1e-4); a.holes = u[0].slice(1).map((h) => G.cleanRing(h, 1e-4, false));
       a.labels = [...(a.labels || []), ...(b.labels || [])];
       rooms = rooms.filter((x) => x !== b); touched.add(roomKey(a)); applied++;
+    } else if (e.op === 'add') {
+      if (find(e.room)) { fail('room already added'); continue; }
+      const ring = G.cleanRing(e.ring.map((p) => [p[0], p[1]] as P2), 1e-4), a = Math.abs(G.signedArea(ring));
+      if (ring.length < 3 || a < 0.5 || G.selfIntersects(ring)) { fail('the outline is not a valid room'); continue; }
+      const over = rooms.filter((r) => r.floorKey === e.floorKey).reduce((t, r) => t + G.mpArea(G.mpIntersect(G.mpFromRings([ring]), G.mpFromRings([r.ring, ...(r.holes || [])]))), 0);
+      if (over > 0.05 * a) { fail('the area overlaps rooms already there'); continue; }
+      const [file, entity] = [e.room.slice(0, e.room.indexOf('|')), e.room.slice(e.room.indexOf('|') + 1)];
+      rooms.push({ ref: { file, entity }, floorKey: e.floorKey, ring, holes: [], labels: [], hint: 'room added by the engineer over floor area no room covered; set its name and category' });
+      applied++;
     } else if (e.op === 'delete') {
       const r = find(e.room); if (!r) { fail('room not found'); continue; }
       rooms = rooms.filter((x) => x !== r); applied++;
