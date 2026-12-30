@@ -333,13 +333,34 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     const faces = smallFaces(short.length ? [...near, ...frames] : [], 1.0).filter((r) => wallFrac(r) >= 0.75);
     for (const face of faces) if (!named.some((t) => G.pointInRing(t.at, face))) addBody('column', face, 'column (lines)', []);
   }
+  // a short wall piece made of a compact column's faces (the opposite sides of a square column pair up like a wall's
+  // faces, and the pair may be extended to the next wall) is that column: it holds the whole column, is as thick as the
+  // column and not much longer. Dropped, so it takes no floor beside the column
+  {
+    const cols = bodies.filter((b) => { if (b.kind !== 'column') return false; const q = bbox(b.ring), s = Math.min(q[2] - q[0], q[3] - q[1]), l = Math.max(q[2] - q[0], q[3] - q[1]); return s >= 0.3 && l <= 1.5 * s; });
+    if (cols.length) {
+      const cg = new Grid<number>(2); cols.forEach((c, i) => cg.add(bbox(c.ring), i));
+      const drop = (b: ArchBody) => { if (b.kind !== 'wall' || !b.thickness) return false; const a = Math.abs(G.signedArea(b.ring));
+        for (const i of cg.near(bbox(b.ring))) { const c = cols[i], q = bbox(c.ring), s = Math.min(q[2] - q[0], q[3] - q[1]), ca = Math.abs(G.signedArea(c.ring));
+          if (Math.abs(b.thickness - s) <= 0.1 * s && a <= 3.5 * ca && G.mpArea(G.mpIntersect(G.mpFromRings([b.ring]), G.mpFromRings([c.ring]))) >= 0.9 * ca) return true; }
+        return false; };
+      const kept = bodies.filter((b) => !drop(b)); if (kept.length < bodies.length) bodies.splice(0, bodies.length, ...kept);
+    }
+  }
   // 4 openings
   const bodyBox = bodies.map((b) => bbox(b.ring));
   const bgrid = new Grid<number>(2); bodies.forEach((b, i) => bgrid.add(bodyBox[i], i));
   interface End { a: P2; b: P2; mid: P2; n: P2; l: number; body: number; nib: boolean }
   const ends: End[] = [];
+  // a wall piece lying inside a column (a square column's opposite faces also pair up as a short wall) is that column:
+  // it has no wall end, so a free-standing column never becomes the jamb of an opening across a room. Only a compact
+  // column counts (a short wall stub closed by a line also reads as a small face: it keeps its ends)
+  const compact = (j: number) => { const b = bodyBox[j], s = Math.min(b[2] - b[0], b[3] - b[1]), l = Math.max(b[2] - b[0], b[3] - b[1]); return s >= 0.3 && l <= 1.5 * s; };
+  const inColumn = (bi: number) => { const B = bodies[bi], a = Math.abs(G.signedArea(B.ring)); if (a <= 0) return false;
+    for (const j of bgrid.near(bodyBox[bi])) if (j !== bi && bodies[j].kind === 'column' && compact(j) && G.mpArea(G.mpIntersect(G.mpFromRings([B.ring]), G.mpFromRings([bodies[j].ring]))) >= 0.9 * a) return true;
+    return false; };
   bodies.forEach((B, bi) => {
-    if (B.kind === 'column') return;
+    if (B.kind === 'column' || inColumn(bi)) return;
     const r = B.ring, n = r.length;
     for (let k = 0; k < n; k++) {
       const a = r[k], b = r[(k + 1) % n], l = G.dist(a, b);
@@ -400,7 +421,9 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     const halves = near.filter((a) => a.r >= 0.35 * g && a.r <= 0.6 * g);
     if (single.length) return { type: 'door', symbols: single.map((a) => a.ref), basis: 'door swing' };
     if (halves.length >= 2) return { type: 'door', symbols: halves.map((a) => a.ref), basis: 'door swings (double door)' };
-    const di = doorIns.filter((i) => boxHit(bbox(i.box!), qb, 0.05) && spans(i.box!));
+    // a door block whose name states its size ("1100x2200", "915 x 2134mm") fits only a gap of about that width
+    const fitsName = (name: string) => { const m = /(\d{3,4})\s*[x×]\s*(\d{3,4})/i.exec(name); if (!m) return true; const w = Number(m[1]) / 1000; return w < 0.4 || w > 4 || (g >= 0.75 * w && g <= 1.3 * w + 0.1); };
+    const di = doorIns.filter((i) => boxHit(bbox(i.box!), qb, 0.05) && spans(i.box!) && fitsName(i.name));
     if (di.length) return { type: 'door', symbols: di.map((i) => i.ref), basis: `door block ${di[0].name}` };
     // sliding / folding leaves: door-layer lines along the wall inside the opening
     const axis = G.unit(G.sub(jambs[2], jambs[0]));
@@ -408,9 +431,10 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     const alongLen = along.reduce((m, s) => m + G.dist(s.a, s.b), 0);
     if (alongLen >= 0.6 * g) return { type: 'door', symbols: along.slice(0, 4).map((s) => s.ref), basis: 'sliding door leaves' };
     // folding leaves: door-layer lines zigzagging beside the opening (within half a leaf of its line) whose spans along it
-    // cover most of the width
+    // cover most of the width. Pieces of a door swing (both ends on a swing's circle) are not leaves
     { const d = G.sub(m1, m0), L = G.len(d) || 1, lat = Math.min(0.6, 0.5 * g), iv: [number, number][] = [];
-      for (const s of doorSegs) { const ta = G.dot(G.sub(s.a, m0), d) / L, tb = G.dot(G.sub(s.b, m0), d) / L, la = Math.abs(G.cross(d, G.sub(s.a, m0))) / L, lb = Math.abs(G.cross(d, G.sub(s.b, m0))) / L;
+      const onSwing = (s: { a: P2; b: P2 }) => doorArcs.some((a) => Math.abs(G.dist(s.a, a.c) - a.r) < 0.03 && Math.abs(G.dist(s.b, a.c) - a.r) < 0.03);
+      for (const s of doorSegs) { if (onSwing(s)) continue; const ta = G.dot(G.sub(s.a, m0), d) / L, tb = G.dot(G.sub(s.b, m0), d) / L, la = Math.abs(G.cross(d, G.sub(s.a, m0))) / L, lb = Math.abs(G.cross(d, G.sub(s.b, m0))) / L;
         if (la <= lat && lb <= lat && Math.min(ta, tb) >= -0.05 && Math.max(ta, tb) <= L + 0.05) iv.push([Math.max(0, Math.min(ta, tb)), Math.min(L, Math.max(ta, tb))]); }
       iv.sort((p, q) => p[0] - q[0]); let cov = 0, e = -Infinity; for (const [x, y] of iv) { if (y > e) { cov += y - Math.max(x, e); e = y; } }
       if (g > 1.2 && cov >= 0.6 * L) return { type: 'door', symbols: [], basis: 'folding door leaves' }; }

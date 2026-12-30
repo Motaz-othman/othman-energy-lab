@@ -4,7 +4,7 @@ import { readDxf } from '../../src/lib/bm/dxf';
 import { coordinate } from '../../src/lib/bm/coordinate';
 import { buildProject, emptyAnswers, type Answers } from '../../src/lib/bm/build';
 import { DEFAULT_SETTINGS } from '../../src/lib/bm/types';
-import { dxf, arc, lwpoly } from './dxf-writer';
+import { dxf, arc, lwpoly, line } from './dxf-writer';
 
 type P = [number, number];
 const L = (a: P, b: P, layer = '0'): [P, P, string] => [a, b, layer];
@@ -107,5 +107,31 @@ describe('detection: metres plan, curved wall, open-plan link', () => {
     const sum = p.building.spaces.reduce((t, s) => t + s.floorArea, 0);
     expect(Math.abs(sum - (exact - 2.0 * 0.2)) / exact).toBeLessThan(0.01);
     expect(p.building.spaces.some((s) => s.surfaces.some((x) => x.openings.some((o) => o.type === 'passage')))).toBe(true);
+  });
+});
+
+// a 600 column standing 0.48 m off a wall inside a room, with a door block named by its size ("1100x2200") swinging
+// next to it: neither the column's faces nor the door block may close the gap between the column and the opposite wall
+describe('free-standing column next to a door', () => {
+  const W = 'A-WALL';
+  const PLAN = dxf({
+    rooms: [],
+    lines: [
+      L([0, 0], [6.6, 0], W), L([0.2, 0.2], [6, 0.2], W), L([0, 2.8], [6.6, 2.8], W), L([0.2, 2.6], [6, 2.6], W),
+      L([6.6, 0], [6.6, 2.8], W), L([6, 0.2], [6, 2.6], W),   // a 600 wall: the column's faces pair up as a wall too
+      // west wall with a 1.1 m door opening (y 0.5 to 1.6)
+      L([0, 0], [0, 0.5], W), L([0.2, 0.2], [0.2, 0.5], W), L([0, 0.5], [0.2, 0.5], W),
+      L([0, 1.6], [0, 2.8], W), L([0.2, 1.6], [0.2, 2.6], W), L([0, 1.6], [0.2, 1.6], W),
+      // the column against the north wall, 0.48 m off the west wall
+      L([0.68, 2.0], [1.28, 2.0], W), L([1.28, 2.0], [1.28, 2.6], W), L([1.28, 2.6], [0.68, 2.6], W), L([0.68, 2.6], [0.68, 2.0], W),
+    ],
+    blocks: [{ name: 'SNGL DOOR - 1100x2200', ents: [line([0, 0], [1.1, 0], '0'), arc([0, 0], 1.1, 0, 90, '0')] }],
+    inserts: [{ block: 'SNGL DOOR - 1100x2200', at: [0.2, 0.5], layer: 'A-DOOR' }],
+    texts: [{ at: [3.5, 1.4], text: 'UTILITY', layer: 'A-AREA-IDEN' }],
+  });
+  it('keeps the strip beside the column in the room', () => {
+    const { p } = build(PLAN, 'col.dxf');
+    const u = by(p, 'UTILITY'); expect(u).toBeTruthy();
+    expect(u.floorArea).toBeCloseTo(5.8 * 2.4 - 0.36, 1);
   });
 });
