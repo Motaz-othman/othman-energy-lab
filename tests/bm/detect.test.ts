@@ -135,3 +135,24 @@ describe('free-standing column next to a door', () => {
     expect(u.floorArea).toBeCloseTo(5.8 * 2.4 - 0.36, 1);
   });
 });
+
+// a door at a corner whose two jambs differ in length (a 0.62 m nib against a 0.2 m wall end): the closure is the wall
+// thickness both jambs share, so the room keeps its full floor up to the wall line
+describe('door with unequal jambs', () => {
+  const W = 'A-WALL';
+  const PLAN = dxf({
+    rooms: [],
+    lines: [
+      L([0, 0], [0, 3.62], W), L([0.2, 0.62], [0.2, 3.0], W), L([0.2, 0.62], [0.4, 0.62], W), L([0.4, 0], [0.4, 0.62], W), L([0, 0], [0.4, 0], W),
+      L([1.45, 0], [6.2, 0], W), L([1.45, 0.2], [6.0, 0.2], W), L([1.45, 0], [1.45, 0.2], W),
+      L([6.2, 0], [6.2, 3.62], W), L([6.0, 0.2], [6.0, 3.0], W), L([0, 3.62], [6.2, 3.62], W), L([0.2, 3.0], [6.0, 3.0], W),
+      L([1.45, 0.2], [1.45, 1.25], 'A-DOOR'),
+    ],
+    raw: [arc([1.45, 0.2], 1.05, 90, 180, 'A-DOOR')],
+    texts: [{ at: [2.2, 1.6], text: 'LOBBY', layer: 'A-AREA-IDEN' }],
+  });
+  it('closes the doorway along the wall line', () => {
+    const { p } = build(PLAN, 'jamb.dxf');
+    expect(by(p, 'LOBBY').floorArea).toBeCloseTo(5.8 * 2.8 - 0.2 * 0.42, 1);
+  });
+});

@@ -464,7 +464,12 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
   for (const pass of [0, 1]) for (const c of pass ? deferred.sort((a, b) => a.g - b.g) : cands) {
     if (usedEnd.has(c.i) || usedEnd.has(c.j)) continue;
     const e = ends[c.i], f = ends[c.j];
-    const quad = hull([e.a, e.b, f.a, f.b]);
+    // the wall in the opening is as thick as the part both jamb faces share: jambs of unequal length (a wall that turns
+    // at the doorway) give a rectangle over that common part, not a slanted hull that cuts into the room
+    const quad = (() => { const t: P2 = [-e.n[1], e.n[0]], pr = (p: P2) => G.dot(p, t), o0 = Math.max(Math.min(pr(e.a), pr(e.b)), Math.min(pr(f.a), pr(f.b))), o1 = Math.min(Math.max(pr(e.a), pr(e.b)), Math.max(pr(f.a), pr(f.b)));
+      if (o1 - o0 < 0.03 || o1 - o0 >= 0.97 * Math.min(e.l, f.l) && Math.abs(e.l - f.l) < 0.03) return hull([e.a, e.b, f.a, f.b]);
+      const se = G.dot(e.mid, e.n), sf = G.dot(f.mid, e.n), P = (s: number, o: number): P2 => G.add(G.mul(e.n, s), G.mul(t, o));
+      return hull([P(se, o0), P(sf, o0), P(sf, o1), P(se, o1)]); })();
     if (blocked(quad, [e.body, f.body])) continue;
     const k = classify(quad, [e.a, e.b, f.a, f.b], c.g);
     if (!pass && k.type === 'opening' && k.basis !== 'cased opening (jamb marks)') { deferred.push(c); continue; }
