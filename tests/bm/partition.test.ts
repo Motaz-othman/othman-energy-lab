@@ -52,3 +52,15 @@ describe('evidence-based partitioning', () => {
     expect(partitionByCuts([r2], [[5, 5.8], [5, 2]])).toBeNull();
   });
 });
+
+describe('division through a column', () => {
+  it('a wall stub whose line meets a column continues past the column to the far wall', () => {
+    const ring: P2[] = [[0, 0], [10, 0], [10, 6], [5.05, 6], [5.05, 4.5], [4.95, 4.5], [4.95, 6], [0, 6]];
+    const column: P2[] = [[4.8, 2.8], [4.8, 3.2], [5.2, 3.2], [5.2, 2.8]];   // island, clockwise
+    const p = partitionByCuts([ring, column], [[2, 3], [8, 3]]);
+    expect(p).not.toBeNull();
+    const a = p!.map((x) => G.ringsArea(x.rings)).sort((x, y) => x - y);
+    expect(a[0]).toBeGreaterThan(28); expect(a[1]).toBeLessThan(31.5);
+    expect(a[0] + a[1]).toBeCloseTo(60 - 0.15 - 0.16, 1);
+  });
+});

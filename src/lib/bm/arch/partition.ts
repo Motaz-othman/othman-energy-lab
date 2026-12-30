@@ -18,20 +18,45 @@ const cross = (a: P2, b: P2) => a[0] * b[1] - a[1] * b[0];
 function unit(v: P2): P2 { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; }
 
 // first crossing of the ray p + t·d (t > 0) with any edge of the rings, skipping the edges that meet at p
-function cast(p: P2, d: P2, rings: P2[][]): number {
-  let best = Infinity;
+function castHit(p: P2, d: P2, rings: P2[][]): { t: number; ri: number } {
+  let best = Infinity, hit = -1;
   for (const r of rings) for (let k = 0; k < r.length; k++) {
     const a = r[k], b = r[(k + 1) % r.length];
     if (Math.hypot(a[0] - p[0], a[1] - p[1]) < 1e-6 || Math.hypot(b[0] - p[0], b[1] - p[1]) < 1e-6) continue;
     const e = sub(b, a), den = cross(d, e); if (Math.abs(den) < 1e-12) continue;
     const w = sub(a, p), t = cross(w, e) / den, s = cross(w, d) / den;
-    if (t > 1e-6 && s >= -1e-9 && s <= 1 + 1e-9 && t < best) best = t;
+    if (t > 1e-6 && s >= -1e-9 && s <= 1 + 1e-9 && t < best) { best = t; hit = rings.indexOf(r); }
   }
-  return best;
+  return { t: best, ri: hit };
+}
+// all crossings of the ray with one ring, ascending
+function crossings(p: P2, d: P2, r: P2[]): number[] {
+  const out: number[] = [];
+  for (let k = 0; k < r.length; k++) {
+    const a = r[k], b = r[(k + 1) % r.length], e = sub(b, a), den = cross(d, e); if (Math.abs(den) < 1e-12) continue;
+    const w = sub(a, p), t = cross(w, e) / den, s = cross(w, d) / den;
+    if (t > -1e-9 && s >= -1e-9 && s <= 1 + 1e-9) out.push(t);
+  }
+  return out.sort((x, y) => x - y);
+}
+// the ray continued through islands it meets (a column standing in the line of a wall): the division runs on past the
+// column to the next wall. Returns the far end and the free length (the part of the line in the room), or null.
+function cast(p: P2, d: P2, rings: P2[][], maxFree: number): { t: number; free: number } | null {
+  let from = 0, free = 0;
+  for (let hop = 0; hop < 4; hop++) {
+    const q: P2 = [p[0] + d[0] * from, p[1] + d[1] * from];
+    const h = castHit(q, d, rings); if (!isFinite(h.t)) return null;
+    free += h.t; if (free > maxFree) return null;
+    if (h.ri <= 0) return { t: from + h.t, free };
+    const xs = crossings(q, d, rings[h.ri]).filter((t) => t > h.t + 1e-6);
+    if (!xs.length) return null;
+    from += xs[xs.length - 1];      // leave the island at its far side
+  }
+  return null;
 }
 const inside = (p: P2, rings: P2[][]) => G.pointInRing(p, rings[0]) && !rings.slice(1).some((h) => G.pointInRing(p, h));
 
-function candidates(rings: P2[][], maxCut: number): { a: P2; b: P2; L: number; support: number }[] {
+export function candidates(rings: P2[][], maxCut: number): { a: P2; b: P2; L: number; support: number }[] {
   const out: { a: P2; b: P2; L: number; support: number }[] = [];
   rings.forEach((r, ri) => {
     const n = r.length;
@@ -44,11 +69,12 @@ function candidates(rings: P2[][], maxCut: number): { a: P2; b: P2; L: number; s
       const lp = Math.hypot(v[0] - prev[0], v[1] - prev[1]), ln = Math.hypot(next[0] - v[0], next[1] - v[1]);
       const ok = (l: number, other: number) => l >= 0.25 && (l >= 1.5 * other || (l >= 1 && other >= 1));
       for (const [d, support] of [...(ok(lp, ln) ? [[unit(sub(v, prev)), lp] as const] : []), ...(ok(ln, lp) ? [[unit(sub(v, next)), ln] as const] : [])]) {
-        const t = cast(v, d, rings);
-        if (!(t > 0.2 && t <= maxCut)) continue;
-        const mid: P2 = [v[0] + d[0] * t * 0.5, v[1] + d[1] * t * 0.5];
+        const h = cast(v, d, rings, maxCut); if (!h) continue;
+        const t = h.t;
+        if (!(h.free > 0.2)) continue;
+        const near = Math.min(castHit(v, d, rings).t, t), mid: P2 = [v[0] + d[0] * near * 0.5, v[1] + d[1] * near * 0.5];
         if (!inside(mid, rings)) continue;
-        out.push({ a: v, b: [v[0] + d[0] * t, v[1] + d[1] * t], L: t, support });
+        out.push({ a: v, b: [v[0] + d[0] * t, v[1] + d[1] * t], L: h.free, support });
       }
     }
   });
@@ -56,7 +82,7 @@ function candidates(rings: P2[][], maxCut: number): { a: P2; b: P2; L: number; s
 }
 
 // the part on each side of a cut, with an exact shared boundary (the thin cut band goes to the first part)
-function cutAlong(rings: P2[][], a: P2, b: P2): P2[][][] | null {
+export function cutAlong(rings: P2[][], a: P2, b: P2): P2[][][] | null {
   const u = unit(sub(b, a)), nrm: P2 = [-u[1] * 0.0005, u[0] * 0.0005], ext: P2 = [u[0] * 0.002, u[1] * 0.002];
   const a2: P2 = [a[0] - ext[0], a[1] - ext[1]], b2: P2 = [b[0] + ext[0], b[1] + ext[1]];
   const band = G.mpFromRings([[[a2[0] + nrm[0], a2[1] + nrm[1]], [b2[0] + nrm[0], b2[1] + nrm[1]], [b2[0] - nrm[0], b2[1] - nrm[1]], [a2[0] - nrm[0], a2[1] - nrm[1]]]]);
