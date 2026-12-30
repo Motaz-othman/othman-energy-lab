@@ -11,6 +11,7 @@ const args = process.argv.slice(2);
 const flag = (k: string) => { const i = args.indexOf(k); if (i < 0) return undefined; const v = args[i + 1]; args.splice(i, 2); return v; };
 let aggregate = args.includes('--aggregate'); if (aggregate) args.splice(args.indexOf('--aggregate'), 1);
 const engine = (flag('--engine') || 'v1') as 'v1' | 'v2' | 'v2-parity';
+const rcf = flag('--reconsider'); if (rcf != null) (globalThis as any).__BM_RECONSIDER__ = Number(rcf);   // experimental: weak walls reconsidered
 const [dir, keyDir, out, ...prefixes] = args;
 // blind protection: a blind set (tests/bm/corpus/manifest.json) is scored only on its own, as totals, and every run is
 // logged next to the keys, so the number of looks at the blind set is on record

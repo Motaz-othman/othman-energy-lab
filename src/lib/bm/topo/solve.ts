@@ -18,7 +18,7 @@ import { buildArrangement, faceRings, type Arrangement, type InEdge, type EdgeKi
 import { candidates as cutCandidates } from '../arch/partition';
 
 export interface Solid { id: string; ring: P2[]; kind: EdgeKind }
-export type SepKind = 'door' | 'window' | 'cased' | 'opening' | 'leaf' | 'glazed' | 'continuation' | 'virtual';
+export type SepKind = 'door' | 'window' | 'cased' | 'opening' | 'leaf' | 'glazed' | 'continuation' | 'virtual' | 'weak-wall';
 export interface Separator { id: string; ring: P2[]; kind: SepKind; cost: number; why?: string; line?: [P2, P2] }   // line: the inferred boundary of a virtual separator   // cost < 0: evidence for a boundary
 export interface Label { id: string; at: P2; text: string; box?: P2[]; room: boolean }               // room: a room name or number (not a size or note)
 export interface SolveOpts { minRoom?: number; unnamedCost?: number; unnamedDoorCost?: number; mergeCost?: number; lostCost?: number; sliverCost?: number; maxPasses?: number; cuts?: boolean; maxCut?: number }

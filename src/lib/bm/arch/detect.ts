@@ -30,7 +30,7 @@ export interface Prims { segs: PSeg[]; polys: PPoly[]; arcs: PArc[]; texts: PTex
 // engine: 'v1' rooms are the holes of the union of solids; 'v2' rooms are regions of the topology solver, whose separators
 // (opening closures, door leaves, glazed partitions) are decided by weighted evidence; 'v2-parity' runs the topology
 // solver with v1's decisions as fixed costs (it must give v1's rooms: a regression guard)
-export interface DetectOpts { pref: [number, number]; arcTol: number; units: string; engine?: 'v1' | 'v2' | 'v2-parity'; debug?: (what: string, data: unknown) => void }
+export interface DetectOpts { pref: [number, number]; arcTol: number; units: string; engine?: 'v1' | 'v2' | 'v2-parity'; reconsider?: number; debug?: (what: string, data: unknown) => void }
 export interface DetectResult { rooms: RawRoom[]; openings: RawOpening[]; arch: ArchFloor; findings: RawImport['findings']; maxWall: number }
 
 const RX: [LayerRole, RegExp][] = [
@@ -753,8 +753,14 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
   let topo: { decisions: { sep: string; active: boolean; margin: number }[]; seps: Separator[] } | null = null;
   if (o.engine === 'v2' || o.engine === 'v2-parity') {
     const parity = o.engine === 'v2-parity';
-    const solids = bodies.filter((b) => b.kind !== 'closure').map((b) => ({ id: b.id, ring: G.cleanRing(b.ring, 1e-5), kind: (b.kind === 'column' ? 'column' : 'wall') as 'wall' | 'column' }));
+    // walls with weak evidence (not on a wall layer, or thinner than half the floor's thinnest wall mode) may be
+    // reconsidered: kept unless the rooms argue against them (o.reconsider = the cost of removing one; off by default)
+    const rc = o.reconsider ?? (globalThis as any).__BM_RECONSIDER__;
+    const tMin = modes.length ? Math.min(...modes.map((m) => m.t)) : 0;
+    const weak = (b: ArchBody) => rc != null && !parity && b.kind === 'wall' && (role(b.layer) !== 'wall' || (b.thickness != null && b.thickness < 0.5 * tMin));
+    const solids = bodies.filter((b) => b.kind !== 'closure' && !weak(b)).map((b) => ({ id: b.id, ring: G.cleanRing(b.ring, 1e-5), kind: (b.kind === 'column' ? 'column' : 'wall') as 'wall' | 'column' }));
     const seps: Separator[] = [];
+    for (const b of bodies) if (weak(b)) seps.push({ id: b.id, ring: G.cleanRing(b.ring, 1e-5), kind: 'weak-wall', cost: -Number(rc), why: 'wall with weak evidence (' + b.layer + ')' });
     closures.forEach((q, ci) => { const op = openings[closureOf[ci]], open = reopen.has(ci);
       const kind: Separator['kind'] = op.type === 'door' ? 'door' : op.type === 'window' ? 'window' : op.basis === 'cased opening (jamb marks)' ? 'cased' : 'opening';
       const cost = parity ? (open ? 10 : -10) : kind === 'door' || kind === 'window' ? -2 : kind === 'cased' ? -1 : external.has(op.id) ? -1

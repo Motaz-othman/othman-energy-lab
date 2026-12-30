@@ -367,6 +367,9 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
       const ztop = Math.max(h(0), h(e.L));
       const zs = new Set<number>([A.z0, ztop]);
       list.forEach((cd) => { zs.add(Math.max(cd.z0, A.z0)); zs.add(Math.min(cd.z1, ztop)); });
+      // the neighbour's side of the same partition is split at its own neighbours' levels too: take those breaks as well,
+      // so both sides of a partition are cut at the same heights and every piece has its twin (reciprocity)
+      list.forEach((cd) => { for (const c2 of cands.get(edgeKey(cd.b, cd.edge)) || []) { zs.add(Math.max(c2.z0, A.z0)); zs.add(Math.min(c2.z1, ztop)); } });
       bands.forEach((b) => { if (b.z0 > A.z0 && b.z0 < ztop) zs.add(b.z0); });
       const Z = [...zs].filter((z) => z >= A.z0 - 1e-9 && z <= ztop + 1e-9).sort((a, b) => a - b).filter((z, i, arr) => !i || z - arr[i - 1] > 1e-4);
       const ts = new Set<number>([0, e.L]);
@@ -403,6 +406,14 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
           const nb = [prev, next].filter((x) => x && x.key !== 'J' && x.t0 <= cl.t1 + 1e-6 && x.t1 >= cl.t0 - 1e-6).sort((p, q) => (q.t1 - q.t0) - (p.t1 - p.t0))[0];
           if (nb && cl.t1 - cl.t0 <= S.maxWall + S.snapTol) Object.assign(cl, { key: nb.key, boundary: nb.boundary, adj: nb.adj, adjEdge: nb.adjEdge, note: nb.note, matched: nb.matched });
           else { const g = gapBoundary(); Object.assign(cl, { key: 'G|' + g.boundary, boundary: g.boundary, note: g.note }); }
+        }
+        // a short piece matched only by proximity (a wall end at a corner where the partition turns) is the end of the
+        // partition run beside it towards the same space: join that run, so both sides pair by their edges
+        for (let i = 0; i < cells.length; i++) {
+          const cl = cells[i];
+          if (!cl.key.startsWith('R|') || cl.t1 - cl.t0 > S.maxWall + S.snapTol) continue;
+          const nb = [cells[i - 1], cells[i + 1]].find((x) => x && x.key.startsWith('I|') && x.adj?.id === cl.adj?.id);
+          if (nb) Object.assign(cl, { key: nb.key, adjEdge: nb.adjEdge, note: nb.note, matched: true });
         }
         // merge runs
         const runs: Cell[][] = [];
@@ -455,6 +466,34 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
       const id = 'P' + hashId([s.id, t.id].sort().join('|'));
       for (const x of [s, t]) { pid.get(x.physicalId)?.delete(x.spaceId); x.physicalId = id; }
       pid.set(id, new Set([A.id, B.id]));
+    }
+  }
+
+  // ---------- walls: reciprocity ----------
+  // pieces that did not pair by their edges (neighbour faces not parallel, matched by proximity) are paired here: for each
+  // pair of spaces, the unpaired pieces facing each other at the same level, by the largest overlap along the wall
+  {
+    const byId = new Map(spaces.map((s) => [s.id, s] as const));
+    const key = (w: Surface) => w.physicalId + '|' + w.spaceId;
+    const twinOf = new Set<string>();
+    for (const A of spaces) for (const w of A.surfaces) if (w.kind === 'wall' && w.boundary === 'interior' && w.adjacentSpaceId) {
+      const B = byId.get(w.adjacentSpaceId); if (B?.surfaces.some((x) => x.physicalId === w.physicalId && x.adjacentSpaceId === A.id)) twinOf.add(key(w));
+    }
+    const span = (w: Surface, o: P2, u: P2) => { const ts = w.vertices.map((v) => G.dot(G.sub([v[0], v[1]], o), u)); return [Math.min(...ts), Math.max(...ts)]; };
+    for (const A of spaces) {
+      const loose = A.surfaces.filter((w) => w.kind === 'wall' && w.boundary === 'interior' && w.adjacentSpaceId && !twinOf.has(key(w)) && w.adjacentSpaceId > A.id);
+      for (const w of loose) {
+        const B = byId.get(w.adjacentSpaceId!)!, z0 = w.edge?.z0 ?? 0;
+        const v = w.vertices, o: P2 = [v[0][0], v[0][1]], d: P2 = [v[1][0] - v[0][0], v[1][1] - v[0][1]], L = Math.hypot(d[0], d[1]); if (L < 1e-6) continue;
+        const u: P2 = [d[0] / L, d[1] / L], [a0, a1] = span(w, o, u);
+        let best: Surface | undefined, bo = 0.01;
+        for (const x of B.surfaces) {
+          if (x.kind !== 'wall' || x.boundary !== 'interior' || x.adjacentSpaceId !== A.id || twinOf.has(key(x)) || Math.abs((x.edge?.z0 ?? 0) - z0) > 1e-3) continue;
+          const [b0, b1] = span(x, o, u), ov = Math.min(a1, b1) - Math.max(a0, b0); if (ov > bo) { bo = ov; best = x; }
+        }
+        if (!best) continue;
+        best.physicalId = w.physicalId; twinOf.add(key(w)); twinOf.add(key(best));
+      }
     }
   }
 
