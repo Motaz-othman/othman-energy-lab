@@ -22,6 +22,14 @@ describe('implied boundaries', () => {
     const parts = partitionByCuts([[[0, 0], [12, 0], [12, 6], [6.1, 6], [6.1, 1.5], [5.9, 1.5], [5.9, 6], [0, 6]]], [[3, 3], [9, 3]]);
     expect(parts?.length).toBe(2); void outer; void isl;
   });
+  it('a corner used by one cut still starts the next cut in the piece it now bounds', () => {
+    // 8 x 10 enclosure with a neighbouring room taking its top-left 4 x 4: three tags need both continuations of that
+    // room's corner (its bottom face and its right face); after the first cut the corner lies on the cut, not at a corner
+    const ring: P2[] = [[0, 0], [8, 0], [8, 10], [4, 10], [4, 6], [0, 6]];
+    const parts = partitionByCuts([ring], [[6, 8], [2, 3], [6, 3]])!;
+    expect(parts).toHaveLength(3);
+    expect(parts.map((p) => +G.ringsArea(p.rings).toFixed(2)).sort((x, y) => x - y)).toEqual([16, 24, 24]);
+  });
   it('a plain rectangle with two tags is not divided', () => {
     expect(partitionByCuts([[[0, 0], [10, 0], [10, 6], [0, 6]]], [[2, 3], [8, 3]])).toBeNull();
   });

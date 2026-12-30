@@ -868,7 +868,8 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
       // a size or area tag printed beside a room tag (within 2.5 m, the nearest one) is evidence for where that room ends
       const sizes = R.labels.filter((l) => l.kind === 'size').map((l) => ({ at: l.at, a: sizeArea(l.text) })).filter((x): x is { at: P2; a: number } => !!x.a);
       const areas = uniq.map((t) => { let b: { d: number; a: number } | null = null; for (const z of sizes) { const d = G.dist(z.at, t.at); if (d <= 2.5 && (!b || d < b.d)) b = { d, a: z.a }; } return b?.a; });
-      const parts = uniq.length >= 2 ? partitionByCuts([R.ring, ...R.holes], uniq.map((t) => t.at), { areas }) : null;
+      const parts = uniq.length >= 2 ? partitionByCuts([R.ring, ...R.holes], uniq.map((t) => t.at), { areas, maxCut: 8 }) : null;
+      if (uniq.length >= 2) o.debug?.('partition', { rings: [R.ring, ...R.holes], tags: uniq, parts });
       if (!parts) { out.push(R); continue; }
       names.push(uniq.map((t) => t.text).join('/'));
       // each inferred cut is kept on both parts with one id, its endpoints and the tags that called for it, so the

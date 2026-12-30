@@ -56,8 +56,43 @@ function cast(p: P2, d: P2, rings: P2[][], maxFree: number): { t: number; free: 
 }
 const inside = (p: P2, rings: P2[][]) => G.pointInRing(p, rings[0]) && !rings.slice(1).some((h) => G.pointInRing(p, h));
 
-export function candidates(rings: P2[][], maxCut: number): { a: P2; b: P2; L: number; support: number }[] {
+// the start points and directions of candidate cuts: the long sides running on at each concave corner and island corner
+export interface Seed { v: P2; d: P2; support: number }
+export function seeds(rings: P2[][]): Seed[] {
+  const out: Seed[] = [];
+  rings.forEach((r, ri) => {
+    const n = r.length;
+    for (let k = 0; k < n; k++) {
+      const v = r[k], prev = r[(k + n - 1) % n], next = r[(k + 1) % n];
+      const turn = cross(sub(v, prev), sub(next, v));
+      if (ri === 0 ? turn > -1e-9 : false) continue;
+      const lp = Math.hypot(v[0] - prev[0], v[1] - prev[1]), ln = Math.hypot(next[0] - v[0], next[1] - v[1]);
+      const ok = (l: number, other: number) => l >= 0.25 && (l >= 1.5 * other || (l >= 1 && other >= 1));
+      if (ok(lp, ln)) out.push({ v, d: unit(sub(v, prev)), support: lp });
+      if (ok(ln, lp)) out.push({ v, d: unit(sub(v, next)), support: ln });
+    }
+  });
+  return out;
+}
+const onRings = (p: P2, rings: P2[][], tol: number) => rings.some((r) => r.some((a, k) => { const b = r[(k + 1) % r.length], e = sub(b, a), L = Math.hypot(e[0], e[1]); if (L < 1e-9) return false;
+  const w = sub(p, a), t = (w[0] * e[0] + w[1] * e[1]) / (L * L); return t >= -1e-9 && t <= 1 + 1e-9 && Math.abs(cross(e, w)) / L <= tol; }));
+
+// extra: seeds of the enclosure a part was cut from; one lying on this part's boundary (an element's corner that a previous
+// cut now runs past) still starts a cut into this part
+export function candidates(rings: P2[][], maxCut: number, extra: Seed[] = []): { a: P2; b: P2; L: number; support: number }[] {
   const out: { a: P2; b: P2; L: number; support: number }[] = [];
+  // (a previous cut leaves its pieces 0.5 mm apart until the end: the seed may lie up to that far off this part; the ray
+  // starts 3 mm in)
+  for (const { v, d, support } of extra) {
+    if (!onRings(v, rings, 0.002)) continue;
+    const v0: P2 = [v[0] + d[0] * 0.003, v[1] + d[1] * 0.003];
+    if (!inside(v0, rings)) continue;
+    const h = cast(v0, d, rings, maxCut); if (!h || !(h.free > 0.2)) continue;
+    const near = Math.min(castHit(v0, d, rings).t, h.t), mid: P2 = [v0[0] + d[0] * near * 0.5, v0[1] + d[1] * near * 0.5];
+    if (!inside(mid, rings)) continue;
+    if (out.some((c) => Math.hypot(c.a[0] - v[0], c.a[1] - v[1]) < 1e-6 && Math.abs(c.L - h.free) < 1e-6)) continue;
+    out.push({ a: v, b: [v0[0] + d[0] * h.t, v0[1] + d[1] * h.t], L: h.free + 0.003, support });
+  }
   rings.forEach((r, ri) => {
     const n = r.length;
     for (let k = 0; k < n; k++) {
@@ -135,18 +170,20 @@ export function scoreCut(pieces: P2[][][], split: number[][], c: { L: number; su
 export function partitionByCuts(rings: P2[][], tags: P2[], o: PartitionOpts = {}): Part[] | null {
   const maxCut = o.maxCut ?? 6, minArea = o.minArea ?? 1.5;
   let parts: Part[] = [{ rings, tags: tags.map((_, i) => i), cuts: [] }];
+  const seeds0 = seeds(rings);
   for (let guard = 0; guard < 2 * tags.length; guard++) {
     const k = parts.findIndex((p) => p.tags.length > 1);
     if (k < 0) break;
     const P = parts[k];
     let best: { pieces: P2[][][]; split: number[][]; L: number; a: P2; b: P2; score: number } | null = null;
     // a bounded comparison of the plausible cuts (shortest first, at most maxCandidates), not the first that qualifies
-    for (const c of candidates(P.rings, maxCut).sort((x, y) => x.L - y.L).slice(0, o.maxCandidates ?? 40)) {
+    for (const c of candidates(P.rings, maxCut, P === parts[0] && !P.cuts.length ? [] : seeds0).sort((x, y) => x.L - y.L).slice(0, o.maxCandidates ?? 40)) {
       const pieces = cutAlong(P.rings, c.a, c.b); if (!pieces) continue;
       const split = pieces.map((rs) => P.tags.filter((i) => inside(tags[i], rs)));
       if (split.some((s) => !s.length) || split[0].length + split[1].length !== P.tags.length) continue;
       if (pieces.some((rs) => G.ringsArea(rs) < minArea)) continue;
-      const score = scoreCut(pieces, split, c, o.areas, maxCut);
+      // length is judged on a fixed 6 m scale, whatever the candidate reach (a longer reach only adds candidates)
+      const score = scoreCut(pieces, split, c, o.areas, 6);
       if (!best || score > best.score + 1e-9) best = { pieces, split, L: c.L, a: c.a, b: c.b, score };
     }
     if (best && best.score < IMPLAUSIBLE) best = null;   // keeping the enclosure undivided is better than an implausible room
