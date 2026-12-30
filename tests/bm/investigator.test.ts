@@ -45,3 +45,19 @@ describe('AI investigation loop', () => {
     expect(g.investigated).toBeGreaterThan(0);
   });
 });
+
+describe('development case with a known answer (BFP-TP-03-gap: partition shortened to a stub)', () => {
+  it('the agent-proposed split along the stub restores WALK-IN COOLER and FREEZER', async () => {
+    const n = 'BFP-TP-03-gap.dxf', b = new Uint8Array(fs.readFileSync('tests/bm/real/' + n));
+    const c = coordinate([readDxf(b as any, n, n, { arcTol: DEFAULT_SETTINGS.arcTol, bytes: b.length } as any)]);
+    const st = startInvestigation(c, emptyAnswers(), DEFAULT_SETTINGS, n);
+    const is: any = (runInvestigatorTool(st, 'list_issues', {}) as any).issues.find((x: any) => /COOLER/.test(x.message));
+    expect(is?.type).toBe('merged-space');
+    const sim: any = runInvestigatorTool(st, 'simulate', { issue: is.id, label: 'split at the stub', edits: [{ op: 'split', room: is.rooms[0].key, a: [7.11, 8.5], b: [7.11, 10.1] }] });
+    expect(sim.resolves && !sim.newFindings.length).toBe(true);
+    expect((runInvestigatorTool(st, 'propose', { simulation: sim.simulation, confidence: 0.9, reason: 'stub, labels, doors', evidence: [] }) as any).accepted).toBe(true);
+    const p = buildProject(c, proposalAnswers(emptyAnswers(), st.proposals[0]), DEFAULT_SETTINGS, n);
+    const got = Object.fromEntries(p.building.spaces.filter((s) => /COOLER|FREEZER/.test(s.name)).map((s) => [s.name, +s.floorArea.toFixed(2)]));
+    expect(got).toEqual({ 'WALK-IN COOLER': 2.28, FREEZER: 2.29 });   // 1.83 x 1.22 m each plus half the 0.10 m partition
+  });
+});

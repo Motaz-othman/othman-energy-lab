@@ -11,3 +11,8 @@ boundaries until authorised project drawings are available.
 The PDF files BFP-TP-01.pdf … BFP-TP-04.pdf are the complete, unchanged plan sets of the same four plans (teacher guide,
 plan sheets at several sizes, elevations and annotated copies), by Big Floor Plans, CC BY 4.0, downloaded from
 https://www.bigfloorplans.com/sample-plans. They test vector PDF reading of multi-sheet, multi-view drawings.
+
+BFP-TP-03-gap.dxf is an adapted copy of BFP-TP-03-clean.dxf ("BFP-TP-03 The Corner Café", Big Floor Plans, CC BY 4.0),
+changed for testing: the partition between WALK-IN COOLER and FREEZER (LWPOLYLINE 124) was shortened from 52" to 6"
+so that the room reader merges the two rooms. It is a development case with a known answer for the AI geometry
+investigation (the correct correction restores the partition line); it is not a drawing of the original plan.
