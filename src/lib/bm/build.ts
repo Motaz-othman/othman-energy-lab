@@ -104,7 +104,29 @@ interface Cand { b: Space; edge: number; s: number; t0: number; t1: number; z0: 
 const zmax = (s: Space) => (s.top.kind === 'flat' ? s.top.z : Math.max(...s.rings[0].map((p) => G.topZ(s.top, p))));
 const zminTop = (s: Space) => (s.top.kind === 'flat' ? s.top.z : Math.min(...s.rings[0].map((p) => G.topZ(s.top, p))));
 
-export function buildProject(c: Coordinated, ans: Answers, settings: Settings = DEFAULT_SETTINGS, name = 'Building 01'): Project {
+// Context for a local rebuild (thermal/incremental.ts): the storeys and the per-storey envelope union of the whole
+// project, so a part of the building is built exactly as within the whole; out receives the same from a build.
+// numbering where the drawing gives none (spaces with an empty number): floor index × 100 + sequence, stable by position
+export function autoNumber(spaces: Space[], floors: Floor[]) {
+  for (const fl of floors) {
+    const list = spaces.filter((s) => s.floorId === fl.id && !s.number);
+    list.sort((a, b) => { const ca = G.ringsCentroid(a.rings), cb = G.ringsCentroid(b.rings); return cb[1] - ca[1] || ca[0] - cb[0]; });
+    const used = new Set(spaces.map((s) => s.number));
+    let k = 1;
+    for (const s of list) { let n: string; do { n = String(Math.max(fl.index, 0) * 100 + k++).padStart(3, '0'); } while (used.has(n)); s.number = n; used.add(n); }
+  }
+}
+// a floor band's envelope: its rooms (and rooms of other floors reaching into it) ∪ the partition strips between rooms.
+// One union over inputs in a fixed order (rooms by id, strips by room pair), so the same inputs give the same envelope
+export type Strips = Map<string, Map<string, G.MP[]>>;   // band (floor id) → room pair 'A|B' → strips
+export function envelopeUnion(spaces: Space[], strips: Map<string, G.MP[]> | undefined, b: { z0: number; z1: number }): G.MP {
+  const rs = spaces.filter((s) => Math.min(zmax(s), b.z1) - Math.max(s.z0, b.z0) > 0.05).sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0)).map((s) => G.mpFromRings(s.rings));
+  const st = [...(strips || new Map<string, G.MP[]>())].sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0)).flatMap((e) => e[1]);
+  return G.mpUnion([...rs, ...st]);
+}
+// incremental recalculation: the storeys and band envelopes of the whole building passed in; what the build made returned
+export interface BuildCtx { floors?: Floor[]; union?: Map<string, G.MP>; out?: { floors?: Floor[]; union?: Map<string, G.MP>; strips?: Strips; maxWall?: number } }
+export function buildProject(c: Coordinated, ans: Answers, settings: Settings = DEFAULT_SETTINGS, name = 'Building 01', ctx?: BuildCtx): Project {
   // storeys the engineer keeps as drawn: the automatic core alignment is reversed (on a copy; the import stays as read)
   const kept = (c.alignments || []).filter((a) => a.floorKeys.some((k) => ans.alignment?.[k] === 'as-drawn'));
   if (kept.length) { c = structuredClone(c); for (const a of kept) for (const k of a.floorKeys) translateFloor(c, k, -a.dx, -a.dy); }
@@ -132,7 +154,8 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
       if (tot > 0 && a2 / tot > 0.5) hint[fk] = { floorToFloor: c2.floorToFloor!, why: `${c2.label.toLowerCase()} floor (category assumption)` };
     }
   }
-  const { floors } = resolveFloors(c.floors, ans, hint);
+  const { floors } = ctx?.floors ? { floors: ctx.floors } : resolveFloors(c.floors, ans, hint);
+  if (ctx?.out) { ctx.out.floors = floors; ctx.out.maxWall = S.maxWall; ctx.out.union = new Map(); }
   const floorOf = new Map(floors.map((f) => [f.id, f]));
 
   // ---------- spaces ----------
@@ -143,7 +166,8 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
   for (const fl of floors) {
     const list = byFloor.get(fl.id) || [];
     // snap vertices of different rooms that lie within snapTol (minor drafting gaps): justified only by near-coincident source points
-    const rings = list.map((r) => G.cleanRing(r.ring, 1e-3));
+    // on copies: snapping moves points, and the imported rooms must stay as imported (every build starts from them)
+    const rings = list.map((r) => G.cleanRing(r.ring, 1e-3).map((p) => [p[0], p[1]] as P2));
     let snapped = 0;
     const nbr = neighbourLists(rings.map((r) => bboxOf([r])), 3 * S.snapTol);
     for (let i = 0; i < rings.length; i++) for (const j of nbr[i]) if (j > i)
@@ -245,13 +269,7 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
     });
   }
   // numbering where the drawing gives none: floor index × 100 + sequence (Space 001, 101 …), stable by position
-  for (const fl of floors) {
-    const list = spaces.filter((s) => s.floorId === fl.id && !s.number);
-    list.sort((a, b) => { const ca = G.ringsCentroid(a.rings), cb = G.ringsCentroid(b.rings); return cb[1] - ca[1] || ca[0] - cb[0]; });
-    const used = new Set(spaces.map((s) => s.number));
-    let k = 1;
-    for (const s of list) { let n: string; do { n = String(Math.max(fl.index, 0) * 100 + k++).padStart(3, '0'); } while (used.has(n)); s.number = n; used.add(n); }
-  }
+  autoNumber(spaces, floors);
   const dupNum = new Map<string, Space[]>();
   spaces.forEach((s) => { const k = s.floorId + '|' + s.number; dupNum.set(k, [...(dupNum.get(k) || []), s]); });
   for (const [, l] of dupNum) if (l.length > 1) F({ severity: 'warning', code: 'duplicate-number', message: `Room number ${l[0].number} is used by ${l.length} rooms on one floor.`, spaceIds: l.map((s) => s.id) });
@@ -295,7 +313,8 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
   const zOverlap = (a: Space, b: Space) => Math.min(zmax(a), zmax(b)) - Math.max(a.z0, b.z0) > 0.01;
   const cosTol = Math.cos((S.angleTolDeg * Math.PI) / 180);
   const cands = new Map<string, Cand[]>();   // key space|edgeIdx
-  const strips = new Map<string, G.MP[]>();  // floor id → partition strips
+  const strips: Strips = new Map();  // floor id → room pair → partition strips
+  if (ctx?.out) ctx.out.strips = strips;
   const edgeKey = (s: Space, k: number) => s.id + '|' + k;
   const bands = floors.map((f) => ({ f, z0: f.elevation, z1: f.elevation + f.floorToFloor }));
   const near2d = neighbourLists(spaces.map((s) => bboxOf(s.rings)), S.maxWall + S.snapTol + 0.1);
@@ -323,8 +342,8 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
         if (cd.b.id < A.id) continue;
         const q: P2[] = [G.add(e.a, G.mul(e.u, cd.t0)), G.add(e.a, G.mul(e.u, cd.t1)), G.add(G.add(e.a, G.mul(e.u, cd.t1)), G.mul(e.n, Math.max(cd.s, 0.001))), G.add(G.add(e.a, G.mul(e.u, cd.t0)), G.mul(e.n, Math.max(cd.s, 0.001)))];
         for (const bd of bands) if (Math.min(cd.z1, bd.z1) - Math.max(cd.z0, bd.z0) > 0.05) {
-          if (!strips.has(bd.f.id)) strips.set(bd.f.id, []);
-          strips.get(bd.f.id)!.push(G.mpFromRings([G.cleanRing(q, 1e-6)]));
+          const m = strips.get(bd.f.id) || strips.set(bd.f.id, new Map()).get(bd.f.id)!, pk = A.id + '|' + cd.b.id;
+          (m.get(pk) || m.set(pk, []).get(pk)!).push(G.mpFromRings([G.cleanRing(q, 1e-6)]));
         }
       }
     });
@@ -333,13 +352,17 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
   const holeMin = Math.max(1.0, 2 * S.maxWall * S.maxWall);
   const env = new Map<string, { outer: P2[][]; holes: P2[][]; bigHoles: P2[][] }>();
   for (const bd of bands) {
-    const rs = spaces.filter((s) => Math.min(zmax(s), bd.z1) - Math.max(s.z0, bd.z0) > 0.05).map((s) => G.mpFromRings(s.rings));
-    const U = G.mpUnion([...rs, ...(strips.get(bd.f.id) || [])]);
+    const U = ctx?.union?.get(bd.f.id) ?? envelopeUnion(spaces, strips.get(bd.f.id), bd);
+    ctx?.out?.union?.set(bd.f.id, U);
     const polys = G.mpRings(U);
     const outer = polys.map((p) => p[0]), holes = polys.flatMap((p) => p.slice(1));
     env.set(bd.f.id, { outer, holes, bigHoles: holes.filter((h) => Math.abs(G.signedArea(h)) >= holeMin) });
   }
-  const bandAt = (z: number) => bands.find((b) => z >= b.z0 - 1e-6 && z < b.z1 - 1e-6) || (z >= (bands[bands.length - 1]?.z1 ?? 0) - 1e-6 ? bands[bands.length - 1] : bands[0]);
+  // the band containing z; in a gap between storey bands (a storey shorter than the step to the next one) the band below,
+  // under the lowest band the lowest one
+  const bandAt = (z: number) => bands.find((b) => z >= b.z0 - 1e-6 && z < b.z1 - 1e-6)
+    || bands.reduce<(typeof bands)[number] | undefined>((best, b) => (b.z0 <= z + 1e-6 && (!best || b.z0 > best.z0) ? b : best), undefined)
+    || bands.reduce<(typeof bands)[number] | undefined>((lo, b) => (!lo || b.z0 < lo.z0 ? b : lo), undefined);
   const envClass = (p: P2, z: number): 'outside' | 'void' | 'inside' => {
     const bd = bandAt(z); if (!bd) return 'outside';
     const E = env.get(bd.f.id)!;
