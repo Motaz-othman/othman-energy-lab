@@ -591,19 +591,44 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     if (s1 !== s2) { reopen.add(ci); op.closed = false; }
   });
   // thermal zoning of unnamed spaces: an unnamed space open (no door, no glazing) onto exactly one named room, with no door
-  // of its own and smaller than that room, is an alcove or recess of it and joins it; an unnamed space with doors, or open
+  // of its own, smaller than that room and open across at least half its front, is an alcove or recess of it and joins it;
+  // an unnamed space with doors, reached through a narrow gap, or open
   // onto several rooms, is a space of its own (a lobby, a corridor)
   {
     const sides = closures.map((q, ci) => { const op = openings[closureOf[ci]]; const mid: P2 = [(op.a[0] + op.b[0]) / 2, (op.a[1] + op.b[1]) / 2], ax = G.unit(G.sub(op.b, op.a)), nn: P2 = [-ax[1], ax[0]], off = op.thickness / 2 + 0.05;
       const side = (p: P2) => first.findIndex((h) => G.pointInRing(p, h)); return [side(G.add(mid, G.mul(nn, off))), side(G.add(mid, G.mul(nn, -off)))]; });
+    // a space drawn with a cross (two diagonals spanning it) is a shaft, lift well or void: never an alcove of its neighbour
+    // (the cross may span a group of wells: each diagonal only has to run across most of this space)
+    const crossed = (h: P2[]) => {
+      let ux = 1, uy = 0, best = 0;
+      for (let i = 0; i < h.length; i++) { const p = h[i], q = h[(i + 1) % h.length], L = G.dist(p, q); if (L > best) { best = L; ux = (q[0] - p[0]) / L; uy = (q[1] - p[1]) / L; } }
+      const U = (p: P2) => p[0] * ux + p[1] * uy, V = (p: P2) => -p[0] * uy + p[1] * ux;
+      const u0 = Math.min(...h.map(U)), u1 = Math.max(...h.map(U)), v0 = Math.min(...h.map(V)), v1 = Math.max(...h.map(V)), D = Math.hypot(u1 - u0, v1 - v0);
+      const [x0, y0, x1, y1] = bbox(h), sg = new Set<number>();
+      for (const q of P.segs) {
+        if (Math.max(q.a[0], q.b[0]) < x0 || Math.min(q.a[0], q.b[0]) > x1 || Math.max(q.a[1], q.b[1]) < y0 || Math.min(q.a[1], q.b[1]) > y1) continue;
+        const pa = [U(q.a), V(q.a)], du = U(q.b) - pa[0], dv = V(q.b) - pa[1], L = Math.hypot(du, dv);
+        if (L < 0.6 * D || Math.abs(du) < 0.25 * L || Math.abs(dv) < 0.25 * L) continue;
+        let t0 = 0, t1 = 1;   // clip to the space's oriented box
+        for (const [p, d, lo, hi] of [[pa[0], du, u0, u1], [pa[1], dv, v0, v1]]) { const ta = (lo - p) / d, tb = (hi - p) / d; t0 = Math.max(t0, Math.min(ta, tb)); t1 = Math.min(t1, Math.max(ta, tb)); }
+        if ((t1 - t0) * L < 0.6 * D) continue;
+        const tm = (t0 + t1) / 2; if (!G.pointInRing(G.add(q.a, G.mul(G.sub(q.b, q.a), tm)), h)) continue;
+        sg.add(Math.sign(du * dv)); if (sg.size === 2) return true;
+      }
+      return false;
+    };
     const info = new Map<number, { open: Map<number, number[]>; doors: number }>();
     const at = (u: number) => { let x = info.get(u); if (!x) { x = { open: new Map(), doors: 0 }; info.set(u, x); } return x; };
     sides.forEach(([a, b], ci) => { if (a < 0 || b < 0 || a === b) return; const op = openings[closureOf[ci]];
       for (const [u, v] of [[a, b], [b, a]]) { if (op.type === 'opening' && op.basis !== 'cased opening (jamb marks)') { const m = at(u).open; m.set(v, [...(m.get(v) || []), ci]); } else at(u).doors++; } });
     for (const [u, x] of info) {
-      if (tagged(first[u]) || x.doors || x.open.size !== 1) continue;
+      if (tagged(first[u]) || x.doors || x.open.size !== 1 || crossed(first[u])) continue;
       const [t, cis] = [...x.open][0];
       if (!tagged(first[t]) || Math.abs(G.signedArea(first[u])) > Math.abs(G.signedArea(first[t]))) continue;
+      // an alcove is open across most of its front: an enclosed space reached through a narrow gap (a lift well behind its
+      // door opening, a store) stays a space of its own
+      const op0 = openings[closureOf[cis[0]]], ax = G.unit(G.sub(op0.b, op0.a)), pr = first[u].map((p) => G.dot(p, ax));
+      if (cis.reduce((s, ci) => s + openings[closureOf[ci]].width, 0) < 0.5 * (Math.max(...pr) - Math.min(...pr))) continue;
       for (const ci of cis) { reopen.add(ci); openings[closureOf[ci]].closed = false; }
     }
   }
@@ -763,19 +788,39 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
   return { rooms: rawRooms, openings: rawOpenings, arch, findings, maxWall: tMax };
 
   // a room number written as its own text next to the name (GF038 under ATRIUM LOBBY) is one label with it
+  // one label written as separate text lines (each line its own entity, stacked one text line apart and aligned) is one
+  // label: its lines are joined top to bottom when the block carries exactly one room number (a room tag); unnumbered
+  // labels close together in an open space (zones, equipment) stay separate
+  function stackLines(ts: PText[], NUMLINE: RegExp): PText[] {
+    if (ts.length < 2) return ts;
+    const s = [...ts].sort((a, b) => b.at[1] - a.at[1]), out: PText[][] = [];
+    const hOf = (t: PText) => (t.h > 0 ? t.h : 0.25), tagLine = (t: PText) => !/[a-z:=·]/.test(t.text) && t.text.trim().split(/\r?\n/).every((l) => l.trim().split(/\s+/).length <= 4), numbered = (g: PText[]) => g.filter((t) => NUMLINE.test(t.text.trim().split(/\r?\n/)[0].trim())).length;
+    for (const t of s) {
+      const g = out.find((g) => { const u = g[g.length - 1], h = Math.max(hOf(u), hOf(t)), dy = u.at[1] - t.at[1];
+        return tagLine(u) && tagLine(t) && dy >= 0 && dy <= 2.2 * h && Math.abs(u.at[0] - t.at[0]) <= 4 * h && numbered([...g, t]) <= 1; });
+      if (g) g.push(t); else out.push([t]);
+    }
+    // the room number line first (as in a single-entity tag), then the name lines in reading order
+    const join = (g: PText[]) => { const l = g.flatMap((t) => t.text.trim().split(/\r?\n/).map((x) => x.trim())); return [...l.filter((x) => NUMLINE.test(x)), ...l.filter((x) => !NUMLINE.test(x))].join('\n'); };
+    // a block without any room number is not a tag: its lines stay separate labels
+    return out.flatMap((g) => (g.length === 1 ? [g[0]] : !numbered(g) ? g : [{ ...g[0], text: join(g), ref: g.map((t) => t.ref).join(',') }]));
+  }
+  // distance from a point to a text block of several lines (lines run down from the insertion point, about 1.5 heights apart)
+  function blockDist(t: PText, p: P2) { const k = t.text.trim().split(/\r?\n/).length, h = t.h > 0 ? t.h : 0.25, y0 = t.at[1] - (k - 1) * 1.5 * h;
+    return Math.hypot(t.at[0] - p[0], p[1] > t.at[1] ? p[1] - t.at[1] : p[1] < y0 ? y0 - p[1] : 0); }
   function pairTags(named: PText[], tagsIn: RoomLabel[]): RoomLabel[] {
     const NUMLINE = /^(?:[A-Z]{0,3}[-.]?)?\d{1,4}(?:[-.]\d{1,3})?[A-Z]?$/i;
-    const names = named.filter((t) => !NUMLINE.test(t.text.trim()));
-    const nums = tagsIn.filter((t) => !names.some((n) => n.text.trim().split(/\r?\n/)[0].trim() === t.text));
-    const out: RoomLabel[] = names.map((t) => ({ text: t.text.trim(), at: t.at, ref: t.ref, kind: 'name' as const }));
-    const taken = new Set<number>();
+    const names = named.filter((t) => !NUMLINE.test(t.text.trim())).map((t) => ({ ...t, text: t.text.trim() }));
+    const nums = tagsIn.filter((t) => !names.some((n) => n.text.split(/\r?\n/)[0].trim() === t.text));
+    const taken = new Set<number>(), lone: RoomLabel[] = [];
     for (const n of nums) {
       let bi = -1, bd = 1.5;
-      names.forEach((t, i) => { const dd = G.dist(t.at, n.at); if (!taken.has(i) && dd < bd && !NUMLINE.test(out[i].text.split('\n')[0])) { bd = dd; bi = i; } });
-      if (bi >= 0) { taken.add(bi); out[bi] = { ...out[bi], text: n.text.trim() + '\n' + out[bi].text, ref: n.ref + ',' + out[bi].ref }; }
-      else out.push({ text: n.text.trim(), at: n.at, ref: n.ref, kind: 'name' });
+      names.forEach((t, i) => { const dd = blockDist(t, n.at); if (!taken.has(i) && dd < bd && !NUMLINE.test(t.text.split('\n')[0])) { bd = dd; bi = i; } });
+      if (bi >= 0) { taken.add(bi); names[bi] = { ...names[bi], text: n.text.trim() + '\n' + names[bi].text, ref: n.ref + ',' + names[bi].ref }; }
+      else lone.push({ text: n.text.trim(), at: n.at, ref: n.ref, kind: 'name' });
     }
-    return out;
+    // numbers first, then the lines of one tag: a tag's number is often its own text, joined to the nearest line above
+    return [...stackLines(names, NUMLINE).map((t) => ({ text: t.text, at: t.at, ref: t.ref, kind: 'name' as const })), ...lone];
   }
   // room-number tags: a text on the name layers that is a room number, or a label whose first line is one; the same number
   // written twice close together (tag and plain text) counts once

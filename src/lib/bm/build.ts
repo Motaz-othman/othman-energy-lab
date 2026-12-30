@@ -408,6 +408,32 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
       }
     });
   }
+  // the two faces of one partition share a physical id. Faces matched by proximity (not parallel) and faces split at a
+  // different vertex on each side get different ids above; each face still without a twin is paired with the nearest
+  // twinless face of the adjacent room that points back at it (same height band, comparable length, mutual best), so the
+  // partition is counted once and an opening in it reaches both rooms
+  {
+    const byId = new Map(spaces.map((s) => [s.id, s]));
+    const pid = new Map<string, Set<string>>();
+    for (const A of spaces) for (const s of A.surfaces) if (s.kind === 'wall' && s.boundary === 'interior') pid.set(s.physicalId, (pid.get(s.physicalId) || new Set()).add(s.spaceId));
+    const lone = (s: Surface) => (pid.get(s.physicalId)?.size || 0) < 2;
+    const mid = (s: Surface): P2 => [(s.vertices[0][0] + s.vertices[1][0]) / 2, (s.vertices[0][1] + s.vertices[1][1]) / 2];
+    const len = (s: Surface) => Math.hypot(s.vertices[1][0] - s.vertices[0][0], s.vertices[1][1] - s.vertices[0][1]);
+    const facing = (s: Surface, B: Space) => B.surfaces.filter((t) => t.kind === 'wall' && t.boundary === 'interior' && t.adjacentSpaceId === s.spaceId && lone(t) && Math.abs(t.edge!.z0 - s.edge!.z0) < 1e-3);
+    const best = (s: Surface, l: Surface[]) => {
+      let b: Surface | undefined, bd = Infinity; const L = len(s), m = mid(s);
+      for (const t of l) { const Lt = len(t), d = G.dist(m, mid(t)); if (Math.abs(Lt - L) > 2 * S.maxWall + 0.1 && Math.max(Lt, L) > 1.6 * Math.min(Lt, L)) continue; if (d <= S.maxWall + 0.5 * Math.max(L, Lt) && d < bd) { bd = d; b = t; } }
+      return b;
+    };
+    for (const A of spaces) for (const s of A.surfaces) {
+      if (s.kind !== 'wall' || s.boundary !== 'interior' || !s.adjacentSpaceId || !s.edge || !lone(s)) continue;
+      const B = byId.get(s.adjacentSpaceId); if (!B) continue;
+      const t = best(s, facing(s, B)); if (!t || best(t, facing(t, A)) !== s) continue;
+      const id = 'P' + hashId([s.id, t.id].sort().join('|'));
+      for (const x of [s, t]) { pid.get(x.physicalId)?.delete(x.spaceId); x.physicalId = id; }
+      pid.set(id, new Set([A.id, B.id]));
+    }
+  }
 
   // ---------- floors and ceilings ----------
   const lowest = Math.min(...floors.map((f) => f.elevation));
