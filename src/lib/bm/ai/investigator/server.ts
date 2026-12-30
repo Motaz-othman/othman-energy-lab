@@ -37,7 +37,11 @@ export async function investigatorStep(inp: StepInput, adapter: ModelAdapter, le
   if (res.ok !== true) return fail(res.error);
   if (res.duplicate) return fail('duplicate');
   let turn;
-  try { turn = await adapter.call({ model: inp.model, system: INVESTIGATOR_SYSTEM, messages, tools: INVESTIGATOR_TOOLS, maxTokens: INVESTIGATOR_LIMITS.maxTokens, signal: AbortSignal.timeout(60000) }); }
+  // the conversation so far is cached at its last block: each step then pays full price only for what is new since the
+  // previous step (the worst case above already allows for the cache write)
+  const last = messages[messages.length - 1], tail = typeof last.content === 'string' ? [{ type: 'text', text: last.content }] : last.content;
+  const cached = [...messages.slice(0, -1), { ...last, content: tail.map((b: any, i: number) => (i === tail.length - 1 ? { ...b, cache_control: { type: 'ephemeral' } } : b)) }];
+  try { turn = await adapter.call({ model: inp.model, system: INVESTIGATOR_SYSTEM, messages: cached, tools: INVESTIGATOR_TOOLS, maxTokens: INVESTIGATOR_LIMITS.maxTokens, signal: AbortSignal.timeout(60000) }); }
   catch { return fail('provider-error'); }   // the reservation stays open at its worst case for reconciliation
   const u = turn.usage, ok = [u?.input, u?.output, u?.cacheRead ?? 0, u?.cacheWrite ?? 0].every((x) => Number.isSafeInteger(x) && x >= 0);
   if (!ok) return fail('invalid-usage');
