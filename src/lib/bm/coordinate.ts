@@ -99,6 +99,7 @@ export function coordinate(parts: (RawImport & { conditions?: Record<string, Con
     f.elevation = h.elevation; f.src.elevation = h.estimated ? `${h.file}: estimated from the storey spacing in the section (no level mark below the ${fam}… rooms)` : `${h.file}: section level below the ${fam}… room tags`;
   }
 
+  alignByCores(out);
   // alignment between consecutive plans: their outlines must overlap when drawn on a shared origin
   for (let i = 1; i < out.floors.length; i++) {
     const A = out.rooms.filter((r) => r.floorKey === out.floors[i - 1].key), B = out.rooms.filter((r) => r.floorKey === out.floors[i].key);
@@ -109,6 +110,51 @@ export function coordinate(parts: (RawImport & { conditions?: Record<string, Con
       out.findings.push({ severity: 'warning', code: 'plans-not-aligned', floorKeys: [out.floors[i - 1].key, out.floors[i].key], message: `${out.floors[i - 1].name} and ${out.floors[i].name} overlap by ${ov.toFixed(1)} m² only. Check plan alignment before relying on exposure.` });
   }
   return out;
+}
+
+// Storeys drawn on different origins. Stairs, lifts and shafts (rooms named as such) stand in the same place on every
+// storey they serve. When most cores of two consecutive storeys line up only under one common shift (and hardly at all
+// as drawn), the storeys that disagree with the majority are moved onto it. Reported as a warning with the shift, so the
+// engineer can check the plans; storeys whose cores line up as drawn are never moved.
+type XY = [number, number];
+function translateFloor(out: Coordinated, key: string, dx: number, dy: number) {
+  const m = (p: XY): XY => [p[0] + dx, p[1] + dy], mr = (r: XY[]) => r.map(m);
+  for (const r of out.rooms) if (r.floorKey === key) { r.ring = mr(r.ring as XY[]); if (r.holes) r.holes = r.holes.map((h) => mr(h as XY[])); if (r.labels) r.labels = r.labels.map((l) => ({ ...l, at: m(l.at as XY) })); }
+  for (const o of out.openings) if (o.floorKey === key) o.at = m(o.at as XY);
+  for (const d of out.drawing || []) if (d.floorKey === key) { d.segs = d.segs.map((g) => ({ ...g, a: m(g.a as XY), b: m(g.b as XY) })); d.texts = d.texts.map((t) => ({ ...t, at: m(t.at as XY) })); }
+  for (const a of out.arch || []) if (a.floorKey === key) {
+    a.bodies = a.bodies.map((b) => ({ ...b, ring: mr(b.ring as XY[]) })); a.openings = a.openings.map((o) => ({ ...o, a: m(o.a as XY), b: m(o.b as XY) }));
+    a.rooms = a.rooms.map((r) => ({ ...r, ring: mr(r.ring as XY[]), holes: r.holes.map((h) => mr(h as XY[])), columns: r.columns.map((c) => mr(c as XY[])), labels: r.labels.map((l) => ({ ...l, at: m(l.at as XY) })) }));
+    a.outside = a.outside.map((l) => ({ ...l, at: m(l.at as XY) })); if (a.tags) a.tags = a.tags.map((l) => ({ ...l, at: m(l.at as XY) }));
+  }
+}
+export function coreShift(ca: XY[], cb: XY[]): { verdict: 'aligned' | 'shifted' | 'unknown'; d: XY; n: number } {
+  if (Math.min(ca.length, cb.length) < 2) return { verdict: 'unknown', d: [0, 0], n: 0 };
+  const match = (dx: number, dy: number) => cb.filter((q) => ca.some((p) => Math.hypot(p[0] - q[0] - dx, p[1] - q[1] - dy) < 1)).length;
+  const need = Math.max(2, Math.ceil(0.3 * Math.min(ca.length, cb.length))), z = match(0, 0);
+  if (z >= need) return { verdict: 'aligned', d: [0, 0], n: z };
+  let best = 0, d: XY = [0, 0];
+  for (const p of ca.slice(0, 60)) for (const q of cb.slice(0, 60)) { const k = match(p[0] - q[0], p[1] - q[1]); if (k > best) { best = k; d = [p[0] - q[0], p[1] - q[1]]; } }
+  return best >= Math.max(3, need) && best > 2 * z && Math.hypot(d[0], d[1]) > 1 ? { verdict: 'shifted', d, n: best } : { verdict: 'unknown', d: [0, 0], n: z };
+}
+function alignByCores(out: Coordinated) {
+  const F = out.floors; if (F.length < 2) return;
+  const cores = (key: string): XY[] => out.rooms.filter((r) => r.floorKey === key && ['stair', 'lift', 'shaft'].includes(classifySpace(r.name || '').cat.id)).map((r) => { const g = r.ring; return [g.reduce((t, p) => t + p[0], 0) / g.length, g.reduce((t, p) => t + p[1], 0) / g.length] as XY; });
+  const rel = F.slice(1).map((f, i) => ({ a: i, b: i + 1, ...coreShift(cores(F[i].key), cores(f.key)) }));
+  // groups of storeys aligned as drawn; the largest (then the one with most rooms) stays where it is
+  const grp = F.map((_, i) => i); const find = (i: number): number => (grp[i] === i ? i : (grp[i] = find(grp[i])));
+  for (const r of rel) if (r.verdict === 'aligned') grp[find(r.b)] = find(r.a);
+  const size = (g: number) => F.filter((_, i) => find(i) === g).length, rooms = (g: number) => out.rooms.filter((r) => F.findIndex((f) => f.key === r.floorKey) >= 0 && find(F.findIndex((f) => f.key === r.floorKey)) === g).length;
+  const anchor = [...new Set(F.map((_, i) => find(i)))].sort((x, y) => size(y) - size(x) || rooms(y) - rooms(x))[0];
+  const placed = new Set(F.map((_, i) => i).filter((i) => find(i) === anchor));
+  for (let pass = 0; pass < F.length; pass++) for (const r of rel) {
+    if (r.verdict !== 'shifted' || placed.has(r.a) === placed.has(r.b)) continue;
+    const mv = placed.has(r.a) ? r.b : r.a, [dx, dy] = placed.has(r.a) ? r.d : [-r.d[0], -r.d[1]], other = placed.has(r.a) ? r.a : r.b;
+    const group = F.map((_, i) => i).filter((i) => find(i) === find(mv));
+    for (const i of group) { translateFloor(out, F[i].key, dx, dy); placed.add(i); }
+    const msg = `${group.map((i) => F[i].name).join(', ')} drawn on another origin: moved by ${dx.toFixed(2)}, ${dy.toFixed(2)} m so that ${r.n} of its stairs, lifts and shafts line up with ${F[other].name} (as drawn they do not). Check the plans if the storeys are meant to be offset.`;
+    out.findings.push({ severity: 'warning', code: 'plans-aligned-by-cores', floorKeys: group.map((i) => F[i].key), message: msg }); out.notes.push(msg);
+  }
 }
 
 function applyLevelMarks(floors: RawFloor[], marks: LevelMark[], notes: string[]) {
