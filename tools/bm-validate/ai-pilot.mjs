@@ -62,8 +62,10 @@ await app.goto(base + '/hvac/building-model/');
 await app.evaluate(() => localStorage.setItem('bm-ai-consent-v2', '1'));
 await app.reload();
 const form = app.locator('form:has(button[type=submit])').first();
-await form.locator('input[type=file]').first().setInputFiles(drawing);
-await app.waitForFunction(() => !document.querySelector('button[type=submit]')?.disabled, null, { timeout: 30000 });
+// the form takes the drawing only once the app has loaded the signed-in session: attach until it is accepted
+const enabled = () => app.evaluate(() => !document.querySelector('button[type=submit]')?.disabled);
+for (let i = 0; i < 30 && !(await enabled()); i++) { await form.locator('input[type=file]').first().setInputFiles(drawing); await app.waitForTimeout(2000); }
+if (!(await enabled())) { console.log('The app did not accept the drawing (is the session signed in on this page?). Nothing was spent.'); await browser.close().catch(() => {}); proc.kill(); process.exit(1); }
 await app.click('button[type=submit]');
 await app.waitForSelector('.bm-ws', { timeout: 180000 });
 console.log('Model built; waiting for the AI verification and geometry check…');
