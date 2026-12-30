@@ -94,10 +94,10 @@ const saveAs = async (file) => {
 };
 // 4b. optionally an engineer who accepts every pending AI suggestion as offered (all are pre-ticked): the project is saved
 // before and after, so each suggestion can be scored
-let accepted = 0;
+let accepted = 0; const dialogs = [];
 if (acceptAll && !stopped) {
   // the engineer confirms the geometry change a merge makes (the app asks with a dialog)
-  app.on('dialog', (d) => d.accept().catch(() => {}));
+  app.on('dialog', (d) => { dialogs.push(d.type() + ': ' + d.message().slice(0, 300)); d.accept().catch(() => {}); });
   await saveAs(out.replace(/\.json$/, "") + "-before-accept.oelbm");
   // pressed again while the app reports another change being calculated (as an engineer would), up to 5 times
   for (let k = 0; k < 5; k++) {
@@ -110,7 +110,7 @@ if (acceptAll && !stopped) {
 let saved = null;
 if (!stopped) saved = await saveAs(out.replace(/\.json$/, "") + ".oelbm");
 const timing = { totalS: Math.round((Date.now() - tStart) / 1000) };
-const chat = stopped ? [] : await app.evaluate(() => [...document.querySelectorAll('.bm-msg, .bm-chat li')].map((e) => e.textContent.trim()).filter((t) => /AI|US\$|Geometry check|verified|decided|applied|investigat/i.test(t)).slice(-20)).catch(() => []);
-fs.writeFileSync(out, JSON.stringify({ preview: base, drawing: drawing.split(/[\\/]/).pop(), budget, spent, timing, saved, accepted, calls, chat, conversation }, null, 1));
+const chat = stopped ? [] : await app.evaluate(() => [...document.querySelectorAll('.bm-msg, .bm-chat li')].map((e) => e.textContent.trim()).slice(-30)).catch(() => []);
+fs.writeFileSync(out, JSON.stringify({ preview: base, drawing: drawing.split(/[\\/]/).pop(), budget, spent, timing, saved, accepted, dialogs, calls, chat, conversation }, null, 1));
 console.log(`Done: ${calls.length} AI calls, US$${spent.toFixed(4)}. Summary in ${out}`);
 await browser.close().catch(() => {}); proc.kill();
