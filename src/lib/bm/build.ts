@@ -9,6 +9,7 @@ import { classifySpace, categoryById, CATEGORIES } from './classify';
 import { translateFloor, type Coordinated } from './coordinate';
 import { applyEdits, roomKey, type Edit } from './arch/edit';
 import { floorCoverage } from './arch/footprint';
+import { fitToHost } from './precision';
 
 export interface Answers {
   floors: Record<string, { elevation?: number; floorToFloor?: number; ceilingHeight?: number; belowGrade?: boolean }>;
@@ -577,12 +578,11 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
       const op: Opening = { id: baseId + (pieces.length > 1 ? '-' + (n + 1) : ''), type: o.type, width: w, height, sill: z0 - fl.elevation, area: w * height, t0: G.dot(G.sub(mid, e.a), e.u) - w / 2, source: o.ref, heightSource: o.height !== undefined ? 'drawing' : (o.type === 'window' ? ans.openings?.windowHeight : ans.openings?.doorHeight) !== undefined ? 'user' : 'default' };
       // an opening cannot extend past the wall that hosts it: the overhang (a drawing or detection artefact) is clipped
       // to the wall's length and top, and reported with both sizes so the engineer can correct the source
-      const se = s.edge!, a0 = Math.max(op.t0, se.t0), a1 = Math.min(op.t0 + op.width, se.t1), top = Math.min(z0 + op.height, se.z1);
+      // one precision policy (precision.ts): drift up to 1 µm is snapped into the host silently; more is clipped and reported
+      const se = s.edge!, fit = fitToHost(op.t0, op.width, z0, op.height, se), a0 = fit.t0, a1 = fit.t0 + fit.width, top = fit.z0 + fit.height;
       if (a1 - a0 < 0.05 || top - z0 < 0.05) { F({ severity: 'warning', code: 'opening-dropped', message: `${OPENING_LABEL[o.type]} ${o.ref.entity}: no usable part lies on its wall; not used. Check its position in the drawing.`, spaceIds: [s.spaceId], source: o.ref }); return; }
-      if (a0 > op.t0 + 1e-6 || a1 < op.t0 + op.width - 1e-6 || top < z0 + op.height - 1e-6) {
-        F({ severity: 'warning', code: 'opening-clipped', message: `${OPENING_LABEL[o.type]} ${o.ref.entity}: ${op.width.toFixed(2)} × ${op.height.toFixed(2)} m reduced to ${(a1 - a0).toFixed(2)} × ${(top - z0).toFixed(2)} m to fit its wall (${(se.t1 - se.t0).toFixed(2)} m long, top ${(se.z1 - fl.elevation).toFixed(2)} m). Check the drawing.`, spaceIds: [s.spaceId], source: o.ref });
-        op.t0 = a0; op.width = a1 - a0; op.height = top - z0; op.area = op.width * op.height;
-      }
+      if (fit.clipped) F({ severity: 'warning', code: 'opening-clipped', message: `${OPENING_LABEL[o.type]} ${o.ref.entity}: ${op.width.toFixed(2)} × ${op.height.toFixed(2)} m reduced to ${(a1 - a0).toFixed(2)} × ${(top - z0).toFixed(2)} m to fit its wall (${(se.t1 - se.t0).toFixed(2)} m long, top ${(se.z1 - fl.elevation).toFixed(2)} m). Check the drawing.`, spaceIds: [s.spaceId], source: o.ref });
+      op.t0 = a0; op.width = a1 - a0; op.sill = fit.z0 - fl.elevation; op.height = top - fit.z0; op.area = op.width * op.height;
       s.openings.push(op);
       // the other side of a partition gets the same opening
       if (s.boundary === 'interior' && s.adjacentSpaceId) {
@@ -593,14 +593,18 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
           const tmid = G.add(e.a, G.mul(e.u, op.t0 + op.width / 2));
           // one opening through one wall: where the other face is shorter (wall ends at angled junctions) the opening is
           // reduced to the part both faces share, identically on both sides, and reported
-          const t0 = G.dot(G.sub(tmid, eb.a), eb.u) - op.width / 2, b0 = Math.max(t0, twin.edge.t0), b1 = Math.min(t0 + op.width, twin.edge.t1), btop = Math.min(op.height, twin.edge.z1 - z0);
+          const t0 = G.dot(G.sub(tmid, eb.a), eb.u) - op.width / 2, tf = fitToHost(t0, op.width, fl.elevation + op.sill, op.height, twin.edge), b0 = tf.t0, b1 = tf.t0 + tf.width, btop = tf.height;
           if (b1 - b0 < 0.05 || btop < 0.05) { s.openings.splice(s.openings.indexOf(op), 1); F({ severity: 'warning', code: 'opening-dropped', message: `${OPENING_LABEL[o.type]} ${o.ref.entity}: no usable part lies on both faces of its wall; not used. Check its position in the drawing.`, spaceIds: [s.spaceId, B.id], source: o.ref }); return; }
-          if (b0 > t0 + 1e-6 || b1 < t0 + op.width - 1e-6 || btop < op.height - 1e-6) {
-            const h = [b0, b1].map((t) => G.dot(G.sub(G.add(eb.a, G.mul(eb.u, t)), e.a), e.u));
-            F({ severity: 'warning', code: 'opening-clipped', message: `${OPENING_LABEL[o.type]} ${o.ref.entity}: ${op.width.toFixed(2)} × ${op.height.toFixed(2)} m reduced to ${(b1 - b0).toFixed(2)} × ${btop.toFixed(2)} m, the part shared by both faces of its wall. Check the drawing.`, spaceIds: [s.spaceId, B.id], source: o.ref });
-            op.t0 = Math.min(...h); op.width = b1 - b0; op.height = btop; op.area = op.width * op.height;
+          // both faces carry one opening of one size: drift is snapped on both, a genuine difference is clipped and reported
+          { const h = [b0, b1].map((t) => G.dot(G.sub(G.add(eb.a, G.mul(eb.u, t)), e.a), e.u));
+            if (tf.clipped) F({ severity: 'warning', code: 'opening-clipped', message: `${OPENING_LABEL[o.type]} ${o.ref.entity}: ${op.width.toFixed(2)} × ${op.height.toFixed(2)} m reduced to ${(b1 - b0).toFixed(2)} × ${btop.toFixed(2)} m, the part shared by both faces of its wall. Check the drawing.`, spaceIds: [s.spaceId, B.id], source: o.ref });
+            const lo = Math.max(Math.min(...h), op.t0), hi = Math.min(Math.max(...h), op.t0 + op.width);
+            op.t0 = lo; op.width = Math.min(hi - lo, b1 - b0); op.height = btop; op.area = op.width * op.height;
           }
-          twin.openings.push({ ...op, t0: b0 });
+          // the twin is the same opening seen from the other face: its interval is the host's mapped across, kept inside its face
+          const twinT = (t: number) => G.dot(G.sub(G.add(e.a, G.mul(e.u, t)), eb.a), eb.u);
+          const tw0 = Math.min(Math.max(Math.min(twinT(op.t0), twinT(op.t0 + op.width)), twin.edge.t0), twin.edge.t1 - op.width);
+          twin.openings.push({ ...op, t0: tw0 });
         }
       }
     });
