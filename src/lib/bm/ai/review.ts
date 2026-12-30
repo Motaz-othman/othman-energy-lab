@@ -7,10 +7,13 @@
 import type { Answers } from '../build';
 import type { Edit } from '../arch/edit';
 import { ALL_CATEGORIES, categoryById, classifySpace } from '../classify';
-import type { Project, Space } from '../types';
+import type { Project, RawImport, Space } from '../types';
+import { context, suspicions, extent, type Suspicion } from './verify/checks';
+import { selectSkill, SKILLS, type SkillId } from './verify/skills';
+import { geometryRow } from './verify/evidence';
 import { CONDITIONING_LABEL, type Conditioning } from '../types';
 
-export type ItemKind = 'classify' | 'confirm' | 'untagged';
+export type ItemKind = 'classify' | 'confirm' | 'untagged' | 'suspect';
 export interface Neighbour { ref: string; number: string; name: string; category: string; shared: number; via: 'door' | 'passage' | 'window' | 'wall' }
 export interface ReviewItem {
   id: string;                 // I1, I2 … (opaque; maps to the room in the browser only)
@@ -18,24 +21,14 @@ export interface ReviewItem {
   room: string;               // space id
   facts: { number: string; name: string; floor: string; area: number; long: number; short: number; exterior: number; candidates: string[]; neighbours: Neighbour[] };
   options: string[];          // option ids the agent may choose: keep, category, name, merge:<ref>
+  skill: SkillId;             // chosen by code from the kind of doubt
+  doubts: Suspicion[];        // independent consistency checks this room fails
+  geometry?: string;          // evidence level 1: simplified outline, openings, texts inside (local coordinates)
 }
 export interface Decision { item: string; option: string; category?: string; conditioning?: Conditioning; name?: string; confidence: number; reason: string; needsView?: boolean }
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
 const UNNAMED = /^Unidentified space /;
-
-// oriented extent of a ring: long and short side of the smallest rotated rectangle over its edge directions
-function extent(ring: [number, number][]): { long: number; short: number } {
-  let best = { a: Infinity, long: 0, short: 0 };
-  for (let k = 0; k < ring.length; k++) {
-    const p = ring[k], q = ring[(k + 1) % ring.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L < 1e-6) continue;
-    const ux = (q[0] - p[0]) / L, uy = (q[1] - p[1]) / L;
-    let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
-    for (const v of ring) { const a = v[0] * ux + v[1] * uy, b = -v[0] * uy + v[1] * ux; a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, b); b1 = Math.max(b1, b); }
-    const A = (a1 - a0) * (b1 - b0); if (A < best.a) best = { a: A, long: Math.max(a1 - a0, b1 - b0), short: Math.min(a1 - a0, b1 - b0) };
-  }
-  return { long: best.long, short: best.short };
-}
 
 // neighbours across interior walls, with the wall length shared and the strongest connection in it
 function neighbours(s: Space, byId: Map<string, Space>, ref: (id: string) => string): Neighbour[] {
@@ -53,13 +46,21 @@ function neighbours(s: Space, byId: Map<string, Space>, ref: (id: string) => str
 
 export interface Review { items: ReviewItem[]; rooms: Map<string, string>; refs: Map<string, string> }
 // rooms already answered by the engineer are never queued; at most `max` items, untagged spaces by size first
-export function buildReview(p: Project, answers: Answers, max = 150): Review {
+export interface ReviewOptions { raw?: RawImport; suspects?: boolean }
+export function buildReview(p: Project, answers: Answers, max = 400, opts: ReviewOptions = {}): Review {
   const sp = p.building.spaces, byId = new Map(sp.map((s) => [s.id, s]));
   const refs = new Map<string, string>(), rooms = new Map<string, string>(); let n = 0;
   const ref = (id: string) => { let r = refs.get(id); if (!r) { r = 'R' + ++n; refs.set(id, r); rooms.set(r, id); } return r; };
   const floors = new Map(p.building.floors.map((f) => [f.id, f.name]));
-  const items: ReviewItem[] = [];
+  const items: ReviewItem[] = [], cx = context(p);
   const answered = (s: Space) => { const a = answers.spaces?.[s.id]; return !!(a && (a.category || a.name)); };
+  // every item carries the checks its room fails, the skill those call for, and (for outline doubts) its geometry
+  const item = (kind: ItemKind, s: Space, f: ReviewItem['facts'], options: string[], d = suspicions(s, cx)): ReviewItem => {
+    const it: ReviewItem = { id: '', kind, room: s.id, facts: f, options, doubts: d, skill: 'name-reading' };
+    it.skill = selectSkill(it);
+    if (SKILLS[it.skill].firstEvidence === 'geometry') it.geometry = geometryRow(s, ref, opts.raw);
+    return it;
+  };
   const facts = (s: Space) => {
     const e = extent(s.rings[0] as [number, number][]);
     const exterior = s.surfaces.filter((f) => f.kind === 'wall' && f.boundary === 'exterior').reduce((t, f) => t + (f.vertices.length >= 2 ? Math.hypot(f.vertices[1][0] - f.vertices[0][0], f.vertices[1][1] - f.vertices[0][1]) : 0), 0);
@@ -71,20 +72,24 @@ export function buildReview(p: Project, answers: Answers, max = 150): Review {
       const f = facts(s);
       // an untagged space may be part of a neighbour (an alcove or a lobby open to it), or a room of its own (a corridor, a shaft)
       const merge = f.neighbours.filter((x) => x.via === 'passage' || (x.via === 'wall' && x.shared >= 0.5 * (2 * (f.long + f.short)))).map((x) => 'merge:' + x.ref);
-      items.push({ id: '', kind: 'untagged', room: s.id, facts: f, options: ['keep', 'name', ...merge] });
+      items.push(item('untagged', s, f, ['keep', 'name', ...merge]));
     } else if (s.category === 'other') {
       const f = facts(s); f.candidates = classifySpace(s.rawName || s.name).alternatives;
-      items.push({ id: '', kind: 'classify', room: s.id, facts: f, options: ['keep', 'category'] });
+      items.push(item('classify', s, f, ['keep', 'category']));
     } else {
       // classified, but only from an abbreviation, or the name also matched other categories: worth a second look
       const c = classifySpace(s.rawName || s.name);
       if (c.cat.id === s.category && (c.score === 2 || (c.matched?.length || 0) > 1)) {
         const f = facts(s); f.candidates = c.matched || [s.category];
-        items.push({ id: '', kind: 'confirm', room: s.id, facts: f, options: ['keep', 'category'] });
+        items.push(item('confirm', s, f, ['keep', 'category']));
+      } else if (opts.suspects !== false) {
+        // a confident reading is still checked: if an independent consistency check disagrees, the room goes to the agent
+        const d = suspicions(s, cx);
+        if (d.length) { const f = facts(s); f.candidates = [s.category]; items.push(item('suspect', s, f, ['keep', 'category', ...d.filter((x) => x.merge).map((x) => 'merge:' + ref(x.merge!))], d)); }
       }
     }
   }
-  const order = { classify: 0, untagged: 1, confirm: 2 };
+  const order = { classify: 0, untagged: 1, confirm: 2, suspect: 3 };
   items.sort((a, b) => (a.kind === b.kind ? b.facts.area - a.facts.area : order[a.kind] - order[b.kind]));
   const out = items.slice(0, max); out.forEach((it, i) => { it.id = 'I' + (i + 1); ref(it.room); });
   return { items: out, rooms, refs };
@@ -94,7 +99,7 @@ export function buildReview(p: Project, answers: Answers, max = 150): Review {
 export function itemRows(rv: Review): string {
   return rv.items.map((it) => {
     const f = it.facts, nb = f.neighbours.map((x) => `${x.ref}(${[x.number, x.name].filter(Boolean).join(' ') || 'unnamed'}; ${x.category}; ${x.shared} m; ${x.via})`).join(', ');
-    return `${it.id} ${it.kind} ${rv.refs.get(it.room)} | no:${f.number || '-'} | name:${f.name || '-'} | floor:${f.floor || '-'} | ${f.area} m2, ${f.long} x ${f.short} m, exterior wall ${f.exterior} m${f.candidates.length ? ` | name could mean: ${f.candidates.join('/')}` : ''}${it.kind === 'confirm' ? ` | read as: ${it.facts.candidates[0]}` : ''} | next to: ${nb || 'none'} | options: ${it.options.join(' ')}`;
+    return `${it.id} ${it.kind} ${rv.refs.get(it.room)} | no:${f.number || '-'} | name:${f.name || '-'} | floor:${f.floor || '-'} | ${f.area} m2, ${f.long} x ${f.short} m, exterior wall ${f.exterior} m${f.candidates.length ? ` | name could mean: ${f.candidates.join('/')}` : ''}${it.kind === 'confirm' || it.kind === 'suspect' ? ` | read as: ${it.facts.candidates[0]}` : ''}${it.doubts.length ? ` | doubt: ${it.doubts.map((d) => d.text).join('; ')}` : ''} | next to: ${nb || 'none'}${it.geometry ? ' | ' + it.geometry : ''} | options: ${it.options.join(' ')}`;
   }).join('\n');
 }
 

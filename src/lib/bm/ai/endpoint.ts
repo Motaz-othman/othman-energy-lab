@@ -3,6 +3,8 @@
 // adapter. Requests carry only what the user consented to send: entity ids, short label texts, room numbers and names.
 import { runAgent, DEFAULT_CAPS, ALLOWANCE, type Ledger, type ModelAdapter, type Role, type Tier } from './controller.js';
 import { MODELS } from './anthropic.js';
+import { skillsText, isSkill } from './verify/skills.js';
+import { knowledgeText } from './verify/knowledge.js';
 
 export interface Deps {
   enabled: boolean;
@@ -18,12 +20,14 @@ export { LIMITS };
 
 const SYSTEM: Record<Role, string> = {
   verifier: `You are the verification agent of an HVAC building-model tool. Code has read a floor plan into rooms; you check the rooms code was unsure about and choose, for each item, one of the options code offers.
-Items (one per line in <document id="items">): item id, kind, room ref | no: room number | name: room name as drawn | floor | area, long x short side, exterior wall length | name could mean: candidate categories | next to: neighbouring rooms (ref, number and name, category, shared wall length, connection: door, passage = open opening without a door, window, or wall) | options.
+Items (one per line in <document id="items">): item id, kind, room ref | no: room number | name: room name as drawn | floor | area, long x short side, exterior wall length | name could mean: candidate categories | read as: the category code read | doubt: independent checks the room fails | next to: neighbouring rooms (ref, number and name, category, shared wall length, connection: door, passage = open opening without a door, window, or wall) | outline, openings and texts inside (when given: local coordinates in m, origin at the outline's lower-left corner) | options.
 Kinds and options:
 - classify: the name did not give one category. Option category with the category code the name means in context (abbreviations, hospital and back-of-house terms, the neighbours); keep if it cannot be told.
 - confirm: code read the name as the category after "read as", but only from an abbreviation or with other categories also matching (listed after "name could mean"). keep when that reading is right; option category with the right code when the whole name means something else (a compound name is judged by its main use, not by a secondary word).
 - untagged: a space with no label. Option name: give it a short generic name (Corridor, Lobby, Shaft, Store, Toilet, Duct, Plant, Void …) and its category, judged from its size, proportions and neighbours (a long narrow space linking many rooms is a corridor; a small space between toilets with no door is a duct or shaft). Option merge:<ref>: the space is part of that neighbour (an alcove, a recess, the rest of an open area joined by a passage). keep: it cannot be told.
-Rules: decide from the facts given; never invent rooms, numbers or dimensions. Give a confidence from 0 to 1: 0.9 only when the facts leave little doubt. Conditioning only when the category default clearly does not fit. Set needs_view only when an image of the drawing would decide it. Record all decisions with one call of decide, then stop.`,
+- suspect: code read the room confidently but an independent check disagrees (after doubt). keep when the reading still holds; option category when another fits; merge:<ref> when offered and the two are one room.
+Rules: decide from the facts given; never invent rooms, numbers or dimensions. Give a confidence from 0 to 1: 0.9 only when the facts leave little doubt. Conditioning only when the category default clearly does not fit. Set needs_view only when an image of the drawing would decide it. Record all decisions with one call of decide, then stop.
+` + skillsText() + '\n' + knowledgeText(),
   architect: `You are the architectural recognition agent of an HVAC building-model tool. You review how a floor plan was read: room labels, room categories, wall candidates and opening types.
 Skills: (1) match labels to rooms; (2) classify a room's category from its label (office, meeting, toilet, stair, lift, shaft, store, electrical, server, mechanical, kitchen, parking, circulation, residential, retail, other); (3) flag a wall candidate or an opening type when the evidence supports it.
 Rules: look up entities with get_entities or find_text before proposing. Every proposal cites the entity ids that are its evidence. Never state coordinates, areas, volumes or dimensions: code computes them. If the evidence is not enough, say "Insufficient evidence" and propose nothing. In the reply name rooms by number and name, never by internal room id. Keep the reply to three sentences.`,
@@ -61,6 +65,7 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
     : (Array.isArray(b.documents) ? b.documents : []).slice(0, LIMITS.docs).filter((x: any) => idOk(x?.id)).map((x: any) => ({ id: x.id, text: str(x.text, LIMITS.docText) }));
   const items = new Map<string, { kind: string; options: string[] }>();
   if (role === 'verifier') for (const it of (Array.isArray(b.items) ? b.items : []).slice(0, LIMITS.items)) if (idOk(it?.id) && Array.isArray(it.options)) items.set(it.id, { kind: str(it.kind, 12), options: it.options.slice(0, 12).map((o: unknown) => str(o, 20)) });
+  const skill = role === 'verifier' && isSkill(b.skill) ? b.skill : null, level = role === 'verifier' && [0, 1, 2].includes(b.level) ? b.level : 0;
   const images = role === 'verifier' && Array.isArray(b.images) ? b.images.slice(0, LIMITS.images).filter((im: any) => (im?.mediaType === 'image/png' || im?.mediaType === 'image/jpeg') && typeof im.data === 'string' && im.data.length <= LIMITS.imageChars && /^[A-Za-z0-9+/=]+$/.test(im.data)).map((im: any) => ({ mediaType: im.mediaType, data: im.data })) : [];
   const c = b.context && typeof b.context === 'object' ? b.context : {};
   const context = {
@@ -70,14 +75,16 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
   const project = (uid ? 'u' : 'g') + ':' + b.project;
   const res = await runAgent({
     role, kind, user: { id: user, tier }, project, requestId: b.requestId.replace(/#/g, ''), model: MODELS[role],
-    system: SYSTEM[role], task: str(b.task, LIMITS.task) || (role === 'architect' ? 'Check room labels and categories.' : role === 'verifier' ? 'Decide each item.' : 'Answer the question.'),
+    system: SYSTEM[role], task: role === 'verifier' ? `Skill: ${skill || 'name-reading'}. Evidence level ${level}. Decide each item.` : str(b.task, LIMITS.task) || (role === 'architect' ? 'Check room labels and categories.' : 'Answer the question.'),
     documents, context, view: { revision: b.revision, entities, rooms, items }, consent: true, images,
     caps: DEFAULT_CAPS, maxSteps: role === 'architect' ? 6 : role === 'verifier' ? 2 : 4, maxTokens: role === 'architect' ? 3000 : role === 'verifier' ? 4000 : 1200, timeoutMs: role === 'verifier' ? 60000 : 28000, credits: role === 'verifier' ? 0 : undefined,
   }, d.adapter(role), d.ledger);
-  d.log?.({ bm_ai: { role, tier, ok: res.ok, error: res.error, steps: res.steps, usd: +res.usd.toFixed(6), proposals: res.proposals.length, decisions: res.decisions?.length, images: images.length, rejected: res.rejected.length, trace: res.trace.map((t) => ({ e: t.event, ms: t.ms, usd: t.usd, model: t.model, in: t.usage?.input, out: t.usage?.output })) } });
+  const sum = (k: 'input' | 'output' | 'cacheRead' | 'cacheWrite') => res.trace.reduce((t, x) => t + (x.usage?.[k] || 0), 0);
+  const trace = { skill, level, in: sum('input'), out: sum('output'), cacheRead: sum('cacheRead'), cacheWrite: sum('cacheWrite'), ms: res.trace.reduce((t, x) => t + (x.ms || 0), 0), steps: res.steps, images: images.length };
+  d.log?.({ bm_ai: { role, tier, ok: res.ok, skill, level, error: res.error, steps: res.steps, usd: +res.usd.toFixed(6), proposals: res.proposals.length, decisions: res.decisions?.length, images: images.length, rejected: res.rejected.length, trace: res.trace.map((t) => ({ e: t.event, ms: t.ms, usd: t.usd, model: t.model, in: t.usage?.input, out: t.usage?.output, cr: t.usage?.cacheRead, cw: t.usage?.cacheWrite })) } });
   const msg: Record<string, string> = { 'ai-switched-off': 'AI is switched off at the moment.', 'daily-allowance': 'Daily AI allowance used up; it renews tomorrow. Everything else keeps working.', 'monthly-credits': 'Monthly AI credits used up.', 'product-month-cap': 'The monthly AI budget is used up; AI is paused until next month.', 'day-cap': 'Today\'s AI budget is used up; try again tomorrow.', 'busy': 'AI is busy; try again in a minute.', 'user-month-cap': 'Your monthly AI allowance is used up.', 'project-month-cap': 'This project\'s monthly AI allowance is used up.', 'unverified-budget': 'AI is paused while the monthly budget is checked.', 'provider-error': 'The AI service did not answer. Nothing was changed.', timeout: 'The AI took too long. Nothing was changed.', declined: 'The request was declined.' };
   if (!res.ok) return json({ error: msg[res.error || ''] || 'AI request failed. Nothing was changed.', code: res.error }, res.error === 'sign-in-required' ? 401 : 429);
-  return json({ ok: true, reply: res.reply, decisions: res.decisions, proposals: res.proposals, rejected: res.rejected.map((r) => ({ why: r.why })), usd: res.usd, model: MODELS[role] });
+  return json({ ok: true, reply: res.reply, decisions: res.decisions, proposals: res.proposals, rejected: res.rejected.map((r) => ({ why: r.why })), usd: res.usd, model: MODELS[role], ...(role === 'verifier' ? { trace } : {}) });
 }
 
 // The signed-in user's (or this guest's) AI allowance: uses today and this month, and when each renews. No other

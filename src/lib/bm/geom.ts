@@ -1,5 +1,5 @@
 // Deterministic 2D/3D geometry used by the building model engine. No estimates: exact polygon arithmetic on source coordinates.
-import { Clipper64, PolyTree64, ClipType, FillRule, type PolyPath64, type Paths64 } from 'clipper2-ts';
+import { Clipper64, PolyTree64, ClipType, FillRule, inflatePaths, JoinType, EndType, type PolyPath64, type Paths64 } from 'clipper2-ts';
 import type { P2, P3, Top } from './types';
 
 export const EPS = 1e-9;
@@ -149,6 +149,13 @@ export const mpDiff = (a: MP, b: MP): MP => (!a.length ? [] : !b.length ? a : bo
 // open rings (without the repeated closing point), outer CCW, holes CW
 export function mpRings(m: MP): P2[][][] {
   return m.map((poly) => poly.map((r, i) => cleanRing(r.slice(0, -1) as P2[], 1e-6, i === 0)));
+}
+// grows (d > 0) or shrinks (d < 0) a multipolygon by d metres, mitred corners; offset out then in closes gaps narrower than 2d
+export function mpOffset(m: MP, d: number): MP {
+  if (!m.length) return [];
+  const p = inflatePaths(toPaths(m), d * SC, JoinType.Miter, EndType.Polygon, 2);
+  const c = new Clipper64(); c.addSubject(p); const t = new PolyTree64(); c.execute(ClipType.Union, FillRule.NonZero, t);
+  return fromTree(t);
 }
 export const mpArea = (m: MP) => mpRings(m).reduce((s, rs) => s + ringsArea(rs), 0);
 

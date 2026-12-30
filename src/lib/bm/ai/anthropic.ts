@@ -18,11 +18,12 @@ export function anthropicAdapter(apiKey: string, effort: 'low' | 'medium' = 'low
       }, { signal: req.signal });
       const content: any[] = Array.isArray(msg.content) ? msg.content : [];
       const u = msg.usage || {};
-      const input = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);   // charged conservatively at the full input rate
+      // uncached input, cache writes and cache reads are reported apart and priced apart (controller actualUsd)
+      const input = u.input_tokens || 0, cacheWrite = u.cache_creation_input_tokens || 0, cacheRead = u.cache_read_input_tokens || 0;
       return {
         text: content.filter((b) => b.type === 'text').map((b) => b.text).join(''),
         toolCalls: content.filter((b) => b.type === 'tool_use').map((b) => ({ id: b.id, name: b.name, input: b.input })),
-        usage: { input, output: u.output_tokens || 0 },
+        usage: { input, output: u.output_tokens || 0, cacheRead, cacheWrite },
         stop: msg.stop_reason === 'tool_use' ? 'tool_use' : msg.stop_reason === 'refusal' ? 'refusal' : msg.stop_reason === 'max_tokens' ? 'max_tokens' : 'end',
         raw: content,
       };

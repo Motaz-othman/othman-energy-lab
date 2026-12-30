@@ -1,0 +1,35 @@
+// Skills of the verification agent and their automatic selection. A skill is a named method (what to look at, which
+// answers fit, when to ask for more evidence) chosen by code from the kind of doubt, never by the model. Every skill's
+// guide is part of the one stable system prompt (so the prompt cache serves all batches); a batch names its skill, and its
+// items all need that skill, so the agent applies one method at a time.
+
+export type SkillId = 'name-reading' | 'space-identification' | 'consistency' | 'boundary' | 'vertical';
+export interface Skill { id: SkillId; title: string; guide: string; firstEvidence: 'facts' | 'geometry' }
+
+export const SKILLS: Record<SkillId, Skill> = {
+  'name-reading': { id: 'name-reading', title: 'Reading room names', firstEvidence: 'facts',
+    guide: 'Decide the category a room name means: expand abbreviations, read compound names by their main use (a "pump room" is mechanical, a "dirty utility" is laundry/utility), use the neighbours as context (a room off an operating suite is healthcare). Items of kind classify have no category yet; items of kind confirm were read as the category after "read as": keep when right.' },
+  'space-identification': { id: 'space-identification', title: 'Identifying unlabelled spaces', firstEvidence: 'facts',
+    guide: 'An unlabelled space is a corridor or lobby when it links several rooms through doors or passages; a shaft or duct when small, closed and between services; a store when small with one door; part of a neighbour (merge) only when it is open to that one room across a wide opening and has no door (alcove rule). Apply the thermal zoning rules: an enclosed space stays separate.' },
+  consistency: { id: 'consistency', title: 'Checking a confident reading', firstEvidence: 'facts',
+    guide: 'Code read this room confidently, but an independent check disagrees (listed after "doubt"): an area far outside the range of the category, no door, the proportions of a corridor. Decide whether the category is still right for this room (keep) or another category fits better. A doubt can be explained (a large group toilet, a store entered through a cupboard door): keep with a reason. Do not change a category only because of size when the name is clear.' },
+  boundary: { id: 'boundary', title: 'Checking a room outline', firstEvidence: 'geometry',
+    guide: 'The room outline may be wrong: two names in one enclosed zone, an area that disagrees with the size tag written in the room, or the same room number on both sides of a wall. With the outline given (local coordinates, m, and openings on its edges), decide: keep (the outline is right as drawn), merge:<ref> (the two parts are one room), or keep with needs_view when only the drawing can tell. Never split or redraw: code offers only these answers.' },
+  vertical: { id: 'vertical', title: 'Checking vertical elements', firstEvidence: 'facts',
+    guide: 'Lifts, shafts and stairs repeat floor to floor. One found on a single floor may be a misread name (a "lift lobby" read as a lift), a shaft that really stops here (top floor, transfer), or a space whose counterpart was missed. Keep when the name clearly names a lift or shaft; change the category when the name means a lobby, store or room.' },
+};
+
+// automatic selection: by the item kind, and for a doubted confident reading by the strongest doubt
+export function selectSkill(it: { kind: string; doubts?: { code: string }[] }): SkillId {
+  if (it.kind === 'classify' || it.kind === 'confirm') return 'name-reading';
+  if (it.kind === 'untagged') return 'space-identification';
+  const codes = (it.doubts || []).map((d) => d.code);
+  if (codes.some((c) => c === 'size-tag' || c === 'several-names' || c === 'same-number')) return 'boundary';
+  if (codes.includes('vertical')) return 'vertical';
+  return 'consistency';
+}
+
+export function skillsText(): string {
+  return 'Skills (each batch names the one it needs):\n' + Object.values(SKILLS).map((s) => `- ${s.id} (${s.title}): ${s.guide}`).join('\n');
+}
+export const isSkill = (s: unknown): s is SkillId => typeof s === 'string' && Object.hasOwn(SKILLS, s);

@@ -14,7 +14,8 @@ import { CONDITIONING_LABEL } from '../types.js';
 
 export type Role = 'architect' | 'assistant' | 'verifier';
 export type Tier = 'guest' | 'registered';
-export interface Usage { input: number; output: number }
+// input: uncached input tokens; cacheRead / cacheWrite: prompt-cache tokens, priced at 0.1x and 1.25x the input rate
+export interface Usage { input: number; output: number; cacheRead?: number; cacheWrite?: number }
 export interface Price { inPerM: number; outPerM: number }
 
 // Rates per million tokens (Anthropic first-party list prices). A model not listed here cannot be called: its cost could
@@ -122,11 +123,11 @@ export interface ToolSpec { name: string; description: string; input_schema: any
 
 export function worstCaseUsd(model: string, inputChars: number, maxTokens: number): number | null {
   if (!Object.hasOwn(PRICES, model)) return null; const p = PRICES[model];
-  const inTok = inputChars + 2000; // UTF-8 byte bound plus framing, for fixture simulations
+  const inTok = (inputChars + 2000) * 1.25; // UTF-8 byte bound plus framing; x1.25 covers a prompt-cache write
   if (model.startsWith('claude-haiku-5-5') && inTok > HAIKU_SMALL_PROMPT_TOKENS) return null;
   return (inTok * p.inPerM + maxTokens * p.outPerM) / 1e6;
 }
-export const actualUsd = (model: string, u: Usage) => { const p = PRICES[model]!; return (u.input * p.inPerM + u.output * p.outPerM) / 1e6; };
+export const actualUsd = (model: string, u: Usage) => { const p = PRICES[model]!; return ((u.input + 1.25 * (u.cacheWrite || 0) + 0.1 * (u.cacheRead || 0)) * p.inPerM + u.output * p.outPerM) / 1e6; };
 
 // ---------------- model revision and tools ----------------
 // What the agents may see: entity ids with short text and kind, room candidates, and findings, for one revision.
@@ -268,13 +269,13 @@ export async function runAgent(inp: RunInput, adapter: ModelAdapter, ledger: Led
       trace.push({ at: now(), event: 'provider-error', model: inp.model, ms: now() - t0 });
       return fail(blocked() || 'provider-error');
     } finally { if (cancel) signal.removeEventListener('abort', cancel); }
-    const input = turn?.usage?.input, output = turn?.usage?.output;
-    if (![input,output].every(x => Number.isSafeInteger(x) && x >= 0) || output > maxTokens) return fail('invalid-usage');
-    const usd = actualUsd(inp.model, {input, output});
+    const input = turn?.usage?.input, output = turn?.usage?.output, cacheRead = turn?.usage?.cacheRead ?? 0, cacheWrite = turn?.usage?.cacheWrite ?? 0;
+    if (![input,output,cacheRead,cacheWrite].every(x => Number.isSafeInteger(x) && x >= 0) || output > maxTokens) return fail('invalid-usage');
+    const usd = actualUsd(inp.model, {input, output, cacheRead, cacheWrite});
     if (!(usd <= max)) return fail('invalid-usage');
     spent += usd; out.usd = spent; out.steps = step + 1;
     try { await ledger.settle(key, usd); } catch { return fail('ledger-unavailable'); }
-    trace.push({ at: now(), event: 'call', model: inp.model, usage: {input,output}, usd, ms: now() - t0 });
+    trace.push({ at: now(), event: 'call', model: inp.model, usage: {input,output,cacheRead,cacheWrite}, usd, ms: now() - t0 });
     const after = blocked(); if (after) return fail(after);
     if (!Array.isArray(turn.toolCalls) || turn.toolCalls.length > 20 || typeof turn.text !== 'string'
       || !['refusal','max_tokens','tool_use','end'].includes(turn.stop)) return fail('invalid-response');
