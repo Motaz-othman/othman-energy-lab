@@ -5,7 +5,9 @@ export interface IfcSpaceDef { name: string; long: string; pts: P[]; height: num
 export interface IfcWinDef { at: P; dir: P; width: number; height: number; sill: number; depth: number; door?: boolean }
 export interface IfcStoreyDef { name: string; elev: number; spaces: IfcSpaceDef[]; windows?: IfcWinDef[] }
 
-export function ifc(storeys: IfcStoreyDef[], trueNorth: P = [0, 1]): string {
+// opts.siteZ: the building placed at a height (site / sea-level datum); opts.attr: the storeys' Elevation attribute as
+// written (another datum, or null for none); opts.unlinked: spaces left out of the spatial structure
+export function ifc(storeys: IfcStoreyDef[], trueNorth: P = [0, 1], opts: { siteZ?: number; attr?: (elev: number) => number | null; unlinked?: boolean } = {}): string {
   let n = 0; const L: string[] = [];
   const add = (s: string) => { n++; L.push(`#${n}=${s};`); return `#${n}`; };
   const CH = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$';
@@ -27,14 +29,14 @@ export function ifc(storeys: IfcStoreyDef[], trueNorth: P = [0, 1]): string {
   const proj = add(`IFCPROJECT(${gid()},${oh},'Synthetic test',$,$,$,$,(${ctx}),${ua})`);
   const sitePl = add(`IFCLOCALPLACEMENT($,${origin})`);
   const site = add(`IFCSITE(${gid()},${oh},'Site',$,$,${sitePl},$,$,.ELEMENT.,$,$,$,$,$)`);
-  const bPl = add(`IFCLOCALPLACEMENT(${sitePl},${origin})`);
+  const bPl = add(`IFCLOCALPLACEMENT(${sitePl},${opts.siteZ ? add(`IFCAXIS2PLACEMENT3D(${pt3(0, 0, opts.siteZ)},${zA},${xA})`) : origin})`);
   const bld = add(`IFCBUILDING(${gid()},${oh},'Building',$,$,${bPl},$,$,.ELEMENT.,$,$,$)`);
   add(`IFCRELAGGREGATES(${gid()},${oh},$,$,${proj},(${site}))`);
   add(`IFCRELAGGREGATES(${gid()},${oh},$,$,${site},(${bld}))`);
   const sts: string[] = [];
   for (const s of storeys) {
     const sp = add(`IFCLOCALPLACEMENT(${bPl},${add(`IFCAXIS2PLACEMENT3D(${pt3(0, 0, s.elev)},${zA},${xA})`)})`);
-    const st = add(`IFCBUILDINGSTOREY(${gid()},${oh},'${s.name}',$,$,${sp},$,$,.ELEMENT.,${f(s.elev)})`);
+    const st = add(`IFCBUILDINGSTOREY(${gid()},${oh},'${s.name}',$,$,${sp},$,$,.ELEMENT.,${(() => { const v = opts.attr ? opts.attr(s.elev) : s.elev; return v == null ? '$' : f(v); })()})`);
     sts.push(st);
     const spaces: string[] = [];
     for (const r of s.spaces) {
@@ -54,7 +56,7 @@ export function ifc(storeys: IfcStoreyDef[], trueNorth: P = [0, 1]): string {
       const pl = add(`IFCLOCALPLACEMENT(${sp},${origin})`);
       spaces.push(add(`IFCSPACE(${gid()},${oh},'${r.name}',$,$,${pl},${shape},'${r.long}',.ELEMENT.,.INTERNAL.,$)`));
     }
-    if (spaces.length) add(`IFCRELAGGREGATES(${gid()},${oh},$,$,${st},(${spaces.join(',')}))`);
+    if (spaces.length && !opts.unlinked) add(`IFCRELAGGREGATES(${gid()},${oh},$,$,${st},(${spaces.join(',')}))`);
     const els: string[] = [];
     for (const w of s.windows || []) {
       const nx = -w.dir[1], ny = w.dir[0], hw = w.width / 2, hd = w.depth / 2;

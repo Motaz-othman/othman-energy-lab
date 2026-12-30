@@ -4,11 +4,68 @@
   "input": "Plan cut per storey at storey elevation + 1.0 m (walls, columns, curtain walls, doors, windows) with room number and name texts, no room outlines (tools/bm-validate/ifc-plan.ts).",
   "limitation": "IFC-derived plan cuts are not consultant CAD drafting: layers, symbols and line work are uniform. Licensed consultant CAD drawings with an independent room answer key are still needed for the multi-consultant blind set.",
   "sets": [
-    { "split": "dev", "id": "BFP-TP-01..04", "source": "Big Floor Plans instructional plans (tests/bm/real)", "licence": "CC BY 4.0", "format": "DXF (architect line work)" },
-    { "split": "dev", "id": "Clinic", "source": "OpeningDesign/Sample-Test-Files Clinic", "licence": "CC BY 4.0", "format": "IFC 2x3 plan cut" },
-    { "split": "validation", "id": "Duplex_A", "source": "buildingsmart-community/Community-Sample-Test-Files IFC 2x3/Duplex Apartment/Duplex_A_20110907.ifc", "licence": "CC BY 4.0", "sha256": "b347a2c8aa8fff6db896a4417a9c50c22ac0ccd7c5cfc22b99b8d29336c606ed", "bytes": 2380763, "spaces": 21, "storeys": 4 },
-    { "split": "validation", "id": "Molio", "source": "buildingsmart-community/Community-Sample-Test-Files IFC 2x3/Molio/Molio_with_URIs.ifc", "licence": "CC BY 4.0", "sha256": "626654e3b62648d3f0499e17c04d4f087931f048ddf79410f6cb90e45004c086", "bytes": 73945142, "spaces": 117, "storeys": 10 },
-    { "split": "blind", "id": "Esplanades-AR", "source": "buildingsmart-community/Community-Sample-Test-Files IFC 2x3/Esplanades/1807_EP_AR_v18.ifc", "licence": "CC BY 4.0", "sha256": "b97db10a2cb679a6543ccf4e34cfa8e77753f14e67f51b403e6cd9a819e3748f", "bytes": 12109172, "spaces": 285, "storeys": 7 },
-    { "split": "blind", "id": "Schependomlaan-design", "source": "buildingsmart-community/Community-Sample-Test-Files IFC 2x3/Schependomlaan/Design model IFC/IFC Schependomlaan.ifc", "licence": "CC BY 4.0", "sha256": "2c3565ca1904f2aa61adab92024cf3755b2c5b21a498144d3094d7cb58cebec7", "bytes": 49286967, "spaces": 100, "storeys": 6 }
-  ]
+    {
+      "split": "dev",
+      "id": "BFP-TP-01..04",
+      "source": "Big Floor Plans instructional plans (tests/bm/real)",
+      "licence": "CC BY 4.0",
+      "format": "DXF (architect line work)"
+    },
+    {
+      "split": "dev",
+      "id": "Clinic",
+      "source": "OpeningDesign/Sample-Test-Files Clinic",
+      "licence": "CC BY 4.0",
+      "format": "IFC 2x3 plan cut",
+      "prefix": "clinic"
+    },
+    {
+      "split": "validation",
+      "id": "Duplex_A",
+      "source": "buildingsmart-community/Community-Sample-Test-Files IFC 2x3/Duplex Apartment/Duplex_A_20110907.ifc",
+      "licence": "CC BY 4.0",
+      "sha256": "b347a2c8aa8fff6db896a4417a9c50c22ac0ccd7c5cfc22b99b8d29336c606ed",
+      "bytes": 2380763,
+      "spaces": 21,
+      "storeys": 4,
+      "prefix": "duplex"
+    },
+    {
+      "split": "validation",
+      "id": "Molio",
+      "source": "buildingsmart-community/Community-Sample-Test-Files IFC 2x3/Molio/Molio_with_URIs.ifc",
+      "licence": "CC BY 4.0",
+      "sha256": "626654e3b62648d3f0499e17c04d4f087931f048ddf79410f6cb90e45004c086",
+      "bytes": 73945142,
+      "spaces": 117,
+      "storeys": 10,
+      "prefix": "molio"
+    },
+    {
+      "split": "blind",
+      "id": "Esplanades-AR",
+      "source": "buildingsmart-community/Community-Sample-Test-Files IFC 2x3/Esplanades/1807_EP_AR_v18.ifc",
+      "licence": "CC BY 4.0",
+      "sha256": "b97db10a2cb679a6543ccf4e34cfa8e77753f14e67f51b403e6cd9a819e3748f",
+      "bytes": 12109172,
+      "spaces": 285,
+      "storeys": 7,
+      "prefix": "esplanades",
+      "note": "Building placed 14.3 m above the model origin (site datum): read correctly only after the storey-datum fix in src/lib/bm/ifc.ts (2026-12-30); before it every space fell on the roof storey. Checked at storey level only (50/60/60/60/55 spaces on storeys 1-5)."
+    },
+    {
+      "split": "blind",
+      "id": "Schependomlaan-design",
+      "source": "buildingsmart-community/Community-Sample-Test-Files IFC 2x3/Schependomlaan/Design model IFC/IFC Schependomlaan.ifc",
+      "licence": "CC BY 4.0",
+      "sha256": "2c3565ca1904f2aa61adab92024cf3755b2c5b21a498144d3094d7cb58cebec7",
+      "bytes": 49286967,
+      "spaces": 6,
+      "storeys": 6,
+      "prefix": "schependomlaan",
+      "status": "unusable",
+      "note": "Only 6 IfcSpace objects (dwellings not modelled as spaces): no room answer key. Kept listed, not scored."
+    }
+  ],
+  "blindProtection": "tools/bm-validate/score.ts forces totals-only output for blind prefixes, refuses to mix them with other sets, and appends every blind run to <keyDir>/blind-runs.log."
 }

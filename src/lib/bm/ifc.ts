@@ -9,7 +9,7 @@ const lo = (a: number[]) => { let m = Infinity; for (const x of a) if (x < m) m 
 const hi = (a: number[]) => { let m = -Infinity; for (const x of a) if (x > m) m = x; return m; };
 
 // web-ifc type codes (stable IFC schema hashes, as exported by web-ifc)
-export interface IfcLib { IfcAPI: any; IFCSPACE: number; IFCWINDOW: number; IFCDOOR: number; IFCBUILDINGSTOREY: number; IFCSIUNIT: number; IFCCONVERSIONBASEDUNIT: number; IFCGEOMETRICREPRESENTATIONCONTEXT: number; IFCWALL: number; IFCWALLSTANDARDCASE: number; IFCCURTAINWALL: number }
+export interface IfcLib { IfcAPI: any; IFCSPACE: number; IFCWINDOW: number; IFCDOOR: number; IFCBUILDINGSTOREY: number; IFCSIUNIT: number; IFCCONVERSIONBASEDUNIT: number; IFCGEOMETRICREPRESENTATIONCONTEXT: number; IFCWALL: number; IFCWALLSTANDARDCASE: number; IFCCURTAINWALL: number; IFCRELAGGREGATES?: number; IFCRELCONTAINEDINSPATIALSTRUCTURE?: number }
 
 interface Mesh { id: number; tris: [P3, P3, P3][] }
 function meshes(api: any, model: number, types: number[]): Mesh[] {
@@ -42,6 +42,30 @@ const triN = (t: [P3, P3, P3]): P3 => {
   const l = Math.hypot(...n) || 1; return [n[0] / l, n[1] / l, n[2] / l];
 };
 const meshVolume = (tris: [P3, P3, P3][]) => Math.abs(tris.reduce((s, [a, b, c]) => s + (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6, 0));
+// world z of an IfcLocalPlacement (metres): the placement chain composed with each Axis2Placement3D's rotation
+function placementZ(api: any, model: number, k: number) {
+  const memo = new Map<number, number[] | null>();
+  const pt = (id: any, d: number[]) => { if (id == null) return d; const l = api.GetLine(model, val(id)); const c = (l?.Coordinates || l?.DirectionRatios || []).map(val); return [c[0] ?? d[0], c[1] ?? d[1], c[2] ?? d[2]]; };
+  const unit = (v: number[]) => { const n = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / n, v[1] / n, v[2] / n]; };
+  const cross = (a: number[], b: number[]) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const mat = (id: number, depth = 0): number[] | null => {   // 3x4 row-major [R | t]
+    if (memo.has(id)) return memo.get(id)!;
+    let out: number[] | null = null;
+    try {
+      const lp = api.GetLine(model, id); const ap = lp?.RelativePlacement != null ? api.GetLine(model, val(lp.RelativePlacement)) : null;
+      if (ap) {
+        const t = pt(ap.Location, [0, 0, 0]).map((x) => x * k), z = unit(pt(ap.Axis, [0, 0, 1]));
+        let x = pt(ap.RefDirection, [1, 0, 0]); const d = x[0] * z[0] + x[1] * z[1] + x[2] * z[2]; x = unit([x[0] - d * z[0], x[1] - d * z[1], x[2] - d * z[2]]);
+        const y = cross(z, x);
+        const M = [x[0], y[0], z[0], t[0], x[1], y[1], z[1], t[1], x[2], y[2], z[2], t[2]];
+        const P = lp.PlacementRelTo != null && depth < 32 ? mat(val(lp.PlacementRelTo), depth + 1) : null;
+        out = P ? [0, 1, 2].flatMap((r) => [0, 1, 2, 3].map((c) => P[r * 4] * M[c] + P[r * 4 + 1] * M[4 + c] + P[r * 4 + 2] * M[8 + c] + (c === 3 ? P[r * 4 + 3] : 0))) : M;
+      }
+    } catch { out = null; }
+    memo.set(id, out); return out;
+  };
+  return (id: any): number | null => { if (id == null) return null; const M = mat(Number(id)); return M ? M[11] : null; };
+}
 const val = (x: any) => (x && typeof x === 'object' && 'value' in x ? x.value : x);
 
 export function readIfc(W: IfcLib, api: any, data: Uint8Array, file: string): RawImport {
@@ -79,11 +103,26 @@ export function readIfc(W: IfcLib, api: any, data: Uint8Array, file: string): Ra
       if (r.length >= 2 && (r[0] || r[1])) { north = { deg: G.round(G.norm360((Math.atan2(r[0], r[1]) * 180) / Math.PI), 6) % 360, ref: { file, entity: '#' + id, note: 'IfcGeometricRepresentationContext.TrueNorth' } }; break; }
     }
     // storeys
-    const floors: RawFloor[] = ids(W.IFCBUILDINGSTOREY).map((id) => { const s = api.GetLine(model, id); return { key: `${file}#${id}`, name: String(val(s.Name) || val(s.LongName) || 'Storey ' + id), elevation: (val(s.Elevation) ?? 0) * k, src: { elevation: `${file}: IfcBuildingStorey #${id}` }, file }; });
+    // A storey's level is taken from its placement (site -> building -> storey), the same frame as the geometry; the
+    // Elevation attribute is informative and is often measured from another datum (building vs sea level) or missing.
+    const placeZ = placementZ(api, model, k);
+    const floors: RawFloor[] = ids(W.IFCBUILDINGSTOREY).map((id) => {
+      const s = api.GetLine(model, id), attr = val(s.Elevation) != null ? val(s.Elevation) * k : null, pz = placeZ(val(s.ObjectPlacement));
+      const name = String(val(s.Name) || val(s.LongName) || 'Storey ' + id);
+      if (pz != null && attr != null && Math.abs(pz - attr) > 0.05) findings.push({ severity: 'info', code: 'ifc-storey-datum', message: `${file}: storey ${name} placed at ${pz.toFixed(3)} m while its Elevation attribute says ${attr.toFixed(3)} m (another datum); the placement is used, as the geometry is in that frame.`, source: { file, entity: '#' + id } });
+      return { key: `${file}#${id}`, name, elevation: pz ?? attr ?? 0, src: { elevation: `${file}: IfcBuildingStorey #${id} ${pz != null ? 'placement' : 'Elevation'}` }, file };
+    });
     floors.sort((a, b) => a.elevation! - b.elevation!);
     floors.forEach((f, i) => { f.order = i; if (i + 1 < floors.length) { f.floorToFloor = floors[i + 1].elevation! - f.elevation!; f.src.floorToFloor = `${file}: storey elevations`; } });
     // spaces
     const rooms: RawRoom[] = [];
+    // the model's own spatial structure: space -> storey through aggregation / containment (spaces may sit under zones or other spaces)
+    const parent = new Map<number, number>();
+    for (const id of W.IFCRELAGGREGATES ? ids(W.IFCRELAGGREGATES) : []) { const r = api.GetLine(model, id); const p = val(r.RelatingObject); for (const c of r.RelatedObjects || []) parent.set(val(c), p); }
+    for (const id of W.IFCRELCONTAINEDINSPATIALSTRUCTURE ? ids(W.IFCRELCONTAINEDINSPATIALSTRUCTURE) : []) { const r = api.GetLine(model, id); const p = val(r.RelatingStructure); for (const c of r.RelatedElements || []) if (!parent.has(val(c))) parent.set(val(c), p); }
+    const floorById = new Map(floors.map((f) => [Number(f.key.slice(f.key.lastIndexOf('#') + 1)), f]));
+    const storeyOf = (id: number) => { for (let x = parent.get(id), n = 0; x != null && n < 16; x = parent.get(x), n++) { const f = floorById.get(x); if (f) return f; } return undefined; };
+    let byHeight = 0;
     const spaceMeshes = meshes(api, model, [W.IFCSPACE]);
     if (!spaceMeshes.length) findings.push({ severity: 'error', code: 'ifc-nospaces', message: `${file}: this IFC has no rooms (no IfcSpace geometry). In Revit: File → Export → IFC, IFC4 Reference View or IFC2x3 Coordination View 2.0, Space boundaries 1st Level, with rooms exported (from a 3D view: tick Export rooms in 3D views). ArchiCAD: export zones.`, source: { file, entity: '-' } });
     for (const m of spaceMeshes) {
@@ -109,11 +148,12 @@ export function readIfc(W: IfcLib, api: any, data: Uint8Array, file: string): Ra
         const prism = area * (G.topZ(top, ctr) - z0), mv = meshVolume(m.tris);
         if (mv > 0 && Math.abs(prism - mv) / mv > 0.01) hint = (hint ? hint + ' ' : '') + `Space ${ref.entity}: model volume ${mv.toFixed(2)} m³ vs analytical ${prism.toFixed(2)} m³ (${(((prism - mv) / mv) * 100).toFixed(1)} %).`;
       }
-      const fl = [...floors].reverse().find((f) => f.elevation! <= z0 + 0.1) || floors[0];
+      const fl = storeyOf(m.id) || (byHeight++, [...floors].reverse().find((f) => f.elevation! <= z0 + 0.1) || floors[0]);
       if (!fl) continue;
       const L = parseLabel([String(val(line.Name) || ''), String(val(line.LongName) || '')]);
       rooms.push({ ref, floorKey: fl.key, ring: rings[0], holes: rings.slice(1), number: L.number || String(val(line.Name) || '') || undefined, name: String(val(line.LongName) || '') || L.name, z0, top, hint });
     }
+    if (byHeight) findings.push({ severity: 'info', code: 'ifc-space-storey', message: `${file}: ${byHeight} space(s) are not linked to a storey in the model; each was given the storey at or below its floor level.`, source: { file, entity: 'IfcSpace' } });
     // top storey floor-to-floor from its spaces
     const last = floors[floors.length - 1];
     if (last && last.floorToFloor === undefined) {

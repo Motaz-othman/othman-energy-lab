@@ -9,9 +9,16 @@ import * as G from '../../src/lib/bm/geom';
 
 const args = process.argv.slice(2);
 const flag = (k: string) => { const i = args.indexOf(k); if (i < 0) return undefined; const v = args[i + 1]; args.splice(i, 2); return v; };
-const aggregate = args.includes('--aggregate'); if (aggregate) args.splice(args.indexOf('--aggregate'), 1);
+let aggregate = args.includes('--aggregate'); if (aggregate) args.splice(args.indexOf('--aggregate'), 1);
 const engine = (flag('--engine') || 'v1') as 'v1' | 'v2' | 'v2-parity';
 const [dir, keyDir, out, ...prefixes] = args;
+// blind protection: a blind set (tests/bm/corpus/manifest.json) is scored only on its own, as totals, and every run is
+// logged next to the keys, so the number of looks at the blind set is on record
+const manifest = JSON.parse(fs.readFileSync(new URL('../../tests/bm/corpus/manifest.json', import.meta.url), 'utf8'));
+const blind = new Set<string>(manifest.sets.filter((x: any) => x.split === 'blind' && x.prefix).map((x: any) => x.prefix));
+const isBlind = prefixes.filter((x) => blind.has(x));
+if (isBlind.length && isBlind.length !== prefixes.length) { console.error('blind sets are scored on their own: ' + isBlind.join(', ')); process.exit(2); }
+if (isBlind.length) aggregate = true;
 const norm = (s?: string) => (s || '').toUpperCase().replace(/[^A-Z0-9ÄÖÜ]+/g, '');
 const area = (ring: [number, number][], holes: [number, number][][] = []) => Math.abs(G.signedArea(ring)) - holes.reduce((s, h) => s + Math.abs(G.signedArea(h)), 0);
 type T = { spaces: number; found: number; area5: number; merged: number; number: number; name: number; refArea: number; absErr: number; ms: number; heapMB: number; floors: number };
@@ -45,3 +52,4 @@ const row = (n: string, t: T) => `${n}: spaces ${t.spaces} | found ${pc(t.found,
 if (!aggregate) for (const [k, t] of Object.entries(per)) console.log(row(k, t));
 console.log(row(`ALL (${engine})`, tot));
 fs.writeFileSync(out, JSON.stringify({ engine, total: tot, ...(aggregate ? {} : { per, spaces: lines }) }, null, 1));
+if (isBlind.length) fs.appendFileSync(keyDir + '/blind-runs.log', JSON.stringify({ at: new Date().toISOString(), engine, sets: isBlind, total: tot }) + '\n');

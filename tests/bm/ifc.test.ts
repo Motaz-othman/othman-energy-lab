@@ -61,3 +61,33 @@ describe('IFC import', () => {
     expect(verifyRoundTrip(p, g.xml).ok).toBe(true);
   });
 });
+
+// storey level and space assignment when the storeys' Elevation attribute is not in the geometry's frame
+describe('IFC storey datum', () => {
+  const two = [
+    { name: 'L0', elev: 0, spaces: [{ name: 'A01', long: 'Office', pts: [[0, 0], [5000, 0], [5000, 4000], [0, 4000]] as [number, number][], height: 3000 }] },
+    { name: 'L1', elev: 3500, spaces: [{ name: 'B01', long: 'Office', pts: [[0, 0], [5000, 0], [5000, 4000], [0, 4000]] as [number, number][], height: 3000 }] },
+  ];
+  let api: any;
+  beforeAll(async () => { api = new (W as any).IfcAPI(); await api.Init(); }, 60000);
+  const read = (o: Parameters<typeof import('./ifc-writer').ifc>[2]) => import('./ifc-writer').then(({ ifc }) => readIfc(W as any, api, new TextEncoder().encode(ifc(two, [0, 1], o)), 't.ifc'));
+  const storeyOf = (r: any, n: string) => r.floors.find((f: any) => f.key === r.rooms.find((s: any) => s.number === n).floorKey).name;
+
+  it('building placed 50 m up (site datum), Elevation relative to the building: storeys from placement, spaces on their own storey', async () => {
+    const r = await read({ siteZ: 50000 });
+    expect(r.floors.map((f) => +f.elevation!.toFixed(3))).toEqual([50, 53.5]);
+    expect([storeyOf(r, 'A01'), storeyOf(r, 'B01')]).toEqual(['L0', 'L1']);
+    expect(r.findings.filter((f) => f.code === 'ifc-storey-datum').length).toBe(2);
+    expect(r.floors[0].floorToFloor).toBeCloseTo(3.5, 6);
+  });
+  it('no Elevation attribute: the placement gives the level', async () => {
+    const r = await read({ attr: () => null });
+    expect(r.floors.map((f) => +f.elevation!.toFixed(3))).toEqual([0, 3.5]);
+    expect(storeyOf(r, 'B01')).toBe('L1');
+  });
+  it('spaces outside the spatial structure fall back to height, and say so', async () => {
+    const r = await read({ siteZ: 20000, unlinked: true });
+    expect([storeyOf(r, 'A01'), storeyOf(r, 'B01')]).toEqual(['L0', 'L1']);
+    expect(r.findings.some((f) => f.code === 'ifc-space-storey')).toBe(true);
+  });
+});
