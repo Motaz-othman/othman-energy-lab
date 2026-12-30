@@ -8,6 +8,7 @@
 //    any room, vertical continuity of shafts, and the consistency of thermal adjacencies.
 // Nothing here changes the model; findings and suspicions only route work to the agent or to the engineer.
 import * as G from '../../geom';
+import { registerCores } from '../../registration';
 import type { Project, Space, Surface } from '../../types';
 import { cardOf } from './knowledge';
 
@@ -99,17 +100,13 @@ export function geometryChecks(p: Project, opts: { wallGap?: number; minHole?: n
     // vertical cores (stairs, lifts, shafts) stand in the same place on aligned storeys: matching cores decide;
     // the outline comparison is only a fallback, and a strict one (storeys of different footprint are normal)
     const core = (l: Space[]) => l.filter((s) => s.category === 'stair' || s.category === 'lift' || s.category === 'shaft').map((s) => G.ringsCentroid(s.rings));
-    const ca = core(A), cb = core(B), match = (dx: number, dy: number) => cb.filter((q) => ca.some((p) => Math.hypot(p[0] - q[0] - dx, p[1] - q[1] - dy) < 1)).length;
-    const need = Math.max(2, Math.ceil(0.3 * Math.min(ca.length, cb.length)));
+    const ca = core(A), cb = core(B);
     let verdict: 'aligned' | 'shifted' | 'unknown' = 'unknown', dx = 0, dy = 0, why = '';
     if (Math.min(ca.length, cb.length) >= 2) {
-      const z = match(0, 0);
-      if (z >= need) verdict = 'aligned';
-      else {
-        let best = 0;
-        for (const p of ca.slice(0, 40)) for (const q of cb.slice(0, 40)) { const m = match(p[0] - q[0], p[1] - q[1]); if (m > best) { best = m; dx = p[0] - q[0]; dy = p[1] - q[1]; } }
-        if (best >= Math.max(3, need) && best > 2 * z) { verdict = 'shifted'; why = `${best} of its ${cb.length} stairs, lifts and shafts line up with those of ${floors[k].name} only when shifted`; }
-      }
+      // the same one-to-one registration the import uses (registration.ts)
+      const r = registerCores(ca as [number, number][], cb as [number, number][]);
+      verdict = r.verdict; [dx, dy] = r.d;
+      if (verdict === 'shifted') why = `${r.n} of its ${cb.length} stairs, lifts and shafts pair one-to-one with those of ${floors[k].name} only when shifted`;
     } else {
       const oa = outlines.get(floors[k].id)!, ob = outlines.get(floors[k + 1].id)!;
       const now = iou(oa, ob); dx = a.cx - b.cx; dy = a.cy - b.cy; const moved = iou(oa, shift(ob, dx, dy));

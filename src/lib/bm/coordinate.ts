@@ -1,6 +1,7 @@
 // Coordinates several drawings into one building: floors from plan file names (or IFC storeys / gbXML levels),
 // elevations from level marks found in sections and elevations, and a plan alignment check between floors.
 import type { RawImport, RawFloor, LevelMark, Conditioning } from './types';
+import { registerCores } from './registration';
 import { mpFromRings, mpIntersect, mpArea, mpUnion, ringsArea } from './geom';
 import { storeyFromTags, levelFamily } from './arch/sheet';
 import { classifySpace } from './classify';
@@ -130,14 +131,8 @@ export function translateFloor(out: Coordinated, key: string, dx: number, dy: nu
     a.outside = a.outside.map((l) => ({ ...l, at: m(l.at as XY) })); if (a.tags) a.tags = a.tags.map((l) => ({ ...l, at: m(l.at as XY) }));
   }
 }
-export function coreShift(ca: XY[], cb: XY[]): { verdict: 'aligned' | 'shifted' | 'unknown'; d: XY; n: number } {
-  if (Math.min(ca.length, cb.length) < 2) return { verdict: 'unknown', d: [0, 0], n: 0 };
-  const match = (dx: number, dy: number) => cb.filter((q) => ca.some((p) => Math.hypot(p[0] - q[0] - dx, p[1] - q[1] - dy) < 1)).length;
-  const need = Math.max(2, Math.ceil(0.3 * Math.min(ca.length, cb.length))), z = match(0, 0);
-  if (z >= need) return { verdict: 'aligned', d: [0, 0], n: z };
-  let best = 0, d: XY = [0, 0];
-  for (const p of ca.slice(0, 60)) for (const q of cb.slice(0, 60)) { const k = match(p[0] - q[0], p[1] - q[1]); if (k > best) { best = k; d = [p[0] - q[0], p[1] - q[1]]; } }
-  return best >= Math.max(3, need) && best > 2 * z && Math.hypot(d[0], d[1]) > 1 ? { verdict: 'shifted', d, n: best } : { verdict: 'unknown', d: [0, 0], n: z };
+export function coreShift(ca: XY[], cb: XY[]): { verdict: 'aligned' | 'shifted' | 'unknown'; d: XY; n: number; why?: string } {
+  const r = registerCores(ca, cb); return { verdict: r.verdict, d: r.d, n: r.n, why: r.why };
 }
 function alignByCores(out: Coordinated) {
   const F = out.floors; if (F.length < 2) return;
