@@ -31,7 +31,9 @@ export interface Solution {
 }
 
 // lostCost: a named space that opens onto the outside of the drawing is lost as a room (the costliest outcome)
-const DEF: Required<SolveOpts> = { minRoom: 1.5, unnamedCost: 2, unnamedDoorCost: 0.25, mergeCost: 1.5, lostCost: 4, maxPasses: 6 };
+// unnamedCost stays below a doorway's evidence (1): unnamed enclosed spaces (stores, shafts, voids) are legitimate rooms;
+// it only tips wide doorless gaps (alcoves of a named room)
+const DEF: Required<SolveOpts> = { minRoom: 1.5, unnamedCost: 0.75, unnamedDoorCost: 0.1, mergeCost: 1.5, lostCost: 4, maxPasses: 6 };
 
 export function solveRooms(solids: Solid[], seps: Separator[], labels: Label[], o: SolveOpts = {}): Solution {
   const opt = { ...DEF, ...o };
@@ -147,10 +149,22 @@ function index(rings: P2[][]) {
   return {
     hit(p: P2): number[] {
       const k = Math.floor(p[0] / cell) + ':' + Math.floor(p[1] / cell), out: number[] = [];
-      for (const i of [...(grid.get(k) || []), ...(grid.get('*') || [])]) { const b = boxes[i]; if (p[0] < b[0] || p[0] > b[2] || p[1] < b[1] || p[1] > b[3]) continue; if (G.pointInRing(p, rings[i])) out.push(i); }
+      for (const i of [...(grid.get(k) || []), ...(grid.get('*') || [])]) { const b = boxes[i]; if (p[0] < b[0] || p[0] > b[2] || p[1] < b[1] || p[1] > b[3]) continue; if (winding(p, rings[i]) !== 0) out.push(i); }
       return out;
     },
   };
+}
+
+// winding number of a ring around a point: solids are filled by the non-zero rule (as in the polygon union), so a ring
+// that overlaps itself stays solid where it overlaps
+export function winding(p: P2, r: P2[]): number {
+  let w = 0;
+  for (let i = 0, n = r.length; i < n; i++) {
+    const a = r[i], b = r[(i + 1) % n];
+    const c = (b[0] - a[0]) * (p[1] - a[1]) - (p[0] - a[0]) * (b[1] - a[1]);
+    if (a[1] <= p[1]) { if (b[1] > p[1] && c > 0) w++; } else if (b[1] <= p[1] && c < 0) w--;
+  }
+  return w;
 }
 
 // a point strictly inside face f: just left of the midpoint of one of its longer outer edges, checked against the face

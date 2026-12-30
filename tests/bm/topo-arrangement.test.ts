@@ -58,6 +58,15 @@ describe('planar arrangement', () => {
     expect(A.faces[0].holes.length).toBe(2);
   });
 
+  it('geometry touching within the grid tolerance is connected (snap rounding), never a stray component', () => {
+    // a slightly slanted wall face (0.1 mm over 5 m) and a stub whose ends lie within a fraction of a grid cell of it, but
+    // not on it: the stub must join the wall (one component), not float as an island
+    const room: P2[] = [[0, 0], [10, 0], [10.0001, 5], [0, 5]];
+    const A = buildArrangement([...room.map((p, i) => seg(p, room[(i + 1) % 4])), seg([10, 2], [12, 2]), seg([12, 2], [12, 4]), seg([12, 4], [10.00008, 4])]);
+    expect(A.faces[0].holes.length).toBe(1);
+    expect(A.faces.filter((f) => f.bounded).length).toBe(2);
+  });
+
   it('locate finds the smallest face containing a point', () => {
     const A = buildArrangement([...rect(0, 0, 10, 10), ...rect(4, 4, 6, 6, 'column', 'c')]);
     expect(A.faces[locate(A, [5, 5])].area).toBeCloseTo(4, 6);

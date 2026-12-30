@@ -29,7 +29,7 @@ export interface Prims { segs: PSeg[]; polys: PPoly[]; arcs: PArc[]; texts: PTex
 // engine: 'v1' rooms are the holes of the union of solids; 'v2' rooms are regions of the topology solver, whose separators
 // (opening closures, door leaves, glazed partitions) are decided by weighted evidence; 'v2-parity' runs the topology
 // solver with v1's decisions as fixed costs (it must give v1's rooms: a regression guard)
-export interface DetectOpts { pref: [number, number]; arcTol: number; units: string; engine?: 'v1' | 'v2' | 'v2-parity' }
+export interface DetectOpts { pref: [number, number]; arcTol: number; units: string; engine?: 'v1' | 'v2' | 'v2-parity'; debug?: (what: string, data: unknown) => void }
 export interface DetectResult { rooms: RawRoom[]; openings: RawOpening[]; arch: ArchFloor; findings: RawImport['findings']; maxWall: number }
 
 const RX: [LayerRole, RegExp][] = [
@@ -652,7 +652,7 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
   const first = holesOf(G.mpUnion([...solid, ...closures.map((q) => G.mpFromRings([q]))]));
   const roomNames = P.texts.filter((t) => t.text && isName(t));
   const tagged = (h: P2[]) => roomNames.some((t) => G.pointInRing(t.at, h));
-  const reopen = new Set<number>(), external = new Set<string>();
+  const reopen = new Set<number>(), external = new Set<string>(), alcove = new Set<number>();
   closures.forEach((q, ci) => {
     const op = openings[closureOf[ci]];
     if (op.type !== 'opening') return;
@@ -705,7 +705,7 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
       // door opening, a store) stays a space of its own
       const op0 = openings[closureOf[cis[0]]], ax = G.unit(G.sub(op0.b, op0.a)), pr = first[u].map((p) => G.dot(p, ax));
       if (cis.reduce((s, ci) => s + openings[closureOf[ci]].width, 0) < 0.5 * (Math.max(...pr) - Math.min(...pr))) continue;
-      for (const ci of cis) { reopen.add(ci); openings[closureOf[ci]].closed = false; }
+      for (const ci of cis) { reopen.add(ci); alcove.add(ci); openings[closureOf[ci]].closed = false; }
     }
   }
   closures.forEach((q, i) => { if (!reopen.has(i)) bodies.push({ id: 'C' + (i + 1), kind: 'closure', ring: G.cleanRing(q, 1e-5), layer: '(opening)', refs: [] }); });
@@ -756,13 +756,19 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     const seps: Separator[] = [];
     closures.forEach((q, ci) => { const op = openings[closureOf[ci]], open = reopen.has(ci);
       const kind: Separator['kind'] = op.type === 'door' ? 'door' : op.type === 'window' ? 'window' : op.basis === 'cased opening (jamb marks)' ? 'cased' : 'opening';
-      const cost = parity ? (open ? 10 : -10) : kind === 'door' || kind === 'window' ? -2 : kind === 'cased' ? -1 : external.has(op.id) ? -1 : 0.25 + 0.25 * Math.min(op.width, 4);
+      const cost = parity ? (open ? 10 : -10) : kind === 'door' || kind === 'window' ? -2 : kind === 'cased' ? -1 : external.has(op.id) ? -1
+        // a gap of doorway width is a doorway even without a symbol; a wider one is evidence of an open-plan link, the
+        // more so the wider it is
+        // an unnamed recess open across most of its front onto one larger named room (no door of its own) is evidence for
+        // an alcove of that room, also through a doorway-wide gap
+        : alcove.has(ci) ? 0.5 : op.width <= 1.6 ? -1 : 0.25 + 0.25 * Math.min(op.width, 4);
       seps.push({ id: 'C' + (ci + 1), ring: G.cleanRing(q, 1e-5), kind, cost, why: op.basis }); });
     for (const b of bodies) if (b.kind === 'closure' && !/^C\d/.test(b.id)) seps.push({ id: b.id, ring: G.cleanRing(b.ring, 1e-5), kind: b.layer === '(glazed partition)' ? 'glazed' : b.layer === '(door across)' ? 'leaf' : 'door', cost: parity ? -10 : -2, why: b.layer });
     const ext = (t: PText): P2[] => { const ls = t.text.trim().split(/\r?\n/), h = t.h > 0 ? t.h : 0.25, w = 0.6 * h * Math.max(...ls.map((l) => l.length)), y0 = t.at[1] - (ls.length - 1) * 1.5 * h - 0.2 * h;
       return [[t.at[0] - 0.5 * w, y0], [t.at[0] + w, y0], [t.at[0] + w, t.at[1] + h], [t.at[0] - 0.5 * w, t.at[1] + h]]; };
     // one identity per room: a room number, and a name written near a number (within 1.5 m) is that number's; a name
-    // without a number is its own text (the same name written twice in one space is one identity)
+    // without a number is its own identity, shared only with the same text written within 3 m (one label written twice:
+    // two "OPEN TO BELOW" or "CORRIDOR" texts further apart are two spaces)
     const rt = roomTags(), byRef = new Map(P.texts.map((t) => [t.ref, t] as const));
     const tl: TLabel[] = rt.map((t) => { const pt = byRef.get(t.ref); return { id: t.ref, at: t.at, text: '#' + t.text, box: pt ? ext(pt) : undefined, room: true }; });
     const tagRef = new Set(rt.map((t) => t.ref));
@@ -770,8 +776,10 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
       const first = t.text.trim().split(/\r?\n/)[0].trim();
       let id = isRoomNo(first) ? '#' + first : '', bd = 1.5;
       if (!id) for (const g of rt) { const d = blockDist(t, g.at); if (d < bd) { bd = d; id = '#' + g.text; } }
-      tl.push({ id: t.ref, at: t.at, text: id || t.text.trim().toUpperCase(), box: ext(t), room: true }); }
+      if (!id) { const u = t.text.trim().toUpperCase(), twin = tl.find((l) => l.text.startsWith(u + '@') && G.dist(l.at, t.at) <= 3); id = twin ? twin.text : u + '@' + t.ref; }
+      tl.push({ id: t.ref, at: t.at, text: id, box: ext(t), room: true }); }
     const sol = solveRooms(solids, seps, tl);
+    o.debug?.('topology', { solids, seps, labels: tl, solution: sol });
     tl.forEach((l, i) => { const p = sol.labelAt[i]; if (p && (p[0] !== l.at[0] || p[1] !== l.at[1])) placed.set(l.id, p); });
     topo = { decisions: sol.decisions, seps };
     // each region polygon is a "hole" (an enclosed area, as in v1); each of its inner rings an island inside it (as the

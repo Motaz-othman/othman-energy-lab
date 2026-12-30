@@ -115,6 +115,25 @@ function node(segs: S[]): S[] {
     const a = l[m], b = l[n], pk = a < b ? a * segs.length + b : b * segs.length + a; if (seen.has(pk)) continue; seen.add(pk);
     meet(segs[a], segs[b], cuts[a], cuts[b]);
   }
+  // snap rounding (hot pixels): every vertex — end point or rounded intersection — lying within one grid cell of a segment
+  // becomes a node of that segment, so geometry that touches within the grid tolerance is connected (otherwise a
+  // sub-millimetre gap between a wall end and another wall's face leaves a component that cannot be nested reliably)
+  {
+    const vcell = new Map<number, number[]>(), V: number[] = [];
+    const addV = (x: number, y: number) => { const c = Math.floor(x / cell) * 1048576 + Math.floor(y / cell); let l = vcell.get(c); if (!l) vcell.set(c, (l = [])); l.push(V.length / 2); V.push(x, y); };
+    segs.forEach((s, k) => { addV(s.ax, s.ay); addV(s.bx, s.by); const c = cuts[k]; for (let i = 0; i < c.length; i += 2) addV(c[i], c[i + 1]); });
+    segs.forEach((s, k) => {
+      const dx = s.bx - s.ax, dy = s.by - s.ay, L2 = dx * dx + dy * dy;
+      const x0 = Math.floor((Math.min(s.ax, s.bx) - 1) / cell), x1 = Math.floor((Math.max(s.ax, s.bx) + 1) / cell), y0 = Math.floor((Math.min(s.ay, s.by) - 1) / cell), y1 = Math.floor((Math.max(s.ay, s.by) + 1) / cell);
+      for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) for (const vi of vcell.get(cx * 1048576 + cy) || []) {
+        const x = V[2 * vi], y = V[2 * vi + 1];
+        if ((x === s.ax && y === s.ay) || (x === s.bx && y === s.by)) continue;
+        const t = ((x - s.ax) * dx + (y - s.ay) * dy) / L2; if (t <= 0 || t >= 1) continue;
+        const cr = (x - s.ax) * dy - (y - s.ay) * dx; if (cr * cr > 0.5625 * L2) continue;   // within 0.75 grid units
+        cuts[k].push(x, y);
+      }
+    });
+  }
   const outS: S[] = [];
   segs.forEach((s, k) => {
     const pts: [number, number][] = [[s.ax, s.ay], [s.bx, s.by]]; const c = cuts[k]; for (let i = 0; i < c.length; i += 2) pts.push([c[i], c[i + 1]]);
