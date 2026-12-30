@@ -77,7 +77,9 @@ export default function BuildingModelApp() {
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [project, setProject] = useState(null);
   const [questions, setQuestions] = useState([]);
-  const [ai, setAi0] = useState(() => ({ enabled: null, consent: typeof localStorage !== 'undefined' && localStorage.getItem('bm-ai-consent') === '1' }));
+  const [ai, setAi0] = useState({ enabled: null, consent: false });
+  // read after hydration so the server-rendered page and the first client render agree
+  useEffect(() => { try { if (window.localStorage.getItem('bm-ai-consent') === '1') setAi0((a) => ({ ...a, consent: true })); } catch {} }, []);
   // the engineer's AI choice is remembered on this device (on once ticked, until unticked)
   const setAi = (u) => setAi0((cur) => { const n = typeof u === 'function' ? u(cur) : u; if (n.consent !== cur.consent) try { localStorage.setItem('bm-ai-consent', n.consent ? '1' : '0'); } catch {} return n; });
   const [scales, setScales] = useState({});
@@ -196,27 +198,6 @@ export default function BuildingModelApp() {
     loadAi();
     setVerify({ plan: planDecisions(ds, rv, new Map(p.building.spaces.map((x) => [x.id, x]))), revision: revisionOf(p), usd, failed, count: rv.items.length });
   }
-  const [verify, setVerify] = useState(null);
-  useEffect(() => { (async () => {
-    if (!verify || busy || proposal || changing.current || !project) return;
-    const v = verify; setVerify(null);
-    const cost = v.usd ? ` · US${v.usd.toFixed(4)}` : '';
-    if (v.failed && !v.plan.auto.length && !v.plan.ask.length && !v.plan.merges.length) { say({ role: 'checker', text: 'Background AI check stopped: ' + v.failed + ' The model is unchanged.' }); return; }
-    if (revisionOf(project) !== v.revision) { say({ role: 'checker', text: 'The model changed while AI was checking it, so its suggestions were not applied.' }); return; }
-    const { auto, ask, merges } = v.plan;
-    if (auto.length) {
-      const before = history.current.past.length;
-      await edit((a) => { a.spaces = applyPlan(a, { ...v.plan, merges: [] }).spaces; }, '');
-      if (history.current.past.length > before) say({ role: 'ai', text: `AI checked ${v.count} rooms the reader was unsure about${cost}.`, proposals: [], done: `Applied ${auto.length} names and categories; the model was recalculated.`, undoAt: history.current.past.length });
-    }
-    // unsure names and categories, and every merge (it changes room geometry), wait for the engineer
-    const props = [
-      ...ask.map((x, i) => ({ id: 'va' + i, role: 'assistant', kind: 'set-property', targets: [x.room], evidence: [], consequential: false, reason: x.decision.reason, change: Object.fromEntries(Object.entries({ name: x.decision.option === 'name' ? x.decision.name : undefined, category: x.decision.category, conditioning: x.decision.conditioning }).filter(([, y]) => y)) })),
-      ...merges.map((x, i) => ({ id: 'vm' + i, merge: i, kind: 'merge', targets: [project.building.spaces.find((s) => s.source.file + '|' + s.source.entity === x.rooms[0])?.id].filter(Boolean), evidence: [], reason: x.reason, change: { 'merge with': (() => { const o = project.building.spaces.find((s) => s.source.file + '|' + s.source.entity === x.rooms[1]); return o ? [o.number, o.name].filter(Boolean).join(' ') : 'neighbour'; })() } })),
-    ].filter((x) => x.targets.length && Object.keys(x.change).length);
-    if (props.length) say({ role: 'ai', text: `AI suggests ${props.length} more change${props.length > 1 ? 's' : ''} it was not sure enough to apply${auto.length ? '' : cost}. Tick the ones to apply.`, proposals: props, verify: v.plan });
-    else if (!auto.length) say({ role: 'checker', text: `AI checked ${v.count} rooms${cost}: no change needed.` });
-  })(); }, [verify, busy, proposal, project]);
   async function applyAi(m, picked) {
     const done = (t, extra) => setMsgs((l) => l.map((x) => (x.id === m.id ? { ...x, done: t, ...extra } : x)));
     if (!picked.size) { done('Discarded. Nothing was changed.'); return; }
@@ -302,6 +283,27 @@ export default function BuildingModelApp() {
     } catch(err){say({role:'checker',text:err.message,error:true});window.alert(err.message);}
     finally{changing.current=false;setBusy('');}
   }
+  const [verify, setVerify] = useState(null);
+  useEffect(() => { (async () => {
+    if (!verify || busy || proposal || changing.current || !project) return;
+    const v = verify; setVerify(null);
+    const cost = v.usd ? ` · US${v.usd.toFixed(4)}` : '';
+    if (v.failed && !v.plan.auto.length && !v.plan.ask.length && !v.plan.merges.length) { say({ role: 'checker', text: 'Background AI check stopped: ' + v.failed + ' The model is unchanged.' }); return; }
+    if (revisionOf(project) !== v.revision) { say({ role: 'checker', text: 'The model changed while AI was checking it, so its suggestions were not applied.' }); return; }
+    const { auto, ask, merges } = v.plan;
+    if (auto.length) {
+      const before = history.current.past.length;
+      await edit((a) => { a.spaces = applyPlan(a, { ...v.plan, merges: [] }).spaces; }, '');
+      if (history.current.past.length > before) say({ role: 'ai', text: `AI checked ${v.count} rooms the reader was unsure about${cost}.`, proposals: [], done: `Applied ${auto.length} names and categories; the model was recalculated.`, undoAt: history.current.past.length });
+    }
+    // unsure names and categories, and every merge (it changes room geometry), wait for the engineer
+    const props = [
+      ...ask.map((x, i) => ({ id: 'va' + i, role: 'assistant', kind: 'set-property', targets: [x.room], evidence: [], consequential: false, reason: x.decision.reason, change: Object.fromEntries(Object.entries({ name: x.decision.option === 'name' ? x.decision.name : undefined, category: x.decision.category, conditioning: x.decision.conditioning }).filter(([, y]) => y)) })),
+      ...merges.map((x, i) => ({ id: 'vm' + i, merge: i, kind: 'merge', targets: [project.building.spaces.find((s) => s.source.file + '|' + s.source.entity === x.rooms[0])?.id].filter(Boolean), evidence: [], reason: x.reason, change: { 'merge with': (() => { const o = project.building.spaces.find((s) => s.source.file + '|' + s.source.entity === x.rooms[1]); return o ? [o.number, o.name].filter(Boolean).join(' ') : 'neighbour'; })() } })),
+    ].filter((x) => x.targets.length && Object.keys(x.change).length);
+    if (props.length) say({ role: 'ai', text: `AI suggests ${props.length} more change${props.length > 1 ? 's' : ''} it was not sure enough to apply${auto.length ? '' : cost}. Tick the ones to apply.`, proposals: props, verify: v.plan });
+    else if (!auto.length) say({ role: 'checker', text: `AI checked ${v.count} rooms${cost}: no change needed.` });
+  })(); }, [verify, busy, proposal, project]);
   // drawing units are the one answer that changes the geometry itself: the drawings are read again at the new scale
   async function setUnits(unit, fileList) {
     if (!bufs.current.length) { say({ role: 'checker', text: 'Changing the drawing units re-reads the drawings, which are not part of a saved project. Start a new import with the drawings to change the units.', error: true }); return; }
