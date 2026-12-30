@@ -559,6 +559,22 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
   // twins on both sides of horizontal interior surfaces share the physical id (same overlap polygon)
   // (set in hSurf via the sorted pair key)
 
+  // ---------- outdoor spaces ----------
+  // a balcony, terrace, courtyard or yard drawn as a room is outdoor air for the rooms around it: a wall facing it is an
+  // external wall, a floor over it an exposed floor, a ceiling under it a roof (each named in its note); its own surfaces
+  // towards the building are external too
+  {
+    const outdoor = new Set(spaces.filter((s) => s.category === 'outdoor').map((s) => s.id));
+    const nameOf = new Map(spaces.map((s) => [s.id, (s.number + ' ' + s.name).trim()] as const));
+    if (outdoor.size) for (const A of spaces) for (const f of A.surfaces) {
+      if (f.boundary !== 'interior' || !f.adjacentSpaceId || !(outdoor.has(f.adjacentSpaceId) || outdoor.has(A.id))) continue;
+      const other = nameOf.get(f.adjacentSpaceId);
+      f.note = outdoor.has(A.id) ? `outdoor space: faces ${other}` : `faces outdoor space ${other}`;
+      f.boundary = 'exterior'; f.adjacentSpaceId = undefined; f.physicalId = f.id;
+      if (f.kind === 'ceiling') f.kind = 'roof';
+    }
+  }
+
   // ---------- openings ----------
   const oh = { window: ans.openings?.windowHeight ?? S.windowHeight, sill: ans.openings?.windowSill ?? S.windowSill, door: ans.openings?.doorHeight ?? S.doorHeight };
   let usedDefaultW = false, usedDefaultD = false, unplaced = 0;

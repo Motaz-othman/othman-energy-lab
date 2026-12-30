@@ -51,7 +51,7 @@ export const CATEGORIES: Category[] = [
   { id: 'circulation', label: 'Circulation', words: ['corridor', 'passage', 'passageway', 'hallway', 'circulation', 'gallery', 'link', 'walkway', 'spur', 'alcove', 'stretcher alcove'], abbr: ['corr', 'cor', 'cir', 'circ', 'corri', 'crd'], weak: ['hall'], conditioning: 'ac', clearHeight: 2.7 },
   { id: 'bedroom', label: 'Residential bedroom', words: ['bedroom', 'bed room', 'master bedroom', 'primary bedroom', 'guest room', 'maid', 'maids room', 'nursery', 'dormitory', 'bunk'], abbr: ['br', 'bdr', 'bdrm', 'bed', 'mbr', 'gbr'], weak: ['suite', 'master'], conditioning: 'ac', clearHeight: 2.8 },
   { id: 'living', label: 'Living area', words: ['living', 'lounge', 'family', 'majlis', 'sitting', 'den', 'tv room', 'media room', 'great room', 'family room', 'living room'], abbr: ['liv', 'lvg', 'lng', 'fam'], conditioning: 'ac', clearHeight: 3.0 },
-  { id: 'outdoor', label: 'Balcony / terrace', words: ['balcony', 'terrace', 'patio', 'porch', 'veranda', 'verandah', 'deck', 'courtyard', 'loggia'], abbr: ['balc', 'terr'], conditioning: 'unconditioned', clearHeight: 'floor', review: 'outdoor space: confirm it is not enclosed' },
+  { id: 'outdoor', label: 'Balcony / terrace', words: ['balcony', 'terrace', 'patio', 'porch', 'veranda', 'verandah', 'deck', 'courtyard', 'loggia', 'yard', 'roof terrace', 'roof garden'], abbr: ['balc', 'terr'], conditioning: 'unconditioned', clearHeight: 'floor', review: 'outdoor space: confirm it is not enclosed' },
 ];
 export const UNCLASSIFIED: Category = { id: 'other', label: 'Unclassified', words: [], conditioning: 'unconditioned', clearHeight: 3.0, review: 'no category from the name' };
 export const ALL_CATEGORIES = [...CATEGORIES, UNCLASSIFIED];
