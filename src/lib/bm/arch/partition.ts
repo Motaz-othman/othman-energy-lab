@@ -1,15 +1,17 @@
 // An enclosure holding several room tags, where the drawing shows where one room ends but does not close it: a screen,
 // a wall stub or a column line stops short of the opposite wall (X-ray control bays, open offices beside a corridor).
 // The boundary the architect implies runs on from the free end of that element to the opposite face. Candidate cuts
-// are the straight continuations of the edges at each concave corner and at each island inside the enclosure; the
-// shortest cut that leaves each part with at least one tag is taken, repeatedly, until every part has one tag or no
-// cut qualifies. Parts keep an exact shared boundary. No cut is invented across open space without such an element:
+// are the straight continuations of the edges at each concave corner and at each island inside the enclosure. Every
+// cut that leaves each part with at least one tag is compared on the evidence (a stated area beside a tag, the shape of
+// the rooms it makes, the length of the element it continues), cut length only breaking ties; the best is taken,
+// repeatedly, until every part has one tag. Keeping the enclosure undivided stays a candidate: when every cut would make
+// an implausible room (a sliver, or areas that contradict the stated ones), none is taken. Parts keep an exact shared boundary. No cut is invented across open space without such an element:
 // an undivided zone with several tags stays one zone and is reported for the engineer to confirm.
 import type { P2 } from '../types';
 import * as G from '../geom';
 
 export interface Part { rings: P2[][]; tags: number[]; cuts: { a: P2; b: P2 }[] }   // cuts: the inferred lines that bound this part
-export interface PartitionOpts { maxCut?: number; minArea?: number }
+export interface PartitionOpts { maxCut?: number; minArea?: number; areas?: (number | undefined)[]; maxCandidates?: number }   // areas: stated area per tag, when the drawing gives one
 
 const sub = (a: P2, b: P2): P2 => [a[0] - b[0], a[1] - b[1]];
 const cross = (a: P2, b: P2) => a[0] * b[1] - a[1] * b[0];
@@ -29,8 +31,8 @@ function cast(p: P2, d: P2, rings: P2[][]): number {
 }
 const inside = (p: P2, rings: P2[][]) => G.pointInRing(p, rings[0]) && !rings.slice(1).some((h) => G.pointInRing(p, h));
 
-function candidates(rings: P2[][], maxCut: number): { a: P2; b: P2; L: number }[] {
-  const out: { a: P2; b: P2; L: number }[] = [];
+function candidates(rings: P2[][], maxCut: number): { a: P2; b: P2; L: number; support: number }[] {
+  const out: { a: P2; b: P2; L: number; support: number }[] = [];
   rings.forEach((r, ri) => {
     const n = r.length;
     for (let k = 0; k < n; k++) {
@@ -41,12 +43,12 @@ function candidates(rings: P2[][], maxCut: number): { a: P2; b: P2; L: number }[
       // only the long sides of an element run on (never the short end face of a stub or screen); at a true L corner both do
       const lp = Math.hypot(v[0] - prev[0], v[1] - prev[1]), ln = Math.hypot(next[0] - v[0], next[1] - v[1]);
       const ok = (l: number, other: number) => l >= 0.25 && (l >= 1.5 * other || (l >= 1 && other >= 1));
-      for (const d of [...(ok(lp, ln) ? [unit(sub(v, prev))] : []), ...(ok(ln, lp) ? [unit(sub(v, next))] : [])]) {
+      for (const [d, support] of [...(ok(lp, ln) ? [[unit(sub(v, prev)), lp] as const] : []), ...(ok(ln, lp) ? [[unit(sub(v, next)), ln] as const] : [])]) {
         const t = cast(v, d, rings);
         if (!(t > 0.2 && t <= maxCut)) continue;
         const mid: P2 = [v[0] + d[0] * t * 0.5, v[1] + d[1] * t * 0.5];
         if (!inside(mid, rings)) continue;
-        out.push({ a: v, b: [v[0] + d[0] * t, v[1] + d[1] * t], L: t });
+        out.push({ a: v, b: [v[0] + d[0] * t, v[1] + d[1] * t], L: t, support });
       }
     }
   });
@@ -86,6 +88,24 @@ function snapToCuts(rings: P2[][], cuts: { a: P2; b: P2 }[]): P2[][] {
   return rings.map((r) => G.cleanRing(r.map(snap), 1e-6, false));
 }
 
+// evidence for one cut: stated areas dominate where given; then the shape of the rooms it makes; then how clear the
+// element is that it continues; length last. Below IMPLAUSIBLE the cut makes a room that cannot be right.
+const IMPLAUSIBLE = -1.5;
+export function scoreCut(pieces: P2[][][], split: number[][], c: { L: number; support: number }, areas: (number | undefined)[] | undefined, maxCut: number): number {
+  let s = 0;
+  for (let k = 0; k < 2; k++) {
+    const st = split[k].map((i) => areas?.[i]).filter((x): x is number => !!x && x > 0); if (!st.length) continue;
+    const want = st.reduce((t, x) => t + x, 0), A = G.ringsArea(pieces[k]), err = Math.abs(A - want) / want;
+    s += 2 * (1 - Math.min(err / 0.25, 1)) - (err > 0.5 ? 2 : 0);
+  }
+  const compact = (rs: P2[][]) => { const A = G.ringsArea(rs), P = rs.reduce((t, r) => t + G.perimeter(r), 0); return P > 0 ? (4 * Math.PI * A) / (P * P) : 0; };
+  const cmin = Math.min(compact(pieces[0]), compact(pieces[1]));
+  s += cmin < 0.12 ? -2 : 0.4 * Math.min(cmin / 0.5, 1);
+  s += 0.3 * Math.min(c.support / 2, 1);
+  s -= 0.8 * (c.L / maxCut);
+  return s;
+}
+
 export function partitionByCuts(rings: P2[][], tags: P2[], o: PartitionOpts = {}): Part[] | null {
   const maxCut = o.maxCut ?? 6, minArea = o.minArea ?? 1.5;
   let parts: Part[] = [{ rings, tags: tags.map((_, i) => i), cuts: [] }];
@@ -93,15 +113,17 @@ export function partitionByCuts(rings: P2[][], tags: P2[], o: PartitionOpts = {}
     const k = parts.findIndex((p) => p.tags.length > 1);
     if (k < 0) break;
     const P = parts[k];
-    let best: { pieces: P2[][][]; split: number[][]; L: number; a: P2; b: P2 } | null = null;
-    for (const c of candidates(P.rings, maxCut).sort((x, y) => x.L - y.L)) {
-      if (best && c.L >= best.L) break;
+    let best: { pieces: P2[][][]; split: number[][]; L: number; a: P2; b: P2; score: number } | null = null;
+    // a bounded comparison of the plausible cuts (shortest first, at most maxCandidates), not the first that qualifies
+    for (const c of candidates(P.rings, maxCut).sort((x, y) => x.L - y.L).slice(0, o.maxCandidates ?? 40)) {
       const pieces = cutAlong(P.rings, c.a, c.b); if (!pieces) continue;
       const split = pieces.map((rs) => P.tags.filter((i) => inside(tags[i], rs)));
       if (split.some((s) => !s.length) || split[0].length + split[1].length !== P.tags.length) continue;
       if (pieces.some((rs) => G.ringsArea(rs) < minArea)) continue;
-      best = { pieces, split, L: c.L, a: c.a, b: c.b };
+      const score = scoreCut(pieces, split, c, o.areas, maxCut);
+      if (!best || score > best.score + 1e-9) best = { pieces, split, L: c.L, a: c.a, b: c.b, score };
     }
+    if (best && best.score < IMPLAUSIBLE) best = null;   // keeping the enclosure undivided is better than an implausible room
     if (!best) { if (parts.every((p, i) => i === k || p.tags.length <= 1)) break; parts.push(parts.splice(k, 1)[0]); continue; }
     const cut = { a: best.a, b: best.b };
     parts.splice(k, 1, { rings: best.pieces[0], tags: best.split[0], cuts: [...P.cuts, cut] }, { rings: best.pieces[1], tags: best.split[1], cuts: [...P.cuts, cut] });
