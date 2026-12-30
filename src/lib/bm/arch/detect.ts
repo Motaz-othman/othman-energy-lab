@@ -887,7 +887,9 @@ export function nameRoom(r: RawRoom) {
     const key = (s: string) => s.replace(/[^A-Za-z0-9؀-ۿ]/g, '').toUpperCase();
     const parts = nm.map((l) => parseLabel([l.text]).name).filter((s): s is string => !!s);
     const uniq = parts.filter((s, i) => !parts.some((o, j) => j !== i && key(o).includes(key(s)) && (key(o) !== key(s) || j < i)));
-    r.name = nm.length > 1 ? uniq.join(' / ') || undefined : L.name; r.labelRef = { file: r.ref.file, entity: nm.map((l) => l.ref).join(','), layer: 'label' }; }
+    // a part ending in '/' or '-' continues on the next line ("ICU/" + "SECURITY/" + "ACCESS" reads ICU/SECURITY/ACCESS)
+    const joined = uniq.reduce((a, s) => (!a ? s : /[/-]$/.test(a) ? a + s : a + ' / ' + s), '');
+    r.name = nm.length > 1 ? joined || undefined : L.name; r.labelRef = { file: r.ref.file, entity: nm.map((l) => l.ref).join(','), layer: 'label' }; }
   else { r.name = undefined; r.number = undefined; r.labelRef = undefined; }
   const sz = labels.filter((l) => l.kind === 'size');
   r.nominal = undefined;

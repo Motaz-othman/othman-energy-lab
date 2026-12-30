@@ -40,4 +40,8 @@ describe('room names from several labels', () => {
     expect(room(['KH-001\nDININGTERRACE', 'DINING TERRACE ( OPEN TO ABOVE)']).name).toBe('DINING TERRACE ( OPEN TO ABOVE)');
     expect(room(['ST TLT', 'LOST & FOUND', 'ST TLT']).name).toBe('ST TLT / LOST & FOUND');
   });
+  it('a label line ending in / or - continues on the next line', () => {
+    expect(room(['ICU/', 'SECURITY/', 'ACCESS']).name).toBe('ICU/SECURITY/ACCESS');
+    expect(room(['CHECK-', 'IN', 'STORE']).name).toBe('CHECK-IN / STORE');
+  });
 });
