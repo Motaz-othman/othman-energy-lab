@@ -331,6 +331,7 @@ export default function BuildingModelApp() {
     const ok = await edit((a) => { a.spaces = r.answers.spaces; if (merged.length) a.edits = [...(a.edits || []), ...merged]; }, `AI proposal approved (${r.applied.length}).`);
     // the suggestions stay open when another change was being calculated: the engineer applies them again
     if (ok === 'busy') { say({ role: 'checker', text: 'Another change was being calculated, so the AI suggestions were not applied yet. Apply them again.' }); return; }
+    if (ok === 'cancelled') { done('Not applied: you cancelled the change. Nothing was changed.'); return; }
     if (ok !== true) { done('Not applied: the model could not be recalculated. Nothing was changed.'); return; }
     done(`Applied ${r.applied.length} of ${m.proposals.length}; the model was recalculated.${r.skipped.length ? ' Skipped: ' + r.skipped.map((x) => x.why).join('; ') + '.' : ''}`, { undoAt: history.current.past.length });
   }
@@ -394,7 +395,7 @@ export default function BuildingModelApp() {
         if(r.project.corrections?.count!==a.edits.length || !r.project.building.spaces.length) throw Error('Correction rejected. Check the boundary and choose a valid outline.');
         const area=b=>b.spaces.reduce((sum,x)=>sum+x.floorArea,0).toFixed(2);
         if(!window.confirm(label+'\nRooms '+project.building.spaces.length+' → '+r.project.building.spaces.length+
-          '\nArea '+area(project.building)+' → '+area(r.project.building)+' m². Check adjoining rooms after applying.'))return;
+          '\nArea '+area(project.building)+' → '+area(r.project.building)+' m². Check adjoining rooms after applying.'))return 'cancelled';
       }
       if(direction)from.pop();else h.future.length=0;
       const dest=direction==='undo'?h.future:h.past;

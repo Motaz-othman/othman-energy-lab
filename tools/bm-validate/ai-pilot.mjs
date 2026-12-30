@@ -96,6 +96,8 @@ const saveAs = async (file) => {
 // before and after, so each suggestion can be scored
 let accepted = 0;
 if (acceptAll && !stopped) {
+  // the engineer confirms the geometry change a merge makes (the app asks with a dialog)
+  app.on('dialog', (d) => d.accept().catch(() => {}));
   await saveAs(out.replace(/\.json$/, "") + "-before-accept.oelbm");
   // pressed again while the app reports another change being calculated (as an engineer would), up to 5 times
   for (let k = 0; k < 5; k++) {
