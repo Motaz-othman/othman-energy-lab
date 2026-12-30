@@ -55,7 +55,8 @@ export function verifyThermal(p: Project, maxWall = DEFAULT_SETTINGS.maxWall, an
       open.examined++;
       const oa = f.openings.reduce((q, o) => q + o.area, 0);
       if (oa > f.grossArea + ABS_TOL) open.violations.push({ spaceId: s.id, surfaceId: f.id, what: 'openings exceed the surface', value: oa - f.grossArea });
-      else if (!close(f.netArea, f.grossArea - oa)) open.violations.push({ spaceId: s.id, surfaceId: f.id, what: 'net area is not gross minus openings', value: f.netArea - (f.grossArea - oa) });
+      // a virtual division (no wall drawn) is an air boundary: no opaque area at all
+      else if (f.origin === 'virtual-division' ? f.netArea !== 0 : !close(f.netArea, f.grossArea - oa)) open.violations.push({ spaceId: s.id, surfaceId: f.id, what: 'net area is not gross minus openings', value: f.netArea - (f.grossArea - oa) });
       if (f.boundary !== 'interior') continue;
       recip.examined++;
       const o = f.adjacentSpaceId ? byId.get(f.adjacentSpaceId) : undefined;
