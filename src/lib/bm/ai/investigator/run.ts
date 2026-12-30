@@ -7,13 +7,14 @@ import type { InvProposal } from './tools';
 export interface InvStep { step: number; text: string; calls: { name: string; input: unknown; result: unknown }[]; usd: number }
 export interface InvRun { ok: boolean; error?: string; steps: InvStep[]; proposals: InvProposal[]; usd: number; stopped: 'done' | 'budget' | 'steps' | 'error' | 'cancelled' }
 export interface InvDeps {
-  post: (body: Record<string, unknown>) => Promise<{ ok: boolean; content?: any[]; stop?: string; usd?: number; error?: string }>;
+  post: (body: Record<string, unknown>) => Promise<{ ok: boolean; content?: any[]; stop?: string; usd?: number; error?: string; code?: string }>;
   tool: (name: string, input: unknown) => Promise<{ result: unknown; proposals: InvProposal[] }>;
   project: string; budgetUsd?: number; cancelled?: () => boolean; onStep?: (s: InvStep) => void;
 }
 
 const TASK = 'Investigate the geometric problems of this floor-plan model. Start with list_issues, read the drawing around each issue with inspect_region, form your own interpretation, test it with simulate, and propose only corrections the simulation and the drawing support.';
 const RESULT_CHARS = 24_000;
+const COST_STOPS = new Set(['request-cap', 'request-cost-limit']);
 
 export async function runInvestigation(d: InvDeps): Promise<InvRun> {
   const requestId = 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10), budget = d.budgetUsd ?? 1;
@@ -24,6 +25,9 @@ export async function runInvestigation(d: InvDeps): Promise<InvRun> {
     if (d.cancelled?.()) return end('cancelled');
     const r = await d.post({ consent: true, role: 'investigator', project: d.project, requestId, step, messages });
     usd += Number(r.usd) || 0;
+    // the server admits a step only while its worst case fits what is left of the per-investigation limit: that refusal
+    // is the cost limit being reached, not a failure
+    if (!r.ok && COST_STOPS.has(r.code || "")) return end('budget');
     if (!r.ok || !Array.isArray(r.content)) return end('error', r.error || 'The AI step failed.');
     const content = r.content.filter((b) => b && ['text', 'tool_use', 'thinking', 'redacted_thinking'].includes(b.type));
     messages.push({ role: 'assistant', content });

@@ -97,8 +97,12 @@ const saveAs = async (file) => {
 let accepted = 0;
 if (acceptAll && !stopped) {
   await saveAs(out.replace(/\.json$/, "") + "-before-accept.oelbm");
-  accepted = await app.evaluate(() => { let n = 0; for (const b of [...document.querySelectorAll(".bm-props button.bm-primary")]) if (!b.disabled) { n += Number((b.textContent.match(/\d+/) || [0])[0]); b.click(); } return n; }).catch(() => 0);
-  console.log("Engineer accepted " + accepted + " suggestions as offered."); await app.waitForTimeout(8000);
+  // pressed again while the app reports another change being calculated (as an engineer would), up to 5 times
+  for (let k = 0; k < 5; k++) {
+    const n = await app.evaluate(() => { let n = 0; for (const b of [...document.querySelectorAll(".bm-props button.bm-primary")]) if (!b.disabled) { n += Number((b.textContent.match(/\d+/) || [0])[0]); b.click(); break; } return n; }).catch(() => 0);
+    if (!n) break; accepted = Math.max(accepted, n); await app.waitForTimeout(8000);
+  }
+  console.log("Engineer accepted " + accepted + " suggestions as offered.");
 }
 // 5. the project as the engineer would save it (geometry, AI-inferred values, AI and engineer edits; not the drawing)
 let saved = null;

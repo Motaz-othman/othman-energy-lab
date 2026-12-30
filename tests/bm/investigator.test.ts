@@ -61,3 +61,15 @@ describe('development case with a known answer (BFP-TP-03-gap: partition shorten
     expect(got).toEqual({ 'WALK-IN COOLER': 2.28, FREEZER: 2.29 });   // 1.83 x 1.22 m each plus half the 0.10 m partition
   });
 });
+
+// found in the pilot (Clinic second floor): the server refused step 4 because its worst case no longer fitted the
+// per-investigation limit; the app reported "step failed" instead of the cost limit
+describe('investigation cost limit', () => {
+  it('a step refused by the per-investigation limit ends the run at its cost limit, not as a failure', async () => {
+    let n = 0;
+    const run = await runInvestigation({ project: 'test', budgetUsd: 0.5,
+      post: async () => (n++ === 0 ? { ok: true, usd: 0.2, content: [{ type: 'tool_use', id: 't1', name: 'list_issues', input: {} }] } : { ok: false, code: 'request-cap', error: 'AI investigation step failed. Nothing was changed.' }),
+      tool: async () => ({ result: { issues: [] }, proposals: [] }) });
+    expect(run.stopped).toBe('budget'); expect(run.ok).toBe(true); expect(run.usd).toBeCloseTo(0.2);
+  });
+});

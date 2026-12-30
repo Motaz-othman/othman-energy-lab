@@ -33,6 +33,7 @@ import { extractSvg } from '../../lib/bm/ai/verify/evidence';
 import { geometryChecks } from '../../lib/bm/ai/verify/checks';
 import { thermalFindings, THERMAL_TITLE } from '../../lib/bm/thermal/verify';
 import { runInvestigation } from '../../lib/bm/ai/investigator/run';
+import { DEFAULT_CAPS } from '../../lib/bm/ai/controller';
 // room detection engine: v1 (default) or the redesigned topology engine v2, chosen for review with ?engine=v2
 const ENGINE = typeof location !== 'undefined' && /^(v1|v2)$/.test(new URLSearchParams(location.search).get('engine') || '') ? new URLSearchParams(location.search).get('engine') : 'v1';
 import { outcomesFromAnswers, outcomeStore, fit } from '../../lib/bm/ai/calibrate';
@@ -264,7 +265,7 @@ export default function BuildingModelApp() {
         const d = await res.json().catch(() => ({})); return { ...d, ok: res.ok && !!d.ok };
       };
       const tool = async (name, input) => { const r = await call({ type: 'investigate', op: 'tool', key, name, input }); return { result: r.result, proposals: r.proposals }; };
-      const run = await runInvestigation({ post, tool, project: projectId, budgetUsd: 1, cancelled: () => seq !== runSeq.current,
+      const run = await runInvestigation({ post, tool, project: projectId, budgetUsd: DEFAULT_CAPS.requestUsd, cancelled: () => seq !== runSeq.current,
         onStep: (s) => setBusy(`AI investigating the geometry: step ${s.step + 1}${s.calls.length ? ' (' + s.calls.map((c) => c.name).join(', ') + ')' : ''}…`) });
       loadAi();
       if (seq !== runSeq.current) return;
@@ -326,10 +327,11 @@ export default function BuildingModelApp() {
     const r = applyApproved(answers, plain, picked, v);
     if (mergeIdx.size) r.applied.push(...[...mergeIdx].map((i) => 'vm' + i));
     if (!r.applied.length) { done('Not applied: ' + r.skipped.filter((x) => x.why !== 'not approved').map((x) => x.why).join('; ') + '.'); return; }
-    const before = history.current.past.length;
     const merged = mergeIdx.size ? applyPlan({ spaces: {}, edits: [] }, { ...m.verify, auto: [] }, mergeIdx).edits : [];
-    await edit((a) => { a.spaces = r.answers.spaces; if (merged.length) a.edits = [...(a.edits || []), ...merged]; }, `AI proposal approved (${r.applied.length}).`);
-    if (history.current.past.length === before) { done('Not applied: the model could not be recalculated. Nothing was changed.'); return; }
+    const ok = await edit((a) => { a.spaces = r.answers.spaces; if (merged.length) a.edits = [...(a.edits || []), ...merged]; }, `AI proposal approved (${r.applied.length}).`);
+    // the suggestions stay open when another change was being calculated: the engineer applies them again
+    if (ok === 'busy') { say({ role: 'checker', text: 'Another change was being calculated, so the AI suggestions were not applied yet. Apply them again.' }); return; }
+    if (ok !== true) { done('Not applied: the model could not be recalculated. Nothing was changed.'); return; }
     done(`Applied ${r.applied.length} of ${m.proposals.length}; the model was recalculated.${r.skipped.length ? ' Skipped: ' + r.skipped.map((x) => x.why).join('; ') + '.' : ''}`, { undoAt: history.current.past.length });
   }
   // the AI change can be reversed from its card while it is still the latest change
@@ -376,7 +378,8 @@ export default function BuildingModelApp() {
     setProposal(null);
   }
   async function edit(fn,label,direction){
-    if(changing.current||busy||proposal) return;
+    // another change is being calculated (or a drawing revision awaits a decision): nothing is done, and the caller is told
+    if(changing.current||busy||proposal) return 'busy';
     const h=history.current;
     const from=direction==='undo'?h.past:h.future;
     if(direction&&!from.length)return;
@@ -414,9 +417,9 @@ export default function BuildingModelApp() {
     if (revisionOf(project) !== v.revision) { say({ role: 'checker', text: 'The model changed while AI was checking it, so its suggestions were not applied.' }); return; }
     const { auto, ask, merges } = v.plan;
     if (auto.length) {
-      const before = history.current.past.length;
-      await edit((a) => { a.ai = applyPlan(a, { ...v.plan, merges: [] }).ai; }, '');
-      if (history.current.past.length > before) say({ role: 'ai', text: `${v.looked ? `AI looked at the drawing for ${v.count} rooms` : line ? line.text : `AI checked ${v.count} rooms`}${cost}.`, tip: line?.tip, proposals: [], done: `Applied ${auto.length} names and categories as AI-inferred values (shown as AI inferred until you accept or change them); the model was recalculated.`, undoAt: history.current.past.length });
+      // judged by the result of the edit (the undo history keeps 20 steps, so its length stops growing in a long session)
+      const ok = await edit((a) => { a.ai = applyPlan(a, { ...v.plan, merges: [] }).ai; }, '');
+      if (ok === true) say({ role: 'ai', text: `${v.looked ? `AI looked at the drawing for ${v.count} rooms` : line ? line.text : `AI checked ${v.count} rooms`}${cost}.`, tip: line?.tip, proposals: [], done: `Applied ${auto.length} names and categories as AI-inferred values (shown as AI inferred until you accept or change them); the model was recalculated.`, undoAt: history.current.past.length });
     }
     // unsure names and categories, and every merge (it changes room geometry), wait for the engineer
     const props = [
