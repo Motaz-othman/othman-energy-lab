@@ -746,7 +746,7 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     }
   }
   let polys: P2[][][];
-  const holeList: { ring: P2[]; area: number; poly: number }[] = [];
+  const holeList: { ring: P2[]; area: number; poly: number; virtual?: ArchRoom['virtual'] }[] = [];
   let islandsOf: number[][];
   const placed = new Map<string, P2>();   // v2: labels read inside the space their text covers (insertion point in a wall)
   let topo: { decisions: { sep: string; active: boolean; margin: number }[]; seps: Separator[] } | null = null;
@@ -778,19 +778,24 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
       if (!id) for (const g of rt) { const d = blockDist(t, g.at); if (d < bd) { bd = d; id = '#' + g.text; } }
       if (!id) { const u = t.text.trim().toUpperCase(), twin = tl.find((l) => l.text.startsWith(u + '@') && G.dist(l.at, t.at) <= 3); id = twin ? twin.text : u + '@' + t.ref; }
       tl.push({ id: t.ref, at: t.at, text: id, box: ext(t), room: true }); }
-    const sol = solveRooms(solids, seps, tl);
+    // implied-boundary cuts stay with the partitioner below (its shape and stated-area evidence chooses better, measured
+    // on the dev set); the solver decides the openings
+    const sol = solveRooms(solids, seps, tl, { cuts: false });
     o.debug?.('topology', { solids, seps, labels: tl, solution: sol });
     tl.forEach((l, i) => { const p = sol.labelAt[i]; if (p && (p[0] !== l.at[0] || p[1] !== l.at[1])) placed.set(l.id, p); });
-    topo = { decisions: sol.decisions, seps };
+    topo = { decisions: sol.decisions, seps: sol.seps };
     // each region polygon is a "hole" (an enclosed area, as in v1); each of its inner rings an island inside it (as the
     // outline of a solid, CCW)
     polys = []; islandsOf = [];
     for (const r of sol.regions) for (const rs of r.rings) {
-      holeList.push({ ring: G.cleanRing(rs[0], 1e-4), area: Math.abs(G.signedArea(rs[0])), poly: -1 });
+      // inferred boundaries the solver chose (continuations of wall faces), kept as virtual divisions as in v1
+      const virtual = r.cuts.map((c) => ({ id: c.id, a: c.a, b: c.b, origin: 'virtual-division' as const, sourceRefs: r.labels, confidence: Math.max(0.3, Math.min(0.9, 0.5 + 0.2 * c.margin)), inferred: true }));
+      holeList.push({ ring: G.cleanRing(rs[0], 1e-4), area: Math.abs(G.signedArea(rs[0])), poly: -1, ...(virtual.length ? { virtual } : {}) });
       islandsOf.push(rs.slice(1).map((h) => { polys.push([h.slice().reverse()]); return polys.length - 1; }));
     }
     // decisions changed by the evidence (v2 only): reported for review with their margins
-    if (!parity) { const ch = sol.decisions.filter((d) => { const s = seps.find((x) => x.id === d.sep)!; return (s.cost < 0) !== d.active; });
+    if (!parity) { const kindOf = new Map(sol.seps.map((x) => [x.id, x] as const));
+      const ch = sol.decisions.filter((d) => { const s = kindOf.get(d.sep)!; return s.kind !== 'virtual' && (s.cost < 0) !== d.active; });
       if (ch.length) findings.push({ severity: 'info', code: 'topology-decisions', message: `${ch.length} openings were decided by the room labels around them (${ch.slice(0, 6).map((d) => d.sep + (d.active ? ' closed' : ' left open')).join(', ')}${ch.length > 6 ? ', …' : ''}).`, source: src('-'), resolved: 'auto' }); }
   } else {
     const union = G.mpUnion(bodies.map((b) => G.mpFromRings([G.cleanRing(b.ring, 1e-5)])));
@@ -835,7 +840,7 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
       ...P.texts.filter((t) => role(t.layer) !== 'furniture' && inRoom(t.at) && isSize(t.text)).map((t) => ({ text: t.text.trim(), at: t.at, ref: t.ref, kind: 'size' as const })),
     ];
     const c = G.centroid(h.ring);
-    rooms.push({ id: 'R' + Math.round(c[0] * 100).toString(36) + '_' + Math.round(c[1] * 100).toString(36), ring: G.cleanRing(h.ring, 1e-4), holes, labels, columns });
+    rooms.push({ id: 'R' + Math.round(c[0] * 100).toString(36) + '_' + Math.round(c[1] * 100).toString(36), ring: G.cleanRing(h.ring, 1e-4), holes, labels, columns, ...(h.virtual ? { virtual: h.virtual } : {}) });
   });
   // a lift, shaft or riser tag written beside its small enclosure (in the lobby in front of the shaft) belongs to that
   // enclosure: moved when the room it fell in carries other tags too, to the nearest untagged room up to 25 m², 2.5 m away

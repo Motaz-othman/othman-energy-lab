@@ -15,28 +15,56 @@
 import type { P2 } from '../types';
 import * as G from '../geom';
 import { buildArrangement, faceRings, type Arrangement, type InEdge, type EdgeKind } from './arrangement';
+import { candidates as cutCandidates } from '../arch/partition';
 
 export interface Solid { id: string; ring: P2[]; kind: EdgeKind }
 export type SepKind = 'door' | 'window' | 'cased' | 'opening' | 'leaf' | 'glazed' | 'continuation' | 'virtual';
-export interface Separator { id: string; ring: P2[]; kind: SepKind; cost: number; why?: string }   // cost < 0: evidence for a boundary
+export interface Separator { id: string; ring: P2[]; kind: SepKind; cost: number; why?: string; line?: [P2, P2] }   // line: the inferred boundary of a virtual separator   // cost < 0: evidence for a boundary
 export interface Label { id: string; at: P2; text: string; box?: P2[]; room: boolean }               // room: a room name or number (not a size or note)
-export interface SolveOpts { minRoom?: number; unnamedCost?: number; unnamedDoorCost?: number; mergeCost?: number; lostCost?: number; maxPasses?: number }
+export interface SolveOpts { minRoom?: number; unnamedCost?: number; unnamedDoorCost?: number; mergeCost?: number; lostCost?: number; sliverCost?: number; maxPasses?: number; cuts?: boolean; maxCut?: number }
 export interface Decision { sep: string; active: boolean; margin: number }
-export interface SolvedRegion { faces: number[]; area: number; labels: string[]; rings: P2[][][]; seps: string[] }
+export interface SolvedRegion { faces: number[]; area: number; labels: string[]; rings: P2[][][]; seps: string[]; cuts: { id: string; a: P2; b: P2; margin: number }[] }
 export interface Solution {
   A: Arrangement; regions: SolvedRegion[]; decisions: Decision[]; cost: number;
   faceKind: Int8Array;          // 0 space, 1 solid, 2 separator
   faceSeps: number[][];         // separators covering each face
   labelAt: (P2 | null)[];       // per label: where it is read (its own point, or inside the face its extent overlaps most); null when in no space
+  seps: Separator[];            // all separators considered (input and generated cuts)
 }
 
 // lostCost: a named space that opens onto the outside of the drawing is lost as a room (the costliest outcome)
 // unnamedCost stays below a doorway's evidence (1): unnamed enclosed spaces (stores, shafts, voids) are legitimate rooms;
 // it only tips wide doorless gaps (alcoves of a named room)
-const DEF: Required<SolveOpts> = { minRoom: 1.5, unnamedCost: 0.75, unnamedDoorCost: 0.1, mergeCost: 1.5, lostCost: 4, maxPasses: 6 };
+// sliverCost: a named room thinner than a corridor's proportions (isoperimetric ratio < 0.12) is implausible
+const DEF: Required<SolveOpts> = { minRoom: 1.5, unnamedCost: 0.75, unnamedDoorCost: 0.1, mergeCost: 1.5, lostCost: 4, sliverCost: 1, maxPasses: 6, cuts: false, maxCut: 6 };
 
+// Two stages: the separators given, then — for every region still holding several room identities — the boundaries the
+// drawing implies (straight continuations of wall faces at concave corners and islands, partition.ts) as further
+// separators, each costing by its length and the length of the element it continues; the second solve starts from the
+// first one's decisions, so closures and implied boundaries are weighed together.
 export function solveRooms(solids: Solid[], seps: Separator[], labels: Label[], o: SolveOpts = {}): Solution {
   const opt = { ...DEF, ...o };
+  const first = solveOnce(solids, seps, labels, opt);
+  if (!opt.cuts) return first;
+  const ident = (r: SolvedRegion) => new Set(r.labels.map((id) => labels.find((l) => l.id === id)!).filter((l) => l.room).map((l) => l.text)).size;
+  const extra: Separator[] = [];
+  for (const r of first.regions) {
+    if (ident(r) < 2) continue;
+    for (const rs of r.rings) for (const c of cutCandidates(rs, opt.maxCut)) {
+      if (c.L < 0.3) continue;
+      const u = G.unit(G.sub(c.b, c.a)), n: P2 = [-u[1] * 0.001, u[0] * 0.001], e = G.mul(u, 0.005);
+      const a2 = G.sub(c.a, e), b2 = G.add(c.b, e);
+      const k = [c.a, c.b].map((p) => p.map((x) => Math.round(x * 1000)).join(',')).sort().join('|');
+      if (extra.some((x) => x.id === 'VB' + k)) continue;
+      extra.push({ id: 'VB' + k, ring: [G.add(a2, n), G.add(b2, n), G.sub(b2, n), G.sub(a2, n)], kind: 'virtual', cost: 0.4 + 0.8 * (c.L / opt.maxCut) - 0.3 * Math.min(c.support / 2, 1), why: 'continuation of a wall face', line: [c.a, c.b] });
+    }
+  }
+  if (!extra.length) return first;
+  const init = new Map(first.decisions.map((d) => [d.sep, d.active] as const));
+  return solveOnce(solids, [...seps, ...extra], labels, opt, init);
+}
+
+function solveOnce(solids: Solid[], seps: Separator[], labels: Label[], opt: Required<SolveOpts>, init?: Map<string, boolean>): Solution {
   const edges: InEdge[] = [];
   const ringEdges = (r: P2[], kind: EdgeKind, src: string, optional: boolean) => { for (let i = 0; i < r.length; i++) edges.push({ a: r[i], b: r[(i + 1) % r.length], kind, src, optional }); };
   solids.forEach((s) => ringEdges(s.ring, s.kind, s.id, false));
@@ -76,7 +104,9 @@ export function solveRooms(solids: Solid[], seps: Separator[], labels: Label[], 
   });
 
   const active = new Uint8Array(seps.length);
-  seps.forEach((s, i) => (active[i] = s.cost < 0 ? 1 : 0));
+  seps.forEach((s, i) => (active[i] = init?.has(s.id) ? (init.get(s.id) ? 1 : 0) : s.cost < 0 ? 1 : 0));
+  // boundary length per region (for the sliver check): edges with a solid, or a different region, on the other side
+  const elen = A.edges.map((E) => { const a = A.verts[E.u], b = A.verts[E.v]; return Math.hypot(b.x - a.x, b.y - a.y) * A.q; });
   const isSolid = (f: number) => faceKind[f] === 1 || (faceKind[f] === 2 && faceSeps[f].some((i) => active[i]));
   const evaluate = () => {
     const par = new Int32Array(F).map((_, i) => i);
@@ -90,6 +120,10 @@ export function solveRooms(solids: Solid[], seps: Separator[], labels: Label[], 
       for (const f of sepFaces[i]) for (const g of nbr[f]) if (!isSolid(g)) near.add(find(g));
       near.forEach((r) => doors.set(r, (doors.get(r) || 0) + 1)); });
     const out0 = find(0);
+    const per = new Map<number, number>();
+    if (opt.sliverCost) A.edges.forEach((E, e) => { if (E.left === E.right) return; const sl = isSolid(E.left), sr = isSolid(E.right);
+      const rl = sl ? -1 : find(E.left), rr = sr ? -1 : find(E.right); if (rl === rr) return;
+      if (rl >= 0) per.set(rl, (per.get(rl) || 0) + elen[e]); if (rr >= 0) per.set(rr, (per.get(rr) || 0) + elen[e]); });
     let cost = 0;
     seps.forEach((s, i) => { if (active[i]) cost += s.cost; });
     cost += opt.lostCost * (names.get(out0)?.size || 0);
@@ -98,6 +132,7 @@ export function solveRooms(solids: Solid[], seps: Separator[], labels: Label[], 
       const n = names.get(r)?.size || 0;
       if (n === 0) { if (a >= opt.minRoom) cost += doors.get(r) ? opt.unnamedDoorCost : opt.unnamedCost; }
       else if (n > 1) cost += opt.mergeCost * (n - 1);
+      if (n && opt.sliverCost) { const P = per.get(r) || 0; if (P > 0 && (4 * Math.PI * a) / (P * P) < 0.12) cost += opt.sliverCost; }
     }
     return { cost, find, out0 };
   };
@@ -125,10 +160,13 @@ export function solveRooms(solids: Solid[], seps: Separator[], labels: Label[], 
     const lab = labels.filter((_, i) => fs.has(labelFace[i])).map((l) => l.id);
     const sp = new Set<string>(); for (const f of faces) for (const i of faceSeps[f]) sp.add(seps[i].id);
     const rr = G.mpRings(G.mpUnion(faces.map((f) => G.mpFromRings(rings[f]))));
-    regions.push({ faces, area, labels: lab, rings: rr, seps: [...sp] });
+    // inferred boundaries (active virtual separators) on this region's edge
+    const cuts: SolvedRegion['cuts'] = []; const seen = new Set<number>();
+    for (const f of faces) for (const g of nbr[f]) if (faceKind[g] === 2) for (const i of faceSeps[g]) if (active[i] && seps[i].kind === 'virtual' && seps[i].line && !seen.has(i)) { seen.add(i); cuts.push({ id: seps[i].id, a: seps[i].line![0], b: seps[i].line![1], margin: decisions[i].margin }); }
+    regions.push({ faces, area, labels: lab, rings: rr, seps: [...sp], cuts });
   }
   const labelAt = labels.map((l, i) => { const f = labelFace[i]; if (f < 0 || isSolid(f)) return null; const g = locateFace(A, pts, rings, fbox, l.at); return g === f ? l.at : pts[f]; });
-  return { A, regions, decisions, cost: cur, faceKind, faceSeps, labelAt };
+  return { A, regions, decisions, cost: cur, faceKind, faceSeps, labelAt, seps };
 }
 
 // ---------- helpers ----------

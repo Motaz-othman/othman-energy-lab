@@ -66,3 +66,21 @@ describe('topology room solver', () => {
     expect(s.regions.length).toBe(2);
   });
 });
+
+describe('implied boundaries (second stage)', () => {
+  it('two named rooms in one enclosure are divided along the continuation of a wall stub', () => {
+    // 10 x 5 enclosure; a stub from the north wall at x = 5 stops 2 m short of the south wall
+    const solids: Solid[] = [...frame().filter((s) => !s.id.startsWith('X')), { id: 'X', ring: box(4.9, 2, 5.1, 4.8), kind: 'wall' }];
+    const s = solveRooms(solids, [], [lab('A', [2, 1]), lab('B', [8, 1])], { cuts: true });
+    expect(s.regions.length).toBe(2);
+    const r = s.regions.find((x) => x.labels.includes('A'))!;
+    expect(r.cuts.length).toBe(1);
+    // along either face of the stub
+    expect(r.area).toBeGreaterThan(4.7 * 4.6 - 0.01); expect(r.area).toBeLessThan(4.7 * 4.6 + 0.2 * 1.8 + 0.01);
+  });
+  it('without a second identity no boundary is invented', () => {
+    const solids: Solid[] = [...frame().filter((s) => !s.id.startsWith('X')), { id: 'X', ring: box(4.9, 2, 5.1, 4.8), kind: 'wall' }];
+    const s = solveRooms(solids, [], [lab('A', [2, 1])], { cuts: true });
+    expect(s.regions.length).toBe(1);
+  });
+});
