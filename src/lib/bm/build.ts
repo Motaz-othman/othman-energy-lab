@@ -8,6 +8,7 @@ import * as G from './geom';
 import { classifySpace, categoryById, CATEGORIES } from './classify';
 import { translateFloor, type Coordinated } from './coordinate';
 import { applyEdits, roomKey, type Edit } from './arch/edit';
+import { floorCoverage } from './arch/footprint';
 
 export interface Answers {
   floors: Record<string, { elevation?: number; floorToFloor?: number; ceilingHeight?: number; belowGrade?: boolean }>;
@@ -738,6 +739,26 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
     }
   }
 
+  // independent coverage (brief section 6): the footprint drawn by the walls, against the rooms of the model
+  const coverage: NonNullable<Project['coverage']> = {};
+  for (const f of floors) {
+    const arch = c.arch?.find((a) => a.floorKey === f.id); if (!arch) continue;
+    const mine = spaces.filter((s) => s.floorId === f.id);
+    let cv: ReturnType<typeof floorCoverage> = null;
+    try { cv = floorCoverage(arch, mine.map((s) => ({ id: s.id, rings: s.rings }))); } catch { cv = null; }
+    if (!cv) continue;
+    coverage[f.id] = { footprint: cv.footprintArea, rooms: cv.roomArea, walls: cv.wallArea, exclusions: cv.exclusionArea, unexplained: cv.uncoveredArea, unexplainedPct: cv.uncoveredPct,
+      pieces: cv.pieces.map((p) => ({ kind: p.kind, area: p.area, at: p.at, labels: p.labels.map((l) => l.text), why: p.why })), outside: cv.outside, duplicates: cv.duplicates };
+    const un = cv.pieces.filter((p) => p.kind === 'uncovered');
+    if (un.length) F({ severity: 'warning', code: 'unexplained-area', floorKeys: [f.id],
+      message: `${f.name}: ${cv.uncoveredArea.toFixed(1)} m² (${cv.uncoveredPct.toFixed(1)}% of the ${cv.footprintArea.toFixed(0)} m² enclosed by the walls) is in no room: ${un.length} area${un.length > 1 ? 's' : ''}, largest ${un[0].area.toFixed(1)} m² (${un[0].why}). A room may be missing; check the plan.` });
+    const num = (id: string) => mine.find((s) => s.id === id)?.number || id;
+    if (cv.duplicates.length) F({ severity: 'warning', code: 'duplicate-space', floorKeys: [f.id], spaceIds: [...new Set(cv.duplicates.flatMap((d) => [d.a, d.b]))],
+      message: `${f.name}: rooms overlap (${cv.duplicates.slice(0, 4).map((d) => `${num(d.a)} and ${num(d.b)}, ${d.area.toFixed(1)} m²`).join('; ')}${cv.duplicates.length > 4 ? '; …' : ''}). Overlapping floor area would be counted twice.` });
+    if (cv.outside.length) F({ severity: 'warning', code: 'space-outside-footprint', floorKeys: [f.id], spaceIds: cv.outside.map((o) => o.id),
+      message: `${f.name}: ${cv.outside.length} room${cv.outside.length > 1 ? 's lie' : ' lies'} partly outside the walls of the building (${cv.outside.slice(0, 4).map((o) => `${num(o.id)} ${o.area.toFixed(1)} m²`).join(', ')}).` });
+  }
+
   const project: Project = {
     schema: 'oel-building-model/1', id: 'P' + hashId(c.sources.map((s) => s.file + s.bytes).join('|')), name, createdAt: c.createdAt ?? new Date().toISOString(), units: 'm',
     north: { deg: north, source: ans.north !== undefined ? 'user' : c.north ? 'drawing' : 'unset', ref: c.north?.ref },
@@ -750,7 +771,7 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
       windowHeight: usedDefaultW ? (ans.openings?.windowHeight !== undefined ? 'confirmed' : 'assumed') : undefined,
       doorHeight: usedDefaultD ? (ans.openings?.doorHeight !== undefined ? 'confirmed' : 'assumed') : undefined,
     },
-    architecture: c.arch, corrections: ans.edits?.length ? { count: ed.applied, firstAt: ans.edits[0].t, lastAt: ans.edits[ans.edits.length - 1].t } : undefined,
+    architecture: c.arch, coverage: Object.keys(coverage).length ? coverage : undefined, corrections: ans.edits?.length ? { count: ed.applied, firstAt: ans.edits[0].t, lastAt: ans.edits[ans.edits.length - 1].t } : undefined,
   };
   return project;
 

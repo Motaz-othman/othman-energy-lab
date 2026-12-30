@@ -153,6 +153,7 @@ export interface Project {
   sources: { file: string; kind: string; role: string; bytes: number }[];
   drawing: DrawingLayer[];
   architecture?: ArchFloor[];   // architectural geometry as found in the drawing, kept apart from the thermal model
+  coverage?: Record<string, FloorCoverage>;   // per floor: the footprint drawn by the walls against the rooms (independent of the rooms)
   corrections?: { count: number; firstAt?: number; lastAt?: number };
   // status of the building-wide inputs
   basis: { north: Status; below: Status; above: Status; gaps?: Status; units: Status; windowHeight?: Status; doorHeight?: Status };
@@ -230,4 +231,11 @@ export interface ArchFloor {
   bodies: ArchBody[]; openings: ArchOpening[]; rooms: ArchRoom[];
   outside: RoomLabel[];   // names that are in no enclosed region (outdoor areas or open boundaries)
   tags?: RoomLabel[];     // room-number tags (one per room in a tagged drawing): used to check that every tagged room is enclosed on its own
+}
+
+// floor coverage (independent footprint): where the floor area enclosed by the walls went
+export interface FloorCoverage {
+  footprint: number; rooms: number; walls: number; exclusions: number; unexplained: number; unexplainedPct: number;
+  pieces: { kind: 'uncovered' | 'courtyard' | 'shaft' | 'void'; area: number; at: P2; labels: string[]; why: string }[];
+  outside: { id: string; area: number }[]; duplicates: { a: string; b: string; area: number }[];
 }
