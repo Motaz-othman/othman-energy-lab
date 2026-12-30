@@ -17,8 +17,11 @@ import { IFC_MODEL } from './ifc-writer';
 
 // the official schema, fetched at its pinned commit (hash-checked) and cached outside git: never redistributed
 const CACHE = path.join(__dirname, '../../node_modules/.cache/gbxml/GreenBuildingXML_Ver7.03.xsd');
-let XSD = '';
+const CACHE037 = path.join(__dirname, '../../node_modules/.cache/gbxml/GreenBuildingXML_Ver0.37.xsd');
+let XSD = '', XSD037 = '';
 async function schemaErrors(xml: string) { const r = await validateSchema(xml, XSD); return r.errors; }
+// the documents declare version="0.37": checked separately against the 0.37 schema itself
+async function schema037Errors(xml: string) { const r = await validateSchema(xml, XSD037, '0.37'); return r.errors; }
 const dxfModel = (files: Record<string, string>, ans: Partial<Answers> = {}) => {
   const c = coordinate(Object.entries(files).map(([f, t]) => readDxf(t, f, f, { arcTol: DEFAULT_SETTINGS.arcTol, bytes: t.length })));
   const a: Answers = { ...emptyAnswers(), below: 'ground', above: 'exterior', north: 0, ...ans } as Answers;
@@ -36,6 +39,8 @@ beforeAll(async () => {
   api = new W.IfcAPI(); await api.Init();
   if (fs.existsSync(CACHE)) XSD = fs.readFileSync(CACHE, 'utf8');
   else { XSD = await loadSchema(); fs.mkdirSync(path.dirname(CACHE), { recursive: true }); fs.writeFileSync(CACHE, XSD); }
+  if (fs.existsSync(CACHE037)) XSD037 = fs.readFileSync(CACHE037, 'utf8');
+  else { XSD037 = await loadSchema(fetch, '0.37'); fs.mkdirSync(path.dirname(CACHE037), { recursive: true }); fs.writeFileSync(CACHE037, XSD037); }
 }, 60000);
 
 describe('gbXML schema validity', () => {
@@ -44,6 +49,9 @@ describe('gbXML schema validity', () => {
     const g = checkGbxml(xml); if (!g.ok) console.log(name, 'geometry', g.errors.length, '\n ' + g.errors.slice(0, 8).join('\n ')); expect(g.errors).toEqual([]);
     if (errs.length) console.log(name, errs.length, 'errors\n ' + [...new Set(errs.map((e: string) => e.replace(/line \d+/i, 'line N')))].slice(0, 8).join('\n '));
     expect(errs.length).toBe(0);
+    const e37 = await schema037Errors(xml);
+    if (e37.length) console.log(name, '0.37:', e37.length, 'errors\n ' + [...new Set(e37.map((e: string) => e.replace(/line \d+/i, 'line N')))].slice(0, 8).join('\n '));
+    expect(e37.length).toBe(0);
   }, 60000);
   it('IFC model', async () => {
     const raw = readIfc(W as any, api, new TextEncoder().encode(IFC_MODEL), 'model.ifc');
@@ -52,6 +60,7 @@ describe('gbXML schema validity', () => {
     const g = checkGbxml(xml); if (!g.ok) console.log('IFC geometry', g.errors.slice(0, 8)); expect(g.errors).toEqual([]);
     if (errs.length) console.log('IFC', errs.length, 'errors\n ' + [...new Set(errs)].slice(0, 8).join('\n '));
     expect(errs.length).toBe(0);
+    const e37 = await schema037Errors(xml); if (e37.length) console.log('IFC 0.37', [...new Set(e37)].slice(0, 8)); expect(e37.length).toBe(0);
   }, 60000);
 });
 
@@ -70,6 +79,12 @@ describe('the independent check catches broken files', () => {
   it('stated volume wrong (the swapped 30/60 m³ case)', () => {
     const bad = xml.replace(/<Volume>([\d.]+)<\/Volume>/, (_, v) => `<Volume>${Number(v) * 2}</Volume>`);
     expect(checkGbxml(bad).errors.join(' ')).toMatch(/stated volume/);
+  });
+  it('the 0.37 schema check runs and rejects invalid content', async () => {
+    expect(XSD037).toMatch(/version="0\.37"/);
+    expect(await schema037Errors(xml)).toEqual([]);
+    expect((await schema037Errors(xml.replace(/surfaceType="InteriorWall"/, 'surfaceType="NotASurface"'))).length).toBeGreaterThan(0);
+    expect((await schema037Errors(xml.replace(/<Coordinate>[\d.-]+<\/Coordinate>/, '<Coordinate>abc</Coordinate>'))).length).toBeGreaterThan(0);
   });
   it('dangling construction reference and scientific notation', async () => {
     expect(checkGbxml(xml.replace(/constructionIdRef="con-[A-Za-z]+"/, 'constructionIdRef="nope"')).errors.join(' ')).toMatch(/not a Construction/);
