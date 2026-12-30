@@ -135,6 +135,7 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
 
   // ---------- spaces ----------
   const spaces: Space[] = [];
+  const virtualOf = new Map<string, NonNullable<RawRoom['virtual']>>();   // space id → inferred divisions on its outline
   const byFloor = new Map<string, RawRoom[]>();
   for (const r of ed.rooms) { if (!byFloor.has(r.floorKey)) byFloor.set(r.floorKey, []); byFloor.get(r.floorKey)!.push(r); }
   for (const fl of floors) {
@@ -233,6 +234,7 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
       if (stClear === 'conflict') sp.findings.push(F({ severity: 'warning', code: 'height-conflict', message: `Room ${sp.number || r.ref.entity}: clear height ${clear.toFixed(2)} m is inconsistent with the available enclosure ${limit.toFixed(2)} m.`, spaceIds: [id] }).id);
       if (enclosedBy[i] >= 0) sp.findings.push(F({ severity: 'info', code: 'enclosed', message: `Space ${r.ref.entity} lies inside another room boundary; it was cut out of that room's area.`, source: r.ref, resolved: 'auto' }).id);
       if (r.hint) sp.findings.push(F({ severity: 'warning', code: 'import-note', message: r.hint, source: r.ref }).id);
+      if (r.virtual?.length) virtualOf.set(id, r.virtual);
       spaces.push(sp);
     });
   }
@@ -642,11 +644,29 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
     }
     s.openings = kept;
   }
+  // virtual divisions: an interior wall surface lying on an inferred division of either room it separates is not a wall.
+  // It keeps its place in the shell (both rooms stay closed, the shared interface keeps one id) as an air boundary: no
+  // opaque area, no construction, no resistance (gbXML surfaceType "Air"); a door or window placed on it is superseded.
+  {
+    const onLine = (p: P2, v: { a: P2; b: P2 }) => { const d = G.sub(v.b, v.a), L = G.len(d); if (L < 1e-9) return { off: Infinity, t: 0 }; const u = G.mul(d, 1 / L); const w = G.sub(p, v.a); return { off: Math.abs(w[0] * u[1] - w[1] * u[0]), t: G.dot(w, u) / L }; };
+    for (const A of spaces) for (const s of A.surfaces) {
+      if (s.kind !== 'wall' || s.boundary !== 'interior' || !s.edge || !s.adjacentSpaceId) continue;
+      const vs = [...(virtualOf.get(A.id) || []), ...(virtualOf.get(s.adjacentSpaceId) || [])]; if (!vs.length) continue;
+      const e = edges.get(A.id)!.find((x) => x.ring === s.edge!.ring && x.i === s.edge!.index)!;
+      const p0 = G.add(e.a, G.mul(e.u, s.edge.t0)), p1 = G.add(e.a, G.mul(e.u, s.edge.t1)), len = s.edge.t1 - s.edge.t0;
+      const v = vs.find((x) => { const q0 = onLine(p0, x), q1 = onLine(p1, x); if (q0.off > 0.01 || q1.off > 0.01) return false; const lo = Math.max(0, Math.min(q0.t, q1.t)), hi = Math.min(1, Math.max(q0.t, q1.t)); return (hi - lo) * G.dist(x.a, x.b) >= 0.9 * len; });
+      if (!v) continue;
+      s.origin = 'virtual-division'; s.evidence = { id: v.id, origin: v.origin, sourceRefs: v.sourceRefs, confidence: v.confidence, inferred: v.inferred };
+      s.note = (s.note ? s.note + '; ' : '') + 'virtual division (no wall drawn): air boundary';
+      if (s.openings.length) F({ severity: 'info', code: 'virtual-division-opening', message: `${s.openings.length} opening(s) on a virtual division of ${A.number || A.name} are superseded: the whole interval is open.`, spaceIds: [A.id] });
+      s.openings = [];
+    }
+  }
   for (const A of spaces) for (const s of A.surfaces) {
     const tot = s.openings.reduce((q, o) => q + o.area, 0);
     // after clipping and overlap removal: openings filling more than the wall's gross area remain a real contradiction
     if (tot > s.grossArea + 1e-6) F({ severity: 'error', code: 'opening-area', message: `Openings (${tot.toFixed(2)} m²) exceed their wall (${s.grossArea.toFixed(2)} m²).`, spaceIds: [s.spaceId], source: s.openings[0].source });
-    s.netArea = Math.max(0, s.grossArea - tot);
+    s.netArea = s.origin === 'virtual-division' ? 0 : Math.max(0, s.grossArea - tot);   // an air boundary has no opaque area
   }
   // opening heads against the room: above the clear ceiling or the floor-to-floor contradicts the heights (kept, flagged)
   let headConf = 0;

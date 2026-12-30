@@ -19,6 +19,8 @@ export interface TransferNote { item: string; detail: string }
 export interface GbxmlResult { xml: string; notes: TransferNote[]; surfaces: number; openings: number }
 
 export function surfaceType(s: Surface, belowGrade: boolean): string {
+  // a virtual division (no wall drawn) is an air boundary: surfaceType "Air" (in both the 0.37 and 7.03 schemas)
+  if (s.origin === 'virtual-division') return 'Air';
   if (s.kind === 'wall') return s.boundary === 'exterior' ? 'ExteriorWall' : s.boundary === 'ground' ? 'UndergroundWall' : 'InteriorWall';
   if (s.kind === 'floor') return s.boundary === 'ground' ? (belowGrade ? 'UndergroundSlab' : 'SlabOnGrade') : s.boundary === 'exterior' ? 'RaisedFloor' : 'InteriorFloor';
   if (s.kind === 'roof') return 'Roof';
@@ -120,6 +122,8 @@ export function exportGbxml(p: Project): GbxmlResult {
     L.push('  </Surface>');
   }
   L.push('  </Campus>');
+  // the air boundary's construction is named as such and carries no layers and no U-value: no fictitious resistance
+  if (usedTypes.delete('Air')) L.push('  <Construction id="con-Air"><Name>Air boundary</Name><Description>Virtual division between rooms where no wall is drawn: no layers, no thermal resistance. Treat as an air wall in the receiving tool.</Description></Construction>');
   for (const t of [...usedTypes].sort()) L.push(`  <Construction id="con-${t}"><Name>Unassigned ${t.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()}</Name><Description>Placeholder: no construction data in this export. Assign the construction in the receiving software.</Description></Construction>`);
   L.push(`  <DocumentHistory><ProgramInfo id="oel-bm"><CompanyName>OEnergy Lab</CompanyName><ProductName>AI Building Model and Area Schedule Generator</ProductName><Version>Stage 1 beta</Version><Platform>Web browser</Platform></ProgramInfo><CreatedBy programId="oel-bm" date="${new Date().toISOString().slice(0, 19)}" personId="user"/><PersonInfo id="user"><FirstName>OEL</FirstName><LastName>User</LastName></PersonInfo></DocumentHistory>`);
   L.push('</gbXML>');
@@ -127,6 +131,8 @@ export function exportGbxml(p: Project): GbxmlResult {
   // what the target software receives differently (reported, never hidden)
   const cnt = (b: string) => exp.filter((s) => s.boundary === b).length;
   if (cnt('unconditioned-external')) notes.push({ item: 'Unconditioned zones not drawn as rooms', detail: `${cnt('unconditioned-external')} surfaces exported with one adjacent space (${'InteriorWall/InteriorFloor/Ceiling'}). Set the adjacent temperature in the target software.` });
+  const nAir = exp.filter((s) => s.origin === 'virtual-division').length;
+  if (nAir) notes.push({ item: 'Virtual divisions', detail: `${nAir} boundaries between rooms where no wall is drawn (inferred divisions) exported as surfaceType "Air" with an "Air boundary" construction (no layers, no U-value): no opaque area, no resistance. "Air" is a gbXML surface type in 0.37 and 7.03 (also used for room-separation lines). If the receiving tool does not support air walls, join the rooms or confirm a wall.` });
   if (cnt('adiabatic')) notes.push({ item: 'Adiabatic boundaries', detail: `${cnt('adiabatic')} surfaces stated as facing conditioned areas not modelled: exported with one adjacent space. Most tools treat them as adiabatic; check after import.` });
   if (cnt('unresolved')) notes.push({ item: 'Unresolved boundaries', detail: `${cnt('unresolved')} surfaces still have an unknown boundary.` });
   for (const s of B.spaces) if (s.rings[0].length > 16) nCurved++;
@@ -261,7 +267,8 @@ export function verifyRoundTrip(p: Project, xml: string): { ok: boolean; rows: {
     { check: 'Floor area (m²)', model: p.building.spaces.reduce((q, s) => q + s.floorArea, 0), gbxml: spaces.reduce((q, s) => q + parseFloat(txt(kid(s, 'Area'))), 0) },
     { check: 'Volume (m³)', model: p.building.spaces.reduce((q, s) => q + s.shellVolume, 0), gbxml: spaces.reduce((q, s) => q + parseFloat(txt(kid(s, 'Volume'))), 0) },
     { check: 'Exterior walls (m²)', model: mSum((s) => s.kind === 'wall' && s.boundary === 'exterior'), gbxml: sumType(/^ExteriorWall$/) },
-    { check: 'Interior walls (m²)', model: mSum((s) => s.kind === 'wall' && s.boundary !== 'exterior' && s.boundary !== 'ground'), gbxml: sumType(/^InteriorWall$/) },
+    { check: 'Interior walls (m²)', model: mSum((s) => s.kind === 'wall' && s.boundary !== 'exterior' && s.boundary !== 'ground' && s.origin !== 'virtual-division'), gbxml: sumType(/^InteriorWall$/) },
+    { check: 'Air boundaries (m²)', model: mSum((s) => s.origin === 'virtual-division'), gbxml: sumType(/^Air$/) },
     { check: 'Roofs (m²)', model: mSum((s) => surfaceType(s, false) === 'Roof'), gbxml: sumType(/^Roof$/) },
     { check: 'Openings (m²)', model: exp.reduce((q, s) => q + s.openings.reduce((a, o) => a + o.area, 0), 0), gbxml: openA },
     { check: 'Exported surfaces', model: exp.length, gbxml: surfaces.length },

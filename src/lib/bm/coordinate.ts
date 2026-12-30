@@ -122,12 +122,12 @@ export function coordinate(parts: (RawImport & { conditions?: Record<string, Con
 type XY = [number, number];
 export function translateFloor(out: Coordinated, key: string, dx: number, dy: number) {
   const m = (p: XY): XY => [p[0] + dx, p[1] + dy], mr = (r: XY[]) => r.map(m);
-  for (const r of out.rooms) if (r.floorKey === key) { r.ring = mr(r.ring as XY[]); if (r.holes) r.holes = r.holes.map((h) => mr(h as XY[])); if (r.labels) r.labels = r.labels.map((l) => ({ ...l, at: m(l.at as XY) })); }
+  for (const r of out.rooms) if (r.floorKey === key) { r.ring = mr(r.ring as XY[]); if (r.holes) r.holes = r.holes.map((h) => mr(h as XY[])); if (r.labels) r.labels = r.labels.map((l) => ({ ...l, at: m(l.at as XY) })); if (r.virtual) r.virtual = r.virtual.map((v) => ({ ...v, a: m(v.a as XY), b: m(v.b as XY) })); }
   for (const o of out.openings) if (o.floorKey === key) o.at = m(o.at as XY);
   for (const d of out.drawing || []) if (d.floorKey === key) { d.segs = d.segs.map((g) => ({ ...g, a: m(g.a as XY), b: m(g.b as XY) })); d.texts = d.texts.map((t) => ({ ...t, at: m(t.at as XY) })); }
   for (const a of out.arch || []) if (a.floorKey === key) {
     a.bodies = a.bodies.map((b) => ({ ...b, ring: mr(b.ring as XY[]) })); a.openings = a.openings.map((o) => ({ ...o, a: m(o.a as XY), b: m(o.b as XY) }));
-    a.rooms = a.rooms.map((r) => ({ ...r, ring: mr(r.ring as XY[]), holes: r.holes.map((h) => mr(h as XY[])), columns: r.columns.map((c) => mr(c as XY[])), labels: r.labels.map((l) => ({ ...l, at: m(l.at as XY) })) }));
+    a.rooms = a.rooms.map((r) => ({ ...r, ring: mr(r.ring as XY[]), holes: r.holes.map((h) => mr(h as XY[])), columns: r.columns.map((c) => mr(c as XY[])), labels: r.labels.map((l) => ({ ...l, at: m(l.at as XY) })), ...(r.virtual ? { virtual: r.virtual.map((v) => ({ ...v, a: m(v.a as XY), b: m(v.b as XY) })) } : {}) }));
     a.outside = a.outside.map((l) => ({ ...l, at: m(l.at as XY) })); if (a.tags) a.tags = a.tags.map((l) => ({ ...l, at: m(l.at as XY) }));
   }
 }

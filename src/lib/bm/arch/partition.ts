@@ -8,7 +8,7 @@
 import type { P2 } from '../types';
 import * as G from '../geom';
 
-export interface Part { rings: P2[][]; tags: number[] }
+export interface Part { rings: P2[][]; tags: number[]; cuts: { a: P2; b: P2 }[] }   // cuts: the inferred lines that bound this part
 export interface PartitionOpts { maxCut?: number; minArea?: number }
 
 const sub = (a: P2, b: P2): P2 => [a[0] - b[0], a[1] - b[1]];
@@ -66,25 +66,45 @@ function cutAlong(rings: P2[][], a: P2, b: P2): P2[][][] | null {
   if (first.length !== 1) return null;
   return [first[0], pieces[1]];
 }
+// the thin band (0.5 mm either side, 2 mm past each end) only separates the pieces while cutting: in the final parts,
+// vertices on a cut are snapped back onto the exact cut line, so both parts end at the element's free end and share
+// the cut itself (no 2 mm spill along the element, no 0.5 mm gap). Done once at the end, so the choice of cuts is not
+// affected by it.
+function snapToCuts(rings: P2[][], cuts: { a: P2; b: P2 }[]): P2[][] {
+  const snap = (p: P2): P2 => {
+    for (const { a, b } of cuts) {
+      if (Math.hypot(p[0] - a[0], p[1] - a[1]) <= 0.0025) return a;
+      if (Math.hypot(p[0] - b[0], p[1] - b[1]) <= 0.0025) return b;
+    }
+    for (const { a, b } of cuts) {
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1e-9) continue;
+      const u = unit(sub(b, a)), w = sub(p, a), t = w[0] * u[0] + w[1] * u[1];
+      if (Math.abs(cross(u, w)) <= 0.0006 && t > -0.0025 && t < L + 0.0025) return [a[0] + u[0] * t, a[1] + u[1] * t];
+    }
+    return p;
+  };
+  return rings.map((r) => G.cleanRing(r.map(snap), 1e-6, false));
+}
 
 export function partitionByCuts(rings: P2[][], tags: P2[], o: PartitionOpts = {}): Part[] | null {
   const maxCut = o.maxCut ?? 6, minArea = o.minArea ?? 1.5;
-  let parts: Part[] = [{ rings, tags: tags.map((_, i) => i) }];
+  let parts: Part[] = [{ rings, tags: tags.map((_, i) => i), cuts: [] }];
   for (let guard = 0; guard < 2 * tags.length; guard++) {
     const k = parts.findIndex((p) => p.tags.length > 1);
     if (k < 0) break;
     const P = parts[k];
-    let best: { pieces: P2[][][]; split: number[][]; L: number } | null = null;
+    let best: { pieces: P2[][][]; split: number[][]; L: number; a: P2; b: P2 } | null = null;
     for (const c of candidates(P.rings, maxCut).sort((x, y) => x.L - y.L)) {
       if (best && c.L >= best.L) break;
       const pieces = cutAlong(P.rings, c.a, c.b); if (!pieces) continue;
       const split = pieces.map((rs) => P.tags.filter((i) => inside(tags[i], rs)));
       if (split.some((s) => !s.length) || split[0].length + split[1].length !== P.tags.length) continue;
       if (pieces.some((rs) => G.ringsArea(rs) < minArea)) continue;
-      best = { pieces, split, L: c.L };
+      best = { pieces, split, L: c.L, a: c.a, b: c.b };
     }
     if (!best) { if (parts.every((p, i) => i === k || p.tags.length <= 1)) break; parts.push(parts.splice(k, 1)[0]); continue; }
-    parts.splice(k, 1, { rings: best.pieces[0], tags: best.split[0] }, { rings: best.pieces[1], tags: best.split[1] });
+    const cut = { a: best.a, b: best.b };
+    parts.splice(k, 1, { rings: best.pieces[0], tags: best.split[0], cuts: [...P.cuts, cut] }, { rings: best.pieces[1], tags: best.split[1], cuts: [...P.cuts, cut] });
   }
-  return parts.length > 1 ? parts : null;
+  return parts.length > 1 ? parts.map((p) => ({ ...p, rings: snapToCuts(p.rings, p.cuts) })) : null;
 }

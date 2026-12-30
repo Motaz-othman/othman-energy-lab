@@ -64,6 +64,16 @@ describe('gbXML schema validity', () => {
   }, 60000);
 });
 
+import { STUB_PLAN } from './fixture-stub';
+describe('virtual divisions (inferred, no wall drawn) are Air surfaces', () => {
+  it('valid against both 7.03 and 0.37 (both list surfaceType Air)', async () => {
+    const xml = exportGbxml(dxfModel({ 'stub.dxf': STUB_PLAN })).xml;
+    expect(xml).toMatch(/surfaceType="Air"/);
+    expect(await schemaErrors(xml)).toEqual([]);
+    expect(await schema037Errors(xml)).toEqual([]);
+  });
+});
+
 describe('the independent check catches broken files', () => {
   const f = 'BFP-TP-02-clean.dxf';
   const xml = exportGbxml(dxfModel({ [f]: fs.readFileSync(path.join(REAL, f), 'utf8') })).xml;

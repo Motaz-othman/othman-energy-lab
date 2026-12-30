@@ -46,6 +46,13 @@ export type Boundary =
 
 export type SurfaceKind = 'wall' | 'floor' | 'ceiling' | 'roof';
 
+// Physical origin of a room boundary, carried from detection to export. A virtual division (an inferred functional line
+// where nothing is drawn, e.g. the continuation of a wall stub between two tagged zones) bounds two rooms but is not a
+// wall: it has no opaque area and no thermal resistance (exported as an Air opening filling the interval).
+export type BoundaryOrigin = 'physical-wall' | 'glazed-partition' | 'virtual-division' | 'open-passage' | 'thermal-zone' | 'unresolved';
+export interface BoundaryEvidence { origin: BoundaryOrigin; sourceRefs: string[]; confidence: number; inferred: boolean }
+export interface VirtualEdge extends BoundaryEvidence { id: string; a: P2; b: P2 }   // id shared by both rooms it bounds
+
 // open passage: an opening in a wall without a door leaf or glazing (cased opening, archway, open link)
 export type OpeningType = 'window' | 'door' | 'passage';
 export const OPENING_LABEL: Record<OpeningType, string> = { window: 'Window', door: 'Door', passage: 'Open passage' };
@@ -75,6 +82,8 @@ export interface Surface {
   netArea: number;
   edge?: { ring: number; index: number; t0: number; t1: number; z0: number; z1: number }; // walls: edge-local extent
   note?: string;
+  origin?: BoundaryOrigin;                      // set where it is not an ordinary drawn wall
+  evidence?: BoundaryEvidence & { id: string }; // why (virtual divisions: the inferred cut and its source references)
 }
 
 export interface Space {
@@ -185,6 +194,7 @@ export interface RawRoom {
   hint?: string; // importer note (e.g. "approximated from mesh")
   labels?: RoomLabel[];  // texts found inside a detected room (names and size tags), used again after corrections
   nominal?: { area: number; text: string; ref: string };  // stated size tag (e.g. 16'-0" x 12'-0")
+  virtual?: VirtualEdge[];  // parts of the outline that are inferred divisions, not drawn walls
 }
 export interface RoomLabel { text: string; at: P2; ref: string; kind: 'name' | 'size' }
 export interface RawOpening {
@@ -213,7 +223,7 @@ export interface ArchOpening {
   id: string; type: 'window' | 'door' | 'opening'; a: P2; b: P2;   // a, b: centres of the two jambs
   width: number; thickness: number; closed: boolean; symbols: string[]; basis: string;
 }
-export interface ArchRoom { id: string; ring: P2[]; holes: P2[][]; labels: RoomLabel[]; columns: P2[][] }
+export interface ArchRoom { id: string; ring: P2[]; holes: P2[][]; labels: RoomLabel[]; columns: P2[][]; virtual?: VirtualEdge[] }
 export interface ArchFloor {
   floorKey: string; file: string; units: string;
   layers: ArchLayer[]; thicknesses: { t: number; share: number }[];

@@ -809,9 +809,12 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
       const parts = uniq.length >= 2 ? partitionByCuts([R.ring, ...R.holes], uniq.map((t) => t.at)) : null;
       if (!parts) { out.push(R); continue; }
       names.push(uniq.map((t) => t.text).join('/'));
+      // each inferred cut is kept on both parts with one id, its endpoints and the tags that called for it, so the
+      // builder can tell this boundary from a drawn wall all the way to the export
+      const vb = (a: P2, b: P2) => { const k = [a, b].map((p) => p.map((x) => Math.round(x * 1000)).join(',')).sort().join('|'); return { id: 'VB' + k.split('').reduce((h, ch) => (Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0), 2166136261).toString(36), a, b, origin: 'virtual-division' as const, sourceRefs: [...new Set(uniq.map((t) => t.ref))], confidence: 0.6, inferred: true }; };
       for (const pt of parts) {
         const rs = pt.rings, inP = (p: P2) => G.pointInRing(p, rs[0]) && !rs.slice(1).some((x) => G.pointInRing(p, x)), c = G.centroid(rs[0]);
-        out.push({ id: 'R' + Math.round(c[0] * 100).toString(36) + '_' + Math.round(c[1] * 100).toString(36), ring: rs[0], holes: rs.slice(1), labels: R.labels.filter((l) => inP(l.at)), columns: R.columns.filter((q) => inP(q[0])) });
+        out.push({ id: 'R' + Math.round(c[0] * 100).toString(36) + '_' + Math.round(c[1] * 100).toString(36), ring: rs[0], holes: rs.slice(1), labels: R.labels.filter((l) => inP(l.at)), columns: R.columns.filter((q) => inP(q[0])), virtual: [...(R.virtual || []), ...pt.cuts.map((x) => vb(x.a, x.b))] });
       }
     }
     rooms.splice(0, rooms.length, ...out);
@@ -823,7 +826,7 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
 
   // ---------- importer output ----------
   const rawRooms: RawRoom[] = rooms.map((r) => {
-    const raw: RawRoom = { ref: { file, entity: 'arch:' + r.id, layer: '(detected)' }, floorKey, ring: r.ring, holes: r.holes, labels: r.labels };
+    const raw: RawRoom = { ref: { file, entity: 'arch:' + r.id, layer: '(detected)' }, floorKey, ring: r.ring, holes: r.holes, labels: r.labels, ...(r.virtual?.length ? { virtual: r.virtual } : {}) };
     nameRoom(raw);
     return raw;
   });
