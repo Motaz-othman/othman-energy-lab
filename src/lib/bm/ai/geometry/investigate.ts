@@ -11,6 +11,7 @@ import type { Project } from '../../types';
 import type { Coordinated } from '../../coordinate';
 import type { Answers } from '../../build';
 import { modelRevision } from '../verify/fingerprint';
+import { retrieveEvidence } from '../retrieval/retrieve';
 import { geometryIssues, type GeometryIssue } from './issues';
 import { KEEP, type Candidate } from './candidates';
 import { investigateIssue, metrics, simulate, validateDecision, withCandidate, type Assessment, type Investigation } from './simulate';
@@ -37,12 +38,13 @@ export function applyGeometryDecision(d: GeometryDecision, p: Project, c: Coordi
 
 // the verification items for geometric issues: one line of facts per issue and the candidate ids as its options
 export interface GeometryItem { id: string; kind: 'geometry'; options: string[]; issue: string; text: string }
-export function geometryItems(invs: Investigation[], start = 1): GeometryItem[] {
+export function geometryItems(invs: Investigation[], start = 1, evidenceOf?: (issue: GeometryIssue) => string[]): GeometryItem[] {
   return invs.filter((v) => v.candidates.length >= 2).map((v, k) => {
     const id = 'G' + (start + k);
     const cands = v.candidates.map((cd) => `${cd.id}: ${cd.label} → ${v.assessments.get(cd.id)!.summary}`).join(' || ');
     const labels = v.issue.labels?.length ? ` | labels: ${[...new Set(v.issue.labels)].slice(0, 6).join(', ')}` : '';
-    return { id, kind: 'geometry', issue: v.issue.id, options: v.candidates.map((cd) => cd.id), text: `${id} | geometry | ${v.issue.type} | ${v.issue.message.replace(/[|\n]/g, ' ')}${labels} | candidates: ${cands} | options: ${v.candidates.map((cd) => cd.id).join(', ')}` };
+    const ev = evidenceOf?.(v.issue) || [], evidence = ev.length ? ` | evidence: ${ev.join('; ').replace(/[|\n]/g, ' ')}` : '';
+    return { id, kind: 'geometry', issue: v.issue.id, options: v.candidates.map((cd) => cd.id), text: `${id} | geometry | ${v.issue.type} | ${v.issue.message.replace(/[|\n]/g, ' ')}${labels}${evidence} | candidates: ${cands} | options: ${v.candidates.map((cd) => cd.id).join(', ')}` };
   });
 }
 
@@ -78,7 +80,9 @@ export async function reasoningLoop(p: Project, c: Coordinated, ans: Answers, o:
     else if (r.status === 'kept') res.unresolved.push({ issue: inv.issue, why: 'kept as it is' });
     else res.unresolved.push({ issue: inv.issue, why: r.why });
   };
-  const items = res.items = geometryItems(invs), byItem = new Map(items.map((it) => [it.id, it]));
+  // issue-specific evidence (retrieval): nearby labels, neighbours, this project's decisions, the category card
+  const evidenceOf = (i: GeometryIssue) => retrieveEvidence(p, ans, { roomId: i.spaceIds[0], region: i.region, floorId: i.floorId, issueType: i.type, tokenBudget: 120 }).map((e) => e.text);
+  const items = res.items = geometryItems(invs, 1, evidenceOf), byItem = new Map(items.map((it) => [it.id, it]));
   if (o.decide) {
     const decisions = await o.decide(items);
     const done = new Set<string>();
