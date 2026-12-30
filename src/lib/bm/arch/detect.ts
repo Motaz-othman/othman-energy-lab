@@ -431,12 +431,20 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     cands.push({ i, j, g });
   }));
   cands.sort((a, b) => a.g - b.g);
-  for (const c of cands) {
+  // gaps with a door or window symbol are closed first; a gap without one is closed afterwards, unless both of its jambs
+  // stand beside doorways in the cross walls: that is a corridor running past doors, not an opening
+  const deferred: typeof cands = [];
+  const flanked = (e: End, axis: P2) => closures.some((q, ci) => { const op = openings[closureOf[ci]]; if (op.type === 'opening') return false;
+    const d = G.unit(G.sub(op.b, op.a)); if (Math.abs(G.dot(d, axis)) > 0.3) return false;
+    return [e.a, e.b].some((p) => inOrOn(p, q, 0.08)); });
+  for (const pass of [0, 1]) for (const c of pass ? deferred.sort((a, b) => a.g - b.g) : cands) {
     if (usedEnd.has(c.i) || usedEnd.has(c.j)) continue;
     const e = ends[c.i], f = ends[c.j];
     const quad = hull([e.a, e.b, f.a, f.b]);
     if (blocked(quad, [e.body, f.body])) continue;
     const k = classify(quad, [e.a, e.b, f.a, f.b], c.g);
+    if (!pass && k.type === 'opening' && k.basis !== 'cased opening (jamb marks)') { deferred.push(c); continue; }
+    if (pass) { const axis = G.unit(G.sub(f.mid, e.mid)); if (flanked(e, axis) && flanked(f, axis)) continue; }
     usedEnd.add(c.i); usedEnd.add(c.j);
     openings.push({ id: 'G' + ++oid, ...k, a: e.mid, b: f.mid, width: c.g, thickness: Math.max(e.l, f.l), closed: true });
     closures.push(quad); closureOf.push(openings.length - 1);
@@ -582,6 +590,23 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     if (s1 !== s2 && tagged(first[s1]) && tagged(first[s2])) return;
     if (s1 !== s2) { reopen.add(ci); op.closed = false; }
   });
+  // thermal zoning of unnamed spaces: an unnamed space open (no door, no glazing) onto exactly one named room, with no door
+  // of its own and smaller than that room, is an alcove or recess of it and joins it; an unnamed space with doors, or open
+  // onto several rooms, is a space of its own (a lobby, a corridor)
+  {
+    const sides = closures.map((q, ci) => { const op = openings[closureOf[ci]]; const mid: P2 = [(op.a[0] + op.b[0]) / 2, (op.a[1] + op.b[1]) / 2], ax = G.unit(G.sub(op.b, op.a)), nn: P2 = [-ax[1], ax[0]], off = op.thickness / 2 + 0.05;
+      const side = (p: P2) => first.findIndex((h) => G.pointInRing(p, h)); return [side(G.add(mid, G.mul(nn, off))), side(G.add(mid, G.mul(nn, -off)))]; });
+    const info = new Map<number, { open: Map<number, number[]>; doors: number }>();
+    const at = (u: number) => { let x = info.get(u); if (!x) { x = { open: new Map(), doors: 0 }; info.set(u, x); } return x; };
+    sides.forEach(([a, b], ci) => { if (a < 0 || b < 0 || a === b) return; const op = openings[closureOf[ci]];
+      for (const [u, v] of [[a, b], [b, a]]) { if (op.type === 'opening' && op.basis !== 'cased opening (jamb marks)') { const m = at(u).open; m.set(v, [...(m.get(v) || []), ci]); } else at(u).doors++; } });
+    for (const [u, x] of info) {
+      if (tagged(first[u]) || x.doors || x.open.size !== 1) continue;
+      const [t, cis] = [...x.open][0];
+      if (!tagged(first[t]) || Math.abs(G.signedArea(first[u])) > Math.abs(G.signedArea(first[t]))) continue;
+      for (const ci of cis) { reopen.add(ci); openings[closureOf[ci]].closed = false; }
+    }
+  }
   closures.forEach((q, i) => { if (!reopen.has(i)) bodies.push({ id: 'C' + (i + 1), kind: 'closure', ring: G.cleanRing(q, 1e-5), layer: '(opening)', refs: [] }); });
   // glazed partitions (office fronts): glass lines outside any wall opening separate rooms; a door between two glass runs,
   // or between glass and a wall, closes the front. Used for the room outlines only (windows and doors are found above).
