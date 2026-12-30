@@ -14,7 +14,7 @@ import { spawn } from 'node:child_process';
 import { chromium } from 'playwright-core';
 let closed = false;
 
-const args = process.argv.slice(2).filter((a) => a !== '--investigate'), investigate = process.argv.includes('--investigate');
+const args = process.argv.slice(2).filter((a) => !a.startsWith("--")), investigate = process.argv.includes("--investigate"), acceptAll = process.argv.includes("--accept-all");
 const [url, drawing, profile, out, budgetArg] = args;
 if (!url || !drawing || !profile || !out) { console.error('usage: ai-pilot.mjs <preview-url> <drawing> <profile-dir> <out.json> [budgetUsd]'); process.exit(2); }
 const budget = Number(budgetArg || 10);
@@ -87,15 +87,24 @@ if (investigate && !stopped) {
     const t2 = Date.now(); while (!stopped && Date.now() - t2 < 15 * 60000) { const done = await app.evaluate(() => /AI investigation:|investigation could not run/.test(document.body.textContent)).catch(() => false); if (done) break; await new Promise((r) => setTimeout(r, 3000)); } }
   else console.log('No geometry issue offered for investigation.');
 }
-// 5. the project as the engineer would save it (geometry, AI-inferred values, AI and engineer edits; not the drawing)
-let saved = null;
-if (!stopped) {
+const saveAs = async (file) => {
   const dl = app.waitForEvent("download", { timeout: 30000 }).catch(() => null);
   await app.evaluate(() => [...document.querySelectorAll("button")].find((x) => x.textContent.trim() === "Save project" && !x.disabled)?.click()).catch(() => {});
-  const d = await dl; if (d) { saved = out.replace(/\.json$/, "") + ".oelbm"; await d.saveAs(saved); console.log("Project saved: " + saved); }
+  const d = await dl; if (d) { await d.saveAs(file); console.log("Project saved: " + file); return file; } return null;
+};
+// 4b. optionally an engineer who accepts every pending AI suggestion as offered (all are pre-ticked): the project is saved
+// before and after, so each suggestion can be scored
+let accepted = 0;
+if (acceptAll && !stopped) {
+  await saveAs(out.replace(/\.json$/, "") + "-before-accept.oelbm");
+  accepted = await app.evaluate(() => { let n = 0; for (const b of [...document.querySelectorAll(".bm-props button.bm-primary")]) if (!b.disabled) { n += Number((b.textContent.match(/\d+/) || [0])[0]); b.click(); } return n; }).catch(() => 0);
+  console.log("Engineer accepted " + accepted + " suggestions as offered."); await app.waitForTimeout(8000);
 }
+// 5. the project as the engineer would save it (geometry, AI-inferred values, AI and engineer edits; not the drawing)
+let saved = null;
+if (!stopped) saved = await saveAs(out.replace(/\.json$/, "") + ".oelbm");
 const timing = { totalS: Math.round((Date.now() - tStart) / 1000) };
 const chat = stopped ? [] : await app.evaluate(() => [...document.querySelectorAll('.bm-msg, .bm-chat li')].map((e) => e.textContent.trim()).filter((t) => /AI|US\$|Geometry check|verified|decided|applied|investigat/i.test(t)).slice(-20)).catch(() => []);
-fs.writeFileSync(out, JSON.stringify({ preview: base, drawing: drawing.split(/[\\/]/).pop(), budget, spent, timing, saved, calls, chat, conversation }, null, 1));
+fs.writeFileSync(out, JSON.stringify({ preview: base, drawing: drawing.split(/[\\/]/).pop(), budget, spent, timing, saved, accepted, calls, chat, conversation }, null, 1));
 console.log(`Done: ${calls.length} AI calls, US$${spent.toFixed(4)}. Summary in ${out}`);
 await browser.close().catch(() => {}); proc.kill();

@@ -81,3 +81,27 @@ describe('gbXML for these cases', () => {
     expect((await validateSchema(xml, XSD)).errors).toEqual([]);
   }, 60000);
 });
+
+// found on the Clinic plans (265 rooms): the read-back refused a valid model. Opening sizes computed separately for the two
+// sides of a partition differ in the last bits, and micrometre vertex quantisation leaves a shell residual of ~1e-5 m²
+describe('gbXML read-back tolerances', () => {
+  it('accepts last-bit differences between the two sides of an opening and micrometre shell residuals', () => {
+    const q = structuredClone(p), all = q.building.spaces.flatMap((x) => x.surfaces);
+    const win = all.find((s) => s.openings.length)!.openings[0];
+    const groups = new Map<string, any[]>(); for (const s of all) groups.set(s.physicalId, [...(groups.get(s.physicalId) || []), s]);
+    const pair = [...groups.values()].find((l) => l.length === 2 && l[0].kind === 'wall')!;
+    expect(pair).toBeTruthy();
+    const [h, o] = pair[0].grossArea <= pair[1].grossArea ? pair : [pair[1], pair[0]];   // the exported side is the smaller one
+    h.openings = [{ ...structuredClone(win), id: 'Otest' }]; o.openings = [{ ...structuredClone(win), id: 'Otest', width: win.width + 1e-12 }];
+    for (const x of [h, o]) x.netArea = x.grossArea - win.area;
+    // the top edge of one room's wall raised by 5 µm: shell residual ~5e-5 m² on ~200 m² of shell (0.25 ppm)
+    const w = q.building.spaces[1].surfaces.find((s) => s.kind === 'wall' && s.boundary === 'exterior')!, zt = Math.max(...w.vertices.map((v) => v[2]));
+    w.vertices = w.vertices.map((v) => (v[2] === zt ? [v[0], v[1], v[2] + 5e-6] : v) as any);
+    const bad = verifyRoundTrip(q, exportGbxml(q).xml).rows.filter((x) => /paired|closure/.test(x.check));
+    expect(bad).toEqual([]);
+  });
+  it('still refuses an open shell', () => {
+    const q = structuredClone(p); const s = q.building.spaces[0]; s.surfaces = s.surfaces.filter((x) => x.kind !== 'ceiling' && x.kind !== 'roof');
+    expect(verifyRoundTrip(q, exportGbxml(q).xml).ok).toBe(false);
+  });
+});

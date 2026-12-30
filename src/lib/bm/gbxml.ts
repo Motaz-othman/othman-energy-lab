@@ -294,6 +294,7 @@ export function verifyRoundTrip(p: Project, xml: string): { ok: boolean; rows: {
     for (const id of map.keys()) requireMatch(label + ' unexpected ' + id, expected.has(id));
     return map;
   };
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;   // opening sizes are the same physical value computed per side
   const rotate = rotation(p.north.deg);
   const checkLoop = (label: string, expected: P3[], pl?: XNode) => {
     const actual = kids(pl, 'CartesianPoint').map((cp) => kids(cp, 'Coordinate').map((c) => txt(c) ? Number(txt(c)) : NaN) as P3);
@@ -342,7 +343,7 @@ export function verifyRoundTrip(p: Project, xml: string): { ok: boolean; rows: {
     const shells = kids(room, 'ShellGeometry'), closed = kids(shells[0], 'ClosedShell'), loops = kids(closed[0], 'PolyLoop');
     requireMatch(s.id + ' shell', shells.length === 1 && shells[0].attrs.id === 'sh-' + s.id && shells[0].attrs.unit === 'Meters' && closed.length === 1 && loops.length === s.surfaces.length);
     const boundaries = index(s.id + ' boundary', kids(room, 'SpaceBoundary'), s.surfaces.map((x) => physical.get(x.physicalId)!.id), 'surfaceIdRef');
-    let volume = 0, floorArea = 0;
+    let volume = 0, floorArea = 0, shellArea = 0;
     const residual = [0, 0, 0];
     const origin = rotate([s.rings[0][0][0], s.rings[0][0][1], s.z0]);
     s.surfaces.forEach((x, i) => {
@@ -352,7 +353,7 @@ export function verifyRoundTrip(p: Project, xml: string): { ok: boolean; rows: {
       if (x !== host) {
         requireMatch(x.id + ' paired with ' + id, x.boundary === 'interior' && x.adjacentSpaceId === host.spaceId &&
           x.openings.length === host.openings.length && x.openings.every((o) => host.openings.some((other) =>
-            other.id === o.id && other.type === o.type && other.width === o.width && other.height === o.height && other.sill === o.sill)));
+            other.id === o.id && other.type === o.type && near(other.width, o.width) && near(other.height, o.height) && near(other.sill, o.sill))));
       }
       owners.set(id, [...(owners.get(id) || []), s.id]);
       const boundary = boundaries.get(id);
@@ -362,13 +363,16 @@ export function verifyRoundTrip(p: Project, xml: string): { ok: boolean; rows: {
       const a = G.polyArea3(v), n = G.newellNormal(v);
       compare(x.id + ' shell area', x.grossArea, a);
       if (x.kind === 'floor') floorArea += a;
+      shellArea += a;
       // Divergence theorem in local coordinates. Signed areas cancel on a closed shell.
       for (let k = 0; k < 3; k++) {
         residual[k] += n[k] * a;
         volume += (v[0][k] - origin[k]) * n[k] * a / 3;
       }
     });
-    requireMatch(s.id + ' shell closure', Math.hypot(...residual) < 1e-6);
+    // 1 ppm of the shell area: rounding of micrometre-quantised vertices (Clipper integer geometry) stays far below it; a
+    // real gap (the independent check allows 1 mm × the extent) far above
+    requireMatch(s.id + ' shell closure', Math.hypot(...residual) < 1e-6 * Math.max(1, shellArea));
     compare(s.id + ' shell volume', s.shellVolume, volume);
     compare(s.id + ' floor polygons', s.floorArea, floorArea);
   }
