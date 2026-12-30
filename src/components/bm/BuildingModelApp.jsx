@@ -245,10 +245,11 @@ export default function BuildingModelApp() {
   // AI investigation: the agent reads the drawing around each issue, forms its own interpretation, tests it with the
   // geometry tools (all run here, in the worker) and proposes only simulated, checked corrections for the engineer to apply
   async function investigateAi(m) {
-    const inv = m.investigate;
     setMsgs((l) => l.map((x) => (x.id === m.id ? { ...x, investigate: null } : x)));
-    if (!project || !raw || revisionOf(project) !== inv.revision) { say({ role: 'checker', text: 'The model has changed since; run the geometry check again.' }); return; }
-    const seq = runSeq.current, key = inv.revision + ':' + Date.now(), projectId = String(projectIdOf(raw, cloudRow)).replace(/[^A-Za-z0-9:._-]/g, '').slice(0, 80) || 'local';
+    if (!project || !raw) return;
+    // the investigation starts from the model as it is now (AI names applied since the check change the revision, not the issues)
+    const rev = revisionOf(project);
+    const seq = runSeq.current, key = rev + ':' + Date.now(), projectId = String(projectIdOf(raw, cloudRow)).replace(/[^A-Za-z0-9:._-]/g, '').slice(0, 80) || 'local';
     setBusy('AI investigating the geometry…');
     try {
       const st = await call({ type: 'investigate', op: 'start', key, coordinated: raw, answers, settings, name: project.building.name });
@@ -271,7 +272,7 @@ export default function BuildingModelApp() {
         change: { edits: p.edits }, needsConfirmation: true, by: 'ai', reason: p.reason, confidence: p.confidence }));
       const end = run.stopped === 'error' ? ` It stopped: ${run.error}` : run.stopped === 'budget' ? ' It stopped at its cost limit.' : run.stopped === 'steps' ? ' It stopped at its step limit.' : '';
       const found = geometry.length ? `${geometry.length} correction${geometry.length > 1 ? 's' : ''} proposed, each simulated and checked. Nothing changes until you apply one; Undo restores.` : 'no correction the drawing and the simulations support.';
-      say({ role: 'checker', text: `AI investigation: ${plural(run.steps.length, 'step')}, ${found}${end} · US${run.usd.toFixed(4)}`, table, ...(geometry.length ? { geometry, revision: inv.revision } : {}), error: run.stopped === 'error' && !geometry.length });
+      say({ role: 'checker', text: `AI investigation: ${plural(run.steps.length, 'step')}, ${found}${end} · US${run.usd.toFixed(4)}`, table, ...(geometry.length ? { geometry, revision: rev } : {}), error: run.stopped === 'error' && !geometry.length });
     } catch { say({ role: 'checker', text: 'The AI investigation could not run. The model is unchanged.', error: true }); }
     finally { setBusy(''); }
   }

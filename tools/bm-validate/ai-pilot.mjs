@@ -80,8 +80,9 @@ const t1 = Date.now(); let last = Date.now(), n = 0;
 while (!stopped && Date.now() - t1 < 20 * 60000) { if (calls.length !== n) { n = calls.length; last = Date.now(); } if (Date.now() - last > 90000) break; await new Promise((r) => setTimeout(r, 2000)); }
 // 4. optionally the open-ended investigation, started as the engineer would, by its button
 if (investigate && !stopped) {
-  const btn = app.getByRole('button', { name: 'Let AI investigate' }).first();
-  if (await btn.count()) { console.log('Starting the AI investigation…'); await btn.click();
+  // the chat may be collapsed behind the workspace: the button is pressed through the page, as a click would
+  const clicked = await app.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Let AI investigate' && !x.disabled); b?.click(); return !!b; }).catch(() => false);
+  if (clicked) { console.log('Starting the AI investigation…');
     const t2 = Date.now(); while (!stopped && Date.now() - t2 < 15 * 60000) { const done = await app.evaluate(() => /AI investigation:|investigation could not run/.test(document.body.innerText)).catch(() => false); if (done) break; await new Promise((r) => setTimeout(r, 3000)); } }
   else console.log('No geometry issue offered for investigation.');
 }
