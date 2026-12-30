@@ -47,7 +47,7 @@ function neighbours(s: Space, byId: Map<string, Space>, ref: (id: string) => str
 export interface Review { items: ReviewItem[]; rooms: Map<string, string>; refs: Map<string, string> }
 // rooms already answered by the engineer are never queued; at most `max` items, untagged spaces by size first
 export interface ReviewOptions { raw?: RawImport; suspects?: boolean }
-export function buildReview(p: Project, answers: Answers, max = 400, opts: ReviewOptions = {}): Review {
+export function buildReview(p: Project, answers: Answers, max = 500, opts: ReviewOptions = {}): Review {
   const sp = p.building.spaces, byId = new Map(sp.map((s) => [s.id, s]));
   const refs = new Map<string, string>(), rooms = new Map<string, string>(); let n = 0;
   const ref = (id: string) => { let r = refs.get(id); if (!r) { r = 'R' + ++n; refs.set(id, r); rooms.set(r, id); } return r; };
@@ -89,7 +89,7 @@ export function buildReview(p: Project, answers: Answers, max = 400, opts: Revie
       }
     }
   }
-  const order = { classify: 0, untagged: 1, confirm: 2, suspect: 3 };
+  const order = { classify: 0, untagged: 1, suspect: 2, confirm: 3 };   // doubted confident readings before mere confirmations
   items.sort((a, b) => (a.kind === b.kind ? b.facts.area - a.facts.area : order[a.kind] - order[b.kind]));
   const out = items.slice(0, max); out.forEach((it, i) => { it.id = 'I' + (i + 1); ref(it.room); });
   return { items: out, rooms, refs };

@@ -77,7 +77,7 @@ async function sendRound(rv: Review, rep: RunReport, final: Map<string, Decision
 
 export async function runVerification(p: Project, answers: Answers, o: RunOptions): Promise<{ review: Review; decisions: Decision[]; report: RunReport }> {
   const now = o.now || Date.now, t0 = now();
-  const rv = buildReview(p, answers, o.maxItems ?? 400, { raw: o.raw });
+  const rv = buildReview(p, answers, o.maxItems ?? 500, { raw: o.raw });
   const size = Math.max(1, Math.min(o.batchSize ?? 40, LIMITS.items));
   const rep: RunReport = { items: rv.items.length, byKind: {}, bySkill: {}, cached: 0, escalated: { geometry: 0, image: 0 }, batches: [], usd: 0, tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, ms: 0 };
   for (const it of rv.items) { rep.byKind[it.kind] = (rep.byKind[it.kind] || 0) + 1; rep.bySkill[it.skill] = (rep.bySkill[it.skill] || 0) + 1; }
