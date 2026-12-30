@@ -5,7 +5,7 @@ import { dwgVersion, dwgRejection, dwgToDxf } from './dwg';
 import { readGbxml } from './gbxml';
 import { readIfc } from './ifc';
 import { coordinate, type Coordinated } from './coordinate';
-import { buildProject } from './build';
+import { buildFull, rebuild, type ThermalState } from './thermal/incremental';
 import { essentialQuestions } from './questions';
 import { geometrySession } from './ai/geometry/session';
 import { DEFAULT_SETTINGS, type RawImport } from './types';
@@ -25,6 +25,11 @@ const paused = new Set<number>();
 // One drawing at a time: each file is read from disk only when its turn comes and its bytes are dropped after extraction,
 // so peak memory is one drawing, not the whole set. 'cancel' stops before the next drawing; drawings already read are kept.
 const cancelled = new Set<number>();
+// the last thermal model, kept so that an edit (engineer or AI correction) recalculates only the spaces it affects. The
+// drawing arrives as a copy with every message, so it is recognised by a fingerprint of what the build reads from it
+let thermal: { key: string; st: ThermalState } | null = null;
+const fingerprint = (c: Coordinated) => { const s = JSON.stringify([c.floors, c.rooms, c.openings, (c as any).conditions, c.maxWallHint, c.findings, c.notes]);
+  let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return s.length + ':' + (h >>> 0).toString(36); };
 const sizeOf = (f: { buf?: ArrayBuffer; file?: Blob }) => (f.buf ? f.buf.byteLength : f.file?.size || 0);
 
 self.onmessage = async (ev: MessageEvent) => {
@@ -86,7 +91,12 @@ self.onmessage = async (ev: MessageEvent) => {
       c.conditions = conditions; c.errors = errors; (c as any).stats = stats; (c as any).skipped = skipped;
       (self as any).postMessage({ id, ok: true, coordinated: c });
     } else if (type === 'build') {
-      const project = buildProject(ev.data.coordinated, ev.data.answers, ev.data.settings || DEFAULT_SETTINGS, ev.data.name);
+      const settings = ev.data.settings || DEFAULT_SETTINGS, key = fingerprint(ev.data.coordinated) + '|' + (ev.data.name || '');
+      let st: ThermalState, local = false;
+      if (thermal?.key === key) { const r = rebuild(thermal.st, thermal.st.c, ev.data.answers, settings); st = r.state; local = !r.full; }
+      else st = buildFull(ev.data.coordinated, ev.data.answers, settings, ev.data.name);
+      thermal = { key, st };
+      const project = st.project; (project as any).recalc = local ? 'local' : 'full';
       const questions = essentialQuestions(ev.data.coordinated, ev.data.answers, project);
       (self as any).postMessage({ id, ok: true, project, questions });
     } else if (type === 'geometry') {
