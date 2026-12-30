@@ -384,6 +384,9 @@
 .bm-acct-list li span{flex:1;min-width:0}.bm-acct-list small{color:var(--ink2)}
 .bm-props{display:flex;flex-direction:column;gap:6px;align-items:flex-start;margin-top:4px}
 .bm-prop-done{color:var(--ink2);font-size:12.5px;margin:2px 0 0}
+.bm-geo{margin:4px 0 0;padding-left:18px;font-size:13px}
+.bm-geo li{margin:2px 0}
+.bm-geo em{color:var(--ink2);font-style:normal;font-size:12.5px}
 .bm-prop-chg{display:block;white-space:nowrap}.bm-prop-chg s{color:var(--ink3,#888)}
 
 .bm-gate{border:1px solid var(--rule);background:#fff;padding:14px 16px;border-radius:6px;display:flex;flex-direction:column;gap:8px;max-width:560px}

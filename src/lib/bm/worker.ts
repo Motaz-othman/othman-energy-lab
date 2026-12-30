@@ -7,6 +7,7 @@ import { readIfc } from './ifc';
 import { coordinate, type Coordinated } from './coordinate';
 import { buildProject } from './build';
 import { essentialQuestions } from './questions';
+import { geometrySession } from './ai/geometry/session';
 import { DEFAULT_SETTINGS, type RawImport } from './types';
 
 let ifcApi: any = null, W: any = null;
@@ -88,6 +89,10 @@ self.onmessage = async (ev: MessageEvent) => {
       const project = buildProject(ev.data.coordinated, ev.data.answers, ev.data.settings || DEFAULT_SETTINGS, ev.data.name);
       const questions = essentialQuestions(ev.data.coordinated, ev.data.answers, project);
       (self as any).postMessage({ id, ok: true, project, questions });
+    } else if (type === 'geometry') {
+      // geometric issues, local candidates and their simulated effects; with decisions, the checked proposals
+      const geometry = await geometrySession(ev.data.coordinated, ev.data.answers, ev.data.settings || DEFAULT_SETTINGS, ev.data.name, ev.data.decisions);
+      (self as any).postMessage({ id, ok: true, geometry });
     }
   } catch (e: any) {
     (self as any).postMessage({ id, ok: false, error: e?.message || String(e) });

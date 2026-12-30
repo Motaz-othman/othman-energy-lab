@@ -6,7 +6,7 @@ import * as G from '../geom';
 import { nameRoom, roomFindings } from './detect';
 
 // why: where a correction came from (an AI-selected candidate keeps its issue, candidate id, confidence and reason)
-export interface EditOrigin { by: 'ai' | 'engineer'; issue?: string; candidate?: string; reason?: string; confidence?: number; confirmed?: boolean }
+export interface EditOrigin { by: 'ai' | 'engineer' | 'rule'; issue?: string; candidate?: string; reason?: string; confidence?: number; confirmed?: boolean }
 export type Edit = { t: number; anchor?: P2; next?: P2; why?: EditOrigin } & (
   | { op: 'move'; room: string; ring: number; i: number; to: P2 }
   | { op: 'insert'; room: string; ring: number; i: number; at: P2 }   // new vertex after index i

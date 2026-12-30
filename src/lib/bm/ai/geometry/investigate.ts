@@ -50,6 +50,7 @@ const PRIORITY: GeometryIssue['type'][] = ['missing-space', 'duplicate-space', '
 export interface LoopResult {
   revision: string;
   investigated: number; deferred: number;
+  items: GeometryItem[];               // the investigations offered to the agent (two or more candidates each)
   proposals: { issue: GeometryIssue; candidate: Candidate; assessment: Assessment; decision: GeometryDecision; needsConfirmation: boolean }[];
   unresolved: { issue: GeometryIssue; why: string }[];
 }
@@ -63,7 +64,7 @@ export async function reasoningLoop(p: Project, c: Coordinated, ans: Answers, o:
   const now = o.now || Date.now, t0 = now(), revision = modelRevision(p), base = { project: p, m: metrics(p) };
   // most consequential first: missing and doubled floor area, then divisions; inferred divisions last
   const all = geometryIssues(p).sort((x, y) => PRIORITY.indexOf(x.type) - PRIORITY.indexOf(y.type)), max = o.maxIssues ?? 20;
-  const res: LoopResult = { revision, investigated: 0, deferred: 0, proposals: [], unresolved: [] };
+  const res: LoopResult = { revision, investigated: 0, deferred: 0, items: [], proposals: [], unresolved: [] };
   const invs: Investigation[] = [];
   for (const issue of all) {
     if (res.investigated >= max || now() - t0 > (o.timeMs ?? 20000)) { res.deferred++; continue; }
@@ -77,8 +78,8 @@ export async function reasoningLoop(p: Project, c: Coordinated, ans: Answers, o:
     else if (r.status === 'kept') res.unresolved.push({ issue: inv.issue, why: 'kept as it is' });
     else res.unresolved.push({ issue: inv.issue, why: r.why });
   };
+  const items = res.items = geometryItems(invs), byItem = new Map(items.map((it) => [it.id, it]));
   if (o.decide) {
-    const items = geometryItems(invs), byItem = new Map(items.map((it) => [it.id, it]));
     const decisions = await o.decide(items);
     const done = new Set<string>();
     for (const d of decisions) {

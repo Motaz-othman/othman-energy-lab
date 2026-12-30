@@ -155,6 +155,7 @@ export default function BuildingModelApp() {
       if (note.trim() && ai.enabled && ai.consent) await askAi(note.trim(), 'assistant', c, r.project);
       // the current import and identity are passed explicitly: the handler must not read an earlier render's drawing
       void verifyAi(r.project, a, c, projectIdOf(c, null)).catch((e) => say({ role: 'checker', text: 'Background AI check failed: ' + (e?.message || 'error') + '. The model is unchanged.' }));
+      void checkGeometry(r.project, a, c, projectIdOf(c, null)).catch(() => say({ role: 'checker', text: 'The geometry check could not run. The model is unchanged.' }));
     } catch (err) { say({ role: 'checker', text: err.message, error: true }); }
     setBusy('');
   }
@@ -218,6 +219,36 @@ export default function BuildingModelApp() {
     const res = await fetch('/api/bm-v1/ai/', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + user.token }, body: JSON.stringify(body) });
     const d = await res.json().catch(() => ({}));
     return { ok: res.ok, status: res.status, decisions: d.decisions, usd: d.usd, rejected: d.rejected?.length || 0, trace: d.trace, error: d.error };
+  }
+  // geometric issues (missing rooms, overlaps, rooms outside the walls, several rooms in one zone): investigated in the
+  // worker from the drawing; the agent (signed in, AI allowed) only chooses among the candidate ids code generated; every
+  // decision is validated and simulated again; each proposal is applied only when the engineer confirms it (Undo restores)
+  async function checkGeometry(p, a, currentRaw, projectId) {
+    if (!p || !currentRaw) return;
+    const seq = runSeq.current, name = p.building.name;
+    let g = (await call({ type: 'geometry', coordinated: currentRaw, answers: a, settings, name })).geometry, usd = 0, byAi = false;
+    if (seq !== runSeq.current || !g) return;
+    if (g.items.length && ai.enabled && ai.consent && user?.token) {
+      const r = await aiSend({ consent: true, role: 'verifier', kind: 'quick', skill: 'geometry', level: 0, project: String(projectId).replace(/[^A-Za-z0-9:._-]/g, '').slice(0, 80) || 'local', revision: g.revision,
+        requestId: 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10), review: g.items.map((x) => x.text).join('\n'), items: g.items.map((x) => ({ id: x.id, kind: x.kind, options: x.options })) }).catch(() => null);
+      if (seq !== runSeq.current) return;
+      if (r?.ok && Array.isArray(r.decisions)) { usd = Number(r.usd) || 0; byAi = true; g = (await call({ type: 'geometry', coordinated: currentRaw, answers: a, settings, name, decisions: r.decisions })).geometry; loadAi(); }
+      if (seq !== runSeq.current || !g) return;
+    }
+    const cost = usd ? ` · US${usd.toFixed(4)}` : '';
+    if (!g.proposals.length) { if (g.items.length) say({ role: 'checker', text: `Geometry check: ${g.investigated} issues looked at; ${byAi ? 'AI and code found' : 'code found'} no correction the evidence supports. They stay listed in Model check.${cost}` }); return; }
+    say({ role: 'checker', text: `Geometry check: ${g.proposals.length} correction${g.proposals.length > 1 ? 's' : ''} proposed from ${g.investigated} issues${byAi ? ' (chosen by AI among alternatives code generated)' : ''}. Nothing changes until you apply one; Undo restores.${cost}`, geometry: g.proposals, revision: g.revision });
+  }
+  async function applyGeometry(m, k) {
+    const g = m.geometry[k];
+    if (!project || revisionOf(project) !== m.revision) { setMsgs((l) => l.map((x) => (x.id === m.id ? { ...x, stale: true } : x))); say({ role: 'checker', text: 'The model has changed since this proposal; it was not applied. The next import or check proposes again.' }); return; }
+    if (g.change.alignment && !g.change.edits?.length && !window.confirm(`${g.label}\n${g.summary}`)) return;
+    const t = Date.now(), why = { by: g.by, issue: g.issue, candidate: g.candidate, reason: g.reason, confidence: g.confidence, confirmed: true };
+    const ok = await edit((a) => {
+      if (g.change.edits?.length) a.edits = [...(a.edits || []), ...g.change.edits.map((e) => ({ ...e, t, why }))];
+      if (g.change.alignment) a.alignment = { ...(a.alignment || {}), ...g.change.alignment };
+    }, `Geometry correction applied: ${g.label}.`);
+    if (ok) setMsgs((l) => l.map((x) => (x.id === m.id ? { ...x, applied: { ...(x.applied || {}), [k]: true }, stale: true } : x)));
   }
   const verifyRun = useRef(null), dcache = useRef(null);
   // decisions are cached per signed-in owner and project; switching either opens another store
@@ -320,6 +351,7 @@ export default function BuildingModelApp() {
       if(state.raw&&state.raw!==raw){setRaw(state.raw);bufs.current=state.files;setAi0(current=>({...current,consent:false}));}
       setAnswers(a);setSettings(s);setProject(r.project);setQuestions(r.questions);
       if(label) say({role:'checker',text:label+' '+recalcText(outstanding(project),outstanding(r.project),r.project)});
+      return true;
     } catch(err){say({role:'checker',text:err.message,error:true});window.alert(err.message);}
     finally{changing.current=false;setBusy('');}
   }
@@ -402,7 +434,7 @@ export default function BuildingModelApp() {
   }} files={files} setFiles={setFiles} note={note} setNote={setNote} onSubmit={submit} ai={ai} setAi={setAi} user={user}
     account={user ? <CloudProjects user={user} onOpen={(t, row) => openProjectText(t, row.name + PROJECT_EXT, false, row)} busy={busy} say={say} /> : <SignIn />} /></>;
   const chat = (
-    <Chat msgs={msgs} busy={busy} rooms={project ? new Map(project.building.spaces.map((x) => [x.id, x])) : new Map()} onApply={applyAi} onUndo={undoAi} onLook={lookAi} onResume={resumeAi} stopping={stopping} onStop={busy.startsWith('Reading drawing') ? () => { if (stopping) call.stopNow(); else { setStopping(true); call.cancel(); } } : null}>
+    <Chat msgs={msgs} busy={busy} rooms={project ? new Map(project.building.spaces.map((x) => [x.id, x])) : new Map()} onApply={applyAi} onUndo={undoAi} onLook={lookAi} onResume={resumeAi} onGeometry={applyGeometry} onGeometryAgain={() => { if (project && raw) void checkGeometry(project, answers, raw, projectIdOf(raw, cloudRow)).catch(() => say({ role: 'checker', text: 'The geometry check could not run. The model is unchanged.' })); }} stopping={stopping} onStop={busy.startsWith('Reading drawing') ? () => { if (stopping) call.stopNow(); else { setStopping(true); call.cancel(); } } : null}>
       {phase === 'workspace' && project && <OpenItems questions={questions} edit={edit} setUnits={setUnits} disabled={!!busy} onReview={() => setNav({ t: Date.now(), tab: 'assumptions' })} />}
     </Chat>
   );
@@ -481,7 +513,7 @@ function Upload({ pref,setPref,sample,files, setFiles, note, setNote, onSubmit, 
 }
 
 // ---------------- assistant panel ----------------
-function Chat({ msgs, busy, onStop, stopping, children, rooms, onApply, onUndo, onLook, onResume }) {
+function Chat({ msgs, busy, onStop, stopping, children, rooms, onApply, onUndo, onLook, onResume, onGeometry, onGeometryAgain }) {
   const end = useRef(null);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs, busy]);
   return (
@@ -495,6 +527,8 @@ function Chat({ msgs, busy, onStop, stopping, children, rooms, onApply, onUndo, 
           {m.resume && onResume && <p className="bm-prop-done"><button type="button" className="bm-link" disabled={!!busy} onClick={() => onResume(m)}>Check the next rooms</button></p>}
           {m.errors?.length > 0 && <ul className="bm-errs">{m.errors.map((e, i) => <li key={i}>{e}</li>)}</ul>}
           {m.proposals && <Proposals m={m} rooms={rooms} onApply={onApply} onUndo={onUndo} disabled={!!busy} />}
+          {m.geometry && <ul className="bm-geo">{m.geometry.map((g, k) => <li key={k}><span>{g.label}</span> <Tip text={`${g.message} Measured effect: ${g.summary}.${g.by === 'ai' ? ` AI: ${g.reason} (confidence ${Math.round(g.confidence * 100)}%).` : g.by === 'rule' ? ' Code: the only alternative that resolves it without side effects.' : ''}`} /> {m.applied?.[k] ? <em>applied</em> : m.stale ? <em>not current</em> : <button type="button" className="bm-link" disabled={!!busy || !onGeometry} onClick={() => onGeometry(m, k)}>Apply</button>}</li>)}</ul>}
+          {m.geometry && m.stale && onGeometryAgain && m.geometry.some((_, k) => !m.applied?.[k]) && <p className="bm-prop-done"><button type="button" className="bm-link" disabled={!!busy} onClick={onGeometryAgain}>Check geometry again</button></p>}
           {m.rejected > 0 && <p className="bm-prop-done">{m.rejected} suggestion(s) failed the code checks and were dropped.</p>}
           {m.table && <table className="bm-mini"><tbody>{m.table.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody></table>}
         </div>
