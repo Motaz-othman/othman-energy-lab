@@ -18,6 +18,7 @@ const args = process.argv.slice(2).filter((a) => a !== '--investigate'), investi
 const [url, drawing, profile, out, budgetArg] = args;
 if (!url || !drawing || !profile || !out) { console.error('usage: ai-pilot.mjs <preview-url> <drawing> <profile-dir> <out.json> [budgetUsd]'); process.exit(2); }
 const budget = Number(budgetArg || 10);
+const tStart = Date.now();
 const base = url.replace(/\/$/, '');
 const chrome = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', port = 9333;
 
@@ -86,7 +87,15 @@ if (investigate && !stopped) {
     const t2 = Date.now(); while (!stopped && Date.now() - t2 < 15 * 60000) { const done = await app.evaluate(() => /AI investigation:|investigation could not run/.test(document.body.textContent)).catch(() => false); if (done) break; await new Promise((r) => setTimeout(r, 3000)); } }
   else console.log('No geometry issue offered for investigation.');
 }
+// 5. the project as the engineer would save it (geometry, AI-inferred values, AI and engineer edits; not the drawing)
+let saved = null;
+if (!stopped) {
+  const dl = app.waitForEvent("download", { timeout: 30000 }).catch(() => null);
+  await app.evaluate(() => [...document.querySelectorAll("button")].find((x) => x.textContent.trim() === "Save project" && !x.disabled)?.click()).catch(() => {});
+  const d = await dl; if (d) { saved = out.replace(/\.json$/, "") + ".oelbm"; await d.saveAs(saved); console.log("Project saved: " + saved); }
+}
+const timing = { totalS: Math.round((Date.now() - tStart) / 1000) };
 const chat = stopped ? [] : await app.evaluate(() => [...document.querySelectorAll('.bm-msg, .bm-chat li')].map((e) => e.textContent.trim()).filter((t) => /AI|US\$|Geometry check|verified|decided|applied|investigat/i.test(t)).slice(-20)).catch(() => []);
-fs.writeFileSync(out, JSON.stringify({ preview: base, drawing: drawing.split(/[\\/]/).pop(), budget, spent, calls, chat, conversation }, null, 1));
+fs.writeFileSync(out, JSON.stringify({ preview: base, drawing: drawing.split(/[\\/]/).pop(), budget, spent, timing, saved, calls, chat, conversation }, null, 1));
 console.log(`Done: ${calls.length} AI calls, US$${spent.toFixed(4)}. Summary in ${out}`);
 await browser.close().catch(() => {}); proc.kill();
