@@ -31,7 +31,7 @@ export interface Answers {
   alignment?: Record<string, 'confirmed' | 'as-drawn'>;   // per floor key: the engineer confirmed a core alignment or kept the plan as drawn
   // AI verifier suggestions, kept apart from the engineer's own answers in `spaces`: they rank below engineer and drawing
   // values (status 'ai-inferred') and become confirmed only when the engineer accepts them (moved into `spaces`)
-  ai?: Record<string, { name?: string; category?: string; conditioning?: Conditioning; reason?: string; confidence?: number }>;
+  ai?: Record<string, { name?: string; category?: string; conditioning?: Conditioning; reason?: string; confidence?: number; skill?: string }>;
 }
 export const emptyAnswers = (): Answers => ({ floors: {}, categories: {}, spaces: {} });
 

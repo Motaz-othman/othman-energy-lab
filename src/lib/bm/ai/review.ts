@@ -13,6 +13,7 @@ import { context, suspicions, extent, type Suspicion } from './verify/checks';
 import { selectSkill, SKILLS, type SkillId } from './verify/skills';
 import { geometryRow } from './verify/evidence';
 import { CONDITIONING_LABEL, type Conditioning } from '../types';
+import { calibrated, type Calibration } from './calibrate';
 
 export type ItemKind = 'classify' | 'confirm' | 'untagged' | 'suspect';
 export interface Neighbour { ref: string; number: string; name: string; category: string; shared: number; via: 'door' | 'passage' | 'window' | 'wall' }
@@ -122,10 +123,12 @@ export function checkDecision(d: Decision, rv: Review): string | null {
   return null;
 }
 
-export interface Plan { auto: { room: string; change: { name?: string; category?: string; conditioning?: Conditioning }; reason: string; confidence: number }[]; merges: { rooms: [string, string]; reason: string; confidence: number }[]; ask: { room: string; decision: Decision }[]; views: string[]; conflicts: { room: string; field: 'name' | 'category' | 'conditioning'; current: string; proposed: string; reason: string }[] }
+export interface Plan { auto: { room: string; change: { name?: string; category?: string; conditioning?: Conditioning }; reason: string; confidence: number; skill?: string; calibrated?: number }[]; merges: { rooms: [string, string]; reason: string; confidence: number }[]; ask: { room: string; decision: Decision }[]; views: string[]; conflicts: { room: string; field: 'name' | 'category' | 'conditioning'; current: string; proposed: string; reason: string }[] }
 // what to do with the decisions: confident names and categories are applied at once (one undoable step); merges change
 // geometry and always wait for the engineer; unsure decisions become questions; "needs a view" items are listed
-export function planDecisions(ds: Decision[], rv: Review, sp: Map<string, Space>, threshold = 0.75): Plan {
+// with a calibration, the rule compares the calibrated probability of being right (threshold 0.7: without history this is
+// about the stated 0.79, and it moves with the skill's confirmed record); without one, the stated confidence (0.75)
+export function planDecisions(ds: Decision[], rv: Review, sp: Map<string, Space>, threshold?: number, cal?: Calibration): Plan {
   const plan: Plan = { auto: [], merges: [], ask: [], views: [], conflicts: [] };
   const seen = new Set<string>();
   for (const d of ds) {
@@ -153,7 +156,8 @@ export function planDecisions(ds: Decision[], rv: Review, sp: Map<string, Space>
       else if (r.conflict) plan.conflicts.push({ room: it.room, field: k, current: String(s[k]), proposed: String(v), reason: d.reason });
     }
     if (!Object.keys(change).length) continue;
-    if (d.confidence >= threshold) plan.auto.push({ room: it.room, change, reason: d.reason, confidence: d.confidence });
+    const p = cal ? calibrated(cal, it.skill, d.confidence) : d.confidence;
+    if (p >= (threshold ?? (cal ? 0.7 : 0.75))) plan.auto.push({ room: it.room, change, reason: d.reason, confidence: d.confidence, skill: it.skill, ...(cal ? { calibrated: +p.toFixed(3) } : {}) });
     else plan.ask.push({ room: it.room, decision: { ...d, name: change.name ?? (d.option === 'name' ? undefined : d.name), category: change.category, conditioning: change.conditioning } });
   }
   return plan;
@@ -170,7 +174,7 @@ export function applyPlan(answers: Answers, plan: Plan, approvedMerges: Set<numb
       const r = resolveEngineeringValue<string | undefined>(mine[k], mine[k] !== undefined ? 'confirmed' : 'missing', v, 'ai-inferred');
       if (r.accepted) (keep as any)[k] = v;
     }
-    if (Object.keys(keep).length) (a.ai ||= {})[x.room] = { ...(a.ai?.[x.room] || {}), ...keep, reason: x.reason.slice(0, 300), confidence: x.confidence };
+    if (Object.keys(keep).length) (a.ai ||= {})[x.room] = { ...(a.ai?.[x.room] || {}), ...keep, reason: x.reason.slice(0, 300), confidence: x.confidence, ...(x.skill ? { skill: x.skill } : {}) };
   }
   const t = Date.now();
   plan.merges.forEach((m, i) => { if (approvedMerges.has(i)) (a.edits ||= []).push({ op: 'merge', rooms: m.rooms, t: t + i } as Edit); });

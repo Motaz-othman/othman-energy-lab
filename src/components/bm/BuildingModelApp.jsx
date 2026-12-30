@@ -31,6 +31,7 @@ import { runVerification, runExtracts, storageCache, reportLine } from '../../li
 import { extractSvg } from '../../lib/bm/ai/verify/evidence';
 import { geometryChecks } from '../../lib/bm/ai/verify/checks';
 import { runInvestigation } from '../../lib/bm/ai/investigator/run';
+import { outcomesFromAnswers, outcomeStore, fit } from '../../lib/bm/ai/calibrate';
 const loadModelView = () => import('./ModelView.jsx');
 const ModelView = lazy(loadModelView);
 
@@ -213,7 +214,7 @@ export default function BuildingModelApp() {
     if (!r.review.items.length) return;
     loadAi();
     verifyRun.current = { review: r.review, revision, raw: currentRaw, projectId, next: r.next, answers: a, project: p };
-    setVerify({ plan: planDecisions(r.decisions, r.review, new Map(p.building.spaces.map((x) => [x.id, x]))), revision: revisionOf(p), usd: r.report.usd, failed: r.report.failed || '', count: r.review.items.length, report: r.report });
+    setVerify({ plan: planDecisions(r.decisions, r.review, new Map(p.building.spaces.map((x) => [x.id, x])), undefined, calibration()), revision: revisionOf(p), usd: r.report.usd, failed: r.report.failed || '', count: r.review.items.length, report: r.report });
   }
   // one verification request (the orchestrator decides what goes in it); the answer is normalised for the run report
   async function aiSend(body) {
@@ -291,6 +292,11 @@ export default function BuildingModelApp() {
   // decisions are cached per signed-in owner and project; switching either opens another store
   const decisionCache = (projectId) => { const scope = 'u:' + (user?.id || user?.email || 'anon') + '|p:' + projectId; if (dcache.current?.scope !== scope) dcache.current = { scope, cache: storageCache(typeof window !== 'undefined' ? window.localStorage : null, scope) }; return dcache.current.cache; };
   useEffect(() => { dcache.current = null; verifyRun.current = null; runSeq.current++; }, [user?.id, user?.email]);
+  // controlled learning: AI values the engineer has since confirmed or replaced are the outcomes that calibrate each
+  // skill's confidence; kept with the signed-in owner on this device only
+  const outcomes = () => outcomeStore(typeof window !== 'undefined' ? window.localStorage : null, 'u:' + (user?.id || 'anon'));
+  useEffect(() => { if (user?.id && raw && answers.ai) outcomes().add(outcomesFromAnswers(answers, String(projectIdOf(raw, cloudRow)))); }, [answers, user?.id]);
+  const calibration = () => fit(outcomes().read());
   // the engineer allowed a look at the drawing for the rooms AI could not decide: extracts are drawn here and sent once
   // deferred rooms: the next run continues the same queue where the last one stopped, if the model is unchanged
   async function resumeAi(m) {
@@ -304,7 +310,7 @@ export default function BuildingModelApp() {
     setMsgs((l) => l.map((x) => (x.id === m.id ? { ...x, views: undefined } : x)));
     const r = await runExtracts(run.review, m.views, { projectId: run.projectId, revision: run.revision, send: aiSend, extract: async (id) => { const svg = extractSvg(project, id); return svg ? { mediaType: 'image/png', data: await svgToPng(svg) } : null; } });
     loadAi();
-    setVerify({ plan: planDecisions(r.decisions, run.review, new Map(project.building.spaces.map((x) => [x.id, x]))), revision: run.revision, usd: r.report.usd, failed: r.report.failed || '', count: m.views.length, report: r.report, looked: true });
+    setVerify({ plan: planDecisions(r.decisions, run.review, new Map(project.building.spaces.map((x) => [x.id, x])), undefined, calibration()), revision: run.revision, usd: r.report.usd, failed: r.report.failed || '', count: m.views.length, report: r.report, looked: true });
   }
   async function applyAi(m, picked) {
     const done = (t, extra) => setMsgs((l) => l.map((x) => (x.id === m.id ? { ...x, done: t, ...extra } : x)));
