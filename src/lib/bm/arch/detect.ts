@@ -143,7 +143,12 @@ function smallFaces(segs0: PSeg[], maxA: number): P2[][] {
     for (let k = 0; k + 1 < cuts.length; k++) if (cuts[k + 1] - cuts[k] > 1e-6) segs.push({ a: G.add(s.a, G.mul(d, cuts[k])), b: G.add(s.a, G.mul(d, cuts[k + 1])) });
   });
   const pts = new Map<string, P2>(), adj = new Map<string, string[]>();
-  for (const s of segs) { const a = key(s.a), b = key(s.b); if (a === b) continue; pts.set(a, s.a); pts.set(b, s.b);
+  // line ends within 8 mm are one point (drawing precision: a wall line stopping 5 mm short of a door frame)
+  const cell = new Map<string, string[]>(), ck = (p: P2) => Math.floor(p[0] / 0.01) + ',' + Math.floor(p[1] / 0.01);
+  const snap = (p: P2) => { const cx = Math.floor(p[0] / 0.01), cy = Math.floor(p[1] / 0.01);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const k of cell.get((cx + i) + ',' + (cy + j)) || []) if (G.dist(pts.get(k)!, p) <= 0.008) return k;
+    const k = key(p); pts.set(k, p); (cell.get(ck(p)) || cell.set(ck(p), []).get(ck(p))!).push(k); return k; };
+  for (const s of segs) { const a = snap(s.a), b = snap(s.b); if (a === b) continue;
     (adj.get(a) || adj.set(a, []).get(a)!).push(b); (adj.get(b) || adj.set(b, []).get(b)!).push(a); }
   const ang = (u: string, v: string) => { const p = pts.get(u)!, q = pts.get(v)!; return Math.atan2(q[1] - p[1], q[0] - p[0]); };
   for (const [u, l] of adj) { const uniq = [...new Set(l)]; uniq.sort((x, y) => ang(u, x) - ang(u, y)); adj.set(u, uniq); }
@@ -319,7 +324,14 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     const short = P.segs.filter((s) => (role(s.layer) === 'wall' || role(s.layer) === 'column') && G.dist(s.a, s.b) >= 0.02 && G.dist(s.a, s.b) <= 1.2);
     const near = P.segs.filter((s) => (role(s.layer) === 'wall' || role(s.layer) === 'column') && G.dist(s.a, s.b) >= 0.02);
     const named = P.texts.filter((t) => t.text && /[A-Za-z]{2}/.test(t.text) && !/dim|axis|grid/i.test(t.layer));
-    for (const face of smallFaces(short.length ? near : [], 1.0)) if (!named.some((t) => G.pointInRing(t.at, face))) addBody('column', face, 'column (lines)', []);
+    // a door frame drawn on the column's face can close its outline: door-layer lines count, as long as at least 75 % of
+    // the outline is wall or column line (so door frames, leaves and swings never become columns themselves)
+    const frames = P.segs.filter((s) => role(s.layer) === 'door' && G.dist(s.a, s.b) >= 0.02 && G.dist(s.a, s.b) <= 1.2);
+    const wg = new Grid<number>(1); near.forEach((s, i) => wg.add(bbox([s.a, s.b]), i));
+    const onWall = (p: P2) => [...wg.near([p[0] - 0.006, p[1] - 0.006, p[0] + 0.006, p[1] + 0.006])].some((i) => segDist(p, near[i].a, near[i].b) < 0.006);
+    const wallFrac = (r: P2[]) => { let w = 0, t = 0; for (let k = 0; k < r.length; k++) { const a = r[k], b = r[(k + 1) % r.length], L = G.dist(a, b); t += L; if (onWall([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2])) w += L; } return t ? w / t : 0; };
+    const faces = smallFaces(short.length ? [...near, ...frames] : [], 1.0).filter((r) => wallFrac(r) >= 0.75);
+    for (const face of faces) if (!named.some((t) => G.pointInRing(t.at, face))) addBody('column', face, 'column (lines)', []);
   }
   // 4 openings
   const bodyBox = bodies.map((b) => bbox(b.ring));
@@ -457,6 +469,32 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     openings.push({ id: 'G' + ++oid, ...k, a: e.mid, b: [(best.p[0] + best.q[0]) / 2, (best.p[1] + best.q[1]) / 2], width: best.g, thickness: e.l, closed: true });
     closures.push(quad); closureOf.push(openings.length - 1);
   });
+  // a door swing whose closed leaf crosses a gap still open after the rules above: the jambs are a column, or a corner
+  // where two walls meet (no free wall end to pair). The leaf in its closed position lies in the wall plane from the
+  // hinge to the far jamb; it closes the doorway when the hinge sits on a wall or column and the far end reaches another
+  // one within 0.2 m, nothing solid lies between, and no closure covers it already.
+  const bodyAt = (p: P2, tol: number, skip = -1) => { for (const j of bgrid.near([p[0] - tol, p[1] - tol, p[0] + tol, p[1] + tol])) if (j !== skip && bodies[j].kind !== 'closure' && inOrOn(p, bodies[j].ring, tol)) return j; return -1; };
+  const closedAt = (p: P2) => closures.some((q) => inOrOn(p, q, 0.03));
+  for (const a of doorArcs) {
+    const sweep = a.a1 - a.a0; if (a.r < 0.4 || a.r > 1.6 || sweep < (60 * Math.PI) / 180 || sweep > (100 * Math.PI) / 180) continue;
+    const hb = bodyAt(a.c, 0.15); if (hb < 0) continue;
+    const leaves: { u: P2; e: P2; fb: number }[] = [];
+    for (const ang of [a.a0, a.a1]) {
+      const u: P2 = [Math.cos(ang), Math.sin(ang)], e = G.add(a.c, G.mul(u, a.r));
+      let fb = -1; for (let t = 0; t <= 0.2 && fb < 0; t += 0.01) fb = bodyAt(G.add(e, G.mul(u, t)), 0.005, hb);
+      if (fb >= 0) leaves.push({ u, e, fb });
+    }
+    if (leaves.length !== 1) continue;   // both or neither radius ends on a jamb: not a doorway the swing can tell
+    const { u, e, fb } = leaves[0], mid = G.add(a.c, G.mul(u, a.r / 2));
+    if (closedAt(mid) || bodyAt(mid, 0.005) >= 0) continue;
+    let t0 = 0; while (t0 < 0.15 && !inOrOn(G.sub(a.c, G.mul(u, t0)), bodies[hb].ring, 0.002)) t0 += 0.01;
+    let t1 = 0; while (t1 < 0.2 && !inOrOn(G.add(e, G.mul(u, t1)), bodies[fb].ring, 0.002)) t1 += 0.01;
+    const p0 = G.sub(a.c, G.mul(u, t0 + 0.02)), p1 = G.add(e, G.mul(u, t1 + 0.02)), n: P2 = [-u[1] * 0.025, u[0] * 0.025];
+    const quad: P2[] = [G.add(p0, n), G.add(p1, n), G.sub(p1, n), G.sub(p0, n)];
+    if (blocked(quad, [hb, fb])) continue;
+    openings.push({ id: 'G' + ++oid, type: 'door', symbols: [a.ref], basis: 'door swing (closed leaf)', a: a.c, b: e, width: a.r, thickness: 0.05, closed: true });
+    closures.push(quad); closureOf.push(openings.length - 1);
+  }
   const NAME_LAYER = /(iden|room|name|area|rm-?name|space)/i;
   const nameLayerExists = P.texts.some((t) => NAME_LAYER.test(t.layer) && !/dim/i.test(t.layer));
   const labelText = P.texts.filter((t) => t.text && !/dim/i.test(t.layer) && role(t.layer) !== 'furniture');
