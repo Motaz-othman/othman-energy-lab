@@ -14,6 +14,8 @@ export const STATUS_TIP = {
   confirmed: 'Approved or stated by the engineer.',
   missing: 'Insufficient information. Quantities that depend on it have no value.',
   conflict: 'Contradictory information: the value is kept and flagged.',
+  'ai-inferred': 'Suggested by the AI check. Not confirmed until you accept or change it.',
+  unresolved: 'The drawing does not decide it. A provisional value is used and reported.',
 };
 export const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 export const num = (v) => { if (v === '' || v === undefined || v === null) return undefined; const x = parseFloat(String(v).replace(',', '.')); return Number.isFinite(x) ? x : undefined; };

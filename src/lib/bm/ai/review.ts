@@ -5,6 +5,7 @@
 // linework. A drawing extract (image) is sent only for items the agent cannot decide from these facts, and only when the
 // engineer allowed extracts.
 import type { Answers } from '../build';
+import { resolveEngineeringValue } from '../provenance';
 import type { Edit } from '../arch/edit';
 import { ALL_CATEGORIES, categoryById, classifySpace } from '../classify';
 import type { Project, RawImport, Space } from '../types';
@@ -53,7 +54,8 @@ export function buildReview(p: Project, answers: Answers, max = 500, opts: Revie
   const ref = (id: string) => { let r = refs.get(id); if (!r) { r = 'R' + ++n; refs.set(id, r); rooms.set(r, id); } return r; };
   const floors = new Map(p.building.floors.map((f) => [f.id, f.name]));
   const items: ReviewItem[] = [], cx = context(p);
-  const answered = (s: Space) => { const a = answers.spaces?.[s.id]; return !!(a && (a.category || a.name)); };
+  // a field the engineer decided is never put to the agent again; the room stays eligible for its other checks
+  const decided = (s: Space, k: 'name' | 'category') => s.st?.[k] === 'confirmed' || !!answers.spaces?.[s.id]?.[k];
   // every item carries the checks its room fails, the skill those call for, and (for outline doubts) its geometry
   const item = (kind: ItemKind, s: Space, f: ReviewItem['facts'], options: string[], d = suspicions(s, cx)): ReviewItem => {
     const it: ReviewItem = { id: '', kind, room: s.id, facts: f, options, doubts: d, skill: 'name-reading' };
@@ -67,12 +69,17 @@ export function buildReview(p: Project, answers: Answers, max = 500, opts: Revie
     return { number: UNNAMED.test(s.name) ? '' : s.number || '', name: UNNAMED.test(s.name) ? '' : s.name, floor: floors.get(s.floorId) || '', area: r1(s.floorArea), long: r1(e.long), short: r1(e.short), exterior: r1(exterior), candidates: [] as string[], neighbours: neighbours(s, byId, ref) };
   };
   for (const s of sp) {
-    if (answered(s) || s.floorArea < 0.5) continue;
+    if (s.floorArea < 0.5) continue;
     if (UNNAMED.test(s.name)) {
+      if (decided(s, 'name')) continue;
       const f = facts(s);
       // an untagged space may be part of a neighbour (an alcove or a lobby open to it), or a room of its own (a corridor, a shaft)
       const merge = f.neighbours.filter((x) => x.via === 'passage' || (x.via === 'wall' && x.shared >= 0.5 * (2 * (f.long + f.short)))).map((x) => 'merge:' + x.ref);
       items.push(item('untagged', s, f, ['keep', 'name', ...merge]));
+    } else if (decided(s, 'category')) {
+      // category settled by the engineer: only an independent geometric doubt (a possible merge) is still checked
+      const d = opts.suspects !== false ? suspicions(s, cx).filter((x) => x.merge) : [];
+      if (d.length) { const f = facts(s); f.candidates = [s.category]; items.push(item('suspect', s, f, ['keep', ...d.map((x) => 'merge:' + ref(x.merge!))], d)); }
     } else if (s.category === 'other') {
       const f = facts(s); f.candidates = classifySpace(s.rawName || s.name).alternatives;
       items.push(item('classify', s, f, ['keep', 'category']));
@@ -115,11 +122,11 @@ export function checkDecision(d: Decision, rv: Review): string | null {
   return null;
 }
 
-export interface Plan { auto: { room: string; change: { name?: string; category?: string; conditioning?: Conditioning }; reason: string; confidence: number }[]; merges: { rooms: [string, string]; reason: string; confidence: number }[]; ask: { room: string; decision: Decision }[]; views: string[] }
+export interface Plan { auto: { room: string; change: { name?: string; category?: string; conditioning?: Conditioning }; reason: string; confidence: number }[]; merges: { rooms: [string, string]; reason: string; confidence: number }[]; ask: { room: string; decision: Decision }[]; views: string[]; conflicts: { room: string; field: 'name' | 'category' | 'conditioning'; current: string; proposed: string; reason: string }[] }
 // what to do with the decisions: confident names and categories are applied at once (one undoable step); merges change
 // geometry and always wait for the engineer; unsure decisions become questions; "needs a view" items are listed
 export function planDecisions(ds: Decision[], rv: Review, sp: Map<string, Space>, threshold = 0.75): Plan {
-  const plan: Plan = { auto: [], merges: [], ask: [], views: [] };
+  const plan: Plan = { auto: [], merges: [], ask: [], views: [], conflicts: [] };
   const seen = new Set<string>();
   for (const d of ds) {
     if (checkDecision(d, rv) || seen.has(d.item)) continue; seen.add(d.item);
@@ -131,20 +138,40 @@ export function planDecisions(ds: Decision[], rv: Review, sp: Map<string, Space>
       if (a && b) plan.merges.push({ rooms: [a.source.file + '|' + a.source.entity, b.source.file + '|' + b.source.entity], reason: d.reason, confidence: d.confidence });
       continue;
     }
-    const change: Plan['auto'][number]['change'] = {};
-    if (d.option === 'name') change.name = d.name!.trim();
-    if (d.category) change.category = d.category;
-    if (d.conditioning) change.conditioning = d.conditioning;
+    const proposed: Plan['auto'][number]['change'] = {};
+    if (d.option === 'name') proposed.name = d.name!.trim();
+    if (d.category) proposed.category = d.category;
+    if (d.conditioning) proposed.conditioning = d.conditioning;
+    // each field is resolved against its current provenance: an AI inference never replaces an engineer or drawing
+    // value; a disagreement with one is reported as a conflict for the engineer, not applied
+    const s = sp.get(it.room), change: Plan['auto'][number]['change'] = {};
+    for (const k of ['name', 'category', 'conditioning'] as const) {
+      const v = proposed[k]; if (v === undefined) continue;
+      if (!s) { (change as any)[k] = v; continue; }
+      const r = resolveEngineeringValue<string>(s[k], s.st?.[k] ?? 'assumed', v, 'ai-inferred', d.reason);
+      if (r.accepted) (change as any)[k] = v;
+      else if (r.conflict) plan.conflicts.push({ room: it.room, field: k, current: String(s[k]), proposed: String(v), reason: d.reason });
+    }
+    if (!Object.keys(change).length) continue;
     if (d.confidence >= threshold) plan.auto.push({ room: it.room, change, reason: d.reason, confidence: d.confidence });
-    else plan.ask.push({ room: it.room, decision: d });
+    else plan.ask.push({ room: it.room, decision: { ...d, name: change.name ?? (d.option === 'name' ? undefined : d.name), category: change.category, conditioning: change.conditioning } });
   }
   return plan;
 }
 
-// applies the confident part to a copy of the answers; merges are added only when approved
+// applies the confident part to a copy of the answers, as AI inferences (answers.ai), never as the engineer's own answers
+// (answers.spaces); fields the engineer has decided since the proposal are checked again and left alone. Merges are added
+// only when approved.
 export function applyPlan(answers: Answers, plan: Plan, approvedMerges: Set<number> = new Set()): Answers {
   const a: Answers = structuredClone(answers);
-  for (const x of plan.auto) a.spaces[x.room] = { ...(a.spaces[x.room] || {}), ...x.change };
+  for (const x of plan.auto) {
+    const mine = a.spaces?.[x.room] || {}, keep: Plan['auto'][number]['change'] = {};
+    for (const [k, v] of Object.entries(x.change) as [keyof typeof x.change, string][]) {
+      const r = resolveEngineeringValue<string | undefined>(mine[k], mine[k] !== undefined ? 'confirmed' : 'missing', v, 'ai-inferred');
+      if (r.accepted) (keep as any)[k] = v;
+    }
+    if (Object.keys(keep).length) (a.ai ||= {})[x.room] = { ...(a.ai?.[x.room] || {}), ...keep, reason: x.reason.slice(0, 300), confidence: x.confidence };
+  }
   const t = Date.now();
   plan.merges.forEach((m, i) => { if (approvedMerges.has(i)) (a.edits ||= []).push({ op: 'merge', rooms: m.rooms, t: t + i } as Edit); });
   return a;

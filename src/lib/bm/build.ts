@@ -27,6 +27,9 @@ export interface Answers {
   openingTypes?: Record<string, Opening['type']>;
   edits?: Edit[];        // geometry corrections made on the drawing overlay (replayed on every build)
   alignment?: Record<string, 'confirmed' | 'as-drawn'>;   // per floor key: the engineer confirmed a core alignment or kept the plan as drawn
+  // AI verifier suggestions, kept apart from the engineer's own answers in `spaces`: they rank below engineer and drawing
+  // values (status 'ai-inferred') and become confirmed only when the engineer accepts them (moved into `spaces`)
+  ai?: Record<string, { name?: string; category?: string; conditioning?: Conditioning; reason?: string; confidence?: number }>;
 }
 export const emptyAnswers = (): Answers => ({ floors: {}, categories: {}, spaces: {} });
 
@@ -118,7 +121,7 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
   c.notes.forEach((n) => F({ severity: 'warning', code: 'level-marks', message: n }));
   const nameOf = (r: RawRoom) => (r.name || r.number || '');
   const cls = new Map(ed.rooms.map((r) => [r, classifySpace(nameOf(r))]));
-  const catOf = (r: RawRoom) => ans.spaces['S' + hashId(r.ref.file + '|' + r.ref.entity)]?.category || cls.get(r)!.cat.id;
+  const catOf = (r: RawRoom) => { const id = 'S' + hashId(r.ref.file + '|' + r.ref.entity); return ans.spaces[id]?.category || ans.ai?.[id]?.category || cls.get(r)!.cat.id; };
   const hint: FloorHint = {};
   for (const fk of new Set(ed.rooms.map((r) => r.floorKey))) {
     const L = ed.rooms.filter((r) => r.floorKey === fk), tot = L.reduce((q, r) => q + Math.abs(G.signedArea(r.ring)), 0);
@@ -170,11 +173,16 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
       const rr = [rings[i], ...holes[i]];
       const cl = cls.get(r)!;
       const id = 'S' + hashId(r.ref.file + '|' + r.ref.entity);
-      const ov = ans.spaces[id] || {};
-      const category = ov.category || cl.cat.id, cat = categoryById(category);
+      const ov = ans.spaces[id] || {}, ai = ans.ai?.[id] || {};
+      // provenance per field: engineer (confirmed) > drawing (extracted) > AI (ai-inferred) > rule or default (assumed)
+      const category = ov.category || ai.category || cl.cat.id, cat = categoryById(category);
+      const stCat: Status = ov.category ? 'confirmed' : ai.category ? 'ai-inferred' : 'assumed';
       const fileCond = r.conditioning ?? (c as Coordinated & { conditions?: Record<string, Conditioning> }).conditions?.[r.ref.entity];
-      const cond: Conditioning = ov.conditioning ?? fileCond ?? ans.categories[category] ?? ans.reused?.categories?.[category] ?? cat.conditioning;
-      const stCond: Status = ov.conditioning ? 'confirmed' : fileCond ? 'extracted' : ans.categories[category] ? 'confirmed' : 'assumed';
+      // conditioning is resolved on its own, not taken blindly from the category: engineer, drawing, the engineer's rule for
+      // the category, an AI inference, a reused assumption, then the category default; a space whose category is unknown
+      // has no default: its provisional value (unconditioned) is reported as unresolved
+      const cond: Conditioning = ov.conditioning ?? fileCond ?? ans.categories[category] ?? ai.conditioning ?? ans.reused?.categories?.[category] ?? cat.conditioning;
+      const stCond: Status = ov.conditioning ? 'confirmed' : fileCond ? 'extracted' : ans.categories[category] ? 'confirmed' : ai.conditioning ? 'ai-inferred' : ans.reused?.categories?.[category] ? 'assumed' : category === 'other' ? 'unresolved' : 'assumed';
       const stTop: Status = r.top ? 'extracted' : derive(fl.st.floorToFloor);   // height of the space: the level datum does not change it
       const z0 = r.z0 ?? fl.elevation;
       const top: Top = r.top ?? { kind: 'flat', z: fl.elevation + fl.floorToFloor };
@@ -209,16 +217,16 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
       }
       const review: string[] = [];
       if (!ov.category && cl.review) review.push(`classification: ${cl.review}`);
-      if (cat.review && (stCond === 'assumed' || ['void', 'atrium', 'outdoor', 'kitchen', 'cold', 'storage', 'server', 'mechanical'].includes(category))) review.push(cat.review);
+      if (cat.review && (stCond === 'assumed' || stCond === 'unresolved' || ['void', 'atrium', 'outdoor', 'kitchen', 'cold', 'storage', 'server', 'mechanical'].includes(category))) review.push(cat.review);
       if (cat.exceptional && stClear === 'assumed') review.push(`${cat.exceptional}: ordinary room heights not applied`);
       const sp: Space = {
-        id, number: ov.number || r.number || '', name: ov.name || r.name?.trim() || (r.number || ov.number ? '' : `Unidentified space ${id}`), category, conditioning: cond, floorId: fl.id,
+        id, number: ov.number || r.number || '', name: ov.name || r.name?.trim() || ai.name || (r.number || ov.number ? '' : `Unidentified space ${id}`), category, conditioning: cond, floorId: fl.id,
         rings: rr, z0, top, clearHeight: clear, floorArea: area, shellVolume: shell,
         airVolume: area * clear, enclosedVolume: area * enclosedHeight, enclosedStatus,
         ceiling: suspended === false ? 'not-applicable' : suspended ? 'suspended' : 'unknown',
         achBasis: suspended === false ? 'enclosed' : 'clear', perimeter: rr.reduce((s, q) => s + G.perimeter(q), 0),
         surfaces: [], source: r.ref, labelSource: r.labelRef, findings: [],
-        st: { name: ov.name ? 'confirmed' : (r.name ? 'extracted' : 'missing'), category: ov.category ? 'confirmed' : 'assumed', conditioning: stCond, clearHeight: stClear, top: stTop },
+        st: { name: ov.name ? 'confirmed' : r.name?.trim() ? 'extracted' : ai.name ? 'ai-inferred' : 'missing', category: stCat, conditioning: stCond, clearHeight: stClear, top: stTop },
         rawName: r.name || '', review: review.length ? review : undefined, clearBasis: basis,
       };
       if (!(minHeight > 0) || !(area > 0)) sp.findings.push(F({ severity: 'error', code: 'invalid-enclosure', message: `Room ${sp.number || r.ref.entity} needs positive area and enclosure height.`, spaceIds: [id] }).id);

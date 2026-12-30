@@ -10,10 +10,13 @@ export type P3 = [number, number, number];
 //   extracted  read from the drawings or model file      calculated  derived by code from extracted/confirmed inputs
 //   assumed    a stated default or an inference           missing     not known: quantities that depend on it are missing
 //   confirmed  stated by the engineer                    conflict    inputs contradict each other (value kept, flagged)
-export type Status = 'extracted' | 'calculated' | 'assumed' | 'missing' | 'confirmed' | 'conflict';
-export const STATUS_LABEL: Record<Status, string> = { extracted: 'Extracted', calculated: 'Calculated', assumed: 'Assumed', missing: 'Missing', confirmed: 'Confirmed', conflict: 'Conflict' };
+//   ai-inferred  suggested by the AI verifier (kept apart from the engineer's answers; confirmed only when accepted)
+//   unresolved   the evidence does not decide it; a provisional value is used and reported as such
+export type Status = 'extracted' | 'calculated' | 'assumed' | 'missing' | 'confirmed' | 'conflict' | 'ai-inferred' | 'unresolved';
+export const STATUS_LABEL: Record<Status, string> = { extracted: 'Extracted', calculated: 'Calculated', assumed: 'Assumed', missing: 'Missing', confirmed: 'Confirmed', conflict: 'Conflict', 'ai-inferred': 'AI inferred', unresolved: 'Unresolved' };
 // a derived quantity: missing if any input is missing, conflict if any input conflicts, assumed if any input is assumed
-export const derive = (...s: Status[]): Status => (s.includes('missing') ? 'missing' : s.includes('conflict') ? 'conflict' : s.includes('assumed') ? 'assumed' : 'calculated');
+// (an AI inference or an unresolved provisional value is not confirmed: what depends on it counts as assumed)
+export const derive = (...s: Status[]): Status => (s.includes('missing') ? 'missing' : s.includes('conflict') ? 'conflict' : s.some((x) => x === 'assumed' || x === 'ai-inferred' || x === 'unresolved') ? 'assumed' : 'calculated');
 // fallback heights where nothing better is known (preliminary assumptions, configurable per project)
 export const FALLBACK = { floorToFloor: 3.6, ceilingHeight: 3.0 };
 // placeholder floor-to-floor height used internally, only so that plan geometry (walls, adjacency, boundaries) can be built

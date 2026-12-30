@@ -239,6 +239,8 @@
 .bm-app .bm-pt td.src,.bm-app .bm-pt tr.error td,.bm-app .bm-pt tr.warning td{white-space:normal}
 /* status tints shared by all schedules: assumed yellow, missing amber, conflict red, confirmed green rule */
 .bm-v.conflict{background:#f9d9d6;color:#7a1a12;padding:0 3px}
+.bm-st.ai-inferred{border-color:#b9a6e3;background:#f1ecfb;color:#4a2d8f}
+.bm-st.unresolved{border-color:#f0b35c;background:#fff0d6;color:#7a4300}
 .bm-st.conflict{border-color:#e7a29b;background:#f9d9d6;color:#7a1a12}
 .bm-sheet td.st-assumed{background:#fffbe6}
 .bm-sheet td.st-missing{background:#fff3df}

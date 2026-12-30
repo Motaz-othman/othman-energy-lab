@@ -226,6 +226,11 @@ export function register(p: Project): RegItem[] {
     if (f.st.ceilingHeight === 'conflict') out.push({ key: 'ch:' + f.id, scope: 'Floor', target: f.name, item: 'Clear ceiling height', value: `${f.ceilingHeight.toFixed(2)} m above floor-to-floor`, st: 'conflict', affects: 'air volumes', confirmable: false });
   }
   const S = p.building.spaces;
+  // conditioning nobody decided: the provisional value and the floor area it applies to are reported, not hidden
+  const cu = S.filter((s) => s.st.conditioning === 'unresolved');
+  if (cu.length) out.push({ key: 'condu', scope: 'Building', target: 'Project', item: 'Conditioning unresolved', value: `${cu.length} room${cu.length > 1 ? 's' : ''}, ${cu.reduce((t, s) => t + s.floorArea, 0).toFixed(1)} m², provisionally ${[...new Set(cu.map((s) => CONDITIONING_LABEL[s.conditioning].toLowerCase()))].join(' / ')}`, st: 'unresolved', affects: 'conditioned area, loads and zoning', confirmable: false, review: 'Name or classify these rooms, or set their conditioning' });
+  const ai = S.filter((s) => s.st.category === 'ai-inferred' || s.st.conditioning === 'ai-inferred' || s.st.name === 'ai-inferred');
+  if (ai.length) out.push({ key: 'aiinf', scope: 'Building', target: 'Project', item: 'AI-inferred room values', value: `${ai.length} room${ai.length > 1 ? 's' : ''}, ${ai.reduce((t, s) => t + s.floorArea, 0).toFixed(1)} m²`, st: 'ai-inferred', affects: 'names, categories and conditioning of those rooms', confirmable: false, review: 'Accept or change them in the room schedule' });
   for (const c of ALL_CATEGORIES) {
     const l = S.filter((s) => s.category === c.id); if (!l.length) continue;
     const ca = l.filter((s) => s.st.conditioning === 'assumed');

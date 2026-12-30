@@ -59,7 +59,7 @@ describe('review queue', () => {
     const base = { spaces: { S4: { category: 'storage' } } } as any;
     expect(applyPlan(base, plan).edits).toBeUndefined();
     const a = applyPlan(base, plan, new Set([0]));
-    expect(a.spaces.S3).toEqual({ category: 'storage' }); expect(a.edits![0]).toMatchObject({ op: 'merge', rooms: ['a.dxf|ES2', 'a.dxf|ES1'] });
+    expect(a.ai?.S3).toMatchObject({ category: 'storage' }); expect(a.spaces.S3).toBeUndefined();   // an AI inference, not an engineer answer expect(a.edits![0]).toMatchObject({ op: 'merge', rooms: ['a.dxf|ES2', 'a.dxf|ES1'] });
     expect(base.spaces.S3).toBeUndefined();
   });
 });

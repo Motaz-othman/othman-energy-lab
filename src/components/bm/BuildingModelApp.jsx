@@ -309,13 +309,15 @@ export default function BuildingModelApp() {
     if (!verify || busy || proposal || changing.current || !project) return;
     const v = verify; setVerify(null);
     const cost = v.usd ? ` · US${v.usd.toFixed(4)}` : '', line = v.report ? reportLine(v.report) : null;
+    // AI disagreed with values the engineer or the drawing set: those values are kept; the disagreement is reported
+    if (v.plan.conflicts?.length) say({ role: 'checker', text: `AI disagreed with ${v.plan.conflicts.length} value${v.plan.conflicts.length > 1 ? 's' : ''} you or the drawing set; they were kept.`, tip: v.plan.conflicts.slice(0, 12).map((c) => { const sp = project.building.spaces.find((x) => x.id === c.room); return `${sp ? sp.number || sp.name : c.room}: ${c.field} ${c.current} kept (AI suggested ${c.proposed}: ${c.reason})`; }).join('\n') });
     if (v.failed && !v.plan.auto.length && !v.plan.ask.length && !v.plan.merges.length) { say({ role: 'checker', text: 'Background AI check stopped: ' + v.failed + ' The model is unchanged.' }); return; }
     if (revisionOf(project) !== v.revision) { say({ role: 'checker', text: 'The model changed while AI was checking it, so its suggestions were not applied.' }); return; }
     const { auto, ask, merges } = v.plan;
     if (auto.length) {
       const before = history.current.past.length;
-      await edit((a) => { a.spaces = applyPlan(a, { ...v.plan, merges: [] }).spaces; }, '');
-      if (history.current.past.length > before) say({ role: 'ai', text: `${v.looked ? `AI looked at the drawing for ${v.count} rooms` : line ? line.text : `AI checked ${v.count} rooms`}${cost}.`, tip: line?.tip, proposals: [], done: `Applied ${auto.length} names and categories; the model was recalculated.`, undoAt: history.current.past.length });
+      await edit((a) => { a.ai = applyPlan(a, { ...v.plan, merges: [] }).ai; }, '');
+      if (history.current.past.length > before) say({ role: 'ai', text: `${v.looked ? `AI looked at the drawing for ${v.count} rooms` : line ? line.text : `AI checked ${v.count} rooms`}${cost}.`, tip: line?.tip, proposals: [], done: `Applied ${auto.length} names and categories as AI-inferred values (shown as AI inferred until you accept or change them); the model was recalculated.`, undoAt: history.current.past.length });
     }
     // unsure names and categories, and every merge (it changes room geometry), wait for the engineer
     const props = [
