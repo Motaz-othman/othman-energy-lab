@@ -18,7 +18,7 @@ const ctx = await chromium.launchPersistentContext(profile, { headless: false, e
 await ctx.route(/google-analytics|googletagmanager|doubleclick|\/_vercel\/(insights|speed-insights)/, (r) => r.abort());
 const pg = ctx.pages()[0] || await ctx.newPage();
 const calls = []; let spent = 0, stopped = false;
-pg.on('response', async (res) => {
+ctx.on('response', async (res) => {
   const q = res.request();
   if (!/\/api\/bm-v1\/ai\/?$/.test(new URL(res.url()).pathname) || q.method() !== 'POST') return;
   let body = {}, sent = {};
@@ -29,32 +29,39 @@ pg.on('response', async (res) => {
   calls.push({ at: new Date().toISOString(), status: res.status(), role: sent.role, skill: sent.skill ?? null, level: sent.level ?? null, items: Array.isArray(sent.items) ? sent.items.length : 0,
     images: Array.isArray(sent.images) ? sent.images.length : 0, decisions: Array.isArray(body.decisions) ? body.decisions.length : 0, usd, model: body.model, error: body.code || (body.error ? 'error' : undefined), trace: body.trace });
   console.log(`AI call ${calls.length}: ${sent.role}/${sent.skill ?? '-'} level ${sent.level ?? '-'} items ${calls.at(-1).items} → ${res.status()} decisions ${calls.at(-1).decisions} US$${usd.toFixed(4)} (total ${spent.toFixed(4)})`);
-  if (spent >= budget && !stopped) { stopped = true; console.log(`Pilot budget US$${budget} reached: closing the page.`); await pg.close().catch(() => {}); }
+  if (spent >= budget && !stopped) { stopped = true; console.log(`Pilot budget US$${budget} reached: closing the page.`); for (const t of ctx.pages()) await t.close().catch(() => {}); }
 });
 
-// 1. sign-in by the owner (the session stays in the profile for later runs)
-const signedIn = () => pg.evaluate(() => Object.keys(localStorage).some((k) => /^sb-.*-auth-token$/.test(k) && (localStorage.getItem(k) || '').includes('access_token')));
+// 1. sign-in by the owner (the session stays in the profile for later runs). Any tab of the window counts (a sign-in
+// provider may open its own); closing the window ends the pilot without spending anything
+let closed = false; ctx.on('close', () => { closed = true; });
+const signedIn = async () => { for (const t of ctx.pages()) { const ok = await t.evaluate(() => Object.keys(localStorage).some((k) => /^sb-.*-auth-token$/.test(k) && (localStorage.getItem(k) || '').includes('access_token'))).catch(() => false); if (ok) return true; } return false; };
 await pg.goto(base + '/account/');
-if (!(await signedIn().catch(() => false))) {
+if (!(await signedIn())) {
   console.log('Sign in with the test account in the browser window (waiting up to 15 minutes)…');
   const t0 = Date.now();
-  while (!(await signedIn().catch(() => false))) { if (Date.now() - t0 > 15 * 60000) { console.log('No sign-in; stopping.'); await ctx.close(); process.exit(1); } await pg.waitForTimeout(3000); }
+  while (!(await signedIn())) {
+    if (closed || !ctx.pages().length) { console.log('The browser window was closed before sign-in; nothing was spent.'); process.exit(0); }
+    if (Date.now() - t0 > 15 * 60000) { console.log('No sign-in; stopping.'); await ctx.close(); process.exit(1); }
+    await new Promise((r) => setTimeout(r, 3000));
+  }
 }
 console.log('Signed in.');
 
 // 2. the app with an openly licensed drawing, AI consent ticked as an engineer would
-await pg.goto(base + '/hvac/building-model/');
-await pg.evaluate(() => localStorage.setItem('bm-ai-consent-v2', '1'));
-await pg.reload();
-await pg.setInputFiles('input[type=file]', drawing);
-await pg.click('button[type=submit]');
-await pg.waitForSelector('.bm-ws', { timeout: 180000 });
+const app = ctx.pages().find((t) => !t.isClosed()) || await ctx.newPage();
+await app.goto(base + '/hvac/building-model/');
+await app.evaluate(() => localStorage.setItem('bm-ai-consent-v2', '1'));
+await app.reload();
+await app.setInputFiles('input[type=file]', drawing);
+await app.click('button[type=submit]');
+await app.waitForSelector('.bm-ws', { timeout: 180000 });
 console.log('Model built; waiting for the AI verification and geometry check…');
 
 // 3. wait until the page has been quiet (no AI call) for 90 s, or 20 minutes in all
 const t1 = Date.now(); let last = Date.now(), n = 0;
 while (!stopped && Date.now() - t1 < 20 * 60000) { if (calls.length !== n) { n = calls.length; last = Date.now(); } if (Date.now() - last > 90000) break; await new Promise((r) => setTimeout(r, 2000)); }
-const chat = stopped ? [] : await pg.evaluate(() => [...document.querySelectorAll('.bm-msg, .bm-chat li')].map((e) => e.textContent.trim()).filter((t) => /AI|US\$|Geometry check|verified|decided|applied/i.test(t)).slice(-20)).catch(() => []);
+const chat = stopped ? [] : await app.evaluate(() => [...document.querySelectorAll('.bm-msg, .bm-chat li')].map((e) => e.textContent.trim()).filter((t) => /AI|US\$|Geometry check|verified|decided|applied/i.test(t)).slice(-20)).catch(() => []);
 fs.writeFileSync(out, JSON.stringify({ preview: base, drawing: drawing.split(/[\\/]/).pop(), budget, spent, calls, chat }, null, 1));
 console.log(`Done: ${calls.length} AI calls, US$${spent.toFixed(4)}. Summary in ${out}`);
 await ctx.close();
