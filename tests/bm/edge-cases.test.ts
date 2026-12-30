@@ -105,3 +105,23 @@ describe('gbXML read-back tolerances', () => {
     expect(verifyRoundTrip(q, exportGbxml(q).xml).ok).toBe(false);
   });
 });
+
+// found at 10,000 rooms in the browser: two unrelated partitions shared one physical id (32-bit hash collision), so the
+// gbXML read-back refused the file; room ids collide too (~1 % of 10,000-room projects)
+import { spaceIds } from '../../src/lib/bm/build';
+describe('identifiers at scale', () => {
+  it('partitions of a 10,000-room project have distinct physical ids, and colliding room hashes get distinct ids', () => {
+    const rooms: any[] = []; for (let f = 0; f < 2; f++) for (let i = 0; i < 50; i++) for (let j = 0; j < 50; j++) rooms.push({ pts: rect(i * 4000, j * 4000, i * 4000 + 3800, j * 4000 + 3800), label: [`${f}-${i}-${j}`, 'OFFICE'] });
+    const files: Record<string, string> = {}; for (let f = 0; f < 2; f++) files[`L${f}.dxf`] = dxf({ units: 4, rooms: rooms.filter((r) => r.label[0].startsWith(f + '-')) });
+    const cc = coordinate(Object.entries(files).map(([f, t]) => readDxf(t, f, f, { arcTol: DEFAULT_SETTINGS.arcTol, bytes: t.length })));
+    const q = buildProject(cc, { ...emptyAnswers(), below: 'ground', above: 'exterior', north: 0 } as any);
+    const sides = new Map<string, number>(); for (const s of q.building.spaces.flatMap((x) => x.surfaces)) sides.set(s.physicalId, (sides.get(s.physicalId) || 0) + 1);
+    expect(Math.max(...sides.values())).toBeLessThanOrEqual(2);
+    expect(new Set(q.building.spaces.map((s) => s.id)).size).toBe(q.building.spaces.length);
+    // two drawing entities whose 32-bit hashes collide (found by search) are told apart
+    const pair = ['arch:R63289-1hhh6cp', 'arch:R88127-y6cz2n'], one = (e: string) => ({ ref: { file: 'L0.dxf', entity: e } });
+    expect(spaceIds([one(pair[0])]).of(one(pair[0]))).toBe(spaceIds([one(pair[1])]).of(one(pair[1])));
+    const S = spaceIds(pair.map((e) => ({ ref: { file: 'L0.dxf', entity: e } })));
+    expect(S.collisions).toBe(1); expect(S.of(one(pair[0]))).not.toBe(S.of(one(pair[1])));
+  }, 120000);
+});

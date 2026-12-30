@@ -9,7 +9,7 @@
 import type { Project, Floor, Settings, Space } from '../types';
 import { DEFAULT_SETTINGS } from '../types';
 import type { Coordinated } from '../coordinate';
-import { buildProject, autoNumber, envelopeUnion, hashId, type Answers, type BuildCtx, type Strips } from '../build';
+import { buildProject, autoNumber, envelopeUnion, spaceIds, type Answers, type BuildCtx, type Strips } from '../build';
 import { applyEdits } from '../arch/edit';
 import * as G from '../geom';
 
@@ -22,15 +22,14 @@ export interface RebuildResult { state: ThermalState; full: boolean; reason?: st
 
 // highest point of a space's top over its outline (flat or one plane)
 const topMax = (t: Space['top'] | undefined, ring: [number, number][]) => !t ? undefined : t.kind === 'flat' ? t.z : Math.max(...ring.map((q) => t.a + t.b * q[0] + t.c * q[1]));
-const sidOf = (r: { ref: { file: string; entity: string } }) => 'S' + hashId(r.ref.file + '|' + r.ref.entity);
 const globalAns = (a: Answers) => JSON.stringify({ ...a, spaces: undefined, ai: undefined, edits: undefined, comments: undefined });
 
 function signatures(c: Coordinated, ans: Answers, maxWall: number) {
   const ed = applyEdits(c.rooms, ans.edits, maxWall);
-  const sig = new Map<string, string>(), room = new Map<string, (typeof ed.rooms)[number]>();
-  for (const r of ed.rooms) { const id = sidOf(r); room.set(id, r);
+  const sig = new Map<string, string>(), room = new Map<string, (typeof ed.rooms)[number]>(), sid = spaceIds(ed.rooms);
+  for (const r of ed.rooms) { const id = sid.of(r); room.set(id, r);
     sig.set(id, JSON.stringify([r.floorKey, r.ring, r.holes, r.z0, r.top, r.clearHeight, r.suspendedCeiling, r.undersideHeight, r.conditioning, r.number, r.name, ans.spaces[id], ans.ai?.[id]])); }
-  return { sig, room, rooms: ed.rooms };
+  return { sig, room, rooms: ed.rooms, sid };
 }
 
 export function buildFull(c: Coordinated, ans: Answers, settings: Settings = DEFAULT_SETTINGS, name = 'Building 01'): ThermalState {
@@ -47,6 +46,9 @@ export function rebuild(st: ThermalState, c: Coordinated, ans: Answers, settings
   if (settings !== st.settings && JSON.stringify(settings) !== JSON.stringify(st.settings)) return full('settings changed');
   if (globalAns(ans) !== globalAns(st.ans)) return full('project-wide answers changed');
   const now = signatures(c, ans, st.maxWall);
+  // a part of the rooms built alone would give colliding identities differently from the whole (spaceIds)
+  if (now.sid.collisions) return full('room identity collision');
+  const sidOf = now.sid.of;
   const changed = new Set<string>();
   for (const [id, s] of now.sig) if (st.sig.get(id) !== s) changed.add(id);
   for (const id of st.sig.keys()) if (!now.sig.has(id)) changed.add(id);

@@ -40,6 +40,22 @@ export function hashId(s: string): string {
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
   return (h >>> 0).toString(36).padStart(7, '0');
 }
+// a second, independent 32-bit hash: identifiers built from both (64 bits) do not collide at 10,000-room scale
+function hashId2(s: string): string {
+  let h = 0x9747b28c;
+  for (let i = 0; i < s.length; i++) { h = Math.imul(h ^ s.charCodeAt(i), 0x5bd1e995); h ^= h >>> 13; }
+  return (h >>> 0).toString(36).padStart(7, '0');
+}
+const hashLong = (s: string) => hashId(s) + hashId2(s);
+// room identity: 'S' + 32-bit hash of the drawing entity, kept as it is because saved projects refer to it. Two rooms whose
+// hashes collide (about 1 % of 10,000-room projects) would share one identity: the later one (entity order) takes a suffix
+export function spaceIds(rooms: { ref: { file: string; entity: string } }[]) {
+  const by = new Map<string, Set<string>>();
+  for (const r of rooms) { const k = r.ref.file + '|' + r.ref.entity, h = 'S' + hashId(k); if (!by.has(h)) by.set(h, new Set()); by.get(h)!.add(k); }
+  const m = new Map<string, string>(); let collisions = 0;
+  for (const [h, ks] of by) [...ks].sort().forEach((k, i) => { m.set(k, i ? h + 'x' + i : h); if (i) collisions++; });
+  return { of: (r: { ref: { file: string; entity: string } }) => m.get(r.ref.file + '|' + r.ref.entity) ?? 'S' + hashId(r.ref.file + '|' + r.ref.entity), collisions };
+}
 const r3 = (x: number) => G.round(x, 3);
 
 // ---------- floors ----------
@@ -145,7 +161,8 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
   c.notes.forEach((n) => F({ severity: 'warning', code: 'level-marks', message: n }));
   const nameOf = (r: RawRoom) => (r.name || r.number || '');
   const cls = new Map(ed.rooms.map((r) => [r, classifySpace(nameOf(r))]));
-  const catOf = (r: RawRoom) => { const id = 'S' + hashId(r.ref.file + '|' + r.ref.entity); return ans.spaces[id]?.category || ans.ai?.[id]?.category || cls.get(r)!.cat.id; };
+  const SID = spaceIds(ed.rooms);
+  const catOf = (r: RawRoom) => { const id = SID.of(r); return ans.spaces[id]?.category || ans.ai?.[id]?.category || cls.get(r)!.cat.id; };
   const hint: FloorHint = {};
   for (const fk of new Set(ed.rooms.map((r) => r.floorKey))) {
     const L = ed.rooms.filter((r) => r.floorKey === fk), tot = L.reduce((q, r) => q + Math.abs(G.signedArea(r.ring)), 0);
@@ -199,7 +216,7 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
     list.forEach((r, i) => {
       const rr = [rings[i], ...holes[i]];
       const cl = cls.get(r)!;
-      const id = 'S' + hashId(r.ref.file + '|' + r.ref.entity);
+      const id = SID.of(r);
       const ov = ans.spaces[id] || {}, ai = ans.ai?.[id] || {};
       // provenance per field: engineer (confirmed) > drawing (extracted) > AI (ai-inferred) > rule or default (assumed)
       const category = ov.category || ai.category || cl.cat.id, cat = categoryById(category);
@@ -454,7 +471,7 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
           const c0 = run[0];
           const id = `${A.id}-W${e.ring}.${e.i}.${zi}.${ri}`;
           const physicalId = c0.boundary === 'interior' && c0.adj
-            ? 'P' + hashId([[A.id, String(k)], [c0.adj.id, String(c0.adjEdge)]].sort((p, q) => (p[0] < q[0] ? -1 : 1)).map((x) => x.join(':')).join('|') + '|' + r3(z0))
+            ? 'P' + hashLong([[A.id, String(k)], [c0.adj.id, String(c0.adjEdge)]].sort((p, q) => (p[0] < q[0] ? -1 : 1)).map((x) => x.join(':')).join('|') + '|' + r3(z0))
             : id;
           A.surfaces.push({
             id, physicalId, spaceId: A.id, kind: 'wall', boundary: c0.boundary, adjacentSpaceId: c0.adj?.id,
@@ -486,7 +503,7 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
       if (s.kind !== 'wall' || s.boundary !== 'interior' || !s.adjacentSpaceId || !s.edge || !lone(s)) continue;
       const B = byId.get(s.adjacentSpaceId); if (!B) continue;
       const t = best(s, facing(s, B)); if (!t || best(t, facing(t, A)) !== s) continue;
-      const id = 'P' + hashId([s.id, t.id].sort().join('|'));
+      const id = 'P' + hashLong([s.id, t.id].sort().join('|'));
       for (const x of [s, t]) { pid.get(x.physicalId)?.delete(x.spaceId); x.physicalId = id; }
       pid.set(id, new Set([A.id, B.id]));
     }
@@ -868,7 +885,7 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
     const V = plan.map((p) => [p[0], p[1], z] as P3);
     const area = Math.abs(G.signedArea(ring));
     const id = `${A.id}-${kind === 'floor' ? 'F' : 'C'}${k}`;
-    const physicalId = adj && boundary === 'interior' ? 'H' + hashId([A.id, adj.id].sort().join('|') + '|' + r3(kind === 'floor' ? z : adj.z0) + '|' + r3(G.centroid(ring)[0]) + ',' + r3(G.centroid(ring)[1])) : id;
+    const physicalId = adj && boundary === 'interior' ? 'H' + hashLong([A.id, adj.id].sort().join('|') + '|' + r3(kind === 'floor' ? z : adj.z0) + '|' + r3(G.centroid(ring)[0]) + ',' + r3(G.centroid(ring)[1])) : id;
     return { id, physicalId, spaceId: A.id, kind, boundary, adjacentSpaceId: adj?.id, azimuth: 0, tilt: kind === 'floor' ? 180 : 0, vertices: V, grossArea: area, openings: [], netArea: area, note };
   }
 }

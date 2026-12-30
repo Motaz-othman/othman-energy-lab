@@ -18,7 +18,7 @@ const ref: Record<string, string> = JSON.parse(fs.readFileSync(refFile, 'utf8'))
 const area = (ring: [number, number][], holes: [number, number][][] = []) => Math.abs(G.signedArea(ring)) - holes.reduce((s, h) => s + Math.abs(G.signedArea(h)), 0);
 
 function score(p: Project, tag: string) {
-  const t = { spaces: 0, found: 0, area5: 0, merged: 0, catN: 0, catRight: 0, unclassified: 0 }; const lines: string[] = []; const recs: { ok5: boolean; cat?: boolean }[] = [];
+  const t = { spaces: 0, found: 0, area5: 0, merged: 0, catN: 0, catRight: 0, unclassified: 0 }; const lines: string[] = []; const recs: { ok5: boolean; cat?: boolean; ai?: { conf: number; skill?: string } }[] = [];
   for (const m of man) {
     const floor = p.building.floors.find((f) => f.sourceFile === m.file || f.id === m.file);
     if (!floor) continue;
@@ -32,7 +32,7 @@ function score(p: Project, tag: string) {
       t.found++; const merged = (hits.get(s.id) || 0) > 1; if (merged) t.merged++;
       const ok5 = !merged && Math.abs(s.floorArea - ga) <= 0.05 * ga; if (ok5) t.area5++;
       const acc = ref[(g.name || '').trim().toUpperCase()];
-      recs.push({ ok5, cat: acc ? acc.split("|").includes(s.category) : undefined });
+      const av = pf.answers.ai?.[s.id]; recs.push({ ok5, cat: acc ? acc.split("|").includes(s.category) : undefined, ...(av?.category && s.st?.category === "ai-inferred" ? { ai: { conf: av.confidence ?? NaN, skill: av.skill } } : {}) });
       if (acc) { t.catN++; if (acc.split('|').includes(s.category)) t.catRight++; else if (s.category === 'other') t.unclassified++; }
       lines.push(`${tag}\t${m.floor}\t${g.number}\t${g.name}\t${s.floorArea.toFixed(2)}/${ga.toFixed(2)}\t${ok5 ? 'ok' : merged ? 'merged' : 'area'}\t${s.category}\t${acc || ''}\t${s.st?.category}`);
     });
@@ -49,6 +49,9 @@ const cmp = (a: typeof det, b: typeof det, tag: string) => { let cf = 0, cb = 0,
 cmp(det, withAns, "deterministic → with answers");
 let pre: typeof det | undefined; const preFile = process.env.BEFORE;
 if (preFile) { const q = parseProject(fs.readFileSync(preFile, "utf8")); pre = score(buildProject(q.coordinated, q.answers, q.settings, q.name), "before engineer"); cmp(det, pre, "deterministic → AI alone"); cmp(pre, withAns, "AI alone → after engineer"); }
+{ const r = withAns.recs.filter((x) => x.ai && x.cat !== undefined), ok = r.filter((x) => x.cat).length, mc = r.reduce((q, x) => q + (x.ai!.conf || 0), 0) / (r.length || 1);
+  console.log(`AI-inferred categories scored: ${r.length}; right ${ok} (${((100 * ok) / (r.length || 1)).toFixed(1)} %); mean stated confidence ${(100 * mc).toFixed(1)} %; confidently wrong (≥0.8) ${r.filter((x) => !x.cat && x.ai!.conf >= 0.8).length}`);
+  if (out) fs.writeFileSync(out.replace(/\.json$/, "") + "-ai.json", JSON.stringify(r.map((x) => ({ conf: x.ai!.conf, skill: x.ai!.skill, right: x.cat })))); }
 const aiVals = Object.values(ans.ai || {}), aiEdits = (ans.edits || []).filter((e: any) => e.why?.by === 'ai');
 console.log(`answers: AI-inferred rooms ${aiVals.length} (fields ${aiVals.reduce((q, v: any) => q + ['name', 'category', 'conditioning'].filter((k) => v[k] !== undefined).length, 0)}), AI geometry edits ${aiEdits.length}, engineer edits ${(ans.edits || []).length - aiEdits.length}, engineer-set rooms ${Object.keys(ans.spaces || {}).length}`);
 if (out) fs.writeFileSync(out, JSON.stringify({ file: file.split(/[\\/]/).pop(), det: det.t, withAnswers: withAns.t, lines: [...det.lines, ...withAns.lines] }, null, 1));

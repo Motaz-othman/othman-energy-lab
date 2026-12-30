@@ -2,7 +2,7 @@
 // Messages: {id, type:'import', files:[{name, buf}]} → {coordinated}; {id, type:'build', coordinated, answers, settings} → {project, questions}
 import { readDxf } from './dxf';
 import { dwgVersion, dwgRejection, dwgToDxf } from './dwg';
-import { readGbxml } from './gbxml';
+import { readGbxml, exportGbxml } from './gbxml';
 import { readIfc } from './ifc';
 import { coordinate, type Coordinated } from './coordinate';
 import { buildFull, rebuild, type ThermalState } from './thermal/incremental';
@@ -107,6 +107,15 @@ self.onmessage = async (ev: MessageEvent) => {
       const project = st.project; (project as any).recalc = local ? 'local' : 'full';
       const questions = essentialQuestions(ev.data.coordinated, ev.data.answers, project);
       (self as any).postMessage({ id, ok: true, project, questions });
+    } else if (type === 'excel') {
+      // the schedule is written here, off the page: at 10,000 rooms it takes many seconds and would freeze the page
+      const settings = ev.data.settings || DEFAULT_SETTINGS, key = fingerprint(ev.data.coordinated) + '|' + (ev.data.name || '');
+      const same = thermal?.key === key && JSON.stringify(thermal.st.ans) === JSON.stringify(ev.data.answers) && JSON.stringify(thermal.st.settings) === JSON.stringify(settings);
+      const p = same ? thermal!.st.project : buildFull(ev.data.coordinated, ev.data.answers, settings, ev.data.name).project;   // read only
+      const ExcelJS = (await import('exceljs/dist/exceljs.min.js' as any)).default;
+      const { buildWorkbook } = await import('./excel');
+      const buf: ArrayBuffer = await buildWorkbook(ExcelJS, p, { transfer: exportGbxml(p).notes, answers: ev.data.answers }).xlsx.writeBuffer();
+      (self as any).postMessage({ id, ok: true, buf }, [buf]);
     } else if (type === 'geometry') {
       // geometric issues, local candidates and their simulated effects; with decisions, the checked proposals
       const settings = ev.data.settings || DEFAULT_SETTINGS;

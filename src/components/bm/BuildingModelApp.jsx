@@ -493,7 +493,7 @@ export default function BuildingModelApp() {
     {!busy?<button className="bm-primary" onClick={()=>setPhase('upload')}>Back to drawings</button>:
     busy.startsWith('Reading drawing') && !stopping && <button onClick={()=>{call.signal(paused?'resume':'pause');setPaused(!paused);}}>{paused?'Resume':'Pause after drawing'}</button>}</div>;
   if(proposal)return <Revision proposal={proposal} finish={finishRevision}/>;
-  return <>{meDrawer}<Workspace me={meButton} revise={revise} sources={bufs.current.filter(f=>/\.(dxf|dwg|ifc|gbxml|xml)$/i.test(f.name)&&!bufs.current.some(g=>/\.pdf$/i.test(g.name)))} canUndo={!!history.current.past.length} canRedo={!!history.current.future.length} partial={raw.errors||[]} onSave={saveProject} user={user} account={user ? <CloudProjects user={user} current={cloudRow} getText={projectText} originals={bufs.current} onSaved={(row) => { setCloudRow(row); remember({ id: row.id, name: row.name, kind: 'Cloud project' }); }} onOpen={(t, row) => openProjectText(t, row.name + PROJECT_EXT, false, row)} busy={busy} say={say} /> : <SignIn compact />} project={project} chat={chat} msgCount={msgs.length} ai={ai} setAi={setAi} onSend={workspaceMessage} edit={edit} answers={answers} settings={settings} say={say} busy={busy} nav={nav} /></>;
+  return <>{meDrawer}<Workspace me={meButton} revise={revise} sources={bufs.current.filter(f=>/\.(dxf|dwg|ifc|gbxml|xml)$/i.test(f.name)&&!bufs.current.some(g=>/\.pdf$/i.test(g.name)))} canUndo={!!history.current.past.length} canRedo={!!history.current.future.length} partial={raw.errors||[]} onSave={saveProject} user={user} account={user ? <CloudProjects user={user} current={cloudRow} getText={projectText} originals={bufs.current} onSaved={(row) => { setCloudRow(row); remember({ id: row.id, name: row.name, kind: 'Cloud project' }); }} onOpen={(t, row) => openProjectText(t, row.name + PROJECT_EXT, false, row)} busy={busy} say={say} /> : <SignIn compact />} project={project} chat={chat} msgCount={msgs.length} ai={ai} setAi={setAi} onSend={workspaceMessage} edit={edit} answers={answers} settings={settings} say={say} busy={busy} nav={nav} excelInWorker={() => call({ type: 'excel', coordinated: raw, answers, settings, name: project.building.name })} /></>;
 }
 
 function interpretation(c, p) {
@@ -627,7 +627,7 @@ export function Allowance({ a, signedIn }) {
 }
 
 // ---------------- workspace ----------------
-function Workspace({ me, revise,sources,canUndo,canRedo,partial,onSave,user,account, project, chat, msgCount = 0, ai, setAi, onSend, edit, answers, settings, say, busy, nav }) {
+function Workspace({ me, revise,sources,canUndo,canRedo,partial,onSave,user,account, project, chat, msgCount = 0, ai, setAi, onSend, edit, answers, settings, say, busy, nav, excelInWorker }) {
   const p = project;
   const [sel, setSel] = useState({ type: 'building' });
   const [visited,setVisited]=useState(null);
@@ -706,11 +706,14 @@ function Workspace({ me, revise,sources,canUndo,canRedo,partial,onSave,user,acco
 
   async function exportExcel() {
     if(incomplete())return;
-    const ExcelJS = (await import('exceljs/dist/exceljs.min.js')).default;
-    const { buildWorkbook } = await import('../../lib/bm/excel');
-    const g = exportGbxml(p);
-    const wb = buildWorkbook(ExcelJS, p, { transfer: g.notes, answers });
-    const buf = await wb.xlsx.writeBuffer();
+    // written in the worker (the page stays responsive); on the page only if the worker cannot
+    say({ role: 'checker', text: 'Preparing the Excel schedule…' });
+    let buf = excelInWorker ? (await excelInWorker().catch(() => null))?.buf : null;
+    if (!buf) {
+      const ExcelJS = (await import('exceljs/dist/exceljs.min.js')).default;
+      const { buildWorkbook } = await import('../../lib/bm/excel');
+      buf = await buildWorkbook(ExcelJS, p, { transfer: exportGbxml(p).notes, answers }).xlsx.writeBuffer();
+    }
     download('building-envelope-schedule.xlsx', buf, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     say({ role: 'checker', text: `Excel exported: ${plural(p.building.spaces.length, 'room')}, ${plural(p.building.spaces.reduce((s, x) => s + x.surfaces.length, 0), 'room-side surface')}.${out.length ? ` ${plural(out.length, 'open item')} in the "Assumptions register" sheet; assumed cells yellow, missing amber, conflicts red.` : ' Nothing is open.'}` });
   }
