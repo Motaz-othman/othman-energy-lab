@@ -8,6 +8,7 @@ import { coordinate, type Coordinated } from './coordinate';
 import { buildFull, rebuild, type ThermalState } from './thermal/incremental';
 import { essentialQuestions } from './questions';
 import { geometrySession } from './ai/geometry/session';
+import { startInvestigation, runInvestigatorTool, type InvState } from './ai/investigator/tools';
 import { DEFAULT_SETTINGS, type RawImport } from './types';
 
 let ifcApi: any = null, W: any = null;
@@ -30,6 +31,8 @@ const cancelled = new Set<number>();
 let thermal: { key: string; st: ThermalState } | null = null;
 const fingerprint = (c: Coordinated) => { const s = JSON.stringify([c.floors, c.rooms, c.openings, (c as any).conditions, c.maxWallHint, c.findings, c.notes]);
   let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return s.length + ':' + (h >>> 0).toString(36); };
+// the AI investigation in progress: the model calls tools, the tools run here on the device against this state
+let inv: { key: string; st: InvState } | null = null;
 const sizeOf = (f: { buf?: ArrayBuffer; file?: Blob }) => (f.buf ? f.buf.byteLength : f.file?.size || 0);
 
 self.onmessage = async (ev: MessageEvent) => {
@@ -103,6 +106,13 @@ self.onmessage = async (ev: MessageEvent) => {
       // geometric issues, local candidates and their simulated effects; with decisions, the checked proposals
       const geometry = await geometrySession(ev.data.coordinated, ev.data.answers, ev.data.settings || DEFAULT_SETTINGS, ev.data.name, ev.data.decisions);
       (self as any).postMessage({ id, ok: true, geometry });
+    } else if (type === 'investigate') {
+      // op start: build the model and list its issues; op tool: run one tool the agent called (inspect, simulate, propose)
+      if (ev.data.op === 'start') { const st = startInvestigation(ev.data.coordinated, ev.data.answers, ev.data.settings || DEFAULT_SETTINGS, ev.data.name); inv = { key: String(ev.data.key), st };
+        (self as any).postMessage({ id, ok: true, issues: st.issues.size }); }
+      else { if (!inv || inv.key !== String(ev.data.key)) throw new Error('The investigation is no longer current.');
+        const result = runInvestigatorTool(inv.st, String(ev.data.name), ev.data.input);
+        (self as any).postMessage({ id, ok: true, result, proposals: inv.st.proposals }); }
     }
   } catch (e: any) {
     (self as any).postMessage({ id, ok: false, error: e?.message || String(e) });

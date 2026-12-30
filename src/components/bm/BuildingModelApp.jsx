@@ -30,6 +30,7 @@ import { planDecisions, applyPlan } from '../../lib/bm/ai/review';
 import { runVerification, runExtracts, storageCache, reportLine } from '../../lib/bm/ai/verify/orchestrate';
 import { extractSvg } from '../../lib/bm/ai/verify/evidence';
 import { geometryChecks } from '../../lib/bm/ai/verify/checks';
+import { runInvestigation } from '../../lib/bm/ai/investigator/run';
 const loadModelView = () => import('./ModelView.jsx');
 const ModelView = lazy(loadModelView);
 
@@ -236,8 +237,43 @@ export default function BuildingModelApp() {
       if (seq !== runSeq.current || !g) return;
     }
     const cost = usd ? ` · US${usd.toFixed(4)}` : '';
-    if (!g.proposals.length) { if (g.items.length) say({ role: 'checker', text: `Geometry check: ${g.investigated} issues looked at; ${byAi ? 'AI and code found' : 'code found'} no correction the evidence supports. They stay listed in Model check.${cost}` }); return; }
-    say({ role: 'checker', text: `Geometry check: ${g.proposals.length} correction${g.proposals.length > 1 ? 's' : ''} proposed from ${g.investigated} issues${byAi ? ' (chosen by AI among alternatives code generated)' : ''}. Nothing changes until you apply one; Undo restores.${cost}`, geometry: g.proposals, revision: g.revision });
+    // the open-ended investigation is offered whenever issues remain and AI may be used; it starts only on the engineer's click
+    const investigate = g.investigated > 0 && !!(ai.enabled && ai.consent && user?.token) ? { revision: g.revision } : null;
+    if (!g.proposals.length) { if (g.items.length || investigate) say({ role: 'checker', text: `Geometry check: ${plural(g.investigated, 'issue')} looked at; ${byAi ? 'AI and code found' : 'code found'} no correction the evidence supports. They stay listed in Model check.${cost}`, investigate }); return; }
+    say({ role: 'checker', text: `Geometry check: ${g.proposals.length} correction${g.proposals.length > 1 ? 's' : ''} proposed from ${g.investigated} issues${byAi ? ' (chosen by AI among alternatives code generated)' : ''}. Nothing changes until you apply one; Undo restores.${cost}`, geometry: g.proposals, revision: g.revision, investigate });
+  }
+  // AI investigation: the agent reads the drawing around each issue, forms its own interpretation, tests it with the
+  // geometry tools (all run here, in the worker) and proposes only simulated, checked corrections for the engineer to apply
+  async function investigateAi(m) {
+    const inv = m.investigate;
+    setMsgs((l) => l.map((x) => (x.id === m.id ? { ...x, investigate: null } : x)));
+    if (!project || !raw || revisionOf(project) !== inv.revision) { say({ role: 'checker', text: 'The model has changed since; run the geometry check again.' }); return; }
+    const seq = runSeq.current, key = inv.revision + ':' + Date.now(), projectId = String(projectIdOf(raw, cloudRow)).replace(/[^A-Za-z0-9:._-]/g, '').slice(0, 80) || 'local';
+    setBusy('AI investigating the geometry…');
+    try {
+      const st = await call({ type: 'investigate', op: 'start', key, coordinated: raw, answers, settings, name: project.building.name });
+      if (!st.issues) { say({ role: 'checker', text: 'No geometric issue is left to investigate.' }); return; }
+      const post = async (body) => {
+        const res = await fetch('/api/bm-v1/ai/', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + user.token }, body: JSON.stringify(body) });
+        const d = await res.json().catch(() => ({})); return { ...d, ok: res.ok && !!d.ok };
+      };
+      const tool = async (name, input) => { const r = await call({ type: 'investigate', op: 'tool', key, name, input }); return { result: r.result, proposals: r.proposals }; };
+      const run = await runInvestigation({ post, tool, project: projectId, budgetUsd: 1, cancelled: () => seq !== runSeq.current,
+        onStep: (s) => setBusy(`AI investigating the geometry: step ${s.step + 1}${s.calls.length ? ' (' + s.calls.map((c) => c.name).join(', ') + ')' : ''}…`) });
+      loadAi();
+      if (seq !== runSeq.current) return;
+      const pct = (x) => Math.round(x * 100) + '%';
+      const brief = (c) => c.name === 'inspect_region' ? `inspect ${['x0', 'y0', 'x1', 'y1'].map((k) => c.input?.[k]).join(', ')}`
+        : c.name === 'simulate' ? `simulate "${c.input?.label || ''}": ${c.result?.effect || c.result?.why || ''}${c.result?.wallEvidence !== undefined ? ', new lines on drawn walls ' + pct(c.result.wallEvidence) : ''}`
+        : c.name === 'propose' ? `propose: ${c.result?.accepted ? 'accepted' : 'refused, ' + (c.result?.why || '')}` : c.name.replace('_', ' ');
+      const table = run.steps.map((s) => [String(s.step + 1), [s.text, ...s.calls.map(brief)].filter(Boolean).join(' · ').slice(0, 600)]);
+      const geometry = run.proposals.map((p) => ({ issue: p.issue, type: p.type, message: p.message, candidate: p.simulation, label: p.label, summary: `${p.summary}; new lines on drawn walls ${pct(p.support)}`,
+        change: { edits: p.edits }, needsConfirmation: true, by: 'ai', reason: p.reason, confidence: p.confidence }));
+      const end = run.stopped === 'error' ? ` It stopped: ${run.error}` : run.stopped === 'budget' ? ' It stopped at its cost limit.' : run.stopped === 'steps' ? ' It stopped at its step limit.' : '';
+      const found = geometry.length ? `${geometry.length} correction${geometry.length > 1 ? 's' : ''} proposed, each simulated and checked. Nothing changes until you apply one; Undo restores.` : 'no correction the drawing and the simulations support.';
+      say({ role: 'checker', text: `AI investigation: ${plural(run.steps.length, 'step')}, ${found}${end} · US${run.usd.toFixed(4)}`, table, ...(geometry.length ? { geometry, revision: inv.revision } : {}), error: run.stopped === 'error' && !geometry.length });
+    } catch { say({ role: 'checker', text: 'The AI investigation could not run. The model is unchanged.', error: true }); }
+    finally { setBusy(''); }
   }
   async function applyGeometry(m, k) {
     const g = m.geometry[k];
@@ -434,7 +470,7 @@ export default function BuildingModelApp() {
   }} files={files} setFiles={setFiles} note={note} setNote={setNote} onSubmit={submit} ai={ai} setAi={setAi} user={user}
     account={user ? <CloudProjects user={user} onOpen={(t, row) => openProjectText(t, row.name + PROJECT_EXT, false, row)} busy={busy} say={say} /> : <SignIn />} /></>;
   const chat = (
-    <Chat msgs={msgs} busy={busy} rooms={project ? new Map(project.building.spaces.map((x) => [x.id, x])) : new Map()} onApply={applyAi} onUndo={undoAi} onLook={lookAi} onResume={resumeAi} onGeometry={applyGeometry} onGeometryAgain={() => { if (project && raw) void checkGeometry(project, answers, raw, projectIdOf(raw, cloudRow)).catch(() => say({ role: 'checker', text: 'The geometry check could not run. The model is unchanged.' })); }} stopping={stopping} onStop={busy.startsWith('Reading drawing') ? () => { if (stopping) call.stopNow(); else { setStopping(true); call.cancel(); } } : null}>
+    <Chat msgs={msgs} busy={busy} rooms={project ? new Map(project.building.spaces.map((x) => [x.id, x])) : new Map()} onApply={applyAi} onUndo={undoAi} onLook={lookAi} onResume={resumeAi} onGeometry={applyGeometry} onInvestigate={investigateAi} onGeometryAgain={() => { if (project && raw) void checkGeometry(project, answers, raw, projectIdOf(raw, cloudRow)).catch(() => say({ role: 'checker', text: 'The geometry check could not run. The model is unchanged.' })); }} stopping={stopping} onStop={busy.startsWith('Reading drawing') ? () => { if (stopping) call.stopNow(); else { setStopping(true); call.cancel(); } } : null}>
       {phase === 'workspace' && project && <OpenItems questions={questions} edit={edit} setUnits={setUnits} disabled={!!busy} onReview={() => setNav({ t: Date.now(), tab: 'assumptions' })} />}
     </Chat>
   );
@@ -513,7 +549,7 @@ function Upload({ pref,setPref,sample,files, setFiles, note, setNote, onSubmit, 
 }
 
 // ---------------- assistant panel ----------------
-function Chat({ msgs, busy, onStop, stopping, children, rooms, onApply, onUndo, onLook, onResume, onGeometry, onGeometryAgain }) {
+function Chat({ msgs, busy, onStop, stopping, children, rooms, onApply, onUndo, onLook, onResume, onGeometry, onGeometryAgain, onInvestigate }) {
   const end = useRef(null);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs, busy]);
   return (
@@ -528,6 +564,7 @@ function Chat({ msgs, busy, onStop, stopping, children, rooms, onApply, onUndo, 
           {m.errors?.length > 0 && <ul className="bm-errs">{m.errors.map((e, i) => <li key={i}>{e}</li>)}</ul>}
           {m.proposals && <Proposals m={m} rooms={rooms} onApply={onApply} onUndo={onUndo} disabled={!!busy} />}
           {m.geometry && <ul className="bm-geo">{m.geometry.map((g, k) => <li key={k}><span>{g.label}</span> <Tip text={`${g.message} Measured effect: ${g.summary}.${g.by === 'ai' ? ` AI: ${g.reason} (confidence ${Math.round(g.confidence * 100)}%).` : g.by === 'rule' ? ' Code: the only alternative that resolves it without side effects.' : ''}`} /> {m.applied?.[k] ? <em>applied</em> : m.stale ? <em>not current</em> : <button type="button" className="bm-link" disabled={!!busy || !onGeometry} onClick={() => onGeometry(m, k)}>Apply</button>}</li>)}</ul>}
+          {m.investigate && onInvestigate && <p className="bm-prop-done"><button type="button" className="bm-link" disabled={!!busy} onClick={() => onInvestigate(m)}>Let AI investigate</button> <Tip text="The AI reads the drawing around each remaining issue (only the line work, texts and room outlines of that area are sent), forms its own interpretation, tests it with the geometry tools on your device and proposes only corrections it simulated. At most 14 steps and US$1." /></p>}
           {m.geometry && m.stale && onGeometryAgain && m.geometry.some((_, k) => !m.applied?.[k]) && <p className="bm-prop-done"><button type="button" className="bm-link" disabled={!!busy} onClick={onGeometryAgain}>Check geometry again</button></p>}
           {m.rejected > 0 && <p className="bm-prop-done">{m.rejected} suggestion(s) failed the code checks and were dropped.</p>}
           {m.table && <table className="bm-mini"><tbody>{m.table.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody></table>}

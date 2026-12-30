@@ -15,6 +15,7 @@ export interface Deps {
   log?: (o: unknown) => void;                               // content-free trace only
 }
 import { LIMITS } from './limits.js';
+import { investigatorStep } from './investigator/server.js';
 export { LIMITS };
 
 const SYSTEM: Record<Role, string> = {
@@ -46,6 +47,17 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
   if (new TextEncoder().encode(raw).length > LIMITS.verifierBytes) return json({ error: 'Request too large.' }, 413);
   let b: any; try { b = JSON.parse(raw); } catch { return json({ error: 'Invalid request.' }, 400); }
   if (b?.consent !== true) return json({ error: 'Consent required.' }, 400);
+  // the investigation agent: one step per request, tools run in the browser
+  if (b.role === 'investigator') {
+    const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+    const uid = token ? await d.verifyToken(token).catch(() => null) : null;
+    if (!uid) return json({ error: 'Sign in to use the AI investigation.' }, 401);
+    if (!idOk(b.project) || !idOk(b.requestId)) return json({ error: 'Invalid request.' }, 400);
+    const r = await investigatorStep({ user: { id: 'u:' + uid, tier: 'registered' }, project: 'u:' + b.project, requestId: b.requestId, step: b.step, model: MODELS.architect, messages: b.messages }, d.adapter('architect'), d.ledger);
+    d.log?.({ bm_ai: { role: 'investigator', ok: r.ok, error: r.error, step: b.step, usd: +r.usd.toFixed(6), in: r.usage?.input, out: r.usage?.output, cr: r.usage?.cacheRead } });
+    if (!r.ok) return json({ error: r.error === 'ai-switched-off' ? 'AI is switched off at the moment.' : 'AI investigation step failed. Nothing was changed.', code: r.error }, r.error === 'sign-in-required' ? 401 : 429);
+    return json({ ok: true, content: r.content, stop: r.stop, usd: r.usd, model: MODELS.architect });
+  }
   const role: Role = b.role === 'architect' ? 'architect' : b.role === 'verifier' ? 'verifier' : 'assistant';
   const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
   const uid = token ? await d.verifyToken(token).catch(() => null) : null;

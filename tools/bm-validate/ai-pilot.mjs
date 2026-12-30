@@ -6,13 +6,16 @@
 // loads an openly licensed drawing, ticks AI consent, lets the app run its AI verification and geometry check, and
 // records every AI call the page makes (role, skill, cost, decisions), stopping the page once the pilot budget is used.
 // Analytics are blocked. Usage:
-//   node tools/bm-validate/ai-pilot.mjs <preview-url> <drawing.dxf|ifc> <profile-dir> <out.json> [budgetUsd=10]
+//   node tools/bm-validate/ai-pilot.mjs <preview-url> <drawing.dxf|ifc> <profile-dir> <out.json> [budgetUsd=10] [--investigate]
+// --investigate: afterwards click "Let AI investigate" and keep the agent's full conversation in the summary (use only
+// with openly licensed development drawings: the conversation holds drawing extracts)
 import fs from 'node:fs';
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright-core';
 let closed = false;
 
-const [url, drawing, profile, out, budgetArg] = process.argv.slice(2);
+const args = process.argv.slice(2).filter((a) => a !== '--investigate'), investigate = process.argv.includes('--investigate');
+const [url, drawing, profile, out, budgetArg] = args;
 if (!url || !drawing || !profile || !out) { console.error('usage: ai-pilot.mjs <preview-url> <drawing> <profile-dir> <out.json> [budgetUsd]'); process.exit(2); }
 const budget = Number(budgetArg || 10);
 const base = url.replace(/\/$/, '');
@@ -25,7 +28,7 @@ const ctx = browser.contexts()[0];
 browser.on('disconnected', () => { closed = true; });
 await ctx.route(/google-analytics|googletagmanager|doubleclick|\/_vercel\/(insights|speed-insights)/, (r) => r.abort());
 const pg = ctx.pages().find((t) => t.url().startsWith(base)) || ctx.pages()[0] || await ctx.newPage();
-const calls = []; let spent = 0, stopped = false;
+const calls = []; let spent = 0, stopped = false, conversation = null;
 ctx.on('response', async (res) => {
   const q = res.request();
   if (!/\/api\/bm-v1\/ai\/?$/.test(new URL(res.url()).pathname) || q.method() !== 'POST') return;
@@ -33,9 +36,11 @@ ctx.on('response', async (res) => {
   try { sent = JSON.parse(q.postData() || '{}'); } catch {}
   try { body = await res.json(); } catch {}
   const usd = Number(body.usd) || 0; spent += usd;
+  if (sent.role === 'investigator' && investigate) conversation = [...(sent.messages || []), { role: 'assistant', content: body.content || body.error }];
   // content-free record: no room names, texts or images
   calls.push({ at: new Date().toISOString(), status: res.status(), role: sent.role, skill: sent.skill ?? null, level: sent.level ?? null, items: Array.isArray(sent.items) ? sent.items.length : 0,
     images: Array.isArray(sent.images) ? sent.images.length : 0, decisions: Array.isArray(body.decisions) ? body.decisions.length : 0, usd, model: body.model, error: body.code || (body.error ? 'error' : undefined), trace: body.trace });
+  if (sent.role === 'investigator') calls.at(-1).step = sent.step;
   console.log(`AI call ${calls.length}: ${sent.role}/${sent.skill ?? '-'} level ${sent.level ?? '-'} items ${calls.at(-1).items} → ${res.status()} decisions ${calls.at(-1).decisions} US$${usd.toFixed(4)} (total ${spent.toFixed(4)})`);
   if (spent >= budget && !stopped) { stopped = true; console.log(`Pilot budget US$${budget} reached: closing the page.`); for (const t of ctx.pages()) await t.close().catch(() => {}); }
 });
@@ -73,7 +78,14 @@ console.log('Model built; waiting for the AI verification and geometry check…'
 // 3. wait until the page has been quiet (no AI call) for 90 s, or 20 minutes in all
 const t1 = Date.now(); let last = Date.now(), n = 0;
 while (!stopped && Date.now() - t1 < 20 * 60000) { if (calls.length !== n) { n = calls.length; last = Date.now(); } if (Date.now() - last > 90000) break; await new Promise((r) => setTimeout(r, 2000)); }
-const chat = stopped ? [] : await app.evaluate(() => [...document.querySelectorAll('.bm-msg, .bm-chat li')].map((e) => e.textContent.trim()).filter((t) => /AI|US\$|Geometry check|verified|decided|applied/i.test(t)).slice(-20)).catch(() => []);
-fs.writeFileSync(out, JSON.stringify({ preview: base, drawing: drawing.split(/[\\/]/).pop(), budget, spent, calls, chat }, null, 1));
+// 4. optionally the open-ended investigation, started as the engineer would, by its button
+if (investigate && !stopped) {
+  const btn = app.getByRole('button', { name: 'Let AI investigate' }).first();
+  if (await btn.count()) { console.log('Starting the AI investigation…'); await btn.click();
+    const t2 = Date.now(); while (!stopped && Date.now() - t2 < 15 * 60000) { const done = await app.evaluate(() => /AI investigation:|investigation could not run/.test(document.body.innerText)).catch(() => false); if (done) break; await new Promise((r) => setTimeout(r, 3000)); } }
+  else console.log('No geometry issue offered for investigation.');
+}
+const chat = stopped ? [] : await app.evaluate(() => [...document.querySelectorAll('.bm-msg, .bm-chat li')].map((e) => e.textContent.trim()).filter((t) => /AI|US\$|Geometry check|verified|decided|applied|investigat/i.test(t)).slice(-20)).catch(() => []);
+fs.writeFileSync(out, JSON.stringify({ preview: base, drawing: drawing.split(/[\\/]/).pop(), budget, spent, calls, chat, conversation }, null, 1));
 console.log(`Done: ${calls.length} AI calls, US$${spent.toFixed(4)}. Summary in ${out}`);
 await browser.close().catch(() => {}); proc.kill();
