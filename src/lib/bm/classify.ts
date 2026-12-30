@@ -85,7 +85,12 @@ const NUM0 = /^(?:[A-Z]{0,3}[-.]?)?\d{1,4}(?:[-.]\d{1,3})?[A-Z]?$/i;
 // A room number: the usual forms (101, A-101, 1.04, G02A), or a short code of letters and digits with up to three
 // separators and no more letters than digits (2D05, 1AC1, 02.1.3, B1-04). Sizes such as 600x600 are not numbers.
 export function isRoomNo(s: string): boolean {
-  const t = s.trim(); if (NUM0.test(t)) return true;
+  const t = s.trim(); if (baseRoomNo(t)) return true;
+  // a suffix variant of a room number (2AC1-A, 101-B, L1.02-1): sub-spaces numbered after their room
+  const m = /^(.+?)[-.]([A-Z0-9]{1,2})$/i.exec(t); return !!m && t.length <= 11 && baseRoomNo(m[1]);
+}
+function baseRoomNo(t: string): boolean {
+  if (NUM0.test(t)) return true;
   if (t.length < 2 || t.length > 9 || /\d\s*[x×]\s*\d/i.test(t) || !/^[A-Z0-9]+(?:[-.][A-Z0-9]+){0,3}$/i.test(t)) return false;
   const d = (t.match(/\d/g) || []).length, l = (t.match(/[A-Z]/gi) || []).length; return d >= 1 && l <= d;
 }

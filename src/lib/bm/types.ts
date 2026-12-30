@@ -232,6 +232,7 @@ export interface ArchFloor {
   bodies: ArchBody[]; openings: ArchOpening[]; rooms: ArchRoom[];
   outside: RoomLabel[];   // names that are in no enclosed region (outdoor areas or open boundaries)
   tags?: RoomLabel[];     // room-number tags (one per room in a tagged drawing): used to check that every tagged room is enclosed on its own
+  profile?: import('./topo/profile').DraftingProfile;   // how this drawing is drafted (no geometry): evidence, AI context, cache key
 }
 
 // floor coverage (independent footprint): where the floor area enclosed by the walls went

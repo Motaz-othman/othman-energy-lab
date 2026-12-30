@@ -19,6 +19,7 @@ import { parseLabel, classifySpace, isRoomNo } from '../classify';
 import { followLeaders, movedPositions, settleMoves } from './leaders';
 import { partitionByCuts } from './partition';
 import { solveRooms, type Separator, type Label as TLabel } from '../topo/solve';
+import { draftingProfile } from '../topo/profile';
 
 export interface PSeg { a: P2; b: P2; ref: string; layer: string; poly?: number }
 export interface PPoly { pts: P2[]; closed: boolean; layer: string; ref: string }
@@ -921,6 +922,7 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
   if (!rooms.length) findings.push({ severity: 'error', code: 'no-rooms', message: `${file}: walls were found but they enclose no rooms.`, source: src('-') });
 
   const arch: ArchFloor = { floorKey, file, units: o.units, layers, thicknesses: modes, bodies, openings, rooms, outside, tags };
+  arch.profile = draftingProfile(P, arch);
   return { rooms: rawRooms, openings: rawOpenings, arch, findings, maxWall: tMax };
 
   // a room number written as its own text next to the name (GF038 under ATRIUM LOBBY) is one label with it
