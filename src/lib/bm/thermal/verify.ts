@@ -7,7 +7,11 @@
 //   walls         a space's wall surfaces add up, along the plan, to its perimeter
 //   openings      the openings of a surface fit in it and net = gross - openings
 //   resolved      no surface left 'unresolved'
-import type { Project, Space, Surface } from '../types';
+//   volume        the surfaces of a space close a watertight shell whose volume (divergence theorem) is its shell volume
+//   orientation   a wall's normal points out of its space, and true azimuth = plan azimuth + one north offset for all walls
+//   exterior      no other space lies within a partition thickness behind an exterior wall
+//   registration  a slab and its twin lie at one level, between spaces of different storeys, over the same plan area
+import type { Project, Space, Surface, P2, P3 } from '../types';
 import { DEFAULT_SETTINGS } from '../types';
 import * as G from '../geom';
 
@@ -17,12 +21,17 @@ export interface ThermalReport { checks: Check[]; ok: boolean; summary: string }
 const AREA_TOL = 0.005, ABS_TOL = 0.02;   // 0.5 % or 0.02 m2
 const close = (a: number, b: number) => Math.abs(a - b) <= Math.max(ABS_TOL, AREA_TOL * Math.max(Math.abs(a), Math.abs(b)));
 const projArea = (s: Surface) => { const v = s.vertices; let a = 0; for (let i = 0; i < v.length; i++) { const p = v[i], q = v[(i + 1) % v.length]; a += p[0] * q[1] - q[0] * p[1]; } return Math.abs(a) / 2; };
+// area vector of a planar polygon (Newell): its direction is the normal of the vertex order, its length the area
+const newell = (v: P3[]): P3 => { let x = 0, y = 0, z = 0; for (let i = 0; i < v.length; i++) { const p = v[i], q = v[(i + 1) % v.length]; x += (p[1] - q[1]) * (p[2] + q[2]); y += (p[2] - q[2]) * (p[0] + q[0]); z += (p[0] - q[0]) * (p[1] + q[1]); } return [x / 2, y / 2, z / 2]; };
+const topAt = (s: Space, q: P2) => G.topZ(s.top, q);
 const planLen = (s: Surface) => { let L = 0; const v = s.vertices; for (let i = 0; i < v.length; i++) { const p = v[i], q = v[(i + 1) % v.length]; if (Math.abs(p[2] - q[2]) < 1e-6) L = Math.max(L, Math.hypot(q[0] - p[0], q[1] - p[1])); } return L; };
 
 export function verifyThermal(p: Project, maxWall = DEFAULT_SETTINGS.maxWall, angleTol = DEFAULT_SETTINGS.angleTolDeg): ThermalReport {   // the builder's matching tolerances
   const sp = p.building.spaces, byId = new Map(sp.map((s) => [s.id, s] as const));
   const mk = (name: string): Check => ({ name, examined: 0, violations: [] });
   const closure = mk('closure'), recip = mk('reciprocity'), floor = mk('floor'), top = mk('top'), walls = mk('walls'), open = mk('openings'), res = mk('resolved');
+  const vol = mk('volume'), orient = mk('orientation'), ext = mk('exterior'), reg = mk('registration');
+  let north: number | null = null;
 
   // closure: valid rings, no overlaps within a floor (bounding-box pairs only)
   const byFloor = new Map<string, Space[]>(); for (const s of sp) (byFloor.get(s.floorId) || byFloor.set(s.floorId, []).get(s.floorId)!).push(s);
@@ -80,7 +89,44 @@ export function verifyThermal(p: Project, maxWall = DEFAULT_SETTINGS.maxWall, an
     const bad = lens.find((wl) => Math.abs(wl - s.perimeter) > Math.max(0.05, 0.005 * s.perimeter));
     if (bad != null) walls.violations.push({ spaceId: s.id, what: `walls along the plan ${bad.toFixed(2)} m vs perimeter ${s.perimeter.toFixed(2)} m (${band.size} height bands)`, value: bad - s.perimeter });
   }
-  const checks = [closure, recip, floor, top, walls, open, res];
+  // volume, orientation, exterior, registration
+  const floorSpaces = new Map<string, { s: Space; box: number[] }[]>();
+  for (const s of sp) { const xs = s.rings[0].map((q) => q[0]), ys = s.rings[0].map((q) => q[1]); (floorSpaces.get(s.floorId) || floorSpaces.set(s.floorId, []).get(s.floorId)!).push({ s, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }); }
+  const inside = (s: Space, q: P2) => G.pointInRing(q, s.rings[0]) && !s.rings.slice(1).some((h) => G.pointInRing(q, h));
+  for (const s of sp) {
+    vol.examined++;
+    let V = 0; for (const f of s.surfaces) { const n = newell(f.vertices); V += (f.vertices[0][0] * n[0] + f.vertices[0][1] * n[1] + f.vertices[0][2] * n[2]) / 3; }
+    if (!close(V, s.shellVolume)) vol.violations.push({ spaceId: s.id, what: `shell volume from surfaces ${V.toFixed(2)} vs ${s.shellVolume.toFixed(2)} m³`, value: V - s.shellVolume });
+    for (const f of s.surfaces) {
+      if (f.kind !== 'wall' || f.grossArea < 0.05) continue;
+      const n = newell(f.vertices), L = Math.hypot(n[0], n[1]); if (L < 1e-9) continue;
+      const u: P2 = [n[0] / L, n[1] / L], c = f.vertices.reduce((q, v) => [q[0] + v[0] / f.vertices.length, q[1] + v[1] / f.vertices.length] as P2, [0, 0] as P2);
+      orient.examined++;
+      const az = (Math.atan2(u[0], u[1]) * 180) / Math.PI, off = ((((f.azimuth - az) % 360) + 540) % 360) - 180;
+      if (north === null) north = off;
+      const dn = Math.abs(((((off - north) % 360) + 540) % 360) - 180);
+      if (dn > angleTol) orient.violations.push({ spaceId: s.id, surfaceId: f.id, what: 'azimuth does not match the wall normal', value: dn });
+      else if (!inside(s, [c[0] - u[0] * 0.02, c[1] - u[1] * 0.02]) && inside(s, [c[0] + u[0] * 0.02, c[1] + u[1] * 0.02])) orient.violations.push({ spaceId: s.id, surfaceId: f.id, what: 'normal points into the space' });
+      if (f.boundary !== 'exterior' || s.category === 'outdoor') continue;
+      ext.examined++;
+      // a point just behind the wall, at the wall's mid-height: the space behind must span that height (a wall above a
+      // lower neighbour's top is exterior)
+      const q: P2 = [c[0] + u[0] * (maxWall - 0.02), c[1] + u[1] * (maxWall - 0.02)], zc = f.vertices.reduce((t, v) => t + v[2], 0) / f.vertices.length;
+      // an outdoor space (balcony, terrace) behind it is outdoor air
+      const o = (floorSpaces.get(s.floorId) || []).find((x) => x.s !== s && x.s.category !== 'outdoor' && zc > x.s.z0 + 0.01 && zc < topAt(x.s, q) - 0.01 && q[0] >= x.box[0] && q[0] <= x.box[2] && q[1] >= x.box[1] && q[1] <= x.box[3] && inside(x.s, q));
+      if (o) ext.violations.push({ spaceId: s.id, surfaceId: f.id, what: 'exterior wall with space ' + o.s.id + ' behind it' });
+    }
+    for (const f of s.surfaces) {
+      if (f.kind === 'wall' || f.boundary !== 'interior' || !f.adjacentSpaceId) continue;
+      const o = byId.get(f.adjacentSpaceId), t = o?.surfaces.find((g) => g.physicalId === f.physicalId && g.adjacentSpaceId === s.id); if (!o || !t) continue;
+      reg.examined++;
+      const z = (x: Surface) => x.vertices.reduce((a, v) => a + v[2], 0) / x.vertices.length;
+      if (o.floorId === s.floorId) reg.violations.push({ spaceId: s.id, surfaceId: f.id, what: 'slab between spaces of one storey' });
+      else if (f.tilt % 180 === 0 && t.tilt % 180 === 0 && Math.abs(z(f) - z(t)) > 0.01) reg.violations.push({ spaceId: s.id, surfaceId: f.id, what: 'slab twins at different levels', value: z(f) - z(t) });
+      else if (!close(projArea(f), projArea(t))) reg.violations.push({ spaceId: s.id, surfaceId: f.id, what: 'slab twins over different plan areas', value: projArea(f) - projArea(t) });
+    }
+  }
+  const checks = [closure, recip, floor, top, walls, open, res, vol, orient, ext, reg];
   const ok = checks.every((c) => !c.violations.length);
   return { checks, ok, summary: checks.map((c) => `${c.name} ${c.examined - new Set(c.violations.map((v) => v.surfaceId || v.spaceId)).size}/${c.examined}`).join(' | ') };
 }
