@@ -103,3 +103,33 @@ export function parseLabel(texts: string[]): { number?: string; name?: string } 
   }
   return { number: nums[0], name: names.join(' ').replace(/\s+/g, ' ').trim() || undefined };
 }
+
+// Functional subtypes (brief section 11): a finer reading within a broad category, only where the label supports it.
+// A subtype carries its name and the matched words as evidence; it sets no engineering value by itself (design values
+// per subtype come from an authorised standard chosen by the engineer, with its edition).
+export interface Subtype { id: string; category: string; label: string; words: string[] }
+export const SUBTYPES: Subtype[] = [
+  { id: 'operating-theatre', category: 'healthcare', label: 'Operating theatre', words: ['operating theatre', 'operating theater', 'operating room', 'theatre', 'theater', 'or suite', 'surgery'] },
+  { id: 'consultation', category: 'healthcare', label: 'Consultation / examination', words: ['consultation', 'consulting', 'consult', 'exam room', 'examination', 'treatment room'] },
+  { id: 'sterile-processing', category: 'healthcare', label: 'Sterile processing', words: ['sterile processing', 'sterile services', 'cssd', 'decontamination', 'decon', 'sterilisation', 'sterilization'] },
+  { id: 'patient-room', category: 'healthcare', label: 'Patient room / ward', words: ['patient room', 'ward', 'bedroom patient', 'inpatient', 'isolation room'] },
+  { id: 'intensive-care', category: 'healthcare', label: 'Intensive care', words: ['icu', 'intensive care', 'critical care', 'hdu'] },
+  { id: 'imaging', category: 'healthcare', label: 'Imaging', words: ['x ray', 'xray', 'mri', 'ct scan', 'ct room', 'imaging', 'radiology', 'ultrasound'] },
+  { id: 'open-plan-office', category: 'office', label: 'Open-plan office', words: ['open plan', 'open office', 'workspace', 'work area'] },
+  { id: 'cellular-office', category: 'office', label: 'Cellular office', words: ['private office', 'cellular office', 'manager', 'director'] },
+  { id: 'commercial-kitchen', category: 'kitchen', label: 'Commercial kitchen', words: ['commercial kitchen', 'main kitchen', 'production kitchen', 'cook', 'scullery', 'servery'] },
+  { id: 'pantry', category: 'kitchen', label: 'Pantry / tea point', words: ['pantry', 'tea point', 'kitchenette', 'tea room', 'brew'] },
+];
+export function subtypeOf(name: string, category: string): { id: string; label: string; evidence: string } | undefined {
+  const n = norm(name);
+  for (const s of SUBTYPES) if (s.category === category) { const w = s.words.find((x) => has(n, x)); if (w) return { id: s.id, label: s.label, evidence: w }; }
+  return undefined;
+}
+// a label naming several uses ("Office / Store", "WC & Shower"): its parts read as different categories. One room with a
+// long name, or two rooms drawn as one: the label alone cannot tell, so it is checked as a possible merged space.
+export function multiFunction(name: string): string[] | null {
+  const parts = name.split(/\s*(?:\/|&|\+|\band\b|,)\s*/i).map((x) => x.trim()).filter((x) => x.length >= 2);
+  if (parts.length < 2) return null;
+  const cats = parts.map((x) => classifySpace(x).cat.id).filter((id) => id !== UNCLASSIFIED.id);
+  return new Set(cats).size >= 2 ? [...new Set(cats)] : null;
+}

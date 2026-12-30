@@ -44,9 +44,9 @@ export function geometryIssues(p: Project): GeometryIssue[] {
   }
   // several room names in one enclosed zone: the zone may be several rooms (merged) or one room with a long name
   for (const fd of p.findings) {
-    if (fd.code !== 'merged-rooms' || fd.resolved) continue;
+    if ((fd.code !== 'merged-rooms' && fd.code !== 'multi-function-label') || fd.resolved) continue;
     for (const id of fd.spaceIds || []) { const s = byId.get(id); if (!s) continue;
-      out.push(mk('merged-space', key(s), { floorId: s.floorId, spaceIds: [id], findingCodes: ['merged-rooms'], message: fd.message })); }
+      out.push(mk('merged-space', key(s), { floorId: s.floorId, spaceIds: [id], findingCodes: [fd.code], message: fd.message })); }
   }
   // inferred divisions: the room was divided where no wall is drawn
   for (const s of p.building.spaces) {

@@ -5,7 +5,7 @@
 import type { P2, P3, Project, RawFloor, RawRoom, Space, Surface, Floor, Finding, Settings, Top, Boundary, Conditioning, Assumption, Opening } from './types';
 import { DEFAULT_SETTINGS, isConditioned, OPENING_LABEL, PROVISIONAL_FTF, FALLBACK, derive, type Status } from './types';
 import * as G from './geom';
-import { classifySpace, categoryById, CATEGORIES } from './classify';
+import { classifySpace, categoryById, CATEGORIES, subtypeOf, multiFunction } from './classify';
 import { translateFloor, type Coordinated } from './coordinate';
 import { applyEdits, roomKey, type Edit } from './arch/edit';
 import { floorCoverage } from './arch/footprint';
@@ -232,6 +232,10 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
         st: { name: ov.name ? 'confirmed' : r.name?.trim() ? 'extracted' : ai.name ? 'ai-inferred' : 'missing', category: stCat, conditioning: stCond, clearHeight: stClear, top: stTop },
         rawName: r.name || '', review: review.length ? review : undefined, clearBasis: basis,
       };
+      { const st = category !== 'other' ? subtypeOf(sp.name, category) : undefined; if (st) sp.subtype = st; }
+      // a label naming several uses: one room with a long name, or rooms drawn as one (checked as a possible merged space)
+      { const mf = r.name && !ov.name ? multiFunction(r.name) : null;
+        if (mf) sp.findings.push(F({ severity: 'info', code: 'multi-function-label', message: `Room ${sp.number || sp.name}: the label "${r.name.trim()}" names several uses (${mf.join(', ')}). Check whether it is one room or several drawn as one.`, spaceIds: [id], source: r.ref }).id); }
       if (!(minHeight > 0) || !(area > 0)) sp.findings.push(F({ severity: 'error', code: 'invalid-enclosure', message: `Room ${sp.number || r.ref.entity} needs positive area and enclosure height.`, spaceIds: [id] }).id);
       if (stClear === 'conflict') sp.findings.push(F({ severity: 'warning', code: 'height-conflict', message: `Room ${sp.number || r.ref.entity}: clear height ${clear.toFixed(2)} m is inconsistent with the available enclosure ${limit.toFixed(2)} m.`, spaceIds: [id] }).id);
       if (enclosedBy[i] >= 0) sp.findings.push(F({ severity: 'info', code: 'enclosed', message: `Space ${r.ref.entity} lies inside another room boundary; it was cut out of that room's area.`, source: r.ref, resolved: 'auto' }).id);

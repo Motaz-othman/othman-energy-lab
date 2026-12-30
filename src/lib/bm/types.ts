@@ -91,6 +91,7 @@ export interface Space {
   number: string;
   name: string;
   category: string;     // category id (classify.ts)
+  subtype?: { id: string; label: string; evidence: string };   // functional subtype read from the label (no values set by it)
   conditioning: Conditioning;
   floorId: string;
   rings: P2[][];        // ring 0 outer (CCW), others holes (CW)
