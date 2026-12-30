@@ -81,14 +81,22 @@ export function classifySpace(name: string): Classified {
 export const classifyName = (name: string): Category => classifySpace(name).cat;
 
 // "101", "G-01", "1.05", "B12A", "R101": room numbers; everything else in the label is the name
-const NUM = /^(?:[A-Z]{0,3}[-.]?)?\d{1,4}(?:[-.]\d{1,3})?[A-Z]?$/i;
+const NUM0 = /^(?:[A-Z]{0,3}[-.]?)?\d{1,4}(?:[-.]\d{1,3})?[A-Z]?$/i;
+// A room number: the usual forms (101, A-101, 1.04, G02A), or a short code of letters and digits with up to three
+// separators and no more letters than digits (2D05, 1AC1, 02.1.3, B1-04). Sizes such as 600x600 are not numbers.
+export function isRoomNo(s: string): boolean {
+  const t = s.trim(); if (NUM0.test(t)) return true;
+  if (t.length < 2 || t.length > 9 || /\d\s*[x×]\s*\d/i.test(t) || !/^[A-Z0-9]+(?:[-.][A-Z0-9]+){0,3}$/i.test(t)) return false;
+  const d = (t.match(/\d/g) || []).length, l = (t.match(/[A-Z]/gi) || []).length; return d >= 1 && l <= d;
+}
+const NUM = { test: isRoomNo };
 export function parseLabel(texts: string[]): { number?: string; name?: string } {
   const parts = texts.flatMap((t) => t.split(/\r?\n|\\P/)).map((t) => t.replace(/\{\\[^;]*;|\}|\\[A-Za-z][^;]*;/g, '').trim()).filter(Boolean);
   const nums: string[] = [], names: string[] = [];
   for (const p of parts) {
     if (/^\d+(\.\d+)?\s*(m2|m²|sqm|sq\.?\s*m)$/i.test(p)) continue;               // area tags are not names
     if (/^[+-]?\d+(\.\d+)?$/.test(p) && p.includes('.') && !NUM.test(p)) continue;
-    const m = p.match(/^([A-Z]{0,2}[-.]?\d{1,4}(?:[-.]\d{1,3})?[A-Z]?)\s+(.+)$/i);
+    const m0 = p.match(/^(\S{1,9})\s+(.+)$/), m = m0 && isRoomNo(m0[1]) ? m0 : null;
     if (NUM.test(p)) nums.push(p);
     else if (m && /\d/.test(m[1]) && !/\d\s*(m2|m²)$/i.test(p)) { nums.push(m[1]); names.push(m[2]); }
     else names.push(p);

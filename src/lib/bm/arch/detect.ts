@@ -15,7 +15,7 @@
 //    or enclosed blocks (cut out). Names and size tags: texts inside each room.
 import type { P2, ArchFloor, ArchLayer, ArchBody, ArchOpening, ArchRoom, LayerRole, RawRoom, RawOpening, RoomLabel, RawImport } from '../types';
 import * as G from '../geom';
-import { parseLabel, classifySpace } from '../classify';
+import { parseLabel, classifySpace, isRoomNo } from '../classify';
 import { followLeaders, movedPositions, settleMoves } from './leaders';
 import { partitionByCuts } from './partition';
 
@@ -881,7 +881,7 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
   function blockDist(t: PText, p: P2) { const k = t.text.trim().split(/\r?\n/).length, h = t.h > 0 ? t.h : 0.25, y0 = t.at[1] - (k - 1) * 1.5 * h;
     return Math.hypot(t.at[0] - p[0], p[1] > t.at[1] ? p[1] - t.at[1] : p[1] < y0 ? y0 - p[1] : 0); }
   function pairTags(named: PText[], tagsIn: RoomLabel[]): RoomLabel[] {
-    const NUMLINE = /^(?:[A-Z]{0,3}[-.]?)?\d{1,4}(?:[-.]\d{1,3})?[A-Z]?$/i;
+    const NUMLINE = { test: isRoomNo };
     const names = named.filter((t) => !NUMLINE.test(t.text.trim())).map((t) => ({ ...t, text: t.text.trim() }));
     const nums = tagsIn.filter((t) => !names.some((n) => n.text.split(/\r?\n/)[0].trim() === t.text));
     const taken = new Set<number>(), lone: RoomLabel[] = [];
@@ -897,7 +897,7 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
   // room-number tags: a text on the name layers that is a room number, or a label whose first line is one; the same number
   // written twice close together (tag and plain text) counts once
   function roomTags(): RoomLabel[] {
-    const NUMLINE = /^(?:[A-Z]{0,3}[-.]?)?\d{1,4}(?:[-.]\d{1,3})?[A-Z]?$/i;
+    const NUMLINE = { test: isRoomNo };
     const out: RoomLabel[] = [];
     const seen = new Map<string, P2[]>();
     for (const t of P.texts) {
