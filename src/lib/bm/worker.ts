@@ -68,13 +68,13 @@ self.onmessage = async (ev: MessageEvent) => {
           checkMemory(src.name,sizeOf(src),(performance as any).memory);
           const f = { name: src.name, buf: src.buf || (await src.file!.arrayBuffer()) };
           t1 = performance.now();
-          if (ext === 'dxf') { parts.push(readDxf(new Uint8Array(f.buf), f.name, f.name, { wallPref: ev.data.pref, arcTol: DEFAULT_SETTINGS.arcTol, bytes: f.buf.byteLength, scale: ev.data.scales?.[f.name] })); }
+          if (ext === 'dxf') { parts.push(readDxf(new Uint8Array(f.buf), f.name, f.name, { wallPref: ev.data.pref, arcTol: DEFAULT_SETTINGS.arcTol, bytes: f.buf.byteLength, scale: ev.data.scales?.[f.name], engine: ev.data.engine === 'v2' ? 'v2' : 'v1' })); }
           else if (ext === 'dwg') {
             const v = dwgVersion(f.buf);
             if (!v?.accepted) throw new Error(dwgRejection(f.name, v));
             if (f.buf.byteLength > DWG_LIMIT_BYTES) throw new Error(`${f.name}: the DWG is ${(f.buf.byteLength / 1e6).toFixed(0)} MB; DWG files are converted in the browser up to ${DWG_LIMIT_BYTES / 1e6} MB (conversion needs about 85 times the file size in memory). Save the plan as DXF from your CAD program; DXF is read up to ${FILE_LIMIT_BYTES / 1e6} MB.`);
             const d = await dwgToDxf(f.buf, f.name);
-            const r = readDxf(d.bytes, f.name, f.name, { wallPref: ev.data.pref, arcTol: DEFAULT_SETTINGS.arcTol, bytes: f.buf.byteLength, scale: ev.data.scales?.[f.name] });
+            const r = readDxf(d.bytes, f.name, f.name, { wallPref: ev.data.pref, arcTol: DEFAULT_SETTINGS.arcTol, bytes: f.buf.byteLength, scale: ev.data.scales?.[f.name], engine: ev.data.engine === 'v2' ? 'v2' : 'v1' });
             r.findings.push({ severity: 'info', code: 'dwg-converted', message: `${f.name}: DWG (${v.label}) converted to DXF in the browser with LibreDWG${d.skipped ? '; some objects it does not support were skipped' : ''}. Check the extracted drawing against the original.`, source: { file: f.name, entity: 'DWG' } } as any);
             parts.push(r);
           }

@@ -14,6 +14,7 @@ import { selectSkill, SKILLS, type SkillId } from './verify/skills';
 import { geometryRow } from './verify/evidence';
 import { CONDITIONING_LABEL, type Conditioning } from '../types';
 import { calibrated, type Calibration } from './calibrate';
+import { roomPlan } from './verify/plan';
 
 export type ItemKind = 'classify' | 'confirm' | 'untagged' | 'suspect';
 export interface Neighbour { ref: string; number: string; name: string; category: string; shared: number; via: 'door' | 'passage' | 'window' | 'wall' }
@@ -128,7 +129,9 @@ export interface Plan { auto: { room: string; change: { name?: string; category?
 // geometry and always wait for the engineer; unsure decisions become questions; "needs a view" items are listed
 // with a calibration, the rule compares the calibrated probability of being right (threshold 0.7: without history this is
 // about the stated 0.79, and it moves with the skill's confirmed record); without one, the stated confidence (0.75)
-export function planDecisions(ds: Decision[], rv: Review, sp: Map<string, Space>, threshold?: number, cal?: Calibration): Plan {
+// blocked: rooms whose extent is still in question (an open geometric issue): their function depends on it (brief 12:
+// extent before function), so a decision on them is never applied automatically; it is asked
+export function planDecisions(ds: Decision[], rv: Review, sp: Map<string, Space>, threshold?: number, cal?: Calibration, blocked?: Set<string>): Plan {
   const plan: Plan = { auto: [], merges: [], ask: [], views: [], conflicts: [] };
   const seen = new Set<string>();
   for (const d of ds) {
@@ -157,7 +160,7 @@ export function planDecisions(ds: Decision[], rv: Review, sp: Map<string, Space>
     }
     if (!Object.keys(change).length) continue;
     const p = cal ? calibrated(cal, it.skill, d.confidence) : d.confidence;
-    if (p >= (threshold ?? (cal ? 0.7 : 0.75))) plan.auto.push({ room: it.room, change, reason: d.reason, confidence: d.confidence, skill: it.skill, ...(cal ? { calibrated: +p.toFixed(3) } : {}) });
+    if (p >= (threshold ?? (cal ? 0.7 : 0.75)) && !blocked?.has(it.room)) plan.auto.push({ room: it.room, change, reason: d.reason, confidence: d.confidence, skill: it.skill, ...(cal ? { calibrated: +p.toFixed(3) } : {}) });
     else plan.ask.push({ room: it.room, decision: { ...d, name: change.name ?? (d.option === 'name' ? undefined : d.name), category: change.category, conditioning: change.conditioning } });
   }
   return plan;
@@ -183,3 +186,12 @@ export function applyPlan(answers: Answers, plan: Plan, approvedMerges: Set<numb
 
 export const CATEGORY_CODES = ALL_CATEGORIES.map((c) => c.id);
 export const CONDITIONING_CODES = Object.keys(CONDITIONING_LABEL);
+
+// rooms whose function waits for their extent: the engineering plan of each room (verify/plan.ts) with its open
+// geometric issues includes a topology or missing-space skill, on which classification depends
+export function extentBlocked(p: Project, issues: { spaceIds: string[]; type: string }[]): Set<string> {
+  const out = new Set<string>();
+  for (const s of p.building.spaces) { const own = issues.filter((i) => i.spaceIds.includes(s.id)); if (!own.length) continue;
+    const r = roomPlan(s, [], own as any); if (r.plan.some((k) => k === 'topology' || k === 'missing-space' || k === 'functional-separation')) out.add(s.id); }
+  return out;
+}

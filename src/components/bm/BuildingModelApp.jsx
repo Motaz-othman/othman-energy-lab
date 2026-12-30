@@ -26,11 +26,15 @@ import * as cloudApi from '../../lib/bm/cloud';
 import PlanView from './PlanView.jsx';
 import { useAccount, SignIn, CloudProjects, Proposals } from './Cloud.jsx';
 import { buildRequest, payloadSummary, viewOf, applyApproved, revisionOf } from '../../lib/bm/ai/client';
-import { planDecisions, applyPlan } from '../../lib/bm/ai/review';
+import { planDecisions, applyPlan, extentBlocked } from '../../lib/bm/ai/review';
+import { geometryIssues } from '../../lib/bm/ai/geometry/issues';
 import { runVerification, runExtracts, storageCache, reportLine } from '../../lib/bm/ai/verify/orchestrate';
 import { extractSvg } from '../../lib/bm/ai/verify/evidence';
 import { geometryChecks } from '../../lib/bm/ai/verify/checks';
+import { thermalFindings, THERMAL_TITLE } from '../../lib/bm/thermal/verify';
 import { runInvestigation } from '../../lib/bm/ai/investigator/run';
+// room detection engine: v1 (default) or the redesigned topology engine v2, chosen for review with ?engine=v2
+const ENGINE = typeof location !== 'undefined' && /^(v1|v2)$/.test(new URLSearchParams(location.search).get('engine') || '') ? new URLSearchParams(location.search).get('engine') : 'v1';
 import { outcomesFromAnswers, outcomeStore, fit } from '../../lib/bm/ai/calibrate';
 const loadModelView = () => import('./ModelView.jsx');
 const ModelView = lazy(loadModelView);
@@ -115,7 +119,7 @@ export default function BuildingModelApp() {
     setPaused(false);
     // the File handles go to the worker (no bytes copied); it reads one drawing at a time
     bufs.current = list;
-    const r = await call({ type: 'import', files: list.map((f) => ({ name: f.name, file: f })), scales: sc, pref: Number(pref)>0?[Number(pref)*.0008,Number(pref)*.0012]:settings.wallPref }, [], (p) => p.sheet ? setSheet(p.sheet) : setBusy(`Reading drawing ${p.index + 1} of ${p.total}: ${p.file} (${(p.bytes / 1e6).toFixed(p.bytes < 1e7 ? 1 : 0)} MB)…`));
+    const r = await call({ type: 'import', files: list.map((f) => ({ name: f.name, file: f })), scales: sc, engine: ENGINE, pref: Number(pref)>0?[Number(pref)*.0008,Number(pref)*.0012]:settings.wallPref }, [], (p) => p.sheet ? setSheet(p.sheet) : setBusy(`Reading drawing ${p.index + 1} of ${p.total}: ${p.file} (${(p.bytes / 1e6).toFixed(p.bytes < 1e7 ? 1 : 0)} MB)…`));
     return r.coordinated;
   }
   async function rebuild(c, a, s = settings) {
@@ -214,7 +218,7 @@ export default function BuildingModelApp() {
     if (!r.review.items.length) return;
     loadAi();
     verifyRun.current = { review: r.review, revision, raw: currentRaw, projectId, next: r.next, answers: a, project: p };
-    setVerify({ plan: planDecisions(r.decisions, r.review, new Map(p.building.spaces.map((x) => [x.id, x])), undefined, calibration()), revision: revisionOf(p), usd: r.report.usd, failed: r.report.failed || '', count: r.review.items.length, report: r.report });
+    setVerify({ plan: planDecisions(r.decisions, r.review, new Map(p.building.spaces.map((x) => [x.id, x])), undefined, calibration(), blockedOf(p)), revision: revisionOf(p), usd: r.report.usd, failed: r.report.failed || '', count: r.review.items.length, report: r.report });
   }
   // one verification request (the orchestrator decides what goes in it); the answer is normalised for the run report
   async function aiSend(body) {
@@ -297,6 +301,7 @@ export default function BuildingModelApp() {
   const outcomes = () => outcomeStore(typeof window !== 'undefined' ? window.localStorage : null, 'u:' + (user?.id || 'anon'));
   useEffect(() => { if (user?.id && raw && answers.ai) outcomes().add(outcomesFromAnswers(answers, String(projectIdOf(raw, cloudRow)))); }, [answers, user?.id]);
   const calibration = () => fit(outcomes().read());
+  const blockedOf = (pr) => { try { return extentBlocked(pr, geometryIssues(pr)); } catch { return new Set(); } };
   // the engineer allowed a look at the drawing for the rooms AI could not decide: extracts are drawn here and sent once
   // deferred rooms: the next run continues the same queue where the last one stopped, if the model is unchanged
   async function resumeAi(m) {
@@ -310,7 +315,7 @@ export default function BuildingModelApp() {
     setMsgs((l) => l.map((x) => (x.id === m.id ? { ...x, views: undefined } : x)));
     const r = await runExtracts(run.review, m.views, { projectId: run.projectId, revision: run.revision, send: aiSend, extract: async (id) => { const svg = extractSvg(project, id); return svg ? { mediaType: 'image/png', data: await svgToPng(svg) } : null; } });
     loadAi();
-    setVerify({ plan: planDecisions(r.decisions, run.review, new Map(project.building.spaces.map((x) => [x.id, x])), undefined, calibration()), revision: run.revision, usd: r.report.usd, failed: r.report.failed || '', count: m.views.length, report: r.report, looked: true });
+    setVerify({ plan: planDecisions(r.decisions, run.review, new Map(project.building.spaces.map((x) => [x.id, x])), undefined, calibration(), blockedOf(project)), revision: run.revision, usd: r.report.usd, failed: r.report.failed || '', count: m.views.length, report: r.report, looked: true });
   }
   async function applyAi(m, picked) {
     const done = (t, extra) => setMsgs((l) => l.map((x) => (x.id === m.id ? { ...x, done: t, ...extra } : x)));
@@ -647,8 +652,10 @@ function Workspace({ me, revise,sources,canUndo,canRedo,partial,onSave,user,acco
   }
   // independent geometry checks (floor alignment, areas belonging to no room, shafts between storeys, matching walls):
   // computed when Model Check is opened
-  const geo=useMemo(()=>{if(!checks)return null;try{return geometryChecks(p);}catch{return null;}},[p,checks]);
-  const GEO_TITLE={'floor-alignment':'Storeys not lined up',uncovered:'Area in no room','vertical-continuity':'Shaft or stair not continuous','adjacency-reciprocity':'Wall seen from one side only','exterior-faces-room':'External wall facing a room','roof-covered':'Roof over a room below a storey'};
+  // independent checks: geometry (storeys, coverage, shafts) and the thermal model invariants (closure, both sides of each
+  // partition, floor/top/wall conservation, openings, shell volume, orientation, exterior walls, slab registration)
+  const geo=useMemo(()=>{if(!checks)return null;try{const g=geometryChecks(p);let t=[];try{t=thermalFindings(p);}catch{}return {...g,findings:[...g.findings,...t]};}catch{return null;}},[p,checks]);
+  const GEO_TITLE={'floor-alignment':'Storeys not lined up',uncovered:'Area in no room','vertical-continuity':'Shaft or stair not continuous','adjacency-reciprocity':'Wall seen from one side only','exterior-faces-room':'External wall facing a room','roof-covered':'Roof over a room below a storey',...Object.fromEntries(Object.entries(THERMAL_TITLE).map(([k,v])=>['thermal-'+k,'Thermal model: '+v]))};
   const geoGroups=new Map();for(const g of geo?.findings||[]){if(g.severity==='info'&&g.code==='adjacency-reciprocity')continue;if(!geoGroups.has(g.code))geoGroups.set(g.code,[]);geoGroups.get(g.code).push(g);}
   const floorIdOf=(name)=>p.building.floors.find(f=>f.name===name)?.id;
   const showGeo=(g)=>{setGeoMark({floorId:g.floorId,ring:g.ring,label:g.text});openFloor(g.floorId);setView('drawing');};

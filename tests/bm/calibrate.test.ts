@@ -27,3 +27,16 @@ describe('confidence calibration', () => {
     expect(planDecisions(d, rv, new Map(), undefined, fit(synth(400))).auto).toHaveLength(0);
   });
 });
+
+describe('extent before function', () => {
+  it('a decision on a room with an open geometric issue is asked, not applied', async () => {
+    const { extentBlocked } = await import('../../src/lib/bm/ai/review');
+    const p: any = { building: { spaces: [{ id: 'r1', number: '1', name: 'A / B', category: 'office', st: { category: 'extracted' } }, { id: 'r2', number: '2', name: 'C', category: 'office', st: {} }] } };
+    const blocked = extentBlocked(p, [{ spaceIds: ['r1'], type: 'merged-space' }]);
+    expect([...blocked]).toEqual(['r1']);
+    const rv: any = { items: [{ id: 'I1', kind: 'classify', room: 'r1', options: ['category', 'keep'], skill: 'name-reading' }], rooms: new Map() };
+    const d: any = [{ item: 'I1', option: 'category', category: 'storage', confidence: 0.95, reason: 'x' }];
+    const plan = planDecisions(d, rv, new Map(), undefined, undefined, blocked);
+    expect(plan.auto).toHaveLength(0); expect(plan.ask).toHaveLength(1);
+  });
+});

@@ -130,3 +130,16 @@ export function verifyThermal(p: Project, maxWall = DEFAULT_SETTINGS.maxWall, an
   const ok = checks.every((c) => !c.violations.length);
   return { checks, ok, summary: checks.map((c) => `${c.name} ${c.examined - new Set(c.violations.map((v) => v.surfaceId || v.spaceId)).size}/${c.examined}`).join(' | ') };
 }
+
+// violations as Model Check findings (one group per invariant), naming rooms by number and name
+export const THERMAL_TITLE: Record<string, string> = {
+  closure: 'Room outline invalid or overlapping', reciprocity: 'Partition not matched on both sides', floor: 'Floor pieces do not add up',
+  top: 'Ceiling or roof pieces do not add up', walls: 'Walls do not run the whole perimeter', openings: 'Openings larger than their wall',
+  resolved: 'Boundary left unresolved', volume: 'Room shell not closed', orientation: 'Wall orientation inconsistent',
+  exterior: 'External wall with a room behind it', registration: 'Slab not lined up between storeys',
+};
+export function thermalFindings(p: Project, r = verifyThermal(p)) {
+  const by = new Map(p.building.spaces.map((s) => [s.id, s] as const));
+  return r.checks.flatMap((c) => c.violations.map((v) => { const s = v.spaceId ? by.get(v.spaceId) : undefined;
+    return { code: 'thermal-' + c.name, severity: 'warning' as const, floorId: s?.floorId, spaceIds: v.spaceId ? [v.spaceId] : [], text: `${s ? `${s.number} ${s.name}`.trim() + ': ' : ''}${v.what.replace(/\bS[0-9a-z]{6,}\b/g, (id) => { const o = by.get(id); return o ? `${o.number} ${o.name}`.trim() : 'another room'; })}` }; }));
+}
