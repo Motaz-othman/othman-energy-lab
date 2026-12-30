@@ -129,6 +129,29 @@ function thicknessModes(pairs: Pair[], pref: [number, number]): { t: number; sha
 
 // bounded faces of a line network (end points joined within 1 mm) with area up to maxA: walk each directed edge, turning
 // to the next edge clockwise at every node
+// Collinear pieces that touch or overlap, on one layer, joined into one line: a tessellated export (IFC, Revit) splits a
+// face into pieces at mesh vertices, some only millimetres long. Lines are grouped by direction (0.001 rad) and offset (1 mm).
+export function joinCollinear(segs: PSeg[]): PSeg[] {
+  const groups = new Map<string, { s: PSeg; t0: number; t1: number; u: P2; o: P2 }[]>();
+  for (const s of segs) {
+    const d = G.sub(s.b, s.a), L = G.len(d); if (L < 1e-6) continue;
+    let u: P2 = [d[0] / L, d[1] / L]; if (u[0] < -1e-9 || (Math.abs(u[0]) <= 1e-9 && u[1] < 0)) u = [-u[0], -u[1]];
+    const n: P2 = [-u[1], u[0]], off = G.dot(s.a, n);
+    const k = s.layer + '|' + Math.round(Math.atan2(u[1], u[0]) / 0.001) + '|' + Math.round(off / 0.001);
+    const ta = G.dot(s.a, u), tb = G.dot(s.b, u);
+    (groups.get(k) || groups.set(k, []).get(k)!).push({ s, t0: Math.min(ta, tb), t1: Math.max(ta, tb), u, o: G.mul(n, off) });
+  }
+  const out: PSeg[] = [];
+  for (const g of groups.values()) {
+    g.sort((x, y) => x.t0 - y.t0);
+    let cur = { ...g[0] };
+    const flush = () => out.push({ ...cur.s, a: G.add(cur.o, G.mul(cur.u, cur.t0)), b: G.add(cur.o, G.mul(cur.u, cur.t1)) });
+    for (let i = 1; i < g.length; i++) { if (g[i].t0 <= cur.t1 + 0.001) cur.t1 = Math.max(cur.t1, g[i].t1); else { flush(); cur = { ...g[i] }; } }
+    flush();
+  }
+  return out;
+}
+
 function smallFaces(segs0: PSeg[], maxA: number): P2[][] {
   const key = (p: P2) => Math.round(p[0] * 1000) + ',' + Math.round(p[1] * 1000);
   // noding: a line is split where another line's end point lies on it (overlapping linked-model lines, T junctions)
@@ -287,10 +310,36 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     const outer = G.arcPoints(A.c, ro, s0, s1 - s0, o.arcTol), inner = G.arcPoints(A.c, ri, s0, s1 - s0, o.arcTol).reverse();
     addBody('wall', [...outer, ...inner], A.layer, [A.ref, B.ref], ro - ri);
   }
+  // columns drawn as loose lines (Revit structural columns export as four separate lines): small closed faces of the
+  // wall/column line network, up to 1 m², become solid columns (a face already inside a wall body adds nothing)
+  // (found before the corner closure, so a wall end can also close onto a pier or column drawn as loose lines, e.g. the
+  //  triangle left between a wall's mitred end and the corner pier)
+  const lineCols: P2[][] = [];
+  {
+    const short = P.segs.filter((s) => (role(s.layer) === 'wall' || role(s.layer) === 'column') && G.dist(s.a, s.b) >= 0.02 && G.dist(s.a, s.b) <= 1.2);
+    // collinear pieces joined first: tessellated exports (IFC, Revit) split a face into very short pieces at mesh vertices
+    const near = joinCollinear(P.segs.filter((s) => role(s.layer) === 'wall' || role(s.layer) === 'column')).filter((s) => G.dist(s.a, s.b) >= 0.02);
+    const named = P.texts.filter((t) => t.text && /[A-Za-z]{2}/.test(t.text) && !/dim|axis|grid/i.test(t.layer));
+    // a door or window frame drawn on the face of a column or wall pier can close its outline (a pier rebated for the
+    // frame, a mitred corner pier): door- and window-layer lines count, as long as at least 75 % of
+    // the outline is wall or column line (so door frames, leaves and swings never become columns themselves)
+    const frames = P.segs.filter((s) => role(s.layer) === 'door' && G.dist(s.a, s.b) >= 0.02 && G.dist(s.a, s.b) <= 1.2);
+    const wg = new Grid<number>(1); near.forEach((s, i) => wg.add(bbox([s.a, s.b]), i));
+    const onWall = (p: P2) => [...wg.near([p[0] - 0.006, p[1] - 0.006, p[0] + 0.006, p[1] + 0.006])].some((i) => segDist(p, near[i].a, near[i].b) < 0.006);
+    const wallFrac = (r: P2[]) => { let w = 0, t = 0; for (let k = 0; k < r.length; k++) { const a = r[k], b = r[(k + 1) % r.length], L = G.dist(a, b); t += L; if (onWall([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2])) w += L; } return t ? w / t : 0; };
+    const faces = smallFaces(short.length ? [...near, ...frames] : [], 1.0).filter((r) => wallFrac(r) >= 0.75);
+    // a column is compact: a long thin face (over 5 : 1, e.g. a wall stub beside a door closed by its end lines) is not one
+    const slender = (r: P2[]) => { const a = Math.abs(G.signedArea(r)), w = (2 * a) / G.perimeter(r), l = G.perimeter(r) / 2 - w; return l > 5 * w; };
+    for (const face of faces) if (!named.some((t) => G.pointInRing(t.at, face)) && !slender(face)) lineCols.push(face);
+  }
   // corner closure for line walls: extend a quad end by its thickness only where the extension meets another wall
   const solidsSoFar = () => bodies.map((b) => ({ ring: b.ring, box: bbox(b.ring) }));
   {
-    const others = [...solidsSoFar(), ...quads.map((q) => ({ ring: q.ring, box: bbox(q.ring) }))];
+    // only a free pier counts (no wall piece lies over it); a face under other walls is part of a junction already handled
+    const qbox = quads.map((q) => bbox(q.ring));
+    const free = (ring: P2[]) => { const a = Math.abs(G.signedArea(ring)), bx = bbox(ring); let o = 0;
+      quads.forEach((q, i) => { if (boxHit(bx, qbox[i])) o += G.mpArea(G.mpIntersect(G.mpFromRings([ring]), G.mpFromRings([q.ring]))); }); return o < 0.1 * a; };
+    const others = [...solidsSoFar(), ...quads.map((q) => ({ ring: q.ring, box: bbox(q.ring) })), ...lineCols.filter(free).map((ring) => ({ ring, box: bbox(ring), face: true }))];
     for (const q of quads) {
       let ring = q.ring;
       for (const [k, sgn] of [[0, -1], [1, 1]] as const) {
@@ -301,7 +350,14 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
         const lat = G.mul(G.unit(G.sub(r, p)), 0.002);
         const probe: P2[] = [G.sub(p, lat), G.add(r, lat), G.add(G.add(r, lat), ext), G.add(G.sub(p, lat), ext)];
         const pb = bbox(probe);
-        const hits = others.filter((x) => x.ring !== q.ring && boxHit(pb, x.box) && G.mpArea(G.mpIntersect(G.mpFromRings([probe]), G.mpFromRings([x.ring]))) > 1e-7);
+        // a face of loose lines lying on this wall itself (a thin wall drawn as a closed outline) is not another wall
+        const own = (x: { ring: P2[]; face?: boolean }) => !!x.face && G.mpArea(G.mpIntersect(G.mpFromRings([x.ring]), G.mpFromRings([q.ring]))) >= 0.5 * Math.abs(G.signedArea(x.ring));
+        const met = others.filter((x) => x.ring !== q.ring && boxHit(pb, x.box) && G.mpArea(G.mpIntersect(G.mpFromRings([probe]), G.mpFromRings([x.ring]))) > 1e-7 && !own(x));
+        // a face of loose lines counts only when the end meets no wall and the face is the other half of a mitre: it has an
+        // edge oblique to this wall (20-70 degrees, at least half the wall thickness long). Columns are never reached into
+        const mitre = (ring: P2[]) => ring.some((v, i) => { const w = ring[(i + 1) % ring.length], L = G.dist(v, w); if (L < 0.5 * q.d) return false;
+          const c = Math.abs(G.dot(G.unit(G.sub(w, v)), q.ax)); return c > Math.cos((70 * Math.PI) / 180) && c < Math.cos((20 * Math.PI) / 180); });
+        const walls = met.filter((x) => !(x as { face?: boolean }).face), hits = walls.length ? walls : met.filter((x) => mitre(x.ring));
         if (hits.length) {
           // extend only to the far face of the wall met, so the corner does not protrude into the room beyond it
           const dir = G.unit(ext), reach = Math.min(G.len(ext), Math.max(0, ...hits.flatMap((x) => x.ring.map((v) => G.dot(G.sub(v, p), dir)))));
@@ -318,21 +374,8 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     if (w <= 1.5) addBody('column', p.pts, p.layer, [p.ref]);
   }
 
-  // columns drawn as loose lines (Revit structural columns export as four separate lines): small closed faces of the
-  // wall/column line network, up to 1 m², become solid columns (a face already inside a wall body adds nothing)
-  {
-    const short = P.segs.filter((s) => (role(s.layer) === 'wall' || role(s.layer) === 'column') && G.dist(s.a, s.b) >= 0.02 && G.dist(s.a, s.b) <= 1.2);
-    const near = P.segs.filter((s) => (role(s.layer) === 'wall' || role(s.layer) === 'column') && G.dist(s.a, s.b) >= 0.02);
-    const named = P.texts.filter((t) => t.text && /[A-Za-z]{2}/.test(t.text) && !/dim|axis|grid/i.test(t.layer));
-    // a door frame drawn on the column's face can close its outline: door-layer lines count, as long as at least 75 % of
-    // the outline is wall or column line (so door frames, leaves and swings never become columns themselves)
-    const frames = P.segs.filter((s) => role(s.layer) === 'door' && G.dist(s.a, s.b) >= 0.02 && G.dist(s.a, s.b) <= 1.2);
-    const wg = new Grid<number>(1); near.forEach((s, i) => wg.add(bbox([s.a, s.b]), i));
-    const onWall = (p: P2) => [...wg.near([p[0] - 0.006, p[1] - 0.006, p[0] + 0.006, p[1] + 0.006])].some((i) => segDist(p, near[i].a, near[i].b) < 0.006);
-    const wallFrac = (r: P2[]) => { let w = 0, t = 0; for (let k = 0; k < r.length; k++) { const a = r[k], b = r[(k + 1) % r.length], L = G.dist(a, b); t += L; if (onWall([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2])) w += L; } return t ? w / t : 0; };
-    const faces = smallFaces(short.length ? [...near, ...frames] : [], 1.0).filter((r) => wallFrac(r) >= 0.75);
-    for (const face of faces) if (!named.some((t) => G.pointInRing(t.at, face))) addBody('column', face, 'column (lines)', []);
-  }
+  // columns drawn as loose lines: found above (lineCols), added here so they keep their place in the body list
+  for (const face of lineCols) addBody('column', face, 'column (lines)', []);
   // a short wall piece made of a compact column's faces (the opposite sides of a square column pair up like a wall's
   // faces, and the pair may be extended to the next wall) is that column: it holds the whole column, is as thick as the
   // column and not much longer. Dropped, so it takes no floor beside the column

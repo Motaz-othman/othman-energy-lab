@@ -156,3 +156,30 @@ describe('door with unequal jambs', () => {
     expect(by(p, 'LOBBY').floorArea).toBeCloseTo(5.8 * 2.8 - 0.2 * 0.42, 1);
   });
 });
+
+// IFC / Revit exports: two walls meet at a mitre (each wall's outline ends on the diagonal, drawn twice and split at
+// different points) and a 0.35 m corner pier between the mitre and a window; its faces are split into pieces of
+// 3 and 19 mm at mesh vertices. The pier and the mitre must close the corner, or the room leaks outside.
+describe('mitred corner with a tessellated corner pier', () => {
+  const W = 'A-WALL', G = 'A-GLAZ';
+  const PLAN = dxf({
+    rooms: [],
+    lines: [
+      // west wall (outline ends on the mitre, diagonal split at 0.11)
+      L([0, 0], [0, 4], W), L([0.3, 0.3], [0.3, 3.7], W), L([0, 0], [0.11, 0.11], W), L([0.11, 0.11], [0.3, 0.3], W),
+      // corner pier (diagonal again, split at 0.19; bottom split at 0.331, top at 0.347, end at 0.008 and 0.115)
+      L([0, 0], [0.19, 0.19], W), L([0.19, 0.19], [0.3, 0.3], W), L([0, 0], [0.331, 0], W), L([0.331, 0], [0.35, 0], W),
+      L([0.35, 0], [0.35, 0.008], W), L([0.35, 0.008], [0.35, 0.115], W), L([0.35, 0.115], [0.35, 0.3], W), L([0.35, 0.3], [0.347, 0.3], W), L([0.347, 0.3], [0.3, 0.3], W),
+      // window 0.35 - 1.35 (frame lines in the wall), south wall from 1.35
+      L([0.35, 0.13], [1.35, 0.13], G), L([0.35, 0.17], [1.35, 0.17], G),
+      L([1.35, 0], [6, 0], W), L([1.35, 0.3], [5.7, 0.3], W), L([1.35, 0], [1.35, 0.3], W),
+      // east and north walls
+      L([6, 0], [6, 4], W), L([5.7, 0.3], [5.7, 3.7], W), L([0, 4], [6, 4], W), L([0.3, 3.7], [5.7, 3.7], W),
+    ],
+    texts: [{ at: [3, 2], text: 'OFFICE', layer: 'A-AREA-IDEN' }],
+  });
+  it('closes the corner; the room is found with its area', () => {
+    const { p } = build(PLAN, 'mitre.dxf');
+    expect(Math.abs(by(p, 'OFFICE').floorArea - 5.4 * 3.4) / (5.4 * 3.4)).toBeLessThan(0.02);
+  });
+});
