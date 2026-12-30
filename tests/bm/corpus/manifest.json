@@ -2,7 +2,7 @@
   "purpose": "Validation corpus for the Building Model drawing reader. Splits are fixed before development: dev may be inspected; validation is scored per space at phase reports; blind is scored as totals only (tools/bm-validate/score.ts --aggregate) and never inspected per space. Project drawings supplied privately for diagnosis are listed only in a local, uncommitted manifest and are not part of any split.",
   "reference": "IfcSpace footprints, numbers and names of each model (tools/bm-validate/ifc-key.ts). Every space counts; the methodology is not changed to improve a score.",
   "input": "Plan cut per storey at storey elevation + 1.0 m (walls, columns, curtain walls, doors, windows) with room number and name texts, no room outlines (tools/bm-validate/ifc-plan.ts).",
-  "limitation": "IFC-derived plan cuts are not consultant CAD drafting: layers, symbols and line work are uniform. Licensed consultant CAD drawings with an independent room answer key are still needed for the multi-consultant blind set.",
+  "limitation": "IFC-derived plan cuts are not consultant CAD drafting: layers, symbols and line work are uniform. IfcSpace is written by the same authoring tool as the geometry (not an independent survey; finish-face vs centreline conventions vary). No openly licensed real consultant DWG with an independent room area schedule was found (search 2026-12-30): owner-supplied drawings remain the only route to a multi-consultant CAD blind test. Widely circulated public models may be in AI training data: not blind for the AI workflow.",
   "sets": [
     {
       "split": "dev",
@@ -65,6 +65,42 @@
       "prefix": "schependomlaan",
       "status": "unusable",
       "note": "Only 6 IfcSpace objects (dwellings not modelled as spaces): no room answer key. Kept listed, not scored."
+    },
+    {
+      "split": "blind",
+      "id": "DigitalHub-ARC-v2",
+      "prefix": "digitalhub",
+      "source": "github.com/RWTH-E3D/DigitalHub Version_2/DigitalHub_FM-ARC_v2.ifc (real building, Aachen; Revit, IFC4 RV)",
+      "licence": "MIT (Copyright 2020 RWTH Aachen University - E3D)",
+      "sha256": "19d7d02d53c2b88e86890ee236297b12bbb0f7748030cd32ff6a22762e9966bb",
+      "bytes": 9022255,
+      "spaces": 64,
+      "storeys": 3,
+      "added": "2026-12-30"
+    },
+    {
+      "split": "blind",
+      "id": "TalTech-Maemaja",
+      "prefix": "taltech",
+      "source": "zenodo.org/records/15782433 DS3_TalTech_V4.ifc (real office/laboratory building, Tallinn)",
+      "licence": "CC BY 4.0",
+      "sha256": "05919eee0701b955d3d08501c4889c879d9c486e2389a6a1a5cdaad32a5d10ba",
+      "bytes": 38728810,
+      "spaces": 115,
+      "storeys": 5,
+      "added": "2026-12-30"
+    },
+    {
+      "split": "blind",
+      "id": "TUWien-RealWorld",
+      "prefix": "tuwien",
+      "source": "researchdata.tuwien.ac.at/records/wzp90-dmf60 RealWorldTestModel-EscapeRouteAnalysis-ZDB-v2.ifc (modelled from the 2D plans of an approved Vienna permit project; Archicad 26)",
+      "licence": "CC BY 4.0",
+      "sha256": "759c5e5f516eb23eb4a9a5f113e626e35e995029ca153ee759ac94a59043652e",
+      "bytes": 13512479,
+      "spaces": 111,
+      "storeys": 7,
+      "added": "2026-12-30"
     }
   ],
   "blindProtection": "tools/bm-validate/score.ts forces totals-only output for blind prefixes, refuses to mix them with other sets, and appends every blind run to <keyDir>/blind-runs.log."
