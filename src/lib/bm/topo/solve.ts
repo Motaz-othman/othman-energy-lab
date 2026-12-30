@@ -76,6 +76,7 @@ function solveOnce(solids: Solid[], seps: Separator[], labels: Label[], opt: Req
   const rings = A.faces.map((_, f) => (f ? faceRings(A, f) : []));
   const fbox = rings.map((rs) => (rs.length ? bbox(rs[0]) : [0, 0, 0, 0]));
   const pts = A.faces.map((_, f) => (f ? interiorPoint(A, f, rings[f]) : null));
+  const fgrid = boxGrid(fbox);
   const solidIdx = index(solids.map((s) => s.ring)), sepIdx = index(seps.map((s) => s.ring));
   const faceKind = new Int8Array(F), faceSeps: number[][] = A.faces.map(() => []);
   for (let f = 1; f < F; f++) {
@@ -93,12 +94,12 @@ function solveOnce(solids: Solid[], seps: Separator[], labels: Label[], opt: Req
   // ---- labels: the face holding the insertion point; when that is solid, outside or a separator, the space face with
   // the largest share of the text's extent ----
   const labelFace = labels.map((l) => {
-    const f = locateFace(A, pts, rings, fbox, l.at);
+    const f = locateFace(A, pts, rings, fbox, fgrid, l.at);
     if (f > 0 && faceKind[f] === 0) return f;
     if (!l.box) return f > 0 && faceKind[f] === 2 ? f : -1;
     let best = -1, bestA = 0; const box = G.mpFromRings([l.box]);
     const b = bbox(l.box);
-    for (let g = 1; g < F; g++) { if (faceKind[g] !== 0) continue; const [x0, y0, x1, y1] = fbox[g]; if (b[2] < x0 || b[0] > x1 || b[3] < y0 || b[1] > y1) continue;
+    for (const g of fgrid.near(b)) { if (faceKind[g] !== 0) continue; const [x0, y0, x1, y1] = fbox[g]; if (b[2] < x0 || b[0] > x1 || b[3] < y0 || b[1] > y1) continue;
       const a = G.mpArea(G.mpIntersect(box, G.mpFromRings(rings[g]))); if (a > bestA) { bestA = a; best = g; } }
     return best >= 0 ? best : f > 0 && faceKind[f] === 2 ? f : -1;
   });
@@ -137,17 +138,57 @@ function solveOnce(solids: Solid[], seps: Separator[], labels: Label[], opt: Req
     return { cost, find, out0 };
   };
 
-  // ---- local search: flip the separator that lowers the cost most, until none does ----
+  // ---- exact local cost change of one flip: the cost is a sum over regions (plus the active separators), and a flip
+  // changes only the regions that hold or border that separator's faces, so those regions are flooded before and after
+  // the flip and their costs compared. Same terms as evaluate(), without re-solving the whole floor (5,000-10,000 spaces).
+  const faceEdges: number[][] = A.faces.map(() => []);
+  A.edges.forEach((E, e) => { if (E.left === E.right) return; faceEdges[E.left].push(e); faceEdges[E.right].push(e); });
+  const faceNames: string[][] = A.faces.map(() => []);
+  labels.forEach((l, i) => { const f = labelFace[i]; if (f > 0 && l.room) faceNames[f].push(l.text); });
+  const doorNbr: number[][] = A.faces.map(() => []);   // door separators whose faces border a face
+  seps.forEach((s, i) => { if (s.kind !== 'door') return; const seen = new Set<number>();
+    for (const f of sepFaces[i]) for (const g of nbr[f]) if (!seen.has(g)) { seen.add(g); doorNbr[g].push(i); } });
+  const mark = new Int32Array(F); let stamp = 0;
+  const regionCostsAround = (i: number): number => {
+    const base = stamp; let total = 0; const seeds: number[] = [];
+    for (const f of sepFaces[i]) { seeds.push(f); for (const g of nbr[f]) seeds.push(g); }
+    for (const s0 of seeds) {
+      if (mark[s0] > base || isSolid(s0)) continue;
+      stamp++; const faces = [s0]; mark[s0] = stamp;
+      for (let k = 0; k < faces.length; k++) for (const g of nbr[faces[k]]) if (mark[g] !== stamp && !isSolid(g)) { mark[g] = stamp; faces.push(g); }
+      let a = 0, outside = false, door = false, P = 0; const names = new Set<string>();
+      for (const f of faces) {
+        if (f === 0) outside = true; else a += A.faces[f].area;
+        for (const t of faceNames[f]) names.add(t);
+        if (!door) for (const j of doorNbr[f]) if (active[j]) { door = true; break; }
+        if (opt.sliverCost) for (const e of faceEdges[f]) { const E = A.edges[e]; const g = E.left === f ? E.right : E.left; if (mark[g] !== stamp || isSolid(g)) P += elen[e]; }
+      }
+      const n = names.size;
+      if (outside) { total += opt.lostCost * n; continue; }
+      if (n === 0) { if (a >= opt.minRoom) total += door ? opt.unnamedDoorCost : opt.unnamedCost; }
+      else if (n > 1) total += opt.mergeCost * (n - 1);
+      if (n && opt.sliverCost && P > 0 && (4 * Math.PI * a) / (P * P) < 0.12) total += opt.sliverCost;
+    }
+    return total;
+  };
+  const flipDelta = (i: number): number => {
+    const before = regionCostsAround(i); active[i] ^= 1;
+    const after = regionCostsAround(i); active[i] ^= 1;
+    return (active[i] ? -seps[i].cost : seps[i].cost) + after - before;
+  };
+
+  // ---- local search: flip a separator whenever that lowers the cost, until no flip does ----
   let cur = evaluate().cost;
   for (let pass = 0; pass < opt.maxPasses; pass++) {
     let improved = false;
     for (let i = 0; i < seps.length; i++) {
-      active[i] ^= 1; const c = evaluate().cost;
-      if (c < cur - 1e-9) { cur = c; improved = true; } else active[i] ^= 1;
+      const d = flipDelta(i);
+      if (d < -1e-9) { active[i] ^= 1; cur += d; improved = true; }
     }
     if (!improved) break;
   }
-  const decisions: Decision[] = seps.map((s, i) => { active[i] ^= 1; const c = evaluate().cost; active[i] ^= 1; return { sep: s.id, active: !!active[i], margin: c - cur }; });
+  cur = evaluate().cost;
+  const decisions: Decision[] = seps.map((s, i) => ({ sep: s.id, active: !!active[i], margin: flipDelta(i) }));
 
   // ---- regions ----
   const { find, out0 } = evaluate();
@@ -165,7 +206,7 @@ function solveOnce(solids: Solid[], seps: Separator[], labels: Label[], opt: Req
     for (const f of faces) for (const g of nbr[f]) if (faceKind[g] === 2) for (const i of faceSeps[g]) if (active[i] && seps[i].kind === 'virtual' && seps[i].line && !seen.has(i)) { seen.add(i); cuts.push({ id: seps[i].id, a: seps[i].line![0], b: seps[i].line![1], margin: decisions[i].margin }); }
     regions.push({ faces, area, labels: lab, rings: rr, seps: [...sp], cuts });
   }
-  const labelAt = labels.map((l, i) => { const f = labelFace[i]; if (f < 0 || isSolid(f)) return null; const g = locateFace(A, pts, rings, fbox, l.at); return g === f ? l.at : pts[f]; });
+  const labelAt = labels.map((l, i) => { const f = labelFace[i]; if (f < 0 || isSolid(f)) return null; const g = locateFace(A, pts, rings, fbox, fgrid, l.at); return g === f ? l.at : pts[f]; });
   return { A, regions, decisions, cost: cur, faceKind, faceSeps, labelAt, seps };
 }
 
@@ -221,12 +262,32 @@ export function interiorPoint(A: Arrangement, f: number, rs: P2[][] = faceRings(
 }
 
 // the smallest bounded face containing a point, using the faces' interior classification (0 when outside)
-function locateFace(A: Arrangement, pts: (P2 | null)[], rings: P2[][][], fbox: number[][], p: P2): number {
+function locateFace(A: Arrangement, pts: (P2 | null)[], rings: P2[][][], fbox: number[][], fgrid: ReturnType<typeof boxGrid>, p: P2): number {
   let best = 0, bestA = Infinity;
-  for (let f = 1; f < A.faces.length; f++) {
+  for (const f of fgrid.near([p[0], p[1], p[0], p[1]])) {
     const F = A.faces[f]; if (F.area >= bestA || !pts[f]) continue;
     const rs = rings[f]; const [x0, y0, x1, y1] = fbox[f]; if (p[0] < x0 || p[0] > x1 || p[1] < y0 || p[1] > y1) continue;
     if (G.pointInRing(p, rs[0]) && !rs.slice(1).some((h) => G.pointInRing(p, h))) { best = f; bestA = F.area; }
   }
   return best;
+}
+
+// face bounding boxes in a uniform grid: the faces (index >= 1, ascending) whose box may meet a query box
+function boxGrid(boxes: number[][]) {
+  let L = 0, n = 0; for (let f = 1; f < boxes.length; f++) { L += Math.max(boxes[f][2] - boxes[f][0], boxes[f][3] - boxes[f][1]); n++; }
+  const cell = Math.max(0.5, n ? (L / n) * 2 : 1), grid = new Map<number, number[]>(), wide: number[] = [];
+  const key = (x: number, y: number) => x * 1048576 + y;
+  for (let f = 1; f < boxes.length; f++) { const b = boxes[f];
+    const i0 = Math.floor(b[0] / cell), i1 = Math.floor(b[2] / cell), j0 = Math.floor(b[1] / cell), j1 = Math.floor(b[3] / cell);
+    if ((i1 - i0 + 1) * (j1 - j0 + 1) > 4096) { wide.push(f); continue; }
+    for (let x = i0; x <= i1; x++) for (let y = j0; y <= j1; y++) { const k = key(x, y); (grid.get(k) || grid.set(k, []).get(k)!).push(f); } }
+  return {
+    near(b: number[]): number[] {
+      const i0 = Math.floor(b[0] / cell), i1 = Math.floor(b[2] / cell), j0 = Math.floor(b[1] / cell), j1 = Math.floor(b[3] / cell);
+      if ((i1 - i0 + 1) * (j1 - j0 + 1) > 4096) { const all: number[] = []; for (let f = 1; f < boxes.length; f++) all.push(f); return all; }
+      const out = new Set<number>(wide);
+      for (let x = i0; x <= i1; x++) for (let y = j0; y <= j1; y++) for (const f of grid.get(key(x, y)) || []) out.add(f);
+      return [...out].sort((a, c) => a - c);
+    },
+  };
 }

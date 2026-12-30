@@ -83,4 +83,24 @@ describe('implied boundaries (second stage)', () => {
     const s = solveRooms(solids, [], [lab('A', [2, 1])], { cuts: true });
     expect(s.regions.length).toBe(1);
   });
+
+  it('scales to a large floor: 900 rooms, every gap starting open, solved locally', () => {
+    // a 30 x 30 grid of 4 m bays, each inner wall with a 1 m gap of weak evidence (+0.5, so open at the start):
+    // every column starts as one region with 30 names, and the search must close every gap one flip at a time
+    const n = 30, s = 4, solids: Solid[] = [], seps: Separator[] = [], labels: Label[] = [];
+    for (let i = 0; i <= n; i++) solids.push({ id: 'V' + i, ring: box(i * s - 0.1, -0.1, i * s + 0.1, n * s + 0.1), kind: 'wall' });
+    for (let j = 0; j <= n; j++) for (let i = 0; i < n; i++) {
+      solids.push({ id: `H${i}_${j}a`, ring: box(i * s + 0.1, j * s - 0.1, i * s + 1.5, j * s + 0.1), kind: 'wall' });
+      solids.push({ id: `H${i}_${j}b`, ring: box(i * s + 2.5, j * s - 0.1, i * s + s - 0.1, j * s + 0.1), kind: 'wall' });
+      if (j === 0 || j === n) { solids.push({ id: `H${i}_${j}g`, ring: box(i * s + 1.5, j * s - 0.1, i * s + 2.5, j * s + 0.1), kind: 'wall' }); continue; }
+      seps.push({ id: `G${i}_${j}`, ring: box(i * s + 1.5, j * s - 0.1, i * s + 2.5, j * s + 0.1), kind: 'opening', cost: 0.5 });
+    }
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) labels.push(lab(`R${i}.${j}`, [i * s + 2, j * s + 2]));
+    const t = Date.now();
+    const sol = solveRooms(solids, seps, labels);
+    expect(Date.now() - t).toBeLessThan(20000);
+    expect(sol.regions.length).toBe(n * n);
+    expect(sol.regions.every((r) => r.labels.length === 1 && Math.abs(r.area - 3.8 * 3.8) < 1e-6)).toBe(true);
+    expect(sol.decisions.every((d) => d.active && d.margin > 0)).toBe(true);
+  });
 });
