@@ -247,7 +247,7 @@ export default function BuildingModelApp() {
     const ok = await edit((a) => {
       if (g.change.edits?.length) a.edits = [...(a.edits || []), ...g.change.edits.map((e) => ({ ...e, t, why }))];
       if (g.change.alignment) a.alignment = { ...(a.alignment || {}), ...g.change.alignment };
-    }, `Geometry correction applied: ${g.label}.`);
+    }, `Geometry correction: ${g.label}.`);
     if (ok) setMsgs((l) => l.map((x) => (x.id === m.id ? { ...x, applied: { ...(x.applied || {}), [k]: true }, stale: true } : x)));
   }
   const verifyRun = useRef(null), dcache = useRef(null);
