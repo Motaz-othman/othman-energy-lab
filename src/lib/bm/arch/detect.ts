@@ -18,6 +18,7 @@ import * as G from '../geom';
 import { parseLabel, classifySpace, isRoomNo } from '../classify';
 import { followLeaders, movedPositions, settleMoves } from './leaders';
 import { partitionByCuts } from './partition';
+import { solveRooms, type Separator, type Label as TLabel } from '../topo/solve';
 
 export interface PSeg { a: P2; b: P2; ref: string; layer: string; poly?: number }
 export interface PPoly { pts: P2[]; closed: boolean; layer: string; ref: string }
@@ -25,7 +26,10 @@ export interface PArc { c: P2; r: number; a0: number; a1: number; layer: string;
 export interface PText { at: P2; text: string; h: number; layer: string; ref: string }
 export interface PIns { name: string; layer: string; ref: string; box?: P2[] }
 export interface Prims { segs: PSeg[]; polys: PPoly[]; arcs: PArc[]; texts: PText[]; inserts: PIns[] }
-export interface DetectOpts { pref: [number, number]; arcTol: number; units: string }
+// engine: 'v1' rooms are the holes of the union of solids; 'v2' rooms are regions of the topology solver, whose separators
+// (opening closures, door leaves, glazed partitions) are decided by weighted evidence; 'v2-parity' runs the topology
+// solver with v1's decisions as fixed costs (it must give v1's rooms: a regression guard)
+export interface DetectOpts { pref: [number, number]; arcTol: number; units: string; engine?: 'v1' | 'v2' | 'v2-parity' }
 export interface DetectResult { rooms: RawRoom[]; openings: RawOpening[]; arch: ArchFloor; findings: RawImport['findings']; maxWall: number }
 
 const RX: [LayerRole, RegExp][] = [
@@ -741,15 +745,55 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
       bodies.push({ id: 'GZ' + ++gid, kind: 'closure', ring: band(p, end), layer: '(door in glazed partition)', refs: [s.ref] });
     }
   }
-  const union = G.mpUnion(bodies.map((b) => G.mpFromRings([G.cleanRing(b.ring, 1e-5)])));
-  const polys = G.mpRings(union);
+  let polys: P2[][][];
   const holeList: { ring: P2[]; area: number; poly: number }[] = [];
-  polys.forEach((rs, pi) => rs.slice(1).forEach((h) => holeList.push({ ring: G.cleanRing(h, 1e-4), area: Math.abs(G.signedArea(h)), poly: pi })));
-  const islandsOf = holeList.map(() => [] as number[]);
+  let islandsOf: number[][];
+  const placed = new Map<string, P2>();   // v2: labels read inside the space their text covers (insertion point in a wall)
+  let topo: { decisions: { sep: string; active: boolean; margin: number }[]; seps: Separator[] } | null = null;
+  if (o.engine === 'v2' || o.engine === 'v2-parity') {
+    const parity = o.engine === 'v2-parity';
+    const solids = bodies.filter((b) => b.kind !== 'closure').map((b) => ({ id: b.id, ring: G.cleanRing(b.ring, 1e-5), kind: (b.kind === 'column' ? 'column' : 'wall') as 'wall' | 'column' }));
+    const seps: Separator[] = [];
+    closures.forEach((q, ci) => { const op = openings[closureOf[ci]], open = reopen.has(ci);
+      const kind: Separator['kind'] = op.type === 'door' ? 'door' : op.type === 'window' ? 'window' : op.basis === 'cased opening (jamb marks)' ? 'cased' : 'opening';
+      const cost = parity ? (open ? 10 : -10) : kind === 'door' || kind === 'window' ? -2 : kind === 'cased' ? -1 : external.has(op.id) ? -1 : 0.25 + 0.25 * Math.min(op.width, 4);
+      seps.push({ id: 'C' + (ci + 1), ring: G.cleanRing(q, 1e-5), kind, cost, why: op.basis }); });
+    for (const b of bodies) if (b.kind === 'closure' && !/^C\d/.test(b.id)) seps.push({ id: b.id, ring: G.cleanRing(b.ring, 1e-5), kind: b.layer === '(glazed partition)' ? 'glazed' : b.layer === '(door across)' ? 'leaf' : 'door', cost: parity ? -10 : -2, why: b.layer });
+    const ext = (t: PText): P2[] => { const ls = t.text.trim().split(/\r?\n/), h = t.h > 0 ? t.h : 0.25, w = 0.6 * h * Math.max(...ls.map((l) => l.length)), y0 = t.at[1] - (ls.length - 1) * 1.5 * h - 0.2 * h;
+      return [[t.at[0] - 0.5 * w, y0], [t.at[0] + w, y0], [t.at[0] + w, t.at[1] + h], [t.at[0] - 0.5 * w, t.at[1] + h]]; };
+    // one identity per room: a room number, and a name written near a number (within 1.5 m) is that number's; a name
+    // without a number is its own text (the same name written twice in one space is one identity)
+    const rt = roomTags(), byRef = new Map(P.texts.map((t) => [t.ref, t] as const));
+    const tl: TLabel[] = rt.map((t) => { const pt = byRef.get(t.ref); return { id: t.ref, at: t.at, text: '#' + t.text, box: pt ? ext(pt) : undefined, room: true }; });
+    const tagRef = new Set(rt.map((t) => t.ref));
+    for (const t of labelText) { if (!isName(t) || tagRef.has(t.ref)) continue;
+      const first = t.text.trim().split(/\r?\n/)[0].trim();
+      let id = isRoomNo(first) ? '#' + first : '', bd = 1.5;
+      if (!id) for (const g of rt) { const d = blockDist(t, g.at); if (d < bd) { bd = d; id = '#' + g.text; } }
+      tl.push({ id: t.ref, at: t.at, text: id || t.text.trim().toUpperCase(), box: ext(t), room: true }); }
+    const sol = solveRooms(solids, seps, tl);
+    tl.forEach((l, i) => { const p = sol.labelAt[i]; if (p && (p[0] !== l.at[0] || p[1] !== l.at[1])) placed.set(l.id, p); });
+    topo = { decisions: sol.decisions, seps };
+    // each region polygon is a "hole" (an enclosed area, as in v1); each of its inner rings an island inside it (as the
+    // outline of a solid, CCW)
+    polys = []; islandsOf = [];
+    for (const r of sol.regions) for (const rs of r.rings) {
+      holeList.push({ ring: G.cleanRing(rs[0], 1e-4), area: Math.abs(G.signedArea(rs[0])), poly: -1 });
+      islandsOf.push(rs.slice(1).map((h) => { polys.push([h.slice().reverse()]); return polys.length - 1; }));
+    }
+    // decisions changed by the evidence (v2 only): reported for review with their margins
+    if (!parity) { const ch = sol.decisions.filter((d) => { const s = seps.find((x) => x.id === d.sep)!; return (s.cost < 0) !== d.active; });
+      if (ch.length) findings.push({ severity: 'info', code: 'topology-decisions', message: `${ch.length} openings were decided by the room labels around them (${ch.slice(0, 6).map((d) => d.sep + (d.active ? ' closed' : ' left open')).join(', ')}${ch.length > 6 ? ', …' : ''}).`, source: src('-'), resolved: 'auto' }); }
+  } else {
+    const union = G.mpUnion(bodies.map((b) => G.mpFromRings([G.cleanRing(b.ring, 1e-5)])));
+    polys = G.mpRings(union);
+    polys.forEach((rs, pi) => rs.slice(1).forEach((h) => holeList.push({ ring: G.cleanRing(h, 1e-4), area: Math.abs(G.signedArea(h)), poly: pi })));
+    islandsOf = holeList.map(() => [] as number[]);
+  }
   // bounding boxes only skip points that cannot be inside (same result, without testing every pair on large floors)
   const inBB = (q: P2, b: number[]) => q[0] >= b[0] - 1e-9 && q[0] <= b[2] + 1e-9 && q[1] >= b[1] - 1e-9 && q[1] <= b[3] + 1e-9;
   const holeBB = holeList.map((h) => bbox(h.ring));
-  polys.forEach((rs, pi) => {
+  if (!topo) polys.forEach((rs, pi) => {
     const p0 = rs[0][0];
     let best = -1, ba = Infinity;
     holeList.forEach((h, hi) => { if (h.poly !== pi && h.area < ba && inBB(p0, holeBB[hi]) && G.pointInRing(p0, h.ring)) { best = hi; ba = h.area; } });
@@ -761,6 +805,7 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
   const roomish = (p: P2) => holeList.some((h, hi) => h.area >= 1.5 && inBB(p, holeBB[hi]) && G.pointInRing(p, h.ring) && !islandsOf[hi].some((pi) => G.pointInRing(p, polys[pi][0])));
   const leaderMoves = settleMoves(followLeaders(roomTags(), labelText, P.segs, { annotation: (l) => role(l) === 'annotation' || NAME_LAYER.test(l) }), roomish);
   const movedAt = movedPositions(leaderMoves, labelText);
+  for (const [ref, p] of placed) if (!movedAt.has(ref)) movedAt.set(ref, p);
   const tagList = roomTags().map((t) => (movedAt.has(t.ref) ? { ...t, at: movedAt.get(t.ref)! } : t));
   const labelTextM = labelText.map((t) => (movedAt.has(t.ref) ? { ...t, at: movedAt.get(t.ref)! } : t));
   if (leaderMoves.length) findings.push({ severity: 'info', code: 'leader-labels', message: `${leaderMoves.length} room labels written outside their rooms were read at the end of their leader lines (${leaderMoves.slice(0, 6).map((m) => m.tag).join(', ')}${leaderMoves.length > 6 ? ', …' : ''}).`, source: src('-'), resolved: 'auto' });

@@ -1,0 +1,68 @@
+import { describe, it, expect } from 'vitest';
+import { solveRooms, type Solid, type Separator, type Label } from '../../src/lib/bm/topo/solve';
+import type { P2 } from '../../src/lib/bm/types';
+
+const box = (x0: number, y0: number, x1: number, y1: number): P2[] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+// a 10 x 5 m plan (outside faces), 0.2 m walls, a cross wall at x = 5 with a 1 m gap at y = 2..3
+const frame = (): Solid[] => [
+  { id: 'S', ring: box(0, 0, 10, 0.2), kind: 'wall' }, { id: 'N', ring: box(0, 4.8, 10, 5), kind: 'wall' },
+  { id: 'W', ring: box(0, 0, 0.2, 5), kind: 'wall' }, { id: 'E', ring: box(9.8, 0, 10, 5), kind: 'wall' },
+  { id: 'X1', ring: box(4.9, 0.2, 5.1, 2), kind: 'wall' }, { id: 'X2', ring: box(4.9, 3, 5.1, 4.8), kind: 'wall' },
+];
+const gap = (kind: Separator['kind'], cost: number): Separator => ({ id: 'gap', ring: box(4.9, 2, 5.1, 3), kind, cost });
+const lab = (id: string, at: P2, text = id): Label => ({ id, at, text, room: true });
+const areas = (r: { area: number }[]) => r.map((x) => +x.area.toFixed(3)).sort((a, b) => a - b);
+
+describe('topology room solver', () => {
+  it('a door closes the gap: two rooms', () => {
+    const s = solveRooms(frame(), [gap('door', -1)], [lab('A', [2, 2.5]), lab('B', [7, 2.5])]);
+    expect(areas(s.regions)).toEqual([4.7 * 4.6, 4.7 * 4.6].map((a) => +a.toFixed(3)));
+    expect(s.decisions[0].active).toBe(true);
+    expect(s.decisions[0].margin).toBeGreaterThan(0);
+  });
+
+  it('a doorless gap between two named rooms is closed (two names in one region cost more)', () => {
+    const s = solveRooms(frame(), [gap('opening', 0.5)], [lab('A', [2, 2.5]), lab('B', [7, 2.5])]);
+    expect(s.regions.length).toBe(2);
+    expect(s.decisions[0].active).toBe(true);
+  });
+
+  it('a doorless gap to an unnamed space without a door of its own stays open (an alcove of the named room)', () => {
+    const s = solveRooms(frame(), [gap('opening', 0.5)], [lab('A', [2, 2.5])]);
+    expect(s.regions.length).toBe(1);
+    expect(+s.regions[0].area.toFixed(3)).toBe(+(9.6 * 4.6 - 0.2 * 3.6).toFixed(3));
+    expect(s.regions[0].labels).toEqual(['A']);
+  });
+
+  it('the evidence for an open-plan link wins over the label preference when it is strong', () => {
+    const s = solveRooms(frame(), [gap('opening', 3)], [lab('A', [2, 2.5]), lab('B', [7, 2.5])]);
+    expect(s.regions.length).toBe(1);
+    expect(s.regions[0].labels.sort()).toEqual(['A', 'B']);
+  });
+
+  it('a label whose insertion point lies in a wall is placed by its text extent', () => {
+    const t: Label = { id: 'A', at: [5, 4], text: 'A', room: true, box: box(5, 3.9, 6.2, 4.2) };
+    const s = solveRooms(frame(), [gap('door', -1)], [t]);
+    const withA = s.regions.find((r) => r.labels.includes('A'))!;
+    expect(withA).toBeTruthy();
+    expect(Math.min(...withA.rings[0][0].map((p) => p[0]))).toBeCloseTo(5.1, 6);
+  });
+
+  it('space outside the building is never a room', () => {
+    const s = solveRooms(frame(), [gap('door', -1)], []);
+    expect(s.regions.every((r) => r.area < 30)).toBe(true);
+  });
+
+  it('a free-standing column is a hole of its room', () => {
+    const solids = [...frame(), { id: 'C', ring: box(2, 2, 2.4, 2.4), kind: 'column' as const }];
+    const s = solveRooms(solids, [gap('door', -1)], [lab('A', [1, 1])]);
+    const r = s.regions.find((x) => x.labels.includes('A'))!;
+    expect(r.rings[0].length).toBe(2);
+    expect(r.area).toBeCloseTo(4.7 * 4.6 - 0.16, 6);
+  });
+
+  it('two overlapping separators over one gap are one boundary when either is active', () => {
+    const s = solveRooms(frame(), [gap('door', -1), { id: 'g2', ring: box(4.95, 2, 5.05, 3), kind: 'opening', cost: 0.5 }], [lab('A', [2, 2.5])]);
+    expect(s.regions.length).toBe(2);
+  });
+});
