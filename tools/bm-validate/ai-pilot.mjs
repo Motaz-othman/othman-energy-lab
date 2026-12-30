@@ -1,22 +1,30 @@
 // Real-AI pilot of the Building Model on a branch preview, through the real app and the real server route.
-// A visible browser opens with its own profile (kept outside the repository). The owner signs in there with the test
+// The installed Google Chrome opens as an ordinary window with its own profile (kept outside the repository; the owner's
+// usual Chrome profile is not touched), so sign-in providers that refuse automated browsers accept it; the script only
+// attaches to it through the local debugging port to observe the page. The owner signs in there with the test
 // account; no password, token or key passes through this script, its output or any file it writes. The script then
 // loads an openly licensed drawing, ticks AI consent, lets the app run its AI verification and geometry check, and
 // records every AI call the page makes (role, skill, cost, decisions), stopping the page once the pilot budget is used.
 // Analytics are blocked. Usage:
 //   node tools/bm-validate/ai-pilot.mjs <preview-url> <drawing.dxf|ifc> <profile-dir> <out.json> [budgetUsd=10]
 import fs from 'node:fs';
+import { spawn } from 'node:child_process';
 import { chromium } from 'playwright-core';
+let closed = false;
 
 const [url, drawing, profile, out, budgetArg] = process.argv.slice(2);
 if (!url || !drawing || !profile || !out) { console.error('usage: ai-pilot.mjs <preview-url> <drawing> <profile-dir> <out.json> [budgetUsd]'); process.exit(2); }
 const budget = Number(budgetArg || 10);
 const base = url.replace(/\/$/, '');
-const chrome = 'C:/Users/Mutaz Othman/AppData/Local/ms-playwright/chromium-1228/chrome-win64/chrome.exe';
+const chrome = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', port = 9333;
 
-const ctx = await chromium.launchPersistentContext(profile, { headless: false, executablePath: chrome, viewport: { width: 1400, height: 860 } });
+const proc = spawn(chrome, ['--user-data-dir=' + profile, '--remote-debugging-port=' + port, '--no-first-run', '--no-default-browser-check', base + '/account/'], { stdio: 'ignore' });
+let browser; for (let i = 0; i < 40 && !browser; i++) { browser = await chromium.connectOverCDP('http://127.0.0.1:' + port).catch(() => null); if (!browser) await new Promise((r) => setTimeout(r, 500)); }
+if (!browser) { console.log('Chrome did not start.'); proc.kill(); process.exit(1); }
+const ctx = browser.contexts()[0];
+browser.on('disconnected', () => { closed = true; });
 await ctx.route(/google-analytics|googletagmanager|doubleclick|\/_vercel\/(insights|speed-insights)/, (r) => r.abort());
-const pg = ctx.pages()[0] || await ctx.newPage();
+const pg = ctx.pages().find((t) => t.url().startsWith(base)) || ctx.pages()[0] || await ctx.newPage();
 const calls = []; let spent = 0, stopped = false;
 ctx.on('response', async (res) => {
   const q = res.request();
@@ -34,7 +42,7 @@ ctx.on('response', async (res) => {
 
 // 1. sign-in by the owner (the session stays in the profile for later runs). Any tab of the window counts (a sign-in
 // provider may open its own); closing the window ends the pilot without spending anything
-let closed = false; ctx.on('close', () => { closed = true; });
+
 const signedIn = async () => { for (const t of ctx.pages()) { const ok = await t.evaluate(() => Object.keys(localStorage).some((k) => /^sb-.*-auth-token$/.test(k) && (localStorage.getItem(k) || '').includes('access_token'))).catch(() => false); if (ok) return true; } return false; };
 await pg.goto(base + '/account/');
 if (!(await signedIn())) {
@@ -42,7 +50,7 @@ if (!(await signedIn())) {
   const t0 = Date.now();
   while (!(await signedIn())) {
     if (closed || !ctx.pages().length) { console.log('The browser window was closed before sign-in; nothing was spent.'); process.exit(0); }
-    if (Date.now() - t0 > 15 * 60000) { console.log('No sign-in; stopping.'); await ctx.close(); process.exit(1); }
+    if (Date.now() - t0 > 15 * 60000) { console.log('No sign-in; stopping.'); await browser.close().catch(() => {}); proc.kill(); process.exit(1); }
     await new Promise((r) => setTimeout(r, 3000));
   }
 }
@@ -64,4 +72,4 @@ while (!stopped && Date.now() - t1 < 20 * 60000) { if (calls.length !== n) { n =
 const chat = stopped ? [] : await app.evaluate(() => [...document.querySelectorAll('.bm-msg, .bm-chat li')].map((e) => e.textContent.trim()).filter((t) => /AI|US\$|Geometry check|verified|decided|applied/i.test(t)).slice(-20)).catch(() => []);
 fs.writeFileSync(out, JSON.stringify({ preview: base, drawing: drawing.split(/[\\/]/).pop(), budget, spent, calls, chat }, null, 1));
 console.log(`Done: ${calls.length} AI calls, US$${spent.toFixed(4)}. Summary in ${out}`);
-await ctx.close();
+await browser.close().catch(() => {}); proc.kill();
