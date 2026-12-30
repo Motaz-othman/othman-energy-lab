@@ -6,7 +6,7 @@ import type { P2, P3, Project, RawFloor, RawRoom, Space, Surface, Floor, Finding
 import { DEFAULT_SETTINGS, isConditioned, OPENING_LABEL, PROVISIONAL_FTF, FALLBACK, derive, type Status } from './types';
 import * as G from './geom';
 import { classifySpace, categoryById, CATEGORIES } from './classify';
-import type { Coordinated } from './coordinate';
+import { translateFloor, type Coordinated } from './coordinate';
 import { applyEdits, roomKey, type Edit } from './arch/edit';
 
 export interface Answers {
@@ -26,6 +26,7 @@ export interface Answers {
   comments?: Record<string,string>;
   openingTypes?: Record<string, Opening['type']>;
   edits?: Edit[];        // geometry corrections made on the drawing overlay (replayed on every build)
+  alignment?: Record<string, 'confirmed' | 'as-drawn'>;   // per floor key: the engineer confirmed a core alignment or kept the plan as drawn
 }
 export const emptyAnswers = (): Answers => ({ floors: {}, categories: {}, spaces: {} });
 
@@ -99,6 +100,10 @@ const zmax = (s: Space) => (s.top.kind === 'flat' ? s.top.z : Math.max(...s.ring
 const zminTop = (s: Space) => (s.top.kind === 'flat' ? s.top.z : Math.min(...s.rings[0].map((p) => G.topZ(s.top, p))));
 
 export function buildProject(c: Coordinated, ans: Answers, settings: Settings = DEFAULT_SETTINGS, name = 'Building 01'): Project {
+  // storeys the engineer keeps as drawn: the automatic core alignment is reversed (on a copy; the import stays as read)
+  const kept = (c.alignments || []).filter((a) => a.floorKeys.some((k) => ans.alignment?.[k] === 'as-drawn'));
+  if (kept.length) { c = structuredClone(c); for (const a of kept) for (const k of a.floorKeys) translateFloor(c, k, -a.dx, -a.dy); }
+  const alignOf = (f: { code: string; floorKeys?: string[] }) => (f.code === 'plans-aligned-by-cores' ? ans.alignment?.[f.floorKeys?.[0] || ''] : undefined);
   const S = { ...settings, maxWall: Math.max(settings.maxWall, c.maxWallHint ? c.maxWallHint * 1.2 + 0.02 : 0) }, findings: Finding[] = [], assumptions: Assumption[] = [];
   let fid = 0;
   const F = (f: Omit<Finding, 'id'>) => { const x = { ...f, id: 'F' + String(++fid).padStart(3, '0') }; findings.push(x); return x; };
@@ -106,7 +111,9 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
   const ed = applyEdits(c.rooms, ans.edits, S.maxWall);
   const liveKeys = new Set(ed.rooms.map(roomKey));
   const stale = (f: { roomRef?: string; source?: { file: string } }) => !!f.roomRef && (!liveKeys.has((f.source?.file || '') + '|' + f.roomRef) || ed.touched.has((f.source?.file || '') + '|' + f.roomRef));
-  c.findings.filter((f) => !stale(f)).forEach((f) => F(f));
+  c.findings.filter((f) => !stale(f)).forEach((f) => { const d = alignOf(f);
+    F(d === 'confirmed' ? { ...f, severity: 'info', resolved: 'user', message: f.message + ' Alignment confirmed by the engineer.' }
+      : d === 'as-drawn' ? { ...f, severity: 'warning', resolved: 'user', message: f.message.replace(/: moved by .*$/, ': kept as drawn by the engineer (not moved). Its stairs, lifts and shafts do not line up with the storey next to it; vertical adjacency between these storeys may be wrong.') } : f); });
   ed.findings.forEach((f) => F(f));
   c.notes.forEach((n) => F({ severity: 'warning', code: 'level-marks', message: n }));
   const nameOf = (r: RawRoom) => (r.name || r.number || '');

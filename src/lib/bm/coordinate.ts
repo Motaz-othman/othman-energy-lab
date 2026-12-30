@@ -26,7 +26,9 @@ export const floorName = (o: number, fallback: string) =>
   o === 0 ? 'Ground floor' : o === 1000 ? 'Roof' : o < 0 ? (o === -0.5 ? 'Lower ground floor' : `Basement ${-o}`) : o === 0.5 ? 'Mezzanine' : o === 0.25 ? 'Upper ground floor'
     : Number.isInteger(o) && o < ORD.length ? ORD[o][0].toUpperCase() + ORD[o].slice(1) + ' floor' : Number.isInteger(o) ? `Level ${o}` : fallback;
 
-export interface Coordinated extends RawImport { notes: string[]; createdAt?: string }
+// alignments: storeys moved onto a shared origin by matching their cores (the engineer can keep them as drawn)
+export interface Alignment { floorKeys: string[]; dx: number; dy: number; n: number; anchor: string }
+export interface Coordinated extends RawImport { notes: string[]; createdAt?: string; alignments?: Alignment[] }
 
 export function coordinate(parts: (RawImport & { conditions?: Record<string, Conditioning> })[]): Coordinated {
   const out: Coordinated = { createdAt: new Date().toISOString(), floors: [], rooms: [], openings: [], levelMarks: [], findings: [], drawing: [], sources: [], notes: [] };
@@ -117,7 +119,7 @@ export function coordinate(parts: (RawImport & { conditions?: Record<string, Con
 // as drawn), the storeys that disagree with the majority are moved onto it. Reported as a warning with the shift, so the
 // engineer can check the plans; storeys whose cores line up as drawn are never moved.
 type XY = [number, number];
-function translateFloor(out: Coordinated, key: string, dx: number, dy: number) {
+export function translateFloor(out: Coordinated, key: string, dx: number, dy: number) {
   const m = (p: XY): XY => [p[0] + dx, p[1] + dy], mr = (r: XY[]) => r.map(m);
   for (const r of out.rooms) if (r.floorKey === key) { r.ring = mr(r.ring as XY[]); if (r.holes) r.holes = r.holes.map((h) => mr(h as XY[])); if (r.labels) r.labels = r.labels.map((l) => ({ ...l, at: m(l.at as XY) })); }
   for (const o of out.openings) if (o.floorKey === key) o.at = m(o.at as XY);
@@ -153,7 +155,8 @@ function alignByCores(out: Coordinated) {
     const group = F.map((_, i) => i).filter((i) => find(i) === find(mv));
     for (const i of group) { translateFloor(out, F[i].key, dx, dy); placed.add(i); }
     const msg = `${group.map((i) => F[i].name).join(', ')} drawn on another origin: moved by ${dx.toFixed(2)}, ${dy.toFixed(2)} m so that ${r.n} of its stairs, lifts and shafts line up with ${F[other].name} (as drawn they do not). Check the plans if the storeys are meant to be offset.`;
-    out.findings.push({ severity: 'warning', code: 'plans-aligned-by-cores', floorKeys: group.map((i) => F[i].key), message: msg }); out.notes.push(msg);
+    out.findings.push({ severity: 'warning', code: 'plans-aligned-by-cores', floorKeys: group.map((i) => F[i].key), message: msg });
+    (out.alignments ||= []).push({ floorKeys: group.map((i) => F[i].key), dx, dy, n: r.n, anchor: F[other].key });
   }
 }
 

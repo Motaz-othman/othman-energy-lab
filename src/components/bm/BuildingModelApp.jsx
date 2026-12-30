@@ -29,6 +29,7 @@ import { buildRequest, payloadSummary, viewOf, applyApproved, revisionOf } from 
 import { planDecisions, applyPlan } from '../../lib/bm/ai/review';
 import { runVerification, runExtracts, storageCache, reportLine } from '../../lib/bm/ai/verify/orchestrate';
 import { extractSvg } from '../../lib/bm/ai/verify/evidence';
+import { geometryChecks } from '../../lib/bm/ai/verify/checks';
 const loadModelView = () => import('./ModelView.jsx');
 const ModelView = lazy(loadModelView);
 
@@ -542,6 +543,13 @@ function Workspace({ me, revise,sources,canUndo,canRedo,partial,onSave,user,acco
     if(!issues.has(f.code)) issues.set(f.code,[]);
     issues.get(f.code).push(f);
   }
+  // independent geometry checks (floor alignment, areas belonging to no room, shafts between storeys, matching walls):
+  // computed when Model Check is opened
+  const geo=useMemo(()=>{if(!checks)return null;try{return geometryChecks(p);}catch{return null;}},[p,checks]);
+  const GEO_TITLE={'floor-alignment':'Storeys not lined up',uncovered:'Area in no room','vertical-continuity':'Shaft or stair not continuous','adjacency-reciprocity':'Wall seen from one side only','exterior-faces-room':'External wall facing a room','roof-covered':'Roof over a room below a storey'};
+  const geoGroups=new Map();for(const g of geo?.findings||[]){if(g.severity==='info'&&g.code==='adjacency-reciprocity')continue;if(!geoGroups.has(g.code))geoGroups.set(g.code,[]);geoGroups.get(g.code).push(g);}
+  const floorIdOf=(name)=>p.building.floors.find(f=>f.name===name)?.id;
+  const decideAlign=(keys,v)=>edit(a=>{a.alignment={...(a.alignment||{})};for(const k of keys)a.alignment[k]=v;},v==='confirmed'?'Floor alignment confirmed.':'Floor kept as drawn (alignment undone).');
   const incomplete=()=>partial.length>0&&!window.confirm('Preliminary export. Some drawings were not processed.\n'+partial.join('\n')+'\nExport completed rooms only?');
   const views=useRef(new Map());
   const camera=useRef(null);   // 3D camera kept across tab switches and when the viewer moves between windows
@@ -614,7 +622,7 @@ function Workspace({ me, revise,sources,canUndo,canRedo,partial,onSave,user,acco
       <section className="bm-right">
         <div className="bm-top">
           {me}
-          <button aria-expanded={checks} onClick={()=>setChecks(!checks)}>Model Check ({issues.size})</button>
+          <button aria-expanded={checks} onClick={()=>setChecks(!checks)}>Model Check ({issues.size+geoGroups.size})</button>
           {space && <button onClick={()=>openFloor(space.floorId)}>← Floor</button>}
           <button disabled={!canUndo||!!busy} onClick={()=>edit(null,'Undo','undo')}>Undo</button>
           <button disabled={!canRedo||!!busy} onClick={()=>edit(null,'Redo','redo')}>Redo</button>
@@ -635,9 +643,11 @@ function Workspace({ me, revise,sources,canUndo,canRedo,partial,onSave,user,acco
           <button type="button" className={'bm-primary' + (gb.ready ? '' : ' wait')} disabled={!!busy} onClick={exportXml} title={gb.ready ? '' : 'Needs: ' + gb.blockers.join(' ')}>Export gbXML</button>
         </div>
         {checks&&<div className="bm-findings">
-          {issues.size===0 && <span>No open findings</span>}
-          {[...issues].map(([code,list])=><details key={code}><summary>{code.replaceAll('-',' ')} ({list.length})</summary>
-          {list.map(x=><div key={x.id}>{x.message} {x.spaceIds?.map(id=><button className="bm-link" key={id} onClick={()=>{pickSpace(id);setSurf(x.surfaceIds?.[0]);setView('drawing');setChecks(false);}}>Locate {p.building.spaces.find(s=>s.id===id)?.number}</button>)}</div>)}</details>)}
+          {issues.size===0 && geoGroups.size===0 && <span>No open findings</span>}
+          {[...issues].map(([code,list])=><details key={code} open={code==='plans-aligned-by-cores'}><summary>{code==='plans-aligned-by-cores'?'Storeys moved onto a shared origin':code.replaceAll('-',' ')} ({list.length})</summary>
+          {list.map(x=><div key={x.id}>{x.message} {code==='plans-aligned-by-cores'&&x.floorKeys?.length>0&&<span className="bm-geo-act"><button className="bm-link" onClick={()=>{openFloor(x.floorKeys[0]);setView('drawing');}}>Show</button><button className="bm-link" disabled={!!busy} onClick={()=>decideAlign(x.floorKeys,'confirmed')}>Confirm alignment</button><button className="bm-link" disabled={!!busy} onClick={()=>decideAlign(x.floorKeys,'as-drawn')}>Keep as drawn</button><Tip text="Confirm keeps the storey moved so its stairs, lifts and shafts sit above the ones below. Keep as drawn puts it back where the drawing has it. Either choice can be undone with Undo."/></span>} {x.spaceIds?.map(id=><button className="bm-link" key={id} onClick={()=>{pickSpace(id);setSurf(x.surfaceIds?.[0]);setView('drawing');setChecks(false);}}>Locate {p.building.spaces.find(s=>s.id===id)?.number}</button>)}</div>)}</details>)}
+          {[...geoGroups].map(([code,list])=><details key={'g-'+code}><summary>{GEO_TITLE[code]||code} ({list.length}) <Tip text="Independent geometry check, separate from how rooms were classified. Nothing is changed until you act."/></summary>
+          {list.slice(0,40).map((g,i)=><div key={i}>{g.text} {g.spaceIds?.length?g.spaceIds.slice(0,4).map(id=><button className="bm-link" key={id} onClick={()=>{pickSpace(id);setView('drawing');setChecks(false);}}>Locate {p.building.spaces.find(s=>s.id===id)?.number||'room'}</button>):g.floor&&floorIdOf(g.floor)&&<button className="bm-link" onClick={()=>{openFloor(floorIdOf(g.floor));setView('drawing');setChecks(false);}}>Show floor</button>}</div>)}</details>)}
         </div>}
         <div className="bm-body">
           <ModelNavigation {...{p,space,open,toggle,pickSpace,openFloor,sel}} home={()=>setSel({type:'building'})}/>
