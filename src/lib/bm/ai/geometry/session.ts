@@ -3,7 +3,7 @@
 // with the agent's decisions (option ids per item) each decision is validated and simulated again before it is proposed.
 import type { Coordinated } from '../../coordinate';
 import { buildProject, type Answers } from '../../build';
-import { DEFAULT_SETTINGS, type Settings } from '../../types';
+import { DEFAULT_SETTINGS, type Settings, type Project } from '../../types';
 import { reasoningLoop } from './investigate';
 import type { Change } from './candidates';
 
@@ -19,8 +19,8 @@ export interface GeometrySession {
 }
 
 export async function geometrySession(c: Coordinated, ans: Answers, settings: Settings = DEFAULT_SETTINGS, name?: string,
-  decisions?: { item: string; option: string; confidence: number; reason: string }[], o: { maxIssues?: number; timeMs?: number } = {}): Promise<GeometrySession> {
-  const p = buildProject(c, ans, settings, name);
+  decisions?: { item: string; option: string; confidence: number; reason: string }[], o: { maxIssues?: number; timeMs?: number } = {}, built?: Project): Promise<GeometrySession> {
+  const p = built || buildProject(c, ans, settings, name);
   const r = await reasoningLoop(p, c, ans, { maxIssues: o.maxIssues ?? 20, timeMs: o.timeMs ?? 15000, ...(decisions ? { decide: async () => decisions } : {}) });
   return {
     revision: r.revision, investigated: r.investigated, deferred: r.deferred,

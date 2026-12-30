@@ -33,6 +33,11 @@ const fingerprint = (c: Coordinated) => { const s = JSON.stringify([c.floors, c.
   let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return s.length + ':' + (h >>> 0).toString(36); };
 // the AI investigation in progress: the model calls tools, the tools run here on the device against this state
 let inv: { key: string; st: InvState } | null = null;
+// the model already built for these inputs (the incremental state equals a full build), copied so a check cannot alter it
+const current = (c: Coordinated, ans: unknown, settings: unknown, name?: string) => {
+  if (!thermal || thermal.key !== fingerprint(c) + '|' + (name || '') || JSON.stringify(thermal.st.ans) !== JSON.stringify(ans) || JSON.stringify(thermal.st.settings) !== JSON.stringify(settings)) return undefined;
+  const p = structuredClone(thermal.st.project); delete (p as any).recalc; return p;
+};
 const sizeOf = (f: { buf?: ArrayBuffer; file?: Blob }) => (f.buf ? f.buf.byteLength : f.file?.size || 0);
 
 self.onmessage = async (ev: MessageEvent) => {
@@ -104,11 +109,13 @@ self.onmessage = async (ev: MessageEvent) => {
       (self as any).postMessage({ id, ok: true, project, questions });
     } else if (type === 'geometry') {
       // geometric issues, local candidates and their simulated effects; with decisions, the checked proposals
-      const geometry = await geometrySession(ev.data.coordinated, ev.data.answers, ev.data.settings || DEFAULT_SETTINGS, ev.data.name, ev.data.decisions);
+      const settings = ev.data.settings || DEFAULT_SETTINGS;
+      const geometry = await geometrySession(ev.data.coordinated, ev.data.answers, settings, ev.data.name, ev.data.decisions, {}, current(ev.data.coordinated, ev.data.answers, settings, ev.data.name));
       (self as any).postMessage({ id, ok: true, geometry });
     } else if (type === 'investigate') {
       // op start: build the model and list its issues; op tool: run one tool the agent called (inspect, simulate, propose)
-      if (ev.data.op === 'start') { const st = startInvestigation(ev.data.coordinated, ev.data.answers, ev.data.settings || DEFAULT_SETTINGS, ev.data.name); inv = { key: String(ev.data.key), st };
+      if (ev.data.op === 'start') { const settings = ev.data.settings || DEFAULT_SETTINGS;
+        const st = startInvestigation(ev.data.coordinated, ev.data.answers, settings, ev.data.name, current(ev.data.coordinated, ev.data.answers, settings, ev.data.name)); inv = { key: String(ev.data.key), st };
         (self as any).postMessage({ id, ok: true, issues: st.issues.size }); }
       else { if (!inv || inv.key !== String(ev.data.key)) throw new Error('The investigation is no longer current.');
         const result = runInvestigatorTool(inv.st, String(ev.data.name), ev.data.input);

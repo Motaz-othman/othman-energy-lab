@@ -20,8 +20,8 @@ export interface InvState {
   proposals: InvProposal[];
 }
 
-export function startInvestigation(c: Coordinated, ans: Answers, settings: Settings = DEFAULT_SETTINGS, name?: string): InvState {
-  const project = buildProject(c, ans, settings, name);
+export function startInvestigation(c: Coordinated, ans: Answers, settings: Settings = DEFAULT_SETTINGS, name?: string, built?: Project): InvState {
+  const project = built || buildProject(c, ans, settings, name);
   return { c, ans, settings, project, base: { project, m: metrics(project) }, issues: new Map(geometryIssues(project).map((i) => [i.id, i])), sims: new Map(), proposals: [] };
 }
 
