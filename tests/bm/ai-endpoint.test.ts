@@ -79,12 +79,12 @@ describe('AI endpoint with the database ledger', () => {
     expect(j.ok).toBe(true); expect(j.proposals[0].change).toEqual({ category: 'server' });
     expect((await db.query<any>(`select count(*)::int n from bm_ai_reservations where user_id like 'u:%' and status='settled'`)).rows[0].n).toBe(2);
   });
-  it('verifier: sign-in (or the preview evaluation identity) required, offered options enforced, decisions returned, size limits', async () => {
+  it('verifier: sign-in required, offered options enforced, decisions returned, size limits', async () => {
     const items = [{ id: 'I1', kind: 'classify', options: ['keep', 'category'] }];
     const decide: ModelTurn = { text: '', toolCalls: [{ id: 'd1', name: 'decide', input: { decisions: [{ item: 'I1', option: 'category', category: 'storage', confidence: 0.9, reason: 'store' }, { item: 'I1', option: 'merge:R2', confidence: 1, reason: 'x' }] } }], usage: { input: 2500, output: 300 }, stop: 'tool_use', raw: [{ type: 'tool_use', id: 'd1', name: 'decide', input: {} }] };
     expect((await post({ role: 'verifier', review: 'I1 classify R1 | name:MISC', items })).status).toBe(401);
     let first: any; adapter = { async call(r) { first = r; return decide; } };
-    const j = await (await post({ role: 'verifier', review: 'I1 classify R1 | name:MISC', items }, undefined, { evalUser: () => 'eval-owner' })).json();
+    const j = await (await post({ role: 'verifier', review: 'I1 classify R1 | name:MISC', items }, 'good')).json();
     expect(j.ok).toBe(true); expect(j.decisions).toEqual([expect.objectContaining({ item: 'I1', option: 'category', category: 'storage' })]);
     expect(first.messages[0].content).toContain('name:MISC');
     expect(first.tools.map((x: any) => x.name)).toEqual(['decide']);

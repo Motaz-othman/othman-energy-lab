@@ -13,7 +13,6 @@ export interface Deps {
   ledger: Ledger;
   adapter: (role: Role) => ModelAdapter;
   log?: (o: unknown) => void;                               // content-free trace only
-  evalUser?: (req: Request) => string | null;               // preview deployments only: the owner's evaluation runs (own secret)
 }
 import { LIMITS } from './limits.js';
 export { LIMITS };
@@ -48,8 +47,7 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
   if (b?.consent !== true) return json({ error: 'Consent required.' }, 400);
   const role: Role = b.role === 'architect' ? 'architect' : b.role === 'verifier' ? 'verifier' : 'assistant';
   const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
-  const ev = d.evalUser?.(req) || null;
-  const uid = ev || (token ? await d.verifyToken(token).catch(() => null) : null);
+  const uid = token ? await d.verifyToken(token).catch(() => null) : null;
   if (token && !uid) return json({ error: 'Your session has expired. Sign in again.' }, 401);
   if (role !== 'verifier' && new TextEncoder().encode(raw).length > LIMITS.bodyBytes) return json({ error: 'Request too large.' }, 413);
   const tier: Tier = uid ? 'registered' : 'guest';

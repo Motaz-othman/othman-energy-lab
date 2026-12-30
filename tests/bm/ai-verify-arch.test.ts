@@ -118,7 +118,7 @@ describe('cache-aware pricing and the cached system prompt', () => {
     const systems: string[] = [], tasks: string[] = [];
     const adapter: ModelAdapter = { async call(req) { systems.push(req.system); tasks.push(JSON.stringify(req.messages[0].content)); return { text: '', toolCalls: [{ id: 't1', name: 'decide', input: { decisions: [{ item: 'I1', option: 'keep', confidence: 0.9, reason: 'ok' }] } }], usage: { input: 50, output: 10, cacheRead: 2400, cacheWrite: 0 }, stop: 'tool_use' } as ModelTurn; } };
     const ledger = new MemoryLedger();
-    const deps: Deps = { enabled: true, verifyToken: async () => 'u1', guestId: async () => 'g', ledger, adapter: () => adapter, evalUser: () => null };
+    const deps: Deps = { enabled: true, verifyToken: async () => 'u1', guestId: async () => 'g', ledger, adapter: () => adapter };
     let n = 0;
     const post = (skill: string, level: number) => handle(new Request('https://x/api', { method: 'POST', headers: { authorization: 'Bearer t' }, body: JSON.stringify({ consent: true, role: 'verifier', project: 'p1', revision: 'r1', requestId: 'req' + ++n + 'abcdef', skill, level, review: 'I1 suspect R1 | name:TOILET', items: [{ id: 'I1', kind: 'suspect', options: ['keep', 'category'] }] }) }), deps);
     const a = await (await post('consistency', 0)).json(), b = await (await post('boundary', 1)).json(), c = await (await post('not-a-skill', 7)).json();
