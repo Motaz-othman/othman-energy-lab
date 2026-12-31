@@ -317,3 +317,20 @@ describe('mislayered walls: a layer statement the drawing supports', () => {
     expect(reconciliationText(r3.report)).toMatch(/decided by you in 1/);
   }, 60000);
 });
+
+// ---------- room names on a dimension layer (generated from the CC BY TP-03) ----------
+describe('room names drawn on a dimension layer: a label statement the drawing supports', () => {
+  const src = new TextDecoder().decode(new Uint8Array(fs.readFileSync('tests/bm/real/BFP-TP-03-clean.dxf'))).split(/\r?\n/);
+  for (let i = 0; i + 1 < src.length; i++) if (src[i].trim() === '8' && src[i + 1].trim() === 'A-AREA-IDEN') src[i + 1] = 'A-ANNO-DIMS';
+  const n = 'TP03-names-dims.dxf', bytes = new TextEncoder().encode(src.join('\n'));
+  const ai = { [n]: stampAi({ conventions: { layers: [{ name: 'A-ANNO-DIMS', role: 'label', confidence: 0.9 }] } })! };   // hand-written, not an AI reply
+  it('the drawing-only reading names no room; the label statement takes effect and every renamed room is accepted (a name is never matched by an empty one)', async () => {
+    const c0 = read(bytes, n), c1 = read(bytes, n, ai[n]);
+    expect(c0.rooms.filter((r) => r.name).length).toBe(0);
+    expect(c1.rooms.filter((r) => r.name).length).toBe(c1.rooms.length);
+    const { c, report } = await reconcile({ baseline: c0, assisted: c1, ai, rebuild: (a) => read(bytes, n, a[n]) });
+    expect(report.regions.length).toBe(c0.rooms.length);
+    expect(report.regions.every((r) => r.verdict === 'accepted' && r.labels.length === 1)).toBe(true);
+    expect(c.rooms.every((r) => r.name)).toBe(true);
+  }, 60000);
+});

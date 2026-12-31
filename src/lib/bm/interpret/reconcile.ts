@@ -201,7 +201,7 @@ function judge(d: Diff, c0: Coordinated, c1: Coordinated, ind: Independent) {
     add('virtual boundaries separating no identities', 'room labels: a virtual boundary only this reading has, without different labels either side', 'lower', (s) => boundaries.filter((x) => x.in === s && x.kind === 'virtual').filter((x) => { const m = G.mul(G.add(x.a, x.b), 0.5), u = G.unit(G.sub(x.b, x.a)), n: P2 = [-u[1] * 0.15, u[0] * 0.15];
       const p = roomAt(s, G.add(m, n)), q = roomAt(s, G.sub(m, n)); if (!p || !q || p === q) return true; const ip = ids(p), iq = ids(q); return !ip.size || !iq.size || [...ip].some((k) => iq.has(k)); }).length);
   } else {
-    add('label inside the room', 'the name or number given lies inside the room', 'higher', (s) => { const r = mine[s][0], n = norm(r.name || r.number); return ind.labels.some((l) => (l.key.includes(n) || n.includes(l.key.replace(/^#/, ''))) && G.pointInRings(l.at, [r.ring, ...(r.holes || [])])) ? 1 : 0; });
+    add('label inside the room', 'the name or number given lies inside the room', 'higher', (s) => { const r = mine[s][0], n = norm(r.name || r.number); if (!n) return 0; return ind.labels.some((l) => (l.key.includes(n) || n.includes(l.key.replace(/^#/, ''))) && G.pointInRings(l.at, [r.ring, ...(r.holes || [])])) ? 1 : 0; });
   }
   add('doors inside one room', 'openings of both readings: a door must join two spaces or a space and the outside', 'lower', doorInside);
   // thermal relationships: neighbouring room pairs (faces within the thickest wall, overlapping 0.3 m) only one reading has

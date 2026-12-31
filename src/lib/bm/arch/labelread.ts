@@ -64,7 +64,8 @@ export function readLabels(P: Prims, conv: Conventions): LabelReader {
   const labelLayers = new Set(conv.labelLayers);
   const nameLayerExists = labelLayers.size > 0;
   const onNameLayer = (layer: string) => labelLayers.has(layer);
-  const labelText = P.texts.filter((t) => t.text && !/dim/i.test(t.layer) && role(t.layer) !== 'furniture');
+  // a layer identified as carrying room labels (by name or by the AI reading) is read whatever its name or drawn role
+  const labelText = P.texts.filter((t) => t.text && (onNameLayer(t.layer) || (!/dim/i.test(t.layer) && role(t.layer) !== 'furniture')));
   const isSize = (s: string) => SIZE_RX.test(s) && !/[a-z]{3,}/i.test(s.replace(SIZE_RX, '')) || AREA_RX.test(s) && s.replace(AREA_RX, '').trim().length < 3;
   // a name: letters, not a size or level mark; a leading room-number line (tag) does not count towards its length
   const nameLike = (t: PText) => {
@@ -85,7 +86,7 @@ export function readLabels(P: Prims, conv: Conventions): LabelReader {
     const out: RoomLabel[] = [];
     const seen = new Map<string, P2[]>();
     for (const t of P.texts) {
-      if (!t.text || (nameLayerExists ? !onNameLayer(t.layer) : role(t.layer) === 'annotation' && !/text|txt|note/i.test(t.layer)) || /dim|axis|grid|level/i.test(t.layer)) continue;
+      if (!t.text || (nameLayerExists ? !onNameLayer(t.layer) : role(t.layer) === 'annotation' && !/text|txt|note/i.test(t.layer)) || (!onNameLayer(t.layer) && /dim|axis|grid|level/i.test(t.layer))) continue;
       const first = t.text.split(/\r?\n|\\P/)[0].trim();
       if (!NUMLINE.test(first) || /^\d{1,2}$/.test(first)) continue;
       const same = seen.get(first);
@@ -102,7 +103,7 @@ export function readLabels(P: Prims, conv: Conventions): LabelReader {
   }
   // every label text judged once (the floor can then be solved again without its primitives)
   // (names only among the label texts: not on dimension or furniture layers; size tags on any non-furniture layer)
-  const judged = (texts: PText[]): LabelText[] => texts.filter((t) => t.text && role(t.layer) !== 'furniture').map((t) => { const lab = !/dim/i.test(t.layer);
+  const judged = (texts: PText[]): LabelText[] => texts.filter((t) => t.text && (onNameLayer(t.layer) || role(t.layer) !== 'furniture')).map((t) => { const lab = onNameLayer(t.layer) || !/dim/i.test(t.layer);
     return { ref: t.ref, text: t.text, at: t.at, h: t.h, layer: t.layer, name: lab && isName(t), fallback: lab && fallbackName(t), size: isSize(t.text) }; }).filter((x) => x.name || x.fallback || x.size);
   return { labelText, nameLayerExists, isSize, nameLike, isName, fallbackName, roomTags, blockDist, pairTags, judged };
 }
