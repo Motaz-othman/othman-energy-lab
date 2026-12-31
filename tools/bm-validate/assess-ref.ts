@@ -130,6 +130,17 @@ const facingDrawn = (a: R, b: R) => { const near = nearOf.get(a.floorKey); if (!
       const t0 = (s[0] - p[0]) * ux + (s[1] - p[1]) * uy, t1 = (t[0] - p[0]) * ux + (t[1] - p[1]) * uy, lo = Math.max(0, Math.min(t0, t1)), hi = Math.min(len, Math.max(t0, t1));
       for (let u = lo + 0.05; u < hi; u += 0.1) { n++; if (near([p[0] + ux * u, p[1] + uy * u], off + 0.08)) hit++; } } }
   return n ? Math.round((hit / n) * 100) / 100 : null; };
+// the longest stretch of a space's own boundary the drawing does not show (sampled every 0.1 m along its ring: no plan
+// line within 0.15 m; doorways are under 2 m, windows carry glazing lines). A long undrawn edge (a slab opening over a
+// stair with no stair or "open to below" drawn) lets the model room extend over it: missing architectural information
+// (added 2026-12-31)
+const undrawnRun = (a: R) => { const near = nearOf.get(a.floorKey); if (!near) return null; let best = 0;
+  for (const g of [a.ring, ...a.holes] as P[][]) { const flags: boolean[] = [];
+    for (let i = 0; i < g.length; i++) { const p = g[i], q = g[(i + 1) % g.length], dx = q[0] - p[0], dy = q[1] - p[1], len = Math.hypot(dx, dy);
+      for (let u = 0.05; u < len; u += 0.1) flags.push(near([p[0] + (dx / len) * u, p[1] + (dy / len) * u], 0.15)); }
+    const n = flags.length; if (!n) continue; const s0 = flags.indexOf(true); if (s0 < 0) { best = Math.max(best, n * 0.1); continue; }
+    let run = 0; for (let k = 1; k <= n; k++) { if (!flags[(s0 + k) % n]) { run++; best = Math.max(best, run * 0.1); } else run = 0; } }
+  return Math.round(best * 100) / 100; };
 const hAdj: [number, number, number, number | null][] = []; const faced = new Array(rooms.length).fill(0);
 for (const fk of planFloors) { const rs = rooms.filter((r) => r.floorKey === fk);
   for (let x = 0; x < rs.length; x++) for (let y = x + 1; y < rs.length; y++) { const L = facing(rs[x], rs[y]), L2 = facing(rs[y], rs[x]); faced[rs[x].i] += L; faced[rs[y].i] += L2; if (L >= 0.5) hAdj.push([rs[x].i, rs[y].i, Math.round(L * 100) / 100, facingDrawn(rs[x], rs[y])]); } }
@@ -199,6 +210,6 @@ const pip = (p: P, g: P[]) => { let c = false; for (let i = 0, j = g.length - 1;
 const exterior = (o: any) => { const rs = rooms.filter((r) => r.floorKey === o.floorKey); const d = o.dir ? [[-o.dir[1], o.dir[0]], [o.dir[1], -o.dir[0]]] : [[0, 1], [0, -1], [1, 0], [-1, 0]];
   return d.some((v) => { const p: P = [o.at[0] + v[0] * 0.6, o.at[1] + v[1] * 0.6]; return !rs.some((r) => pip(p, r.ring) && !r.holes.some((h: P[]) => pip(p, h))); }); };
 const openings = [...raw.openings, ...cw].filter((o: any) => planFloors.includes(o.floorKey)).map((o: any) => ({ floorKey: o.floorKey, type: o.type, kind: o.kind, at: o.at, dir: o.dir, width: o.width, height: o.height, sill: o.sill, visible: visible(o), exterior: exterior(o) }));
-fs.writeFileSync(outFile, JSON.stringify({ prefix, model: path.basename(file), floors: allFloors.map((f: any) => ({ key: f.key, name: f.name, elevation: f.elevation, planned: planFloors.includes(f.key) })), rooms: rooms.map((r) => ({ ...r, pre: pre[r.i], extGeo: extGeo[r.i] })), hAdj, vert, openings,
+fs.writeFileSync(outFile, JSON.stringify({ prefix, model: path.basename(file), floors: allFloors.map((f: any) => ({ key: f.key, name: f.name, elevation: f.elevation, planned: planFloors.includes(f.key) })), rooms: rooms.map((r) => ({ ...r, pre: pre[r.i], extGeo: extGeo[r.i], undrawnRun: planFloors.includes(r.floorKey) ? undrawnRun(r) : null })), hAdj, vert, openings,
   boundaries: { total: n, skipped } }));
 console.log(`${prefix}: ${rooms.length} spaces (${rooms.filter((r) => r.ext != null).length} with readable wall boundaries), ${hAdj.length} horizontal adjacencies, ${vert.reduce((s, v) => s + v.abovePairs.length, 0)} vertical pairs, ${openings.length} openings (${openings.filter((o: any) => o.type === 'window').length} windows; visible in the drawing: ${openings.filter((o: any) => o.type === 'window' && o.visible).length} windows, ${openings.filter((o: any) => o.type !== 'window' && o.visible).length} doors)`);
