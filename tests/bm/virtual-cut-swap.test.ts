@@ -42,3 +42,18 @@ describe('inferred cut at a corridor junction', () => {
     expect(off.a102).not.toBeCloseTo(on.a102, 1);   // the frozen behaviour kept the costlier cut
   });
 });
+
+// an L corner of two equal corridors: the corner square can go to either; the division is uncertain and says so
+describe('uncertain inferred division (divisionCheck)', () => {
+  const L = [
+    poly([[-120, -120], [6120, -120], [6120, 0], [-120, 0]]), poly([[6000, 0], [6120, 0], [6120, 1830], [6000, 1830]]),
+    poly([[1710, 1710], [6120, 1710], [6120, 1830], [1710, 1830]]), poly([[1710, 1710], [1830, 1710], [1830, 6120], [1710, 6120]]),
+    poly([[-120, 6000], [1830, 6000], [1830, 6120], [-120, 6120]]), poly([[-120, -120], [0, -120], [0, 6120], [-120, 6120]]),
+  ];
+  const T = [{ at: [850, 5000] as P, text: '201', layer: 'A-AREA-IDEN' }, { at: [5000, 850] as P, text: '202', layer: 'A-AREA-IDEN' }];
+  const warns = (raw: string[], texts: typeof TEXTS) => { const t = dxf({ units: 4, rooms: [], lines: [], raw, texts });
+    const r: any = readDxf(t, 'u.dxf', 'u.dxf', { arcTol: DEFAULT_SETTINGS.arcTol, bytes: t.length, engine: 'v2' } as any);
+    return r.findings.filter((f: any) => f.code === 'division-uncertain').length; };
+  it('an L corner of equal corridors (two equally supported cuts) is flagged', () => { expect(warns(L, T)).toBeGreaterThan(0); });
+  it('a branch whose mouth lies in line with the faces on both sides is not flagged', () => { expect(warns(RAW, TEXTS)).toBe(0); });
+});

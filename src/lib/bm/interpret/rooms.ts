@@ -3,6 +3,7 @@
 // (an override, an approved investigation, schedule evidence that arrived later). Implied divisions are the solver's
 // own decisions (virtual edges); nothing is divided after the solver.
 import type { P2, ArchBody, ArchOpening, ArchRoom, RawImport, RawOpening, RawRoom, RoomLabel, BoundaryOrigin } from '../types';
+import { geomOn } from '../arch/geomflags';
 import * as G from '../geom';
 import { pairTags } from '../arch/labelread';
 import { nameRoom, roomFindings } from '../arch/naming';
@@ -29,7 +30,7 @@ export function solutionHoles(sol: Solution): Holes {
   const holeList: Holes['holeList'] = [], polys: P2[][][] = [], islandsOf: number[][] = [];
   for (const r of sol.regions) for (const rs of r.rings) {
     // inferred boundaries the solver chose (continuations of wall faces), kept as virtual divisions
-    const virtual = r.cuts.map((c0) => { const c = onFace(c0, rs[0]); return { id: c.id, a: c.a, b: c.b, origin: (c.id.startsWith('OV') ? 'thermal-zone' : 'virtual-division') as BoundaryOrigin, sourceRefs: c.id.startsWith('OV') ? [c.id, ...r.labels] : r.labels, confidence: c.id.startsWith('OV') ? 0.9 : Math.max(0.3, Math.min(0.9, 0.5 + 0.2 * c.margin)), inferred: !c.id.startsWith('OV') }; });
+    const virtual = r.cuts.map((c0) => { const c = onFace(c0, rs[0]); return { id: c.id, a: c.a, b: c.b, origin: (c.id.startsWith('OV') ? 'thermal-zone' : 'virtual-division') as BoundaryOrigin, sourceRefs: c.id.startsWith('OV') ? [c.id, ...r.labels] : r.labels, confidence: c.id.startsWith('OV') ? 0.9 : Math.max(0.3, Math.min(0.9, 0.5 + 0.2 * c.margin)), inferred: !c.id.startsWith('OV'), ...(c0.swap !== undefined ? { swap: c0.swap } : {}) }; });
     holeList.push({ ring: G.cleanRing(rs[0], 1e-4), area: Math.abs(G.signedArea(rs[0])), ...(virtual.length ? { virtual } : {}) });
     islandsOf.push(rs.slice(1).map((h) => { polys.push([h.slice().reverse()]); return polys.length - 1; }));
   }
@@ -102,6 +103,11 @@ export function assembleRooms(ev: FloorEvidence, prob: BoundaryProblem, sol: Sol
       const nums = [...new Set(r.labels.filter((l) => l.kind === 'name').map((l) => l.text.split('\n')[0].trim()).filter((t) => tagSet.has(t)))];
       if (nums.length > 1) findings.push({ severity: 'warning', code: 'rooms-undivided', message: `Room numbers ${nums.join(', ')} are in one enclosed area: no wall, partition or room boundary candidate in the drawing separates them (open plan, or a boundary missing from the drawing). Modelled as one room. To separate them, draw the partition or boundary in the drawing, confirm a boundary in Model check, or export from Revit as gbXML or IFC, which carries the room boundaries.`, roomRef: 'arch:' + r.id, source: src('arch:' + r.id) });
     } }
+  // an inferred division whose position is uncertain: another implied cut dividing the same rooms costs almost as little
+  // (the drawing does not settle where one room ends and the next begins). Switch: divisionCheck
+  if (geomOn('divisionCheck')) { const T = Number((globalThis as any).__BM_DIV_T__ ?? 0.1);   // calibrated on the development set (Clinic): 9 -> 4 silent wrong rooms for 2 more correct rooms challenged
+    for (const r of rooms) { const v = (r.virtual || []).filter((x: any) => x.swap !== undefined && x.swap < T); if (!v.length) continue;
+      findings.push({ severity: 'warning', code: 'division-uncertain', message: `${v.length > 1 ? v.length + ' inferred boundaries' : 'An inferred boundary'} of this room (no wall drawn) could equally lie elsewhere: another position along the drawn walls is almost as well supported. Check where this room ends; its area and neighbours depend on it.`, roomRef: 'arch:' + r.id, source: src('arch:' + r.id) }); } }
   for (const r of rooms) if (r.columns.length) findings.push({ severity: 'info', code: 'columns-in-room', message: `${r.columns.length} free-standing column${r.columns.length > 1 ? 's' : ''} inside; floor area is gross of columns.`, roomRef: 'arch:' + r.id, source: src('arch:' + r.id), resolved: 'auto' });
 
   // openings: closed where the solver selected their closure as a boundary

@@ -31,7 +31,7 @@ export interface SolveOpts { minRoom?: number; unnamedCost?: number; unnamedDoor
 // active: the decision taken (the alternative is the other one); delta: what flipping it costs; before/after: the room groupings
 export interface Alternative { sep: string; kind: SepKind; active: boolean; delta: number; before: string[][]; after: string[][] }
 export interface Decision { sep: string; active: boolean; margin: number }
-export interface SolvedRegion { faces: number[]; area: number; labels: string[]; rings: P2[][][]; seps: string[]; cuts: { id: string; a: P2; b: P2; margin: number }[] }
+export interface SolvedRegion { faces: number[]; area: number; labels: string[]; rings: P2[][][]; seps: string[]; cuts: { id: string; a: P2; b: P2; margin: number; swap?: number }[] }   // swap: extra cost of the cheapest other implied cut dividing the same regions (small: the position is uncertain)
 export interface Solution {
   A: Arrangement; regions: SolvedRegion[]; decisions: Decision[]; cost: number;
   faceKind: Int8Array;          // 0 space, 1 solid, 2 separator
@@ -260,6 +260,19 @@ function solveOnce(solids: Solid[], seps: Separator[], labels: Label[], opt: Req
       for (let i = 0; i < seps.length; i++) { const d = flipDelta(i); if (d < -1e-9) active[i] ^= 1; }
     }
   }
+  // swap margins of the implied cuts kept: how much more the cheapest exchange for another cut would cost
+  const swapMargin = new Map<number, number>();
+  { const virt = seps.map((x, i) => i).filter((i) => seps[i].kind === 'virtual');
+    if (virt.length > 1 && virt.length <= 4000) {
+      const { find } = evaluate();
+      const regs = (i: number) => { const r = new Set<number>(); for (const f of sepFaces[i]) for (const g of nbr[f]) if (!isSolid(g)) r.add(find(g)); return r; };
+      const R = new Map(virt.map((i) => [i, regs(i)] as const));
+      for (const i of virt) { if (!active[i]) continue; const ri = R.get(i)!; let m = Infinity;
+        for (const j of virt) { if (active[j] || i === j) continue; let share = false; for (const r of R.get(j)!) if (ri.has(r)) { share = true; break; } if (!share) continue;
+          const before = regionCostsAround([i, j]); active[i] = 0; active[j] = 1;
+          const after = regionCostsAround([i, j]); active[i] = 1; active[j] = 0;
+          m = Math.min(m, after - before - seps[i].cost + seps[j].cost); }
+        if (Number.isFinite(m)) swapMargin.set(i, m); } } }
   cur = evaluate().cost;
   const decisions: Decision[] = seps.map((s, i) => ({ sep: s.id, active: !!active[i], margin: flipDelta(i) }));
 
@@ -276,7 +289,7 @@ function solveOnce(solids: Solid[], seps: Separator[], labels: Label[], opt: Req
     const rr = G.mpRings(G.mpUnion(faces.map((f) => G.mpFromRings(rings[f]))));
     // inferred boundaries (active virtual separators) on this region's edge
     const cuts: SolvedRegion['cuts'] = []; const seen = new Set<number>();
-    for (const f of faces) for (const g of nbr[f]) if (faceKind[g] === 2) for (const i of faceSeps[g]) if (active[i] && seps[i].kind === 'virtual' && seps[i].line && !seen.has(i)) { seen.add(i); cuts.push({ id: seps[i].id, a: seps[i].line![0], b: seps[i].line![1], margin: decisions[i].margin }); }
+    for (const f of faces) for (const g of nbr[f]) if (faceKind[g] === 2) for (const i of faceSeps[g]) if (active[i] && seps[i].kind === 'virtual' && seps[i].line && !seen.has(i)) { seen.add(i); cuts.push({ id: seps[i].id, a: seps[i].line![0], b: seps[i].line![1], margin: decisions[i].margin, ...(swapMargin.has(i) ? { swap: swapMargin.get(i)! } : {}) }); }
     regions.push({ faces, area, labels: lab, rings: rr, seps: [...sp], cuts });
   }
   const labelAt = labels.map((l, i) => { const f = labelFace[i]; if (f < 0 || isSolid(f)) return null; const g = locateFace(A, pts, rings, fbox, fgrid, l.at); return g === f ? l.at : pts[f]; });

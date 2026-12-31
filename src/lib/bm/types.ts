@@ -51,7 +51,7 @@ export type SurfaceKind = 'wall' | 'floor' | 'ceiling' | 'roof';
 // wall: it has no opaque area and no thermal resistance (exported as an Air opening filling the interval).
 export type BoundaryOrigin = 'physical-wall' | 'glazed-partition' | 'virtual-division' | 'open-passage' | 'thermal-zone' | 'unresolved';
 export interface BoundaryEvidence { origin: BoundaryOrigin; sourceRefs: string[]; confidence: number; inferred: boolean }
-export interface VirtualEdge extends BoundaryEvidence { id: string; a: P2; b: P2 }   // id shared by both rooms it bounds
+export interface VirtualEdge extends BoundaryEvidence { id: string; a: P2; b: P2; swap?: number }   // id shared by both rooms it bounds
 
 // open passage: an opening in a wall without a door leaf or glazing (cased opening, archway, open link)
 export type OpeningType = 'window' | 'door' | 'passage';

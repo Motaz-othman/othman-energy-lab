@@ -7,7 +7,7 @@
 //   --dxf with --floor-key/--elev/--ftf: the floor's stated heights (the same values for every configuration).
 //   --project: a model saved by the browser (e.g. after the AI-assisted reading); its answers are kept except the floor
 //   heights, the boundary conditions below/above and north, which are replaced by the same standard values.
-(globalThis as any).__BM_GEOM_OFF__ = process.env.BM_GEOM_OFF;
+(globalThis as any).__BM_GEOM_OFF__ = process.env.BM_GEOM_OFF; if (process.env.BM_DIV_T) (globalThis as any).__BM_DIV_T__ = process.env.BM_DIV_T;
 import fs from 'node:fs'; import path from 'node:path';
 import { readDxf } from '../../src/lib/bm/dxf'; import { coordinate } from '../../src/lib/bm/coordinate';
 import { buildProject, emptyAnswers } from '../../src/lib/bm/build'; import { parseProject } from '../../src/lib/bm/projectfile';
