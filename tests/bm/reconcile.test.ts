@@ -148,16 +148,16 @@ describe('escalation and the engineer decision', () => {
   const at = ([[0, 2.5], [0, -2.5], [2.5, 0], [-2.5, 0]] as P2[]).map((d) => G.add(w.at, d) as P2).find(far)!;
   const c1 = { ...base, openings: [...base.openings, { ...w, ref: { ...w.ref, entity: w.ref.entity + 'x' }, at }] } as Coordinated;
 
-  it('indistinguishable readings are escalated, provisionally the drawing-only reading; when no AI statement can be withdrawn the result is held and the last valid model kept', async () => {
-    const { c, report } = await reconcile({ baseline: base, assisted: c1, ai: {}, rebuild: () => base });
+  it('indistinguishable readings are escalated, provisionally the drawing-only reading; when no AI statement can be withdrawn the report says the model shows the other reading until the engineer decides', async () => {
+    const { report } = await reconcile({ baseline: base, assisted: c1, ai: {}, rebuild: () => base });
     const r = report.regions[0];
     expect(r.verdict).toBe('escalated');
     expect(r.take).toBe('baseline');
     expect(r.reason).toMatch(/no independent evidence distinguishes them/);
-    expect(report.status).toBe('held');
-    expect(c.openings.length).toBe(base.openings.length);   // the AI-only opening did not enter the model
-    expect(r.satisfied).toBe(true);
-    expect(reconciliationText(report)).toMatch(/held.*1 region for your review/);
+    expect(r.satisfied).toBe(false);
+    expect(r.reason).toMatch(/shows the AI-assisted geometry until you decide/);
+    expect(report.status).toBe('applied');
+    expect(reconciliationText(report)).toMatch(/1 for your review/);
   });
 
   it('the engineer’s decision replaces the provisional choice', async () => {

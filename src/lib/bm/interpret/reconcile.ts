@@ -25,8 +25,8 @@
 //     (conflict, escalated).
 //  7. The rebuilt model is validated: every region shows the geometry decided for it, geometry outside the regions is
 //     preserved, and the thermal build has no error the two readings did not have.
-//  8. Safeguards: if geometry outside the regions changed, if any region (an engineer's decision included) does not show
-//     its decided geometry, or if the rebuilt model has a new critical (error) thermal finding, the result is HELD: the
+//  8. Safeguards: if geometry outside the regions changed, if an engineer's decision is not shown by the rebuilt model,
+//     or if the rebuilt model has a new critical (error) thermal finding, the result is HELD: the
 //     last valid model (the baseline, or the model before an engineer's decision) is returned unchanged, no region is
 //     accepted automatically, and the conflict is escalated with the reasons.
 // The trace (statements, candidate weights, solver decisions per region) stays on the device.
@@ -332,7 +332,9 @@ export async function reconcile(x: ReconcileInput): Promise<{ c: Coordinated; re
   const held: string[] = [];
   if (!preserved) held.push('geometry both readings agreed on changed in the rebuild');
   const blockers = (r: RegionReport) => { const l = r.trace.statements.filter((t) => notes.includes('conflict:' + t.id)).map((t) => t.what); return l.length ? ` (it needs withdrawing ${l.join('; ')}, which regions taken from the AI reading rely on)` : ''; };
-  for (const r of regions) if (!r.satisfied) held.push(r.decidedBy === 'engineer' ? `your decision for ${r.rooms.baseline.join(', ') || r.rooms.ai.join(', ') || r.id} could not be applied${blockers(r)}` : `region ${r.rooms.baseline.join(', ') || r.rooms.ai.join(', ') || r.id} does not show its decided geometry${blockers(r)}`);
+  // (a region the evidence decided but the rebuild cannot show is already escalated above, with the reason: drawing-wide
+  // statements cannot be withdrawn for one region without changing others; the engineer decides it)
+  for (const r of regions) if (!r.satisfied && r.decidedBy === 'engineer') held.push(`your decision for ${r.rooms.baseline.join(', ') || r.rooms.ai.join(', ') || r.id} could not be applied${blockers(r)}`);
   if (fresh.length) held.push(`${fresh.length} new critical thermal finding(s)`);
   if (held.length) {
     c = x.lastValid || c0;

@@ -100,7 +100,9 @@ if (interpretOnly) {
     const summary = (file) => { const p = JSON.parse(fs.readFileSync(file, 'utf8')), c = p.coordinated, area = (r) => { let a = 0; for (let i = 0; i < r.length; i++) { const [x1, y1] = r[i], [x2, y2] = r[(i + 1) % r.length]; a += x1 * y2 - x2 * y1; } return Math.abs(a / 2); };
       return { rooms: c.rooms.length, names: c.rooms.map((x) => x.name || '').sort(), area: +c.rooms.reduce((t, x) => t + area(x.ring), 0).toFixed(3), openings: c.openings.length,
         reconciliation: c.reconciliation ? { status: c.reconciliation.status, regions: c.reconciliation.regions.map((g) => ({ id: g.id, verdict: g.verdict, take: g.take, decidedBy: g.decidedBy, satisfied: g.satisfied })) } : null }; };
-    const pre = out.replace(/\.json$/, '') + '-before.oelbm'; await save(pre);
+    const pre = out.replace(/\.json$/, '') + '-before.oelbm';
+    if (!(await save(pre))) { decision = { label, error: 'no model to save (no workspace)', chat: (await chatNow()).slice(-8) }; console.log('Decision skipped: no model was built.'); }
+    else {
     const clicked = await app.evaluate((lb) => { const b = [...document.querySelectorAll('.bm-geo button')].find((x) => x.textContent.trim() === lb && !x.disabled); b?.click(); return !!b; }, label).catch(() => false);
     const done = clicked && await waitText(/^.{0,40}(Your decision|decision was not applied)/, 300000);
     await app.waitForTimeout(3000);
@@ -118,6 +120,7 @@ if (interpretOnly) {
     const S0 = summary(pre), S1 = summary(after), S2 = summary(re);
     decision = { label, clicked, done, chatAfter, opened, before: S0, after: S1, reopened: S2, reopenedEqual: JSON.stringify(S1) === JSON.stringify(S2) };
     console.log('Decision: ' + JSON.stringify({ label, clicked, done, before: S0.rooms, after: S1.rooms, reopened: S2.rooms, equal: decision.reopenedEqual }));
+    }
   }
   const rooms = await app.evaluate(() => document.body.innerText.split('\n').filter((l) => /^\d{3} /.test(l))).catch(() => []);
   const chat = await app.evaluate(() => [...document.querySelectorAll('.bm-msg, .bm-chat li')].map((e) => e.textContent.trim()).slice(-30)).catch(() => []);
