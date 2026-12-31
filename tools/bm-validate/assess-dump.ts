@@ -54,8 +54,8 @@ for (const x of warn as any[]) for (const id of x.spaceIds || []) fl(id, 'findin
 for (const s of p.building.spaces as any[]) for (const id of s.findings || []) { const x = warn.find((q: any) => q.id === id); if (x) fl(s.id, 'finding:' + (x as any).code); }
 let checks: any[] | null = null, thermal: any[] | null = null;
 const chk = await opt2('../../src/lib/bm/ai/verify/checks'), th = await opt2('../../src/lib/bm/thermal/verify');
-if (chk?.geometryChecks) { checks = chk.geometryChecks(p).findings; for (const x of checks!) for (const id of x.spaceIds || []) fl(id, 'check:' + (x.code || x.kind || 'geometry')); }
-if (th?.thermalFindings) { try { thermal = th.thermalFindings(p); for (const x of thermal!) for (const id of x.spaceIds || []) fl(id, 'thermal:' + (x.code || 'invariant')); } catch { thermal = null; } }
+if (chk?.geometryChecks) { checks = chk.geometryChecks(p).findings; for (const x of checks!) if (x.severity !== 'info') for (const id of x.spaceIds || []) fl(id, 'check:' + (x.code || x.kind || 'geometry')); }
+if (th?.thermalFindings) { try { thermal = th.thermalFindings(p); for (const x of thermal!) if (x.severity !== 'info') for (const id of x.spaceIds || []) fl(id, 'thermal:' + (x.code || 'invariant')); } catch { thermal = null; } }
 // floor shifts applied by the automatic core alignment: rings are moved back so they compare with the drawing's labels
 const shift: Record<string, [number, number]> = {};
 for (const a of c.alignments || []) for (const k of a.floorKeys) if (ans.alignment?.[k] !== 'as-drawn') shift[k] = [a.dx, a.dy];
@@ -65,7 +65,7 @@ const fkey = new Map(p.building.floors.map((f: any) => [f.id, f.id]));
 const spaces = p.building.spaces.map((s: any) => {
   const d = shift[fkey.get(s.floorId) as string] || [0, 0];
   const rings = s.rings.map((r: any) => r.map((q: any) => [r3(q[0] - d[0]), r3(q[1] - d[1])]));
-  const surf = s.surfaces.map((f: any) => ({ k: f.kind, b: f.boundary, adj: f.adjacentSpaceId || null, az: f.azimuth == null ? null : Math.round(f.azimuth), g: r3(f.grossArea), n: r3(f.netArea), len: f.edge ? r3(f.edge.t1 - f.edge.t0) : null, z0: f.edge?.z0 ?? null,
+  const surf = s.surfaces.map((f: any) => ({ k: f.kind, pid: f.physicalId ?? null, b: f.boundary, adj: f.adjacentSpaceId || null, az: f.azimuth == null ? null : Math.round(f.azimuth), g: r3(f.grossArea), n: r3(f.netArea), len: f.edge ? r3(f.edge.t1 - f.edge.t0) : null, z0: f.edge?.z0 ?? null,
     op: (f.openings || []).map((o: any) => ({ t: o.type, w: r3(o.width), h: r3(o.height), a: r3(o.area) })) }));
   return { id: s.id, floorId: s.floorId, number: s.number || '', name: s.name || '', rawName: s.rawName || '', category: s.category, conditioning: s.conditioning, st: s.st || null, review: s.review || null,
     ai: ans.ai?.[s.id] || null, rings, floorArea: r3(s.floorArea), perimeter: r3(s.perimeter), z0: s.z0, clearHeight: s.clearHeight, airVolume: r3(s.airVolume), shellVolume: r3(s.shellVolume), surfaces: surf, flagged: flagged[s.id] || [] };

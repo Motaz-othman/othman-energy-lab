@@ -139,8 +139,13 @@ export const THERMAL_TITLE: Record<string, string> = {
   resolved: 'Boundary left unresolved', volume: 'Room shell not closed', orientation: 'Wall orientation inconsistent',
   exterior: 'External wall with a room behind it', registration: 'Slab not lined up between storeys',
 };
+// a reciprocity residue under 0.5 m2 (a wall piece under about 0.1 m at a junction, present on one face only) is shown as
+// information: the invariant still counts it, the engineer is not asked to act on it
+const RESIDUE_M2 = 0.5;
 export function thermalFindings(p: Project, r = verifyThermal(p)) {
   const by = new Map(p.building.spaces.map((s) => [s.id, s] as const));
+  const area = (sid?: string, fid?: string) => (sid && fid ? by.get(sid)?.surfaces.find((x) => x.id === fid)?.grossArea : undefined);
   return r.checks.flatMap((c) => c.violations.map((v) => { const s = v.spaceId ? by.get(v.spaceId) : undefined;
-    return { code: 'thermal-' + c.name, severity: 'warning' as const, floorId: s?.floorId, spaceIds: v.spaceId ? [v.spaceId] : [], text: `${s ? `${s.number} ${s.name}`.trim() + ': ' : ''}${v.what.replace(/\bS[0-9a-z]{6,}\b/g, (id) => { const o = by.get(id); return o ? `${o.number} ${o.name}`.trim() : 'another room'; })}` }; }));
+    const ar = c.name === 'reciprocity' ? area(v.spaceId, (v as any).surfaceId) : undefined;
+    return { code: 'thermal-' + c.name, severity: (ar != null && ar < RESIDUE_M2 ? 'info' : 'warning') as 'info' | 'warning', floorId: s?.floorId, spaceIds: v.spaceId ? [v.spaceId] : [], text: `${s ? `${s.number} ${s.name}`.trim() + ': ' : ''}${v.what.replace(/\bS[0-9a-z]{6,}\b/g, (id) => { const o = by.get(id); return o ? `${o.number} ${o.name}`.trim() : 'another room'; })}` }; }));
 }

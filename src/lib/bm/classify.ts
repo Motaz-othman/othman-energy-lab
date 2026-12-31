@@ -84,7 +84,16 @@ export const classifyName = (name: string): Category => classifySpace(name).cat;
 const NUM0 = /^(?:[A-Z]{0,3}[-.]?)?\d{1,4}(?:[-.]\d{1,3})?[A-Z]?$/i;
 // A room number: the usual forms (101, A-101, 1.04, G02A), or a short code of letters and digits with up to three
 // separators and no more letters than digits (2D05, 1AC1, 02.1.3, B1-04). Sizes such as 600x600 are not numbers.
-export function isRoomNo(s: string): boolean {
+// a room number written with its word ("Rum nr. K12", "Room No. 101", "Raum Nr. 2.04", "No. 5", "#12"): the number is
+// what follows the word
+const NO_WORD = /^(?:(?:rum|room|raum|rm|sala|salle|local|lokale?|ruimte|stanza|zimmer|pi[eè]ce)\.?\s*(?:nr|no|n°|nº|num|#)?\.?|(?:nr|no|n°|nº|#)\.?)\s*(?=\S)/i;
+export function roomNoOf(s: string): string | null {
+  const t = s.trim(); if (isRoomNo0(t)) return t;
+  const m = NO_WORD.exec(t); if (m) { const r = t.slice(m[0].length).trim(); if (r && r !== t && isRoomNo0(r)) return r; }
+  return null;
+}
+export function isRoomNo(s: string): boolean { return roomNoOf(s) != null; }
+function isRoomNo0(s: string): boolean {
   const t = s.trim(); if (baseRoomNo(t)) return true;
   // a suffix variant of a room number (2AC1-A, 101-B, L1.02-1): sub-spaces numbered after their room
   const m = /^(.+?)[-.]([A-Z0-9]{1,2})$/i.exec(t); return !!m && t.length <= 11 && baseRoomNo(m[1]);
@@ -102,7 +111,7 @@ export function parseLabel(texts: string[]): { number?: string; name?: string } 
     if (/^\d+(\.\d+)?\s*(m2|m²|sqm|sq\.?\s*m)$/i.test(p)) continue;               // area tags are not names
     if (/^[+-]?\d+(\.\d+)?$/.test(p) && p.includes('.') && !NUM.test(p)) continue;
     const m0 = p.match(/^(\S{1,9})\s+(.+)$/), m = m0 && isRoomNo(m0[1]) ? m0 : null;
-    if (NUM.test(p)) nums.push(p);
+    if (NUM.test(p)) nums.push(roomNoOf(p)!);
     else if (m && /\d/.test(m[1]) && !/\d\s*(m2|m²)$/i.test(p)) { nums.push(m[1]); names.push(m[2]); }
     else names.push(p);
   }

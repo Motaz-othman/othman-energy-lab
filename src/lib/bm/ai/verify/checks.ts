@@ -146,7 +146,8 @@ export function geometryChecks(p: Project, opts: { wallGap?: number; minHole?: n
       st.interiorSurfaces++;
       const o = f.adjacentSpaceId ? byId.get(f.adjacentSpaceId) : undefined;
       if (o && o.surfaces.some((t) => t.physicalId === f.physicalId && t.adjacentSpaceId === s.id)) st.reciprocal++;
-      else findings.push({ code: 'adjacency-reciprocity', severity: 'warning', spaceIds: [s.id], text: `${s.number || s.name}: a ${f.kind} towards ${o ? o.number || o.name : 'a missing room'} has no matching surface on the other side.` });
+      // a residue under 0.5 m2 (a sliver at a wall junction on one face only) is information, not a warning
+      else findings.push({ code: 'adjacency-reciprocity', severity: f.grossArea < 0.5 ? 'info' : 'warning', spaceIds: [s.id], text: `${s.number || s.name}: a ${f.kind} towards ${o ? o.number || o.name : 'a missing room'} has no matching surface on the other side.` });
     }
     if (f.kind === 'wall' && f.boundary === 'exterior' && f.edge) {
       st.exteriorWalls++;

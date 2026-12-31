@@ -89,4 +89,12 @@ describe('window through a wall drawn as several leaves', () => {
     expect(op.some((o: any) => o.type === 'window')).toBe(true);
     expect(op.some((o: any) => o.type === 'passage' || o.type === 'opening')).toBe(false);
   });
+  it('the window found in both leaves is used once and reported as information, not a warning', () => {
+    const c = read(leaves, 'lv.dxf');
+    const a: Answers = { ...emptyAnswers(), below: 'ground', above: 'exterior', north: 0, floors: { 'lv.dxf': { elevation: 0, floorToFloor: 3, ceilingHeight: 3 } } } as Answers;
+    const p = buildProject(c, a);
+    const win = p.building.spaces[0].surfaces.flatMap((s: any) => s.openings || []).filter((o: any) => o.type === 'window');
+    expect(win).toHaveLength(1);
+    expect(p.findings.filter((f: any) => f.code === 'opening-overlap' && f.severity === 'warning')).toHaveLength(0);
+  });
 });

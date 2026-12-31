@@ -45,6 +45,10 @@ for (const cf of cfgs) {
   const hit = ref.rooms.map((r: any) => sp.find((s) => s.floorId === r.file && inside(r.at, s.rings)) || null);
   const cnt = new Map<string, number>(); hit.forEach((s: any) => s && cnt.set(s.id, (cnt.get(s.id) || 0) + 1));
   const one = ref.rooms.map((r: any, i: number) => (hit[i] && cnt.get(hit[i].id) === 1 ? hit[i] : null));
+  // a room sharing a boundary the drawing does not show (< 50 % drawn) with a neighbour: where that boundary lies is
+  // inferred by the model and drawn by the IFC author; an area difference there is missing architectural information
+  const undrawnNb = (i: number) => (ref.hAdj as any[]).some((h) => (h[0] === i || h[1] === i) && h[3] != null && h[3] < 0.5);
+  const areaCause = (i: number, why: string) => { const c = causeOf(i, why); return /^genuine/.test(c) && undrawnNb(i) ? 'missing architectural information (shared boundary not drawn: its location is inferred)' : c; };
   const refOf = new Map<string, number>(); one.forEach((s: any, i: number) => s && refOf.set(s.id, i));
   const polyR = ref.rooms.map((r: any) => mp([r.ring, ...r.holes]));
   const polyS = new Map(sp.map((s) => [s.id, mp(s.rings)]));
@@ -74,7 +78,7 @@ for (const cf of cfgs) {
   let iouSum = 0, refA = 0, absErr = 0;
   ref.rooms.forEach((r: any, i: number) => { refA += r.area; const s = hit[i]; absErr += s ? Math.abs(s.floorArea - r.area) : r.area; if (!one[i]) return; const S = one[i];
     inc('geo.n'); const I = G.mpArea(G.mpIntersect(polyR[i], polyS.get(S.id)!)), iou = I / (r.area + S.floorArea - I); iouSum += iou; if (iou >= 0.9) inc('geo.iou90');
-    if (within(S.floorArea, r.area, 0, 0.05)) inc('geo.area5'); else F('room area', r, causeOf(i, 'area'), `${S.floorArea.toFixed(1)} vs ${r.area.toFixed(1)} m2`);
+    if (within(S.floorArea, r.area, 0, 0.05)) inc('geo.area5'); else F('room area', r, areaCause(i, 'area'), `${S.floorArea.toFixed(1)} vs ${r.area.toFixed(1)} m2`);
     if (within(S.perimeter, r.perimeter, 0, 0.05)) inc('geo.perim5'); else F('room perimeter', r, causeOf(i, 'perimeter'), `${S.perimeter.toFixed(1)} vs ${r.perimeter.toFixed(1)} m`);
     // volume under the stated heights: air volume vs reference area x the room's clear height
     if (within(S.airVolume, r.area * S.clearHeight, 0, 0.05)) inc('geo.vol5');
@@ -166,11 +170,11 @@ for (const cf of cfgs) {
     if (condOk.includes(S.conditioning)) inc('cond.right'); else { inc('cond.wrong'); F('conditioning', r, acc.includes(S.category) ? (S.st?.conditioning === 'ai-inferred' ? 'unsupported interpretation (AI conditioning)' : 'genuine engineering error (conditioning rule)') : 'propagated: category wrong', `${S.conditioning} (ref ${[...new Set(condOk)].join('|')})`); } });
   // ---- warnings: silent errors, unnecessary warnings
   ref.rooms.forEach((r: any, i: number) => { const s = hit[i]; if (!s) return; const bad = !one[i] || !within(s.floorArea, r.area, 0, 0.05), fl = s.flagged.length > 0;
-    if (bad) { inc('warn.wrong'); if (fl) inc('warn.wrongFlagged'); else { inc('warn.silent'); F('silent errors', r, causeOf(i, ''), !one[i] ? 'merged, no warning' : 'area off, no warning'); } }
+    if (bad) { inc('warn.wrong'); if (fl) inc('warn.wrongFlagged'); else { inc('warn.silent'); F('silent errors', r, one[i] ? areaCause(i, '') : causeOf(i, ''), !one[i] ? 'merged, no warning' : 'area off, no warning'); } }
     else { inc('warn.ok'); if (fl) { inc('warn.okFlagged'); F('unnecessary warnings', r, 'warning on a correct room', s.flagged.join(', ')); } } });
   const falseSp = sp.filter((s) => s.floorArea >= 1 && !ref.rooms.some((r: any) => r.file === s.floorId && inside(r.at, s.rings)));
   T['warn.falseRooms'] = falseSp.length; T['warn.falseFlagged'] = falseSp.filter((s) => s.flagged.length).length;
-  T['warn.findings'] = d.findings.filter((x: any) => x.severity !== 'info' && !x.resolved).length; T['warn.checks'] = d.checks?.length ?? NaN; T['warn.thermal'] = d.thermal?.length ?? NaN;
+  T['warn.findings'] = d.findings.filter((x: any) => x.severity !== 'info' && !x.resolved).length; T['warn.checks'] = d.checks ? d.checks.filter((x: any) => x.severity !== 'info').length : NaN; T['warn.thermal'] = d.thermal ? d.thermal.filter((x: any) => x.severity !== 'info').length : NaN;
   T['warn.flaggedSpaces'] = sp.filter((s) => s.flagged.length).length;
   // ---- engineer intervention: corrections actually needed vs prompts shown
   T['eng.geomFixes'] = (T['det.missing'] || 0) + (T['det.merged'] ? new Set(hit.filter((s: any, i: number) => s && !one[i]).map((s: any) => s.id)).size : 0) + falseSp.length + ref.rooms.filter((r: any, i: number) => one[i] && !within(one[i].floorArea, r.area, 0, 0.05)).length;

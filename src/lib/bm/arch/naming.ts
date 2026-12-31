@@ -2,7 +2,7 @@
 // and after every re-solve of a floor).
 import type { RawRoom, RawImport } from "../types";
 import * as G from "../geom";
-import { parseLabel, classifySpace } from "../classify";
+import { parseLabel, classifySpace, isRoomNo, roomNoOf } from "../classify";
 import { sizeArea } from "./prims";
 
 export function nameRoom(r: RawRoom) {
@@ -31,7 +31,10 @@ export function roomFindings(r: RawRoom, out: RawImport['findings'], file: strin
   const nm = (r.labels || []).filter((l) => l.kind === 'name');
   const area = G.ringsArea([r.ring, ...(r.holes || [])]);
   const src = { file, entity: r.ref.entity };
-  if (nm.length > 1) out.push({ severity: 'warning', code: 'merged-rooms', message: `${nm.map((l) => l.text).join(', ')} are not separated by walls in the drawing and form one zone of ${area.toFixed(1)} m². Split it in the plan if they are separate rooms.`, roomRef: r.ref.entity, source: src });
+  // several labels are several rooms only if they carry more than one number, or more than one name that is not just a
+  // number (a number written on its own line beside the name is the same room's tag)
+  const ids = new Set(nm.map((l) => roomNoOf(l.text) ?? parseLabel([l.text]).number).filter(Boolean)), names = nm.filter((l) => !isRoomNo(l.text));
+  if (nm.length > 1 && (ids.size > 1 || names.length > 1)) out.push({ severity: 'warning', code: 'merged-rooms', message: `${nm.map((l) => l.text).join(', ')} are not separated by walls in the drawing and form one zone of ${area.toFixed(1)} m². Split it in the plan if they are separate rooms.`, roomRef: r.ref.entity, source: src });
   else if (!nm.length && area >= 2) out.push({ severity: 'info', code: 'unnamed', message: `Enclosed area of ${area.toFixed(1)} m² has no room name.`, roomRef: r.ref.entity, source: src });
   if (r.nominal) {
     const dev = (area - r.nominal.area) / r.nominal.area;

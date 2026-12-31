@@ -685,7 +685,7 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
       // one precision policy (precision.ts): drift up to 1 µm is snapped into the host silently; more is clipped and reported
       const se = s.edge!, fit = fitToHost(op.t0, op.width, z0, op.height, se), a0 = fit.t0, a1 = fit.t0 + fit.width, top = fit.z0 + fit.height;
       if (a1 - a0 < 0.05 || top - z0 < 0.05) { F({ severity: 'warning', code: 'opening-dropped', message: `${OPENING_LABEL[o.type]} ${o.ref.entity}: no usable part lies on its wall; not used. Check its position in the drawing.`, spaceIds: [s.spaceId], source: o.ref }); return; }
-      if (fit.clipped) F({ severity: 'warning', code: 'opening-clipped', message: `${OPENING_LABEL[o.type]} ${o.ref.entity}: ${op.width.toFixed(2)} × ${op.height.toFixed(2)} m reduced to ${(a1 - a0).toFixed(2)} × ${(top - z0).toFixed(2)} m to fit its wall (${(se.t1 - se.t0).toFixed(2)} m long, top ${(se.z1 - fl.elevation).toFixed(2)} m). Check the drawing.`, spaceIds: [s.spaceId], source: o.ref });
+      if (fit.clipped) F({ severity: op.width - (a1 - a0) <= 0.05 && op.height - (top - z0) <= 0.05 ? 'info' : 'warning', code: 'opening-clipped', message: `${OPENING_LABEL[o.type]} ${o.ref.entity}: ${op.width.toFixed(2)} × ${op.height.toFixed(2)} m reduced to ${(a1 - a0).toFixed(2)} × ${(top - z0).toFixed(2)} m to fit its wall (${(se.t1 - se.t0).toFixed(2)} m long, top ${(se.z1 - fl.elevation).toFixed(2)} m). Check the drawing.`, spaceIds: [s.spaceId], source: o.ref });
       op.t0 = a0; op.width = a1 - a0; op.sill = fit.z0 - fl.elevation; op.height = top - fit.z0; op.area = op.width * op.height;
       s.openings.push(op);
       // the other side of a partition gets the same opening
@@ -701,7 +701,7 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
           if (b1 - b0 < 0.05 || btop < 0.05) { s.openings.splice(s.openings.indexOf(op), 1); F({ severity: 'warning', code: 'opening-dropped', message: `${OPENING_LABEL[o.type]} ${o.ref.entity}: no usable part lies on both faces of its wall; not used. Check its position in the drawing.`, spaceIds: [s.spaceId, B.id], source: o.ref }); return; }
           // both faces carry one opening of one size: drift is snapped on both, a genuine difference is clipped and reported
           { const h = [b0, b1].map((t) => G.dot(G.sub(G.add(eb.a, G.mul(eb.u, t)), e.a), e.u));
-            if (tf.clipped) F({ severity: 'warning', code: 'opening-clipped', message: `${OPENING_LABEL[o.type]} ${o.ref.entity}: ${op.width.toFixed(2)} × ${op.height.toFixed(2)} m reduced to ${(b1 - b0).toFixed(2)} × ${btop.toFixed(2)} m, the part shared by both faces of its wall. Check the drawing.`, spaceIds: [s.spaceId, B.id], source: o.ref });
+            if (tf.clipped) F({ severity: op.width - (b1 - b0) <= 0.05 && op.height - btop <= 0.05 ? 'info' : 'warning', code: 'opening-clipped', message: `${OPENING_LABEL[o.type]} ${o.ref.entity}: ${op.width.toFixed(2)} × ${op.height.toFixed(2)} m reduced to ${(b1 - b0).toFixed(2)} × ${btop.toFixed(2)} m, the part shared by both faces of its wall. Check the drawing.`, spaceIds: [s.spaceId, B.id], source: o.ref });
             const lo = Math.max(Math.min(...h), op.t0), hi = Math.min(Math.max(...h), op.t0 + op.width);
             op.t0 = lo; op.width = Math.min(hi - lo, b1 - b0); op.height = btop; op.area = op.width * op.height;
           }
@@ -725,7 +725,7 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
       if (s.kind !== 'floor' || s.boundary !== 'interior' || !s.adjacentSpaceId) continue;
       const B = spaces.find((x) => x.id === s.adjacentSpaceId); if (!B) continue;
       const nm = (x: Space) => [x.number, x.name].filter(Boolean).join(' ') || x.id;
-      V.findings.push(F({ severity: 'warning', code: 'void-slab', message: `Void ${nm(V)} lies over ${nm(B)}: the ${s.grossArea.toFixed(1)} m² between them is modelled as an interior slab, not as an opening. Treat them as one multi-storey space in the load calculation, or confirm the slab.`, spaceIds: [V.id, B.id] }).id);
+      V.findings.push(F({ severity: s.grossArea < 1 ? 'info' : 'warning', code: 'void-slab', message: `Void ${nm(V)} lies over ${nm(B)}: the ${s.grossArea.toFixed(1)} m² between them is modelled as an interior slab, not as an opening. Treat them as one multi-storey space in the load calculation, or confirm the slab.`, spaceIds: [V.id, B.id] }).id);
     }
   }
   // openings on one wall may not overlap (a duplicate or a door drawn over a window): the overlap is removed from the
@@ -744,7 +744,10 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
         if (left <= 0.05 && right <= 0.05) { lo = hi; break; }
         if (left >= right) hi = Math.min(hi, k0); else lo = Math.max(lo, k1);
       }
-      if (hi - lo < 0.05) { F({ severity: 'warning', code: 'opening-overlap', message: `${OPENING_LABEL[o.type]} ${o.source.entity} lies on another opening of the same wall; not used twice.`, spaceIds: [s.spaceId], source: o.source }); continue; }
+      // the same opening found twice (each leaf of a wall drawn as several leaves, or drawn twice): same type and width,
+      // wholly covered. Reported as information; a different opening lying on another stays a warning
+      if (hi - lo < 0.05) { const twin = kept.find((k) => k.type === o.type && Math.abs(k.width - o.width) <= 0.1 && k.t0 <= o.t0 + 0.1 && k.t0 + k.width >= o.t0 + o.width - 0.1);
+        F({ severity: twin ? 'info' : 'warning', code: 'opening-overlap', message: twin ? `${OPENING_LABEL[o.type]} ${o.source.entity} is the same opening as ${twin.source.entity} (found twice, for example in two leaves of the wall); used once.` : `${OPENING_LABEL[o.type]} ${o.source.entity} lies on another opening of the same wall; not used twice.`, spaceIds: [s.spaceId], source: o.source }); continue; }
       if (lo > o.t0 + 1e-6 || hi < o.t0 + o.width - 1e-6) {
         F({ severity: 'warning', code: 'opening-overlap', message: `${OPENING_LABEL[o.type]} ${o.source.entity} overlapped another opening on the same wall; its width was reduced from ${o.width.toFixed(2)} to ${(hi - lo).toFixed(2)} m.`, spaceIds: [s.spaceId], source: o.source });
         o.t0 = lo; o.width = hi - lo; o.area = o.width * o.height;
