@@ -289,6 +289,12 @@ describe('mislayered walls: a layer statement the drawing supports', () => {
   // a hand-written statement for this test (not an AI reply): the wall layer read as walls
   const ai = { [n]: stampAi({ conventions: { layers: [{ name: 'A-ANNO-NOTE', role: 'wall', confidence: 0.9 }] } })! };
   const rd = (a?: FloorAi) => read(bytes, n, a);
+  it('with no wall layer found by name or geometry, the AI still gets the conventions to read, with measured pair shares', () => {
+    const c = coordinate([readDxf(bytes as any, n, n, { arcTol: DEFAULT_SETTINGS.arcTol, bytes: bytes.length, engine: 'v2', prep: true } as any)]);
+    expect(c.rooms.length).toBe(0);
+    expect(c.prep?.length).toBe(1);
+    expect(c.prep![0].summary.layers.find((l) => l.name === 'A-ANNO-NOTE')!.pairShare).toBeGreaterThan(0.9);
+  });
   it('the drawing-only reading finds no rooms; the drawn walls (from both readings’ line work) support the AI-assisted rooms; a merged-label room is escalated', async () => {
     const c0 = rd(), c1 = rd(ai[n]);
     expect(c0.rooms.length).toBe(0);

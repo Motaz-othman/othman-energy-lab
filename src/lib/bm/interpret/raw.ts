@@ -6,6 +6,7 @@ import * as G from '../geom';
 import { type Prims, layerRoleByName } from '../arch/prims';
 import type { Conventions, RenderTransform } from './types';
 import { tableRows } from './schedules';
+import { layerPairShare } from './conventions';
 
 export interface RawSummary {
   layers: { name: string; nameRole: string; role: string; basis: string; lines: number; length: number; polys: number; arcs: number; texts: number; blocks: number; pairShare: number }[];
@@ -28,6 +29,9 @@ export function rawSummary(P: Prims, conv: Conventions): RawSummary {
   // a few short texts per layer (labels, tags, notes): how the drawing writes room names and numbers
   const texts: RawSummary['texts'] = [], perLayer = new Map<string, number>();
   for (const t of P.texts) { const s = (t.text || '').replace(/\s+/g, ' ').trim(); if (!s || s.length > 40) continue; const n = perLayer.get(t.layer) || 0; if (n >= 6) continue; perLayer.set(t.layer, n + 1); texts.push({ layer: t.layer, text: s }); if (texts.length >= 150) break; }
+  // the pair share the AI sees is measured for every layer with lines (conventions measure it only where they need it;
+  // an unmeasured 0 would tell the AI a layer has no wall-like pairs)
+  for (const x of by.values()) if (!x.pairShare && x.lines >= 4 && x.lines <= 20000) x.pairShare = Math.round(layerPairShare(P, x.name, x.length, conv.pref) * 100) / 100;
   return { layers: [...by.values()].map((x) => ({ ...x, length: Math.round(x.length * 10) / 10 })).sort((a, b) => b.length - a.length || b.texts - a.texts).slice(0, 120), blocks: [...blocks.values()].sort((a, b) => b.count - a.count).slice(0, 80), texts };
 }
 

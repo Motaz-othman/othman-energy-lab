@@ -55,7 +55,10 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
   const wallLayers = layers.filter((l) => l.role === 'wall');
   if (!wallLayers.length) {
     findings.push({ severity: 'error', code: 'no-walls', message: `${file}: no wall layer found (by name, by parallel wall lines${conv.ai ? ' or by the AI reading' : ''}). Rooms cannot be detected.`, source: src('-') });
-    return { rooms: [], openings: [], findings, maxWall: 0, arch: { floorKey, file, units: o.units, layers, thicknesses: [], bodies: [], openings: [], rooms: [], outside: [] } };
+    const none: DetectResult = { rooms: [], openings: [], findings, maxWall: 0, arch: { floorKey, file, units: o.units, layers, thicknesses: [], bodies: [], openings: [], rooms: [], outside: [] } };
+    // the AI may still read the conventions (its reading can identify the wall layer when names and geometry do not)
+    if (o.engine === 'v2' && o.prep) { const lab = readLabels(P, conv); none.prep = interpretPrep(P, conv, file, floorKey, [...lab.roomTags(), ...lab.labelText.filter((t) => lab.isName(t)).map((t) => ({ text: t.text, at: t.at }))]); }
+    return none;
   }
   const byGeo = wallLayers.filter((l) => l.basis === 'geometry' || l.basis === 'ai');
   if (byGeo.length) findings.push({ severity: 'warning', code: 'walls-by-geometry', message: `Walls were taken from layer ${byGeo.map((l) => l.name).join(', ')} by their parallel-line pattern${byGeo.some((l) => l.basis === 'ai') ? ' and the AI reading' : ''} (no layer is named as walls).`, source: src('-') });

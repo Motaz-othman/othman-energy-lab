@@ -13,20 +13,23 @@ export const NAME_LAYER = /(iden|room|name|area|rm-?name|space)/i;
 const SEP_LAYER = /(room.?sep|rm.?sep|separat|room.?bound|area.?bound|space.?bound|bdry|boundary)/i;
 const shapeOf = (t: string) => t.toUpperCase().replace(/\d/g, '9').replace(/[A-Z]/g, 'A');
 
+// the share of a layer's line length that lies in wall-like pairs (two parallel lines a wall thickness apart)
+export function layerPairShare(P: Prims, name: string, length: number, pref: [number, number]): number {
+  const idx = P.segs.map((s, i) => (s.layer === name ? i : -1)).filter((i) => i >= 0);
+  if (!idx.length || idx.length > 20000) return 0;
+  const pr = findPairs(P.segs, idx, 1.0);
+  const used = new Set<number>(); let paired = 0;
+  for (const p of pr) if (softPref(p.d, pref) > 0.5) { for (const i of [p.i, p.j]) if (!used.has(i)) { used.add(i); paired += G.dist(P.segs[i].a, P.segs[i].b); } }
+  return length ? paired / length : 0;
+}
+
 export function identifyConventions(P: Prims, pref: [number, number], ai?: AiConventions): Conventions {
   const layerLen = new Map<string, number>();
   P.segs.forEach((s) => layerLen.set(s.layer, (layerLen.get(s.layer) || 0) + G.dist(s.a, s.b)));
   const names = [...new Set([...P.segs.map((s) => s.layer), ...P.texts.map((t) => t.layer), ...P.arcs.map((a) => a.layer), ...P.inserts.map((i) => i.layer)])];
   const layers: ArchLayer[] = names.map((name) => ({ name, role: layerRoleByName(name), basis: layerRoleByName(name) === 'other' ? 'none' : 'name', length: layerLen.get(name) || 0, pairShare: 0 }));
   const byName = new Map(layers.map((l) => [l.name, l] as const));
-  const pairShareOf = (L: ArchLayer) => {
-    const idx = P.segs.map((s, i) => (s.layer === L.name ? i : -1)).filter((i) => i >= 0);
-    if (!idx.length || idx.length > 20000) return 0;
-    const pr = findPairs(P.segs, idx, 1.0);
-    const used = new Set<number>(); let paired = 0;
-    for (const p of pr) if (softPref(p.d, pref) > 0.5) { for (const i of [p.i, p.j]) if (!used.has(i)) { used.add(i); paired += G.dist(P.segs[i].a, P.segs[i].b); } }
-    return L.length ? paired / L.length : 0;
-  };
+  const pairShareOf = (L: ArchLayer) => layerPairShare(P, L.name, L.length, pref);
   // AI statements first (they may name the role of a layer whose name says nothing), each checked against the geometry
   const applied: string[] = [], rejected: string[] = [], aiLabel = new Set<string>(), aiNotLabel = new Set<string>(), aiSep = new Set<string>();
   const aiRole = new Set<string>(), stmts: { id: string; layer: string; from: string; to: string }[] = [];
