@@ -9,12 +9,15 @@
 //   node tools/bm-validate/ai-pilot.mjs <preview-url> <drawing.dxf|ifc> <profile-dir> <out.json> [budgetUsd=10] [--investigate]
 // --investigate: afterwards click "Let AI investigate" and keep the agent's full conversation in the summary (use only
 // with openly licensed development drawings: the conversation holds drawing extracts)
+// --v2: the topology engine (?engine=v2), which runs the AI interpretation; --sheets: allow rendered sheet images to be
+// sent (the app's own setting); --interpret-only: record the chat once the AI interpretation has been applied and close
+// the page (the later verification and geometry check are not run)
 import fs from 'node:fs';
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright-core';
 let closed = false;
 
-const args = process.argv.slice(2).filter((a) => !a.startsWith("--")), investigate = process.argv.includes("--investigate"), acceptAll = process.argv.includes("--accept-all");
+const args = process.argv.slice(2).filter((a) => !a.startsWith("--")), investigate = process.argv.includes("--investigate"), acceptAll = process.argv.includes("--accept-all"), v2 = process.argv.includes("--v2"), sheets = process.argv.includes("--sheets"), interpretOnly = process.argv.includes("--interpret-only");
 const [url, drawing, profile, out, budgetArg] = args;
 if (!url || !drawing || !profile || !out) { console.error('usage: ai-pilot.mjs <preview-url> <drawing> <profile-dir> <out.json> [budgetUsd]'); process.exit(2); }
 const budget = Number(budgetArg || 10);
@@ -39,10 +42,10 @@ ctx.on('response', async (res) => {
   const usd = Number(body.usd) || 0; spent += usd;
   if (sent.role === 'investigator' && investigate) conversation = [...(sent.messages || []), { role: 'assistant', content: body.content || body.error }];
   // content-free record: no room names, texts or images
-  calls.push({ at: new Date().toISOString(), status: res.status(), role: sent.role, skill: sent.skill ?? null, level: sent.level ?? null, items: Array.isArray(sent.items) ? sent.items.length : 0,
-    images: Array.isArray(sent.images) ? sent.images.length : 0, decisions: Array.isArray(body.decisions) ? body.decisions.length : 0, usd, model: body.model, error: body.code || (body.error ? 'error' : undefined), trace: body.trace });
+  calls.push({ at: new Date().toISOString(), status: res.status(), role: sent.role, task: sent.task && sent.role === 'interpreter' ? sent.task : undefined, skill: sent.skill ?? null, level: sent.level ?? null, items: Array.isArray(sent.items) ? sent.items.length : 0,
+    images: Array.isArray(sent.images) ? sent.images.length : sent.image ? 1 : 0, decisions: Array.isArray(body.decisions) ? body.decisions.length : 0, usd, model: body.model, error: body.code || (body.error ? 'error' : undefined), trace: body.trace });
   if (sent.role === 'investigator') calls.at(-1).step = sent.step;
-  console.log(`AI call ${calls.length}: ${sent.role}/${sent.skill ?? '-'} level ${sent.level ?? '-'} items ${calls.at(-1).items} → ${res.status()} decisions ${calls.at(-1).decisions} US$${usd.toFixed(4)} (total ${spent.toFixed(4)})`);
+  console.log(`AI call ${calls.length}: ${sent.role}/${calls.at(-1).task ?? sent.skill ?? '-'} level ${sent.level ?? '-'} items ${calls.at(-1).items} → ${res.status()} decisions ${calls.at(-1).decisions} US$${usd.toFixed(4)} (total ${spent.toFixed(4)})`);
   if (spent >= budget && !stopped) { stopped = true; console.log(`Pilot budget US$${budget} reached: closing the page.`); for (const t of ctx.pages()) await t.close().catch(() => {}); }
 });
 
@@ -64,15 +67,26 @@ console.log('Signed in.');
 
 // 2. the app with an openly licensed drawing, AI consent ticked as an engineer would
 const app = ctx.pages().find((t) => !t.isClosed()) || await ctx.newPage();
-await app.goto(base + '/hvac/building-model/');
-await app.evaluate(() => localStorage.setItem('bm-ai-consent-v2', '1'));
+await app.goto(base + '/hvac/building-model/' + (v2 ? '?engine=v2' : ''));
+await app.evaluate((sh) => { localStorage.setItem('bm-ai-consent-v2', '1'); if (sh) localStorage.setItem('bm-ai-sheets-v1', '1'); }, sheets);
 await app.reload();
 const form = app.locator('form:has(button[type=submit])').first();
 // the form takes the drawing only once the app has loaded the signed-in session: attach until it is accepted
 const enabled = () => app.evaluate(() => !document.querySelector('button[type=submit]')?.disabled);
 for (let i = 0; i < 30 && !(await enabled()); i++) { await form.locator('input[type=file]').first().setInputFiles(drawing); await app.waitForTimeout(2000); }
 if (!(await enabled())) { console.log('The app did not accept the drawing (is the session signed in on this page?). Nothing was spent.'); await browser.close().catch(() => {}); proc.kill(); process.exit(1); }
-await app.click('button[type=submit]');
+// the submit button of the form holding the drawing (a page may carry other, hidden submit buttons)
+await app.evaluate(() => { const i = document.querySelector('form input[type=file]'); const b = i?.closest('form')?.querySelector('button[type=submit]:not([disabled])'); b?.click(); });
+if (interpretOnly) {
+  const t0 = Date.now(); let seen = false;
+  while (!stopped && Date.now() - t0 < 10 * 60000) { seen = await app.evaluate(() => /AI interpretation: |AI interpretation failed/.test(document.body.textContent)).catch(() => false); if (seen) break; await new Promise((r) => setTimeout(r, 1000)); }
+  const chat = await app.evaluate(() => [...document.querySelectorAll('.bm-msg, .bm-chat li')].map((e) => e.textContent.trim()).slice(-30)).catch(() => []);
+  stopped = true; for (const t of ctx.pages()) await t.close().catch(() => {});
+  await new Promise((r) => setTimeout(r, 3000));
+  fs.writeFileSync(out, JSON.stringify({ preview: base, drawing: drawing.split(/[\\/]/).pop(), budget, spent, seen, timing: { totalS: Math.round((Date.now() - tStart) / 1000) }, calls, chat }, null, 1));
+  console.log(`Done (interpretation only): ${calls.length} AI calls, US${spent.toFixed(4)}. Summary in ${out}`);
+  await browser.close().catch(() => {}); proc.kill(); process.exit(0);
+}
 await app.waitForSelector('.bm-ws', { timeout: 180000 });
 console.log('Model built; waiting for the AI verification and geometry check…');
 

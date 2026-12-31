@@ -572,7 +572,7 @@ export default function BuildingModelApp() {
     </aside></div>;
   const meButton = cloudApi.cloudConfigured() && <button type="button" className="bm-me-btn" aria-expanded={me} onClick={() => setMe(!me)} title="Your projects, recent work, AI allowance and account">☰ My projects</button>;
   if(sheet) return <Calibration sheet={sheet} finish={v=>{call.signal('scale',v);setSheet(null);}}/>;
-  if (phase === 'upload') return <>{meDrawer}<Upload me={meButton} pref={pref} setPref={setPref} sample={async name=>{
+  if (phase === 'upload') return <>{meDrawer}<Upload me={meButton} sheets={sheets} setSheets={setSheets} pref={pref} setPref={setPref} sample={async name=>{
     try {
       const r=await fetch('/hvac/building-model/samples/'+name);
       if(!r.ok) throw Error('Sample unavailable');
@@ -625,7 +625,7 @@ function recalcText(before, after, p) {
 }
 
 // ---------------- step 1 ----------------
-function Upload({ pref,setPref,sample,files, setFiles, note, setNote, onSubmit, ai, setAi, account, user, me }) {
+function Upload({ pref,setPref,sample,files, setFiles, note, setNote, onSubmit, ai, setAi, sheets, setSheets, account, user, me }) {
   const input = useRef(null);
   const [over, setOver] = useState(false), [need, setNeed] = useState(false);
   // your own drawings and projects need a free account (samples do not); they are still processed in this browser
