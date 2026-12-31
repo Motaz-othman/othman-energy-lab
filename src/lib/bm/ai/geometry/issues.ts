@@ -4,6 +4,8 @@
 // (a missing room has no room object to target).
 import type { P2, Project, Space } from '../../types';
 import { digest } from '../verify/fingerprint';
+import { geomOn } from '../../arch/geomflags';
+import { perimeter } from '../../geom';
 
 export type IssueType =
   | 'missing-space' | 'incorrect-boundary' | 'false-wall' | 'missing-wall' | 'incorrect-opening' | 'merged-space'
@@ -54,9 +56,39 @@ export function geometryIssues(p: Project): GeometryIssue[] {
     if (v.length) out.push(mk('virtual-division', key(s), { floorId: s.floorId, spaceIds: [s.id], findingCodes: [],
       message: `${name(s.id)}: ${v.length} boundar${v.length > 1 ? 'ies are' : 'y is'} an inferred division with no wall drawn.` }));
   }
+  // boundaries that look wrong although nothing warns (floors solved from an evidence model only): the room's area
+  // disagrees with the area stated in the drawing, or a named room is a sliver. The candidates are the solver's own
+  // competing decisions next to the room (candidates.ts); nothing here changes the model.
+  if (geomOn('boundaryCheck')) for (const s of p.building.spaces) {
+    const sus = suspiciousBoundary(p, s); if (!sus) continue;
+    out.push(mk('incorrect-boundary', key(s), { floorId: s.floorId, spaceIds: [s.id], findingCodes: [sus.code], message: `${name(s.id)}: ${sus.why}` }));
+  }
   // storeys moved by core registration: kept as moved or as drawn
   for (const fd of p.findings) if (fd.code === 'plans-aligned-by-cores' && fd.resolved !== 'user' && fd.floorKeys?.length)
     out.push(mk('floor-misalignment', fd.floorKeys.join('&'), { floorId: fd.floorKeys[0], spaceIds: [], findingCodes: [fd.code], message: fd.message }));
   const seen = new Set<string>();
   return out.filter((i) => (seen.has(i.id) ? false : (seen.add(i.id), true)));
+}
+
+// identities the solver uses ('#101' for a room number, NAME@ref for a name) that denote this room
+export const shortIdentity = (x: string) => (x.startsWith('#') ? x.slice(1) : x.split('@')[0]);
+export function identitiesOf(s: Space, ids: Iterable<string>): string[] {
+  const num = s.number?.trim(), nm = s.name?.trim().toUpperCase();
+  return [...ids].filter((x) => (num ? x === '#' + num : !!nm && !x.startsWith('#') && shortIdentity(x).trim().toUpperCase() === nm));
+}
+function suspiciousBoundary(p: Project, s: Space): { code: string; why: string } | null {
+  const arch = p.architecture?.find((a) => a.floorKey === s.floorId && a.evidence && a.solution); if (!arch?.evidence) return null;
+  const A = s.floorArea;
+  // a stated area (size tag or schedule) for exactly this room
+  const st = arch.evidence.areas.filter((a) => identitiesOf(s, [a.identity]).length);
+  const names = new Set(st.map((a) => a.identity));
+  if (st.length && names.size === 1) {
+    const S = st[0].area;
+    if (S > 0 && Math.abs(A - S) > 0.5 && Math.abs(A - S) / S > 0.1) return { code: 'stated-area-mismatch', why: `area ${A.toFixed(1)} m² differs from the ${S.toFixed(1)} m² stated in the drawing by ${Math.round(Math.abs(A - S) / S * 100)} %; a boundary may be closed in the wrong place.` };
+  }
+  // a named room that is a thin strip (compactness 4πA/P² below 0.12): usually a leak along a wall or a wrong closure
+  const r = s.rings[0];
+  if ((s.name || s.number) && r && A >= 1) { const P = perimeter(r), q = P > 0 ? 4 * Math.PI * A / (P * P) : 1;
+    if (q < 0.12) return { code: 'sliver-room', why: `a named room shaped as a thin strip (${A.toFixed(1)} m², compactness ${q.toFixed(2)}); a boundary may be closed in the wrong place.` }; }
+  return null;
 }

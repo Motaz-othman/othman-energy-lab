@@ -8,7 +8,9 @@
 //  reveal    a gap without a symbol in an external wall, in line with a window or door further out in the same wall, is
 //             the mouth of that opening's reveal: evidence against a boundary there, so the room runs up to the window
 //  altPair    the wall-end pairings lost to a shorter gap are kept as competing closures for the topology solver
-export type GeomFlag = 'leafOwn' | 'flushEnd' | 'facade' | 'reveal' | 'altPair';
+//  boundaryCheck  geometry check: a room whose area disagrees with its stated area, or a named sliver, is an
+//             'incorrect-boundary' issue; the solver's own competing decisions next to it are its candidate corrections
+export type GeomFlag = 'leafOwn' | 'flushEnd' | 'facade' | 'reveal' | 'altPair' | 'boundaryCheck';
 export function geomOn(f: GeomFlag): boolean {
   const off = (globalThis as { __BM_GEOM_OFF__?: string }).__BM_GEOM_OFF__ ?? (typeof process !== 'undefined' ? process.env?.BM_GEOM_OFF : undefined);
   if (!off) return true;

@@ -9,7 +9,7 @@ import { partitionByCuts } from '../../arch/partition';
 import * as G from '../../geom';
 import { digest } from '../verify/fingerprint';
 import { withOverrides } from '../../interpret/resolve';
-import type { GeometryIssue } from './issues';
+import { identitiesOf, type GeometryIssue } from './issues';
 import type { Override } from '../../interpret/types';
 
 type Body<E> = E extends unknown ? Omit<E, 't' | 'why'> : never;
@@ -65,6 +65,26 @@ export function geometryCandidates(issue: GeometryIssue, p: Project, c: Coordina
         const cuts: { a: P2; b: P2 }[] = []; for (const pt of parts) for (const k of pt.cuts) if (!cuts.some((x) => G.dist(x.a, k.a) < 1e-6 && G.dist(x.b, k.b) < 1e-6)) cuts.push(k);
         const edits = splitEdits(roomKey(r), r, cuts); if (!edits) continue;
         add(`divide ${label(id)} into ${parts.length} rooms along ${cuts.length} wall line${cuts.length > 1 ? 's' : ''} (${parts.map((x) => G.ringsArea(x.rings).toFixed(1)).join(' + ')} m²)`, { edits }, r.labels.map((l) => l.ref));
+      }
+    }
+  }
+  if (issue.type === 'incorrect-boundary' && issue.floorId) {
+    // the solver's own competing decisions that change this room (alternatives it scored close to its choice): each is
+    // one candidate, a boundary decision for the solver to solve again with. Never a coordinate from the AI.
+    const s = byId.get(issue.spaceIds[0]), arch = p.architecture?.find((a) => a.floorKey === issue.floorId && a.evidence && a.solution);
+    const used = new Set((ans.overrides || []).filter((o): o is Extract<Override, { candidate: string }> => 'candidate' in o && o.floorKey === issue.floorId).map((o) => o.candidate));
+    if (s && arch?.solution) {
+      const mine = new Set(identitiesOf(s, new Set(arch.solution.alternatives.flatMap((x) => [...x.before.flat(), ...x.after.flat()]))));
+      const alts = arch.solution.alternatives.filter((x) => !used.has(x.sep) && [...x.before, ...x.after].some((g) => g.some((id) => mine.has(id))))
+        // labelled rooms are never joined by a candidate (two names in one region after it, not before)
+        .filter((x) => !x.after.some((g) => g.length > 1 && !x.before.some((b) => g.every((id) => b.includes(id)))))
+        .sort((a, b) => a.delta - b.delta).slice(0, 4);
+      for (const x of alts) {
+        const others = [...new Set([...x.before.flat(), ...x.after.flat()].filter((id) => !mine.has(id)))];
+        const what = x.active ? 'open' : 'close';
+        add(`${what} the competing boundary ${x.sep} (${x.kind}) at ${label(s.id)}${others.length ? ` (also changes ${others.slice(0, 3).map((o) => o.replace(/^#/, '').split('@')[0]).join(', ')})` : ''}`,
+          { overrides: [{ floorKey: issue.floorId, candidate: x.sep, set: x.active ? 'no-boundary' : 'boundary', by: 'ai', reason: `${issue.findingCodes[0] || 'boundary check'}: the solver's alternative at ${x.sep}` }] },
+          [x.sep], others.length > 0);
       }
     }
   }

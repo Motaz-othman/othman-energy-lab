@@ -46,7 +46,15 @@ for (const f of c.floors) {
   ans.floors[f.key] = v;
 }
 Object.assign(ans, { below: 'ground', above: 'exterior', north: 0 });
-const p = buildProject(c, ans, settings, name);
+let p = buildProject(c, ans, settings, name);
+// BM_GEOM_RULE=1: the app's geometry check without AI (rule decisions only), reliable corrections applied as the app does
+let geomAuto: any[] | null = null;
+if (process.env.BM_GEOM_RULE) { const ses = await opt2('../../src/lib/bm/ai/geometry/session');
+  if (ses?.geometrySession) { const g = await ses.geometrySession(c, ans, settings, name, undefined, { maxIssues: Number(process.env.BM_GEOM_MAX || 40), timeMs: 600000 }, p);
+    geomAuto = [...g.proposals.map((x: any) => ({ message: x.message, label: x.label, summary: x.summary, auto: x.auto })), ...g.unresolved.map((u: any) => ({ type: u.type, message: u.message, why: u.why }))];
+    const ov = g.proposals.filter((x: any) => x.auto).flatMap((x: any) => x.change.overrides || []);
+    if (ov.length) { ans = { ...ans, overrides: [...(ans.overrides || []), ...ov] }; p = buildProject(c, ans, settings, name); }
+    console.error(`geometry check: ${g.investigated} issues, ${g.proposals.length} proposals, ${ov.length} applied; ${g.unresolved.length} unresolved`); } }
 const buildMs = Date.now() - t0;
 // warnings the engineer sees: model findings (not info, not resolved); Model Check and thermal invariants where present
 const flagged: Record<string, string[]> = {}; const fl = (id: string, why: string) => { (flagged[id] ||= []).includes(why) || flagged[id].push(why); };
@@ -77,7 +85,7 @@ const spaces = p.building.spaces.map((s: any) => {
 const openings = (c.openings || []).map((o: any) => { const d = shift[o.floorKey] || [0, 0]; return { floorKey: o.floorKey, file: o.ref?.file, type: o.type, at: [r3(o.at[0] - d[0]), r3(o.at[1] - d[1])], width: r3(o.width || 0), height: o.height ?? null }; });
 const archOpenings = (c.arch || []).flatMap((a: any) => (a.openings || []).map((o: any) => { const d = shift[a.floorKey] || [0, 0]; const m = o.at || (o.a && o.b ? [(o.a[0] + o.b[0]) / 2, (o.a[1] + o.b[1]) / 2] : null); return m ? { floorKey: a.floorKey, type: o.type || o.kind, at: [r3(m[0] - d[0]), r3(m[1] - d[1])], width: r3(o.width || (o.a && o.b ? Math.hypot(o.b[0] - o.a[0], o.b[1] - o.a[1]) : 0)) } : null; }).filter(Boolean));
 const dump = { set, source, engine: engine || null, tree: path.resolve(new URL('../..', import.meta.url).pathname.replace(/^\/([A-Z]:)/, '$1')), buildMs,
-  floors, shift, spaces, openings, archOpenings,
+  floors, shift, spaces, openings, archOpenings, ...(geomAuto ? { geomAuto } : {}),
   findings: p.findings.map((x: any) => ({ id: x.id, severity: x.severity, code: x.code, resolved: !!x.resolved, spaceIds: x.spaceIds || [], message: String(x.message || '').slice(0, 240) })),
   checks: checks?.map((x: any) => ({ code: x.code || x.kind, severity: x.severity, spaceIds: x.spaceIds || [], message: String(x.message || '').slice(0, 200) })) ?? null,
   thermal: thermal?.map((x: any) => ({ code: x.code, severity: x.severity, spaceIds: x.spaceIds || [] })) ?? null,

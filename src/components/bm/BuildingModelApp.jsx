@@ -384,10 +384,14 @@ export default function BuildingModelApp() {
       if (r?.ok && Array.isArray(r.decisions)) { usd = Number(r.usd) || 0; byAi = true; g = (await call({ type: 'geometry', coordinated: currentRaw, answers: a, settings, name, decisions: r.decisions })).geometry; loadAi(); }
       if (seq !== runSeq.current || !g) return;
     }
+    // reliable boundary corrections (the only solver alternative that resolves the issue, no other named room changed):
+    // applied without asking once the app is idle, as one step Undo restores; the rest are proposed as before
+    const autoG = g.proposals.filter((x) => x.auto);
+    if (autoG.length) { setGeomAuto({ revision: g.revision, proposals: autoG }); g = { ...g, proposals: g.proposals.filter((x) => !x.auto) }; }
     const cost = usd ? ` · US${usd.toFixed(4)}` : '';
     // the open-ended investigation is offered whenever issues remain and AI may be used; it starts only on the engineer's click
     const investigate = !!(ai.enabled && ai.consent && user?.token) ? { revision: g.revision } : null;
-    if (!g.proposals.length) { if (g.items.length || investigate) say({ role: 'checker', text: `Geometry check: ${plural(g.investigated, 'issue')} looked at; ${byAi ? 'AI and code found' : 'code found'} no correction the evidence supports. They stay listed in Model check.${cost}`, investigate }); return; }
+    if (!g.proposals.length) { if (autoG.length) return; if (g.items.length || investigate) say({ role: 'checker', text: `Geometry check: ${plural(g.investigated, 'issue')} looked at; ${byAi ? 'AI and code found' : 'code found'} no correction the evidence supports. They stay listed in Model check.${cost}`, investigate }); return; }
     say({ role: 'checker', text: `Geometry check: ${g.proposals.length} correction${g.proposals.length > 1 ? 's' : ''} proposed from ${g.investigated} issues${byAi ? ' (chosen by AI among alternatives code generated)' : ''}. Nothing changes until you apply one; Undo restores.${cost}`, geometry: g.proposals, revision: g.revision, investigate });
   }
   // AI investigation: the agent reads the drawing around each issue, forms its own interpretation, tests it with the
@@ -551,6 +555,14 @@ export default function BuildingModelApp() {
     finally{changing.current=false;setBusy('');}
   }
   const [verify, setVerify] = useState(null);
+  const [geomAuto, setGeomAuto] = useState(null);
+  useEffect(() => { (async () => {
+    if (!geomAuto || busy || proposal || changing.current || !project) return;
+    const v = geomAuto; setGeomAuto(null);
+    if (revisionOf(project) !== v.revision) return;
+    const ok = await edit((a) => { a.overrides = [...(a.overrides || []), ...v.proposals.flatMap((g) => (g.change.overrides || []).map((o) => ({ ...o, by: 'ai', reason: o.reason || g.reason })))]; }, '');
+    if (ok === true) say({ role: 'checker', text: `Geometry check: ${v.proposals.length} boundary correction${v.proposals.length > 1 ? 's' : ''} applied automatically (each the only alternative the solver had that resolves the issue without changing another named room).`, tip: v.proposals.map((g) => `${g.message} → ${g.label}: ${g.summary}`).join('\n'), proposals: [], done: 'Applied; the model was recalculated. Undo restores the previous boundaries.', undoAt: history.current.past.length });
+  })(); }, [geomAuto, busy, proposal, project]);
   useEffect(() => { (async () => {
     if (!verify || busy || proposal || changing.current || !project) return;
     const v = verify; setVerify(null);

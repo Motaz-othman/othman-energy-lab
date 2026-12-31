@@ -21,7 +21,14 @@ for (const a of argv) {
   else { const text = fs.readFileSync(file, 'utf8'); const o: any = { arcTol: DEFAULT_SETTINGS.arcTol, bytes: text.length }; if (engine) o.engine = engine; c = coordinate([readDxf(text, path.basename(file), path.basename(file), o)]); }
   ans.floors = Object.fromEntries(c.floors.map((f: any) => [f.key, { elevation: 0, floorToFloor: FTF, ceilingHeight: CLEAR }]));
   Object.assign(ans, { below: 'ground', above: 'exterior', north: 0 });
-  const p = buildProject(c, ans, settings);
+  let p = buildProject(c, ans, settings);
+  // BM_GEOM_RULE=1: the app's geometry check without AI; reliable corrections applied as the app does
+  if (process.env.BM_GEOM_RULE) { const ses = await opt2('../../src/lib/bm/ai/geometry/session');
+    if (ses?.geometrySession) { const g = await ses.geometrySession(c, ans, settings, undefined, undefined, { maxIssues: 60, timeMs: 600000 }, p);
+      const ov = g.proposals.filter((x: any) => x.auto).flatMap((x: any) => x.change.overrides || []);
+      if (ov.length) { ans = { ...ans, overrides: [...(ans.overrides || []), ...ov] }; p = buildProject(c, ans, settings); }
+      console.error(`${tp}: geometry check ${g.investigated} issues (${g.unresolved.filter((u: any) => u.type === 'incorrect-boundary').length + g.proposals.filter((x: any) => x.type === 'incorrect-boundary').length} boundary), ${g.proposals.length} proposals, ${ov.length} applied: ${g.proposals.map((x: any) => x.message + ' -> ' + x.label + (x.auto ? ' [auto]' : '')).join(' || ')}`);
+      for (const u of g.unresolved.filter((u: any) => u.type === 'incorrect-boundary')) console.error('  unresolved: ' + u.message + ' | ' + u.why); } }
   const ops = (c.arch || []).flatMap((f: any) => f.openings).map((o: any) => ({ at: [(o.a[0] + o.b[0]) / 2, (o.a[1] + o.b[1]) / 2], type: o.type, width: o.width }));
   const m = measure(p, ops as any, gt, { ftf: FTF, clear: CLEAR, windowH: DEFAULT_SETTINGS.windowHeight, doorH: DEFAULT_SETTINGS.doorHeight });
   // warnings by room name, and wrong rooms (merged, or area off > 10 % as measure() counts them) without a warning
