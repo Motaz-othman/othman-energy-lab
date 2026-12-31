@@ -16,6 +16,7 @@ import type { P2 } from '../types';
 import * as G from '../geom';
 import { buildArrangement, faceRings, type Arrangement, type InEdge, type EdgeKind } from './arrangement';
 import { candidates as cutCandidates } from '../arch/partition';
+import { geomOn } from '../arch/geomflags';
 
 export interface Solid { id: string; ring: P2[]; kind: EdgeKind }
 export type SepKind = 'door' | 'window' | 'cased' | 'opening' | 'leaf' | 'glazed' | 'continuation' | 'virtual' | 'weak-wall' | 'wall' | 'partition';
@@ -67,12 +68,23 @@ export function solveRooms(solids: Solid[], seps: Separator[], labels: Label[], 
       if (extra.some((x) => x.id === 'VB' + k)) continue;
       // evidence against a boundary at this place (a wide gap, an opening confirmed as open) holds for an implied one too
       const m = G.mul(G.add(c.a, c.b), 0.5), against = Math.max(0, ...seps.filter((x) => x.cost > 0 && onRing(m, x.ring)).map((x) => x.cost));
-      extra.push({ id: 'VB' + k, ring: [G.add(a2, n), G.add(b2, n), G.sub(b2, n), G.sub(a2, n)], kind: 'virtual', cost: 0.4 + 0.8 * (c.L / opt.maxCut) - 0.3 * Math.min(c.support / 2, 1) + against, why: 'continuation of a wall face' + (against ? ' (across an open gap)' : ''), line: [c.a, c.b] });
+      // supported at both ends: the cut closes the gap between two collinear faces (the mouth of a branch off a continuing
+      // run), not a line ending against the middle of the opposite face (which would cut through the run itself)
+      const both = geomOn('cutSwap') && bridged(c.a, c.b, rs);
+      extra.push({ id: 'VB' + k, ring: [G.add(a2, n), G.add(b2, n), G.sub(b2, n), G.sub(a2, n)], kind: 'virtual', cost: 0.4 + 0.8 * (c.L / opt.maxCut) - 0.3 * Math.min(c.support / 2, 1) + against - (both ? 0.25 : 0), why: 'continuation of a wall face' + (both ? ' (in line with the faces on both sides)' : '') + (against ? ' (across an open gap)' : ''), line: [c.a, c.b] });
     }
   }
   if (!extra.length) return done(once);
   const init = new Map(first.decisions.map((d) => [d.sep, d.active] as const));
   return done(solveOnce(solids, [...seps, ...extra], labels, opt, init));
+}
+
+// the far end b of a cut from a to b lies on a corner whose face continues in the cut's direction beyond b (>= 0.25 m)
+function bridged(a: P2, b: P2, rings: P2[][]): boolean {
+  const u = G.unit(G.sub(b, a));
+  for (const r of rings) for (let k = 0; k < r.length; k++) { const w = r[k]; if (G.dist(w, b) > 0.02) continue;
+    for (const nb of [r[(k + 1) % r.length], r[(k + r.length - 1) % r.length]]) { const L = G.dist(w, nb); if (L >= 0.25 && G.dot(G.unit(G.sub(nb, w)), u) > 0.999) return true; } }
+  return false;
 }
 
 // a point inside a ring or within 2 cm of its outline
@@ -178,9 +190,9 @@ function solveOnce(solids: Solid[], seps: Separator[], labels: Label[], opt: Req
   seps.forEach((s, i) => { if (s.kind !== 'door') return; const seen = new Set<number>();
     for (const f of sepFaces[i]) for (const g of nbr[f]) if (!seen.has(g)) { seen.add(g); doorNbr[g].push(i); } });
   const mark = new Int32Array(F); let stamp = 0;
-  const regionCostsAround = (i: number): number => {
+  const regionCostsAround = (i: number | number[]): number => {
     const base = stamp; let total = 0; const seeds: number[] = [];
-    for (const f of sepFaces[i]) { seeds.push(f); for (const g of nbr[f]) seeds.push(g); }
+    for (const k of typeof i === 'number' ? [i] : i) for (const f of sepFaces[k]) { seeds.push(f); for (const g of nbr[f]) seeds.push(g); }
     for (const s0 of seeds) {
       if (mark[s0] > base || isSolid(s0)) continue;
       stamp++; const faces = [s0]; mark[s0] = stamp;
@@ -224,6 +236,29 @@ function solveOnce(solids: Solid[], seps: Separator[], labels: Label[], opt: Req
       if (d < -1e-9) { active[i] ^= 1; cur += d; improved = true; }
     }
     if (!improved) break;
+  }
+  // ---- swap pass for inferred boundaries (virtual separators): single flips cannot replace one implied cut with a
+  // cheaper one dividing the same region (removing the first merges two names, adding the second alone makes an empty
+  // strip), so which cut survives would depend on the order of the separators. An active virtual cut is exchanged for an
+  // inactive one bordering the same regions when the exact joint change lowers the cost; best exchange first, ties by id.
+  if (geomOn('cutSwap')) {
+    const virt = seps.map((x, i) => i).filter((i) => seps[i].kind === 'virtual');
+    if (virt.length > 1 && virt.length <= 4000) for (let round = 0; round < 50; round++) {
+      const { find } = evaluate();
+      const regs = (i: number) => { const r = new Set<number>(); for (const f of sepFaces[i]) for (const g of nbr[f]) if (!isSolid(g)) r.add(find(g)); return r; };
+      const R = new Map(virt.map((i) => [i, regs(i)] as const));
+      let best: { i: number; j: number; d: number } | null = null;
+      for (const i of virt) { if (!active[i]) continue; const ri = R.get(i)!;
+        for (const j of virt) { if (active[j] || i === j) continue; let share = false; for (const r of R.get(j)!) if (ri.has(r)) { share = true; break; } if (!share) continue;
+          const before = regionCostsAround([i, j]); active[i] = 0; active[j] = 1;
+          const after = regionCostsAround([i, j]); active[i] = 1; active[j] = 0;
+          const d = after - before - seps[i].cost + seps[j].cost;
+          if (d < -1e-6 && (!best || d < best.d - 1e-9 || (Math.abs(d - best.d) <= 1e-9 && (seps[i].id + seps[j].id) < (seps[best.i].id + seps[best.j].id)))) best = { i, j, d }; } }
+      if (!best) break;
+      active[best.i] = 0; active[best.j] = 1;
+      // a removed cut may leave single flips worth making (an unneeded cut elsewhere): one more single-flip pass
+      for (let i = 0; i < seps.length; i++) { const d = flipDelta(i); if (d < -1e-9) active[i] ^= 1; }
+    }
   }
   cur = evaluate().cost;
   const decisions: Decision[] = seps.map((s, i) => ({ sep: s.id, active: !!active[i], margin: flipDelta(i) }));

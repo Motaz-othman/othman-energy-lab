@@ -10,7 +10,9 @@
 //  altPair    the wall-end pairings lost to a shorter gap are kept as competing closures for the topology solver
 //  boundaryCheck  geometry check: a room whose area disagrees with its stated area, or a named sliver, is an
 //             'incorrect-boundary' issue; the solver's own competing decisions next to it are its candidate corrections
-export type GeomFlag = 'leafOwn' | 'flushEnd' | 'facade' | 'reveal' | 'altPair' | 'boundaryCheck';
+//  cutSwap    topology solver: an inferred (virtual) cut is exchanged for a cheaper one dividing the same region, so the
+//             division does not depend on the order of the separators (local search alone stops at the first cut found)
+export type GeomFlag = 'leafOwn' | 'flushEnd' | 'facade' | 'reveal' | 'altPair' | 'boundaryCheck' | 'cutSwap';
 export function geomOn(f: GeomFlag): boolean {
   const off = (globalThis as { __BM_GEOM_OFF__?: string }).__BM_GEOM_OFF__ ?? (typeof process !== 'undefined' ? process.env?.BM_GEOM_OFF : undefined);
   if (!off) return true;
