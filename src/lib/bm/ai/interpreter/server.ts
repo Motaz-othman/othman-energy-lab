@@ -25,7 +25,7 @@ export async function interpreterCall(inp: InterpretInput, adapter: ModelAdapter
   const max = worstCaseUsd(inp.model, INTERPRET_SYSTEM[inp.task].length + text.length + JSON.stringify(INTERPRET_TOOLS[inp.task]).length + (inp.image ? INTERPRET_LIMITS.imageTokens : 0), INTERPRET_LIMITS.maxTokens);
   if (max === null) return fail('cost-cannot-be-bounded');
   if (max > caps.requestUsd) return fail('request-cost-limit');
-  const key = `int:${inp.requestId}`;
+  const key = `int:${inp.requestId}#0`;   // the ledger admits keys "<id>#<step>" (one step: #0)
   let res; try { res = await ledger.reserve({ key, user: inp.user.id, project: inp.project, product: 'building-model', maxUsd: max, kind: 'quick', tier: inp.user.tier, credits: 0 }, caps, now()); }
   catch { return fail('ledger-unavailable'); }
   if (res.ok !== true) return fail(res.error);

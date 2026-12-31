@@ -121,6 +121,14 @@ describe('interpreter role (mock model, real ledger and limits)', () => {
     expect((r.result as any).layers.map((l: any) => l.name)).toEqual(['A-WALL']);
     expect(r.usd).toBeGreaterThan(0);
   });
+  it('reserves under a key the database admission accepts (db/bm/0004: "<id>#<step>")', async () => {
+    const sql = fs.readFileSync('db/bm/0004_bm_admission.sql', 'utf8'), pat = new RegExp(sql.match(/p_key ~ '([^']+)'/)![1]);
+    const ledger = new MemoryLedger(), keys: string[] = []; const reserve = ledger.reserve.bind(ledger);
+    (ledger as any).reserve = (r: any, ...x: any[]) => { keys.push(r.key); return (reserve as any)(r, ...x); };
+    await interpreterCall({ user, project: 'p:1', requestId: 'ipmjx1x0', model: 'claude-sonnet-5-6', task: 'conventions', payload: { layers: [{ name: 'A-WALL' }], blocks: [], texts: [] } }, adapter({ layers: [] }), ledger);
+    expect(keys.length).toBe(1);
+    expect(keys[0]).toMatch(pat);
+  });
   it('refuses guests, oversized payloads and a visual task without an image', async () => {
     const ledger = new MemoryLedger(), a = adapter({ layers: [] });
     expect((await interpreterCall({ user: { id: 'g', tier: 'guest' }, project: 'p', requestId: 'req-000002', model: 'claude-sonnet-5-6', task: 'conventions', payload: {} }, a, ledger)).error).toBe('sign-in-required');
