@@ -69,6 +69,22 @@ if (process.env.BM_GEOM_RULE) { const ses = await opt2('../../src/lib/bm/ai/geom
     const ov = g.proposals.filter((x: any) => x.auto).flatMap((x: any) => x.change.overrides || []);
     if (ov.length) { ans = { ...ans, overrides: [...(ans.overrides || []), ...ov] }; p = buildProject(c, ans, settings, name); }
     console.error(`geometry check: ${g.investigated} issues, ${g.proposals.length} proposals, ${ov.length} applied; ${g.unresolved.length} unresolved`); } }
+// BM_SIMREVIEW=<reference.json>: SIMULATED engineer review (an oracle, not a real engineer and not an AI): for each geometry
+// item the code raises, it picks among the code's own candidates (keep included) the one that matches the reference
+// room areas best, and accepts it only if it is strictly better; reports how many items were accepted. Measures the
+// ceiling of the assisted path; never used for the automatic results.
+if (process.env.BM_SIMREVIEW) { const gi = await opt2('../../src/lib/bm/ai/geometry/issues'), gc = await opt2('../../src/lib/bm/ai/geometry/candidates'), gs = await opt2('../../src/lib/bm/ai/geometry/simulate');
+  const ref = JSON.parse(fs.readFileSync(process.env.BM_SIMREVIEW, 'utf8')); const refA = new Map<string, number>(); for (const r of ref.rooms) if (r.number) refA.set(String(r.number), r.area);
+  const good = (q: any) => (q.building.spaces as any[]).filter((s) => { const a = refA.get(String(s.number)); return a !== undefined && Math.abs(s.floorArea - a) <= 0.05 * a; }).length;
+  let acc = 0, seen = 0; const done = new Set<string>();
+  for (let round = 0; round < 3; round++) { let changed = false;
+    for (const i of gi.geometryIssues(p) as any[]) { if (done.has(i.id)) continue; done.add(i.id); seen++;
+      const cands = gc.geometryCandidates(i, p, c, ans).filter((x: any) => x.id !== gc.KEEP); let best: any = null, bv = good(p);
+      for (const cd of cands) { try { const a2 = gs.withCandidate(ans, cd), q = buildProject(c, a2, settings, name), v = good(q); if (v > bv) { bv = v; best = a2; } } catch { /* candidate fails to build */ } }
+      if (best) { ans = best; p = buildProject(c, ans, settings, name); acc++; changed = true; } }
+    if (!changed) break; }
+  console.error('SIMULATED review: ' + seen + ' geometry items seen, ' + acc + ' candidates accepted by the reference oracle');
+  source += ' + SIMULATED engineer review (reference oracle over code candidates)'; }
 const buildMs = Date.now() - t0;
 // warnings the engineer sees: model findings (not info, not resolved); Model Check and thermal invariants where present
 const flagged: Record<string, string[]> = {}; const fl = (id: string, why: string) => { (flagged[id] ||= []).includes(why) || flagged[id].push(why); };
