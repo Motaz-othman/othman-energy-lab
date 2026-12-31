@@ -3,6 +3,7 @@
 // warnings the engineer sees and silent wrong rooms. Same settings as tests/bm/bench.test.ts (floor-to-floor 3.0 m,
 // clear 2.7 m, ground below, exterior above, north 0). Runs unchanged in any code tree.
 // Usage: vite-node tools/bm-validate/assess-bfp.ts <out.json> <TP-0n>=<drawing.dxf | saved.oelbm>... [--engine v2]
+(globalThis as any).__BM_GEOM_OFF__ = process.env.BM_GEOM_OFF;
 import fs from 'node:fs'; import path from 'node:path';
 import { readDxf } from '../../src/lib/bm/dxf'; import { coordinate } from '../../src/lib/bm/coordinate';
 import { buildProject, emptyAnswers } from '../../src/lib/bm/build'; import { parseProject } from '../../src/lib/bm/projectfile';

@@ -10,10 +10,11 @@ import * as G from "../geom";
 import { type Prims, type PSeg, type Pair, bbox, boxHit, segDist, inOrOn, hull, Grid, smallFaces, joinCollinear, cutRing, findPairs } from "./prims";
 import type { Conventions } from "../interpret/types";
 import type { LabelReader } from "./labelread";
+import { geomOn as geomFlag, type GeomFlag } from "./geomflags";
 
 export interface VectorResult {
   bodies: ArchBody[]; openings: ArchOpening[]; closures: P2[][]; closureOf: number[];
-  reopen: Set<number>; external: Set<string>; alcove: Set<number>;
+  reopen: Set<number>; external: Set<string>; alcove: Set<number>; reveal?: Set<number>;
   glazSegs: PSeg[]; doorArcs: Prims["arcs"];
 }
 
@@ -26,7 +27,9 @@ export function wallPairs(P: Prims, conv: Conventions): { idx: number[]; pairs: 
   x = { idx, pairs: findPairs(P.segs, idx, Math.max(1.0, conv.pref[1] * 2)) }; PAIRS.set(conv, x); return x;
 }
 
-export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o: { arcTol: number }): VectorResult {
+export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o: { arcTol: number; engine?: string }): VectorResult {
+  // the geometry corrections of the bm-v2-geometry stage apply to the v2 engine only: v1 (the fallback) reads as before
+  const geomOn = (f: GeomFlag) => o.engine === 'v2' && geomFlag(f);
   const roleOf = new Map(conv.layers.map((l) => [l.name, l.role] as const));
   const role = (l: string) => roleOf.get(l) || "other";
   const modes = conv.modes, tMax = conv.tMax;
@@ -212,6 +215,18 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
         if (bodies[j].kind !== 'column' && !inColumn(j)) return true; next.push(j); }
       front = next; }
     return false; };
+  // an end face lying along a face of another wall that continues past both of its corners: the wall runs into that
+  // wall (a T-junction drawn as overlapping outlines), so the face is not the jamb of an opening. The other face must run
+  // on at least 6 cm past both corners: overlapping outlines of one wall mass (a parapet drawn several times) stop at or
+  // just past the corner and leave the jamb alone
+  const flush = (a: P2, b: P2, bi: number, out: P2) => { const u = G.unit(G.sub(b, a)), L = G.dist(a, b), behind = G.sub([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], G.mul(out, 0.01));
+    for (const j of bgrid.near(bbox([a, b]))) { if (j === bi || bodies[j].kind === 'closure') continue; const r = bodies[j].ring;
+      if (!inOrOn(behind, r, 0.002)) continue;   // the other wall lies behind the face, the end's own wall running through it
+      for (let k = 0; k < r.length; k++) { const p = r[k], q = r[(k + 1) % r.length], v = G.sub(q, p), M = G.len(v); if (M < L + 0.12) continue;
+        const w = G.mul(v, 1 / M); if (Math.abs(G.cross(u, w)) > 0.01) continue;
+        if (Math.abs(G.cross(w, G.sub(a, p))) > 0.004 || Math.abs(G.cross(w, G.sub(b, p))) > 0.004) continue;
+        const ta = G.dot(G.sub(a, p), w), tb = G.dot(G.sub(b, p), w); if (Math.min(ta, tb) >= 0.06 && Math.max(ta, tb) <= M - 0.06) return true; } }
+    return false; };
   bodies.forEach((B, bi) => {
     const stub = (B.kind === 'column' || inColumn(bi)) && B.kind !== 'closure' && Math.abs(G.signedArea(B.ring)) < 0.25 && touchesWall(bi);
     if ((B.kind === 'column' || inColumn(bi)) && !stub) return;
@@ -231,7 +246,7 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
       const mid: P2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       const probe = G.add(mid, G.mul(out, 0.006));
             const touching = [...bgrid.near([probe[0] - 0.01, probe[1] - 0.01, probe[0] + 0.01, probe[1] + 0.01])].some((j) => j !== bi && (inOrOn(probe, bodies[j].ring, 0.004)));
-      if (!touching) ends.push({ a, b, mid, n: out, l, body: bi, nib, ...(stub ? { stub: true } : {}) });
+      if (!touching && !(geomOn('flushEnd') && flush(a, b, bi, out))) ends.push({ a, b, mid, n: out, l, body: bi, nib, ...(stub ? { stub: true } : {}) });
     }
   });
   const glazSegs = P.segs.filter((s) => role(s.layer) === 'glazing');
@@ -293,7 +308,7 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
     { const d = G.sub(m1, m0), L = G.len(d) || 1, lat = Math.min(0.6, 0.5 * g), iv: [number, number][] = [];
       const onSwing = (s: { a: P2; b: P2 }) => doorArcs.some((a) => Math.abs(G.dist(s.a, a.c) - a.r) < 0.03 && Math.abs(G.dist(s.b, a.c) - a.r) < 0.03);
       for (const s of doorSegs) { if (onSwing(s)) continue; const ta = G.dot(G.sub(s.a, m0), d) / L, tb = G.dot(G.sub(s.b, m0), d) / L, la = Math.abs(G.cross(d, G.sub(s.a, m0))) / L, lb = Math.abs(G.cross(d, G.sub(s.b, m0))) / L;
-        if (la <= lat && lb <= lat && Math.min(ta, tb) >= -0.05 && Math.max(ta, tb) <= L + 0.05) iv.push([Math.max(0, Math.min(ta, tb)), Math.min(L, Math.max(ta, tb))]); }
+        if (la <= lat && lb <= lat && Math.min(ta, tb) >= -0.05 && Math.max(ta, tb) <= L + 0.05 && !ownedElsewhere(s, quad)) iv.push([Math.max(0, Math.min(ta, tb)), Math.min(L, Math.max(ta, tb))]); }
       iv.sort((p, q) => p[0] - q[0]); let cov = 0, e = -Infinity; for (const [x, y] of iv) { if (y > e) { cov += y - Math.max(x, e); e = y; } }
       if (g > 1.2 && cov >= 0.6 * L) return { type: 'door', symbols: [], basis: 'folding door leaves' }; }
     // jamb marks (short door-layer lines across the wall at both jambs): a cased opening the architect drew deliberately
@@ -302,6 +317,9 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
     return { type: 'opening', symbols: [], basis: 'no door or window symbol' };
   };
   const usedEnd = new Set<number>();
+  const gapQuads: P2[][] = [], gapGrid = new Grid<number>(2);
+  const ownedElsewhere = (s: { a: P2; b: P2 }, quad: P2[]) => { if (!gapQuads.length) return false; const qa = Math.abs(G.signedArea(quad)) || 1e-9, qm = G.mpFromRings([quad]);
+    return [...gapGrid.near(bbox([s.a, s.b]))].map((k) => gapQuads[k]).some((g) => inOrOn(s.a, g, 0.01) && inOrOn(s.b, g, 0.01) && !(inOrOn(s.a, quad, 0.01) && inOrOn(s.b, quad, 0.01)) && G.mpArea(G.mpIntersect(qm, G.mpFromRings([g]))) < 0.5 * qa); };
   // facing free ends
   const cands: { i: number; j: number; g: number }[] = [], stubC: typeof cands = [];
   ends.forEach((e, i) => ends.forEach((f, j) => {
@@ -315,6 +333,9 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
     (e.stub || f.stub ? stubC : cands).push({ i, j, g });
   }));
   cands.sort((a, b) => a.g - b.g);
+  // the gap between every facing pair of wall ends: door lines inside one of them (a sliding door's leaves, a door frame)
+  // belong to that gap's door. Folding leaves of another opening lie beside it, never inside another wall gap
+  if (geomOn('leafOwn')) for (const c of [...cands, ...stubC]) { const e = ends[c.i], f = ends[c.j]; const q = hull([e.a, e.b, f.a, f.b]); gapGrid.add(bbox(q), gapQuads.push(q) - 1); }
   // gaps with a door or window symbol are closed first; a gap without one is closed afterwards, unless both of its jambs
   // stand beside doorways in the cross walls: that is a corridor running past doors, not an opening
   const deferred: typeof cands = [];
@@ -533,8 +554,11 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
     // along the run to the solid it meets, so the corner closes
     const solidAt = (p: P2) => [...bgrid.near([p[0] - 0.01, p[1] - 0.01, p[0] + 0.01, p[1] + 0.01])].some((j) => bodies[j].kind !== 'closure' && inOrOn(p, bodies[j].ring, 0.002));
     // ... or across a mullion gap (up to 0.25 m) to the next glass line of the same run
+    // (with the façade correction: also to the closure of a wall opening it meets, a window or door beside the glass)
+    const og = new Grid<number>(1); if (geomOn('facade')) closures.forEach((q, ci) => og.add(bbox(q), ci));
+    const openAt = (p: P2) => [...og.near([p[0] - 0.01, p[1] - 0.01, p[0] + 0.01, p[1] + 0.01])].some((ci) => inOrOn(p, closures[ci], 0.002));
     const reachOut = (p: P2, d: P2) => {
-      for (let t = 0; t <= 0.35; t += 0.005) if (solidAt(G.add(p, G.mul(d, t)))) return t;
+      for (let t = 0; t <= 0.35; t += 0.005) { const q = G.add(p, G.mul(d, t)); if (solidAt(q) || openAt(q)) return geomOn('facade') ? t + 0.01 : t; }   // into the solid: a contact found within the probe tolerance leaves no gap
       let best = 0;
       for (const o of free) for (const e of [o.a, o.b]) { const v = G.sub(e, p), t = G.dot(v, d); if (t > 0.001 && t <= 0.25 && Math.abs(G.cross(d, v)) < 0.03 && (!best || t < best)) best = t; }
       return best;
@@ -544,6 +568,16 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
       const a2 = G.add(s.a, G.mul(u, -reachOut(s.a, G.mul(u, -1)))), b2 = G.add(s.b, G.mul(u, reachOut(s.b, u)));
       bodies.push({ id: 'GZ' + ++gid, kind: 'closure', ring: band(a2, b2), layer: '(glazed partition)', refs: [s.ref] });
     }
+    // a glass line running within 0.15 m of a parallel wall face (a curtain wall or window frame set in front of the wall
+    // ends) is sealed to it over that stretch: the sliver between them is part of the façade, not a passage joining the rooms
+    if (geomOn('facade')) for (const s of free) { const L = G.dist(s.a, s.b), u = G.unit(G.sub(s.b, s.a)), nr: P2 = [-u[1], u[0]];
+      for (const side of [1, -1]) { let run: { t0: number; t1: number; g: number } | null = null;
+        const flushRun = () => { if (run && run.t1 - run.t0 >= 0.1) { const p0 = G.add(s.a, G.mul(u, run.t0)), p1 = G.add(s.a, G.mul(u, run.t1)), o0 = G.mul(nr, side * 0.025), o1 = G.mul(nr, side * (run.g + 0.005));
+          bodies.push({ id: 'GZ' + ++gid, kind: 'closure', ring: [G.add(p0, o0), G.add(p1, o0), G.add(p1, o1), G.add(p0, o1)], layer: '(glazed partition)', refs: [s.ref] }); } run = null; };
+        for (let k = 0; k * 0.05 <= L; k++) { const tt = Math.min(k * 0.05, L), p = G.add(s.a, G.mul(u, tt)); let g = 0;
+          for (let d = 0.035; d <= 0.15; d += 0.005) if (solidAt(G.add(p, G.mul(nr, side * d)))) { g = d; break; }
+          if (g && run && Math.abs(g - run.g) <= 0.02) { run.t1 = tt; run.g = Math.max(run.g, g); } else { flushRun(); if (g) run = { t0: tt, t1: tt, g }; } }
+        flushRun(); } }
     // door gaps along a glass run: from each glass end, along the run, up to 2.0 m to the next glass line or wall, with a
     // door swing centred near the gap
     for (const s of free) for (const [p, q] of [[s.a, s.b], [s.b, s.a]] as [P2, P2][]) {
@@ -558,6 +592,25 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
       bodies.push({ id: 'GZ' + ++gid, kind: 'closure', ring: band(p, end), layer: '(door in glazed partition)', refs: [s.ref] });
     }
   }
+  // a wall end stopping short of a line of glazing across its axis (a curtain wall or glazed screen drawn in front of the
+  // partitions, up to 0.8 m away) is continued to it as a candidate boundary: otherwise the strip between the wall ends and
+  // the glass joins every room along the façade, and the rooms are closed early at their window recesses instead
+  if (geomOn('facade')) { let fid = 0; const gl = glazSegs.filter((s) => G.dist(s.a, s.b) >= 0.2);
+    const gg = new Grid<number>(2); gl.forEach((s, k) => gg.add(bbox([s.a, s.b]), k));
+    ends.forEach((e, i) => { if (usedEnd.has(i) || e.stub || e.nib) return;
+      const reach = G.add(e.mid, G.mul(e.n, 0.85)); let best = Infinity;
+      for (const k of gg.near(bbox([e.a, e.b, G.add(e.a, G.mul(e.n, 0.85)), G.add(e.b, G.mul(e.n, 0.85))]))) { const s = gl[k], L = G.dist(s.a, s.b), d = G.unit(G.sub(s.b, s.a));
+        if (Math.abs(G.dot(d, e.n)) > 0.2) continue;
+        const den = G.cross(e.n, d); if (Math.abs(den) < 1e-6) continue;
+        const hit = (p: P2) => { const tt = G.cross(G.sub(s.a, p), d) / den, sp = G.dot(G.sub(G.add(p, G.mul(e.n, tt)), s.a), d); return sp >= -0.02 && sp <= L + 0.02 ? tt : -1; };
+        const ha = hit(e.a), hb = hit(e.b); if (ha < 0.01 || hb < 0.01 || ha > 0.8 || hb > 0.8) continue; best = Math.min(best, Math.max(ha, hb)); }
+      void reach; if (!Number.isFinite(best)) return;
+      const quad: P2[] = [e.a, e.b, G.add(e.b, G.mul(e.n, best + 0.01)), G.add(e.a, G.mul(e.n, best + 0.01))];
+      if (blocked(quad, [e.body])) return;
+      const qa = Math.abs(G.signedArea(quad)), qm = G.mpFromRings([quad]);
+      if (closures.some((q) => G.mpArea(G.mpIntersect(qm, G.mpFromRings([q]))) > 0.3 * qa)) return;
+      bodies.push({ id: 'FC' + ++fid, kind: 'closure', ring: quad, layer: '(wall continued to glazing)', refs: [] });
+    }); }
   // glazing that is itself the envelope (a glazed façade or curtain wall with no wall gap to hold it) is a window: glass
   // lines outside every wall opening are merged into runs (pieces of one line of glazing, mullion gaps up to 0.3 m, the
   // parallel lines of one frame within 0.35 m), and a run of at least 0.4 m with no enclosed area on one side becomes a
@@ -618,5 +671,21 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
       if (external.has(k.id)) external.add(o.id); changed = true;
     }
   }
-  return { bodies, openings, closures, closureOf, reopen, external, alcove, glazSegs, doorArcs };
+  // the reveal of a window or door: a gap without a symbol in an external wall, in line with a window or door further out
+  // in the same wall (a wall drawn as several leaves, the window set in the outer one), is the mouth of the reveal, not
+  // the envelope: the room runs up to the window
+  const reveal = new Set<number>();
+  if (geomOn('reveal')) closures.forEach((_, ci) => {
+    const o = openings[closureOf[ci]]; if (reopen.has(ci) || !external.has(o.id)) return;
+    const nextLeaf = / in the next leaf of the same wall/.test(o.basis);
+    if (!nextLeaf && !(o.type === 'opening' && o.basis !== 'cased opening (jamb marks)')) return;
+    const [s1, s2] = sidesOf(ci), out = s1 < 0 && s2 >= 0 ? 1 : s2 < 0 && s1 >= 0 ? -1 : 0; if (!out) return;
+    const d = G.unit(G.sub(o.b, o.a)), n: P2 = [-d[1], d[0]], m: P2 = [(o.a[0] + o.b[0]) / 2, (o.a[1] + o.b[1]) / 2];
+    const u = [G.dot(o.a, d), G.dot(o.b, d)].sort((x, y) => x - y);
+    if (closures.some((__, cj) => { if (cj === ci || reopen.has(cj)) return false; const p = openings[closureOf[cj]];
+      if ((p.type !== 'window' && p.type !== 'door') || / in the next leaf of the same wall/.test(p.basis) || Math.abs(G.dot(G.unit(G.sub(p.b, p.a)), d)) < 0.95) return false;
+      const s = G.dot(G.sub([(p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2], m), n) * out; if (s <= 0.02 || s > 0.6) return false;
+      const v = [G.dot(p.a, d), G.dot(p.b, d)].sort((x, y) => x - y); return Math.min(u[1], v[1]) - Math.max(u[0], v[0]) >= 0.8 * (v[1] - v[0]); })) reveal.add(ci);
+  });
+  return { bodies, openings, closures, closureOf, reopen, external, alcove, reveal, glazSegs, doorArcs };
 }

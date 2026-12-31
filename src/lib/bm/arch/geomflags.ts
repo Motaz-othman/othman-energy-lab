@@ -1,0 +1,17 @@
+// Switches for the geometry-accuracy corrections of the bm-v2-geometry stage. Every correction is on by default and
+// can be turned off one by one (globalThis.__BM_GEOM_OFF__ = 'leafOwn,flushEnd'; or 'all') to compare the engine with
+// and without it on identical inputs. The frozen behaviour is tag bm-v2-geom-freeze-2026-12-31.
+//  leafOwn    folding-door leaves: door lines lying inside another wall gap belong to that gap's door, not to this one
+//  flushEnd   a wall end whose face lies along a continuing face of another wall is a T-junction, not an opening jamb
+//  facade     a wall end stopping short of a glazing band (curtain wall, glazed screen) is continued to it as a
+//             candidate boundary, so the strip between the walls and the glazing does not join the rooms along a façade
+//  reveal    a gap without a symbol in an external wall, in line with a window or door further out in the same wall, is
+//             the mouth of that opening's reveal: evidence against a boundary there, so the room runs up to the window
+//  altPair    the wall-end pairings lost to a shorter gap are kept as competing closures for the topology solver
+export type GeomFlag = 'leafOwn' | 'flushEnd' | 'facade' | 'reveal' | 'altPair';
+export function geomOn(f: GeomFlag): boolean {
+  const off = (globalThis as { __BM_GEOM_OFF__?: string }).__BM_GEOM_OFF__ ?? (typeof process !== 'undefined' ? process.env?.BM_GEOM_OFF : undefined);
+  if (!off) return true;
+  const set = off.split(',').map((s) => s.trim());
+  return !(set.includes('all') || set.includes(f));
+}

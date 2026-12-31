@@ -1,5 +1,6 @@
 // Diagnostic: the boundary candidates within a box of one drawing (v2): kind, evidence, cost, decision and margin.
 // usage: diag-seps.ts <dxf> x0 y0 x1 y1 [scale]   (box in model metres, after the drawing's scale)
+(globalThis as any).__BM_GEOM_OFF__ = process.env.BM_GEOM_OFF;
 import fs from 'node:fs'; import path from 'node:path';
 import { readDxf } from '../../src/lib/bm/dxf'; import { DEFAULT_SETTINGS } from '../../src/lib/bm/types';
 const [f, ...b] = process.argv.slice(2); const [x0, y0, x1, y1] = b.map(Number);

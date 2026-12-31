@@ -52,9 +52,11 @@ export function fuseEvidence(x: FuseInput): FloorEvidence {
   const seps: SepCand[] = [], sepOfOpening: Record<string, string> = {}, external: string[] = [];
   vec.closures.forEach((q, ci) => {
     const op = vec.openings[vec.closureOf[ci]];
-    const kind: SepCand['kind'] = op.type === 'door' ? 'door' : op.type === 'window' ? 'window' : op.basis === 'cased opening (jamb marks)' ? 'cased' : 'opening';
+    const rev = !!vec.reveal?.has(ci);
+    const kind: SepCand['kind'] = rev ? 'opening' : op.type === 'door' ? 'door' : op.type === 'window' ? 'window' : op.basis === 'cased opening (jamb marks)' ? 'cased' : 'opening';
     if (vec.external.has(op.id)) external.push(op.id);
-    const ev: EvItem = kind === 'door' || kind === 'window' ? { source: 'vector', note: op.basis, weight: 2 }
+    const ev: EvItem = rev ? { source: 'vector', note: 'reveal of a window or door further out in the same wall', weight: -0.6 }
+      : kind === 'door' || kind === 'window' ? { source: 'vector', note: op.basis, weight: 2 }
       : kind === 'cased' ? { source: 'vector', note: op.basis, weight: 1 }
       : vec.external.has(op.id) ? { source: 'vector', note: 'gap in an external wall', weight: 1 }
       // an unnamed recess open across most of its front onto one larger named room is evidence for an alcove of that room
@@ -66,7 +68,7 @@ export function fuseEvidence(x: FuseInput): FloorEvidence {
     seps.push({ id, kind, ring: rr(q), ev: [{ ...ev, ref: op.id }], opening: op.id, why: op.basis });
   });
   for (const b of vec.bodies) if (b.kind === 'closure' && !/^C\d/.test(b.id))
-    seps.push({ id: b.id, kind: b.layer === '(glazed partition)' ? 'glazed' : b.layer === '(door across)' ? 'leaf' : 'door', ring: rr(b.ring), ev: [{ source: 'vector', note: b.layer, weight: 2, ref: b.refs[0] }], why: b.layer });
+    seps.push({ id: b.id, kind: b.layer === '(glazed partition)' ? 'glazed' : b.layer === '(door across)' ? 'leaf' : b.layer === '(wall continued to glazing)' ? 'continuation' : 'door', ring: rr(b.ring), ev: [{ source: 'vector', note: b.layer, weight: b.layer === '(wall continued to glazing)' ? 1 : 2, ref: b.refs[0] }], why: b.layer });
 
   // ---- labels: one identity per room ----
   const ext = (t: PText): P2[] => { const ls = t.text.trim().split(/\r?\n/), h = t.h > 0 ? t.h : 0.25, w = 0.6 * h * Math.max(...ls.map((l) => l.length)), y0 = t.at[1] - (ls.length - 1) * 1.5 * h - 0.2 * h;
