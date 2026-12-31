@@ -67,6 +67,10 @@ export function fuseEvidence(x: FuseInput): FloorEvidence {
     const id = 'C' + (ci + 1); sepOfOpening[op.id] = id;
     seps.push({ id, kind, ring: rr(q), ev: [{ ...ev, ref: op.id }], opening: op.id, why: op.basis });
   });
+  // competing closures (a wall-end pairing lost to a shorter gap): never a boundary by default (evidence below zero); the
+  // solver takes one only where the room evidence (separate names, a stated area) outweighs it
+  (vec.alts || []).forEach((x, k) => { const w = x.type === 'door' || x.type === 'window' ? 2 : x.basis === 'cased opening (jamb marks)' ? 1 : x.width <= 1.6 ? 1 : -(0.25 + 0.25 * Math.min(x.width, 4));
+    seps.push({ id: 'A' + (k + 1), kind: x.type === 'door' ? 'door' : x.type === 'window' ? 'window' : 'opening', ring: rr(x.quad), ev: [{ source: 'vector', note: `competing closure (${x.basis}, ${x.width.toFixed(2)} m): this pairing of wall ends lost to a shorter gap`, weight: w - 2.25 }], why: x.basis }); });
   for (const b of vec.bodies) if (b.kind === 'closure' && !/^C\d/.test(b.id))
     seps.push({ id: b.id, kind: b.layer === '(glazed partition)' ? 'glazed' : b.layer === '(door across)' ? 'leaf' : b.layer === '(wall continued to glazing)' ? 'continuation' : 'door', ring: rr(b.ring), ev: [{ source: 'vector', note: b.layer, weight: b.layer === '(wall continued to glazing)' ? 1 : 2, ref: b.refs[0] }], why: b.layer });
 

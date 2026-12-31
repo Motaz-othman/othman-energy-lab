@@ -14,7 +14,7 @@ import { geomOn as geomFlag, type GeomFlag } from "./geomflags";
 
 export interface VectorResult {
   bodies: ArchBody[]; openings: ArchOpening[]; closures: P2[][]; closureOf: number[];
-  reopen: Set<number>; external: Set<string>; alcove: Set<number>; reveal?: Set<number>;
+  reopen: Set<number>; external: Set<string>; alcove: Set<number>; reveal?: Set<number>; alts?: { quad: P2[]; type: ArchOpening['type']; basis: string; width: number; a: P2; b: P2 }[];
   glazSegs: PSeg[]; doorArcs: Prims["arcs"];
 }
 
@@ -343,8 +343,9 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
     const d = G.unit(G.sub(op.b, op.a)); if (Math.abs(G.dot(d, axis)) > 0.3) return false;
     return [e.a, e.b].some((p) => inOrOn(p, q, 0.08)); });
   // stub jambs last (pass 2), only for gaps no other opening already closes
+  const lost: typeof cands = [];   // pairings lost because an end was already taken by a shorter gap (competing closures)
   for (const pass of [0, 1, 2]) for (const c of pass === 2 ? stubC.sort((a, b) => a.g - b.g) : pass ? deferred.sort((a, b) => a.g - b.g) : cands) {
-    if (usedEnd.has(c.i) || usedEnd.has(c.j)) continue;
+    if (usedEnd.has(c.i) || usedEnd.has(c.j)) { if (pass < 2 && geomOn('altPair') && !lost.includes(c)) lost.push(c); continue; }
     const e = ends[c.i], f = ends[c.j];
     // the wall in the opening is as thick as the part both jamb faces share: jambs of unequal length (a wall that turns
     // at the doorway) give a rectangle over that common part, not a slanted hull that cuts into the room
@@ -396,6 +397,23 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
     openings.push({ id: 'G' + ++oid, ...k, a: e.mid, b: [(best.p[0] + best.q[0]) / 2, (best.p[1] + best.q[1]) / 2], width: best.g, thickness: e.l, closed: true });
     closures.push(quad); closureOf.push(openings.length - 1);
   });
+  // competing closures: each pairing lost to a shorter gap (one per wall end, up to 3 m, nothing solid between, not over a
+  // closure already made) is kept with its own classification; the topology solver weighs it against the closure taken
+  const alts: { quad: P2[]; type: ArchOpening['type']; basis: string; width: number; a: P2; b: P2 }[] = [];
+  if (lost.length) { const altEnd = new Set<number>();
+    for (const c of lost.sort((x, y) => x.g - y.g)) {
+      if (c.g > 3 || altEnd.has(c.i) || altEnd.has(c.j)) continue;
+      const e = ends[c.i], f = ends[c.j];
+      const quad = (() => { const t: P2 = [-e.n[1], e.n[0]], pr = (p: P2) => G.dot(p, t), o0 = Math.max(Math.min(pr(e.a), pr(e.b)), Math.min(pr(f.a), pr(f.b))), o1 = Math.min(Math.max(pr(e.a), pr(e.b)), Math.max(pr(f.a), pr(f.b)));
+        if (o1 - o0 < 0.03 || o1 - o0 >= 0.97 * Math.min(e.l, f.l) && Math.abs(e.l - f.l) < 0.03) return hull([e.a, e.b, f.a, f.b]);
+        const se = G.dot(e.mid, e.n), sf = G.dot(f.mid, e.n), P = (s: number, o: number): P2 => G.add(G.mul(e.n, s), G.mul(t, o));
+        return hull([P(se, o0), P(sf, o0), P(sf, o1), P(se, o1)]); })();
+      if (blocked(quad, [e.body, f.body])) continue;
+      const qa = Math.abs(G.signedArea(quad)), qm = G.mpFromRings([quad]);
+      if (closures.some((q) => G.mpArea(G.mpIntersect(qm, G.mpFromRings([q]))) > 0.2 * qa)) continue;
+      const k = classify(quad, [e.a, e.b, f.a, f.b], c.g);
+      alts.push({ quad, type: k.type, basis: k.basis, width: c.g, a: e.mid, b: f.mid }); altEnd.add(c.i); altEnd.add(c.j);
+    } }
   // a door swing whose closed leaf crosses a gap still open after the rules above: the jambs are a column, or a corner
   // where two walls meet (no free wall end to pair). The leaf in its closed position lies in the wall plane from the
   // hinge to the far jamb; it closes the doorway when the hinge sits on a wall or column and the far end reaches another
@@ -687,5 +705,5 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
       const s = G.dot(G.sub([(p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2], m), n) * out; if (s <= 0.02 || s > 0.6) return false;
       const v = [G.dot(p.a, d), G.dot(p.b, d)].sort((x, y) => x - y); return Math.min(u[1], v[1]) - Math.max(u[0], v[0]) >= 0.8 * (v[1] - v[0]); })) reveal.add(ci);
   });
-  return { bodies, openings, closures, closureOf, reopen, external, alcove, reveal, glazSegs, doorArcs };
+  return { bodies, openings, closures, closureOf, reopen, external, alcove, reveal, alts, glazSegs, doorArcs };
 }
