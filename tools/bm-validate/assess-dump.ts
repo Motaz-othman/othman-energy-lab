@@ -46,6 +46,20 @@ for (const f of c.floors) {
   ans.floors[f.key] = v;
 }
 Object.assign(ans, { below: 'ground', above: 'exterior', north: 0 });
+// BM_REPLAY=<saved.oelbm>: replay a saved project's AI and engineer answers (AI values, per-space settings, edits) onto
+// this reading: recorded decisions, no new AI call; decisions about rooms that no longer exist are skipped by the build
+if (process.env.BM_REPLAY) { const pf = parseProject(fs.readFileSync(process.env.BM_REPLAY, 'utf8')); const a: any = pf.answers;
+  // decisions are keyed by generated space ids, which move when a polygon changes: re-key them by floor and room number
+  // (or name when unnumbered) through the saved project's own model; unmatched ids are kept as they are
+  const old = buildProject(pf.coordinated, { ...pf.answers, ai: {}, spaces: {}, edits: [] } as any, pf.settings, pf.name);
+  const now = buildProject(c, ans, settings, name);
+  const idn = (s: any) => s.floorId + '|' + (s.number || s.name || s.id);
+  const byKey = new Map<string, string[]>(); for (const s of now.building.spaces as any[]) (byKey.get(idn(s)) || byKey.set(idn(s), []).get(idn(s))!).push(s.id);
+  const map = new Map<string, string>(); for (const s of old.building.spaces as any[]) { const n = byKey.get(idn(s)); if (n?.length === 1) map.set(s.id, n[0]); }
+  const rekey = (o: any) => o && Object.fromEntries(Object.entries(o).map(([k, v]) => [map.get(k) || k, v]));
+  ans = { ...ans, ai: rekey(a.ai), spaces: rekey(a.spaces), categories: a.categories, edits: a.edits, overrides: a.overrides };
+  console.error('replay: ' + map.size + ' saved spaces matched by floor and number, ' + [...map].filter(([x, y]) => x !== y).length + ' with a new id');
+  source += ' + replayed answers of ' + path.basename(process.env.BM_REPLAY); }
 let p = buildProject(c, ans, settings, name);
 // BM_GEOM_RULE=1: the app's geometry check without AI (rule decisions only), reliable corrections applied as the app does
 let geomAuto: any[] | null = null;
