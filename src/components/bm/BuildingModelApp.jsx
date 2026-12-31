@@ -156,7 +156,7 @@ export default function BuildingModelApp() {
   // the reconciliation in the chat: a summary, and each region left for the engineer with both readings to choose from
   function reconcileSay(rep) {
     const esc = rep.regions.filter((g) => g.verdict === 'escalated' && (g.decidedBy !== 'engineer' || !g.satisfied));
-    const label = (g) => (g.rooms.baseline.length || g.rooms.ai.length ? `${g.rooms.baseline.join(', ') || 'no room'} (drawing) / ${g.rooms.ai.join(', ') || 'no room'} (AI-assisted)` : `${g.openings.changed.length} opening(s) near ${g.box.slice(0, 2).join(', ')}`) + ` · now: ${g.take === 'ai' ? 'AI-assisted' : 'drawing-only'}`;
+    const label = (g) => (g.rooms.baseline.length || g.rooms.ai.length ? `${g.rooms.baseline.join(', ') || 'no room'} (drawing) / ${g.rooms.ai.join(', ') || 'no room'} (AI-assisted)` : `${g.openings.changed.length} opening(s) near ${g.box.slice(0, 2).join(', ')}`) + ` · model shows: ${(g.satisfied ? g.take : g.take === 'ai' ? 'baseline' : 'ai') === 'ai' ? 'AI-assisted' : 'drawing-only'}${g.satisfied ? '' : ' (the decided reading could not be applied here)'}`;
     say({ role: 'checker', text: reconciliationText(rep) + (rep.validation.length ? ' ' + rep.validation.join('; ') + '.' : '') + (rep.preserved ? '' : ' Some geometry outside the compared regions changed in the rebuild: check the model.'), ...(esc.length ? { reconcile: esc.map((g) => ({ id: g.id, label: label(g), reason: g.reason })) } : {}) });
   }
   // the engineer's choice for an escalated region: the reconciliation runs again with it (the same rebuild, one model)
