@@ -7,6 +7,7 @@ import type { P2, RawImport, RawOpening, RawRoom, SourceRef, LevelMark, DrawingL
 import { bulgePoints, arcPoints, cleanRing, pointInRing, signedArea, selfIntersects } from './geom';
 import { parseLabel } from './classify';
 import { detectRooms, type PArc, type PIns } from './arch/detect';
+import { extractSchedule } from './interpret/schedules';
 import { sheetKind, sectionStoreys } from './arch/sheet';
 
 type Pair = [number, string];
@@ -173,7 +174,7 @@ function expand(v: { p: P2; b: number }[], closed: boolean, tol: number): P2[] {
 
 export interface DxfResult extends RawImport { unitsStated: boolean; unitName: string; scale: number }
 
-export function readDxf(text: string | Uint8Array, file: string, floorKey: string, opts: { arcTol: number; bytes: number; scale?: number; wallPref?: [number, number]; engine?: 'v1' | 'v2' | 'v2-parity'; debug?: (what: string, data: unknown) => void }): DxfResult {
+export function readDxf(text: string | Uint8Array, file: string, floorKey: string, opts: { arcTol: number; bytes: number; scale?: number; wallPref?: [number, number]; engine?: 'v1' | 'v2' | 'v2-parity'; ai?: import('./interpret/types').FloorAi; prep?: boolean; debug?: (what: string, data: unknown) => void }): DxfResult {
   const findings: RawImport['findings'] = [];
   const head = typeof text === 'string' ? text.slice(0, 18) : String.fromCharCode(...text.subarray(0, 18));
   if (head.startsWith('AutoCAD Binary DXF')) throw new Error(`${file}: binary DXF is not read. Save it as ASCII DXF (any release).`);
@@ -300,6 +301,8 @@ export function readDxf(text: string | Uint8Array, file: string, floorKey: strin
   }
 
   // ---- no room outlines: detect rooms from walls, openings and labels ----
+  // room schedules and area tables in this drawing's text (Stage F): evidence for the rooms of every plan they name
+  const schedule = extractSchedule(texts.map((t) => ({ at: S(t.at), text: t.text, h: t.h * scale, ref: t.handle })));
   let detected: ReturnType<typeof detectRooms> | null = null;
   let storeys: { family: string; elevation: number; file: string; estimated?: boolean }[] = [];
   if (!rooms.length && segs.length && !/(section|elevation|\bsect\b|\belev\b)/i.test(file)) {
@@ -310,7 +313,7 @@ export function readDxf(text: string | Uint8Array, file: string, floorKey: strin
       polys: polys.map((p) => ({ pts: p.pts.map(T), closed: p.closed, layer: p.layer, ref: (p.path || '') + p.handle })),
       arcs: arcs.map((a) => ({ ...a, c: T(a.c), r: a.r * scale })),
       texts: texts.map((t) => ({ at: T(t.at), text: t.text, h: t.h * scale, layer: t.layer, ref: t.handle })), inserts: ins,
-    }, file, floorKey, { pref: opts.wallPref || [0.05, 0.6], arcTol: opts.arcTol, units: unitName, engine: opts.engine || (globalThis as { __BM_ENGINE__?: 'v1' | 'v2' | 'v2-parity' }).__BM_ENGINE__, debug: opts.debug });
+    }, file, floorKey, { pref: opts.wallPref || [0.05, 0.6], arcTol: opts.arcTol, units: unitName, engine: opts.engine || (globalThis as { __BM_ENGINE__?: 'v1' | 'v2' | 'v2-parity' }).__BM_ENGINE__, debug: opts.debug, ai: opts.ai, schedule, prep: opts.prep });
     // a section drawn without "section" in its file name: its storeys' rooms are not a floor plan
     const sk = sheetKind((detected.arch as any).tags || []);
     if (sk.kind === 'section') {
@@ -321,6 +324,7 @@ export function readDxf(text: string | Uint8Array, file: string, floorKey: strin
       storeys = sectionStoreys(sk.bands, marks).map((x) => ({ ...x, file }));
     } else {
       if (detected.rooms.length || detected.arch.layers.some((l) => l.role === 'wall')) findings.push(...detected.findings);
+      else if (schedule.length >= 3) findings.push({ severity: 'info', code: 'schedule-sheet', message: `${file}: a room schedule (${schedule.length} rooms with areas); used as evidence for the rooms it names, not as a plan.`, source: { file, entity: '-' } });
       rooms.push(...detected.rooms);
     }
   }
@@ -416,6 +420,7 @@ export function readDxf(text: string | Uint8Array, file: string, floorKey: strin
     sources: [{ file, kind: 'DXF', role, bytes: opts.bytes }], unitsStated, unitName, scale,
     arch: detected && detected.rooms.length ? [detected.arch] : undefined, maxWallHint: detected?.rooms.length ? detected.maxWall : undefined,
     storeys: storeys.length ? storeys : undefined,
+    ...(schedule.length ? { schedule } : {}), ...(detected?.prep ? { prep: [detected.prep] } : {}),
   };
 }
 

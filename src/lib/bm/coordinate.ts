@@ -41,6 +41,8 @@ export function coordinate(parts: (RawImport & { conditions?: Record<string, Con
     out.findings.push(...p.findings); out.drawing.push(...p.drawing); out.sources.push(...p.sources);
     if (p.arch) (out.arch ||= []).push(...p.arch);
     if (p.storeys) (out.storeys ||= []).push(...p.storeys);
+    if (p.schedule) (out.schedule ||= []).push(...p.schedule);
+    if (p.prep) (out.prep ||= []).push(...p.prep);
     if (p.maxWallHint) out.maxWallHint = Math.max(out.maxWallHint || 0, p.maxWallHint);
     if (p.north && !out.north) out.north = p.north;
     else if (p.north && out.north && Math.abs(((p.north.deg - out.north.deg) % 360 + 540) % 360 - 180) > 0.5)
@@ -129,6 +131,13 @@ export function translateFloor(out: Coordinated, key: string, dx: number, dy: nu
     a.bodies = a.bodies.map((b) => ({ ...b, ring: mr(b.ring as XY[]) })); a.openings = a.openings.map((o) => ({ ...o, a: m(o.a as XY), b: m(o.b as XY) }));
     a.rooms = a.rooms.map((r) => ({ ...r, ring: mr(r.ring as XY[]), holes: r.holes.map((h) => mr(h as XY[])), columns: r.columns.map((c) => mr(c as XY[])), labels: r.labels.map((l) => ({ ...l, at: m(l.at as XY) })), ...(r.virtual ? { virtual: r.virtual.map((v) => ({ ...v, a: m(v.a as XY), b: m(v.b as XY) })) } : {}) }));
     a.outside = a.outside.map((l) => ({ ...l, at: m(l.at as XY) })); if (a.tags) a.tags = a.tags.map((l) => ({ ...l, at: m(l.at as XY) }));
+    for (const p of out.prep || []) if (p.floorKey === key) { p.labels = p.labels.map((l) => ({ ...l, at: m(l.at as XY) })); p.extent = [p.extent[0] + dx, p.extent[1] + dy, p.extent[2] + dx, p.extent[3] + dy]; }
+    // the evidence model moves with its floor (re-solving it must give rooms where the floor now stands)
+    if (a.evidence) { const e = a.evidence;
+      a.evidence = { ...e, walls: e.walls.map((w) => ({ ...w, ring: mr(w.ring as XY[]) })), seps: e.seps.map((s) => ({ ...s, ring: mr(s.ring as XY[]), ...(s.line ? { line: [m(s.line[0] as XY), m(s.line[1] as XY)] as [XY, XY] } : {}) })),
+        openings: e.openings.map((o) => ({ ...o, a: m(o.a as XY), b: m(o.b as XY) })), labels: e.labels.map((l) => ({ ...l, at: m(l.at as XY), ...(l.box ? { box: mr(l.box as XY[]) } : {}) })),
+        labelTexts: e.labelTexts.map((t) => ({ ...t, at: m(t.at as XY) })), tags: e.tags.map((t) => ({ ...t, at: m(t.at as XY) })),
+        ...(e.visual ? { visual: { ...e.visual, transform: { ...e.visual.transform, x0: e.visual.transform.x0 + dx, y1: e.visual.transform.y1 + dy } } } : {}) }; }
   }
 }
 export function coreShift(ca: XY[], cb: XY[]): { verdict: 'aligned' | 'shifted' | 'unknown'; d: XY; n: number; why?: string } {

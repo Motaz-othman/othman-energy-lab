@@ -34,16 +34,19 @@ export function withCandidate(ans: Answers, cand: Candidate, why?: Edit['why'], 
   const ch = cand.change;
   return { ...ans,
     edits: ch.edits?.length ? [...(ans.edits || []), ...ch.edits.map((e) => ({ ...e, t, ...(why ? { why } : {}) }) as Edit)] : ans.edits,
-    alignment: ch.alignment ? { ...(ans.alignment || {}), ...ch.alignment } : ans.alignment };
+    alignment: ch.alignment ? { ...(ans.alignment || {}), ...ch.alignment } : ans.alignment,
+    // candidate decisions (boundary / no boundary, a partition along drawn lines): the topology is solved again with them
+    overrides: ch.overrides?.length ? [...(ans.overrides || []), ...ch.overrides] : ans.overrides };
 }
 
-export function simulate(issue: GeometryIssue, cand: Candidate, c: Coordinated, ans: Answers, base: { project: Project; m: Metrics }): Assessment {
+export function simulate(issue: GeometryIssue | null, cand: Candidate, c: Coordinated, ans: Answers, base: { project: Project; m: Metrics }): Assessment {
   const zero = { rooms: 0, unexplained: 0, duplicates: 0, outside: 0, errors: 0, noAccess: 0 };
   if (cand.id === KEEP) return { candidate: KEEP, valid: true, applied: 0, skipped: [], delta: zero, newContradictions: [], resolves: false, improves: false, summary: 'no change' };
   let p: Project;
   try { p = buildProject(c, withCandidate(ans, cand), base.project.settings); }
   catch (e) { return { candidate: cand.id, valid: false, why: 'the model could not be rebuilt', applied: 0, skipped: [], delta: zero, newContradictions: [], resolves: false, improves: false, summary: 'invalid: the model could not be rebuilt' }; }
   const ownEdits = cand.change.edits?.length || 0;
+  if (!ownEdits && !cand.change.overrides?.length && !cand.change.alignment) return { candidate: cand.id, valid: false, why: 'no change', applied: 0, skipped: [], delta: zero, newContradictions: [], resolves: false, improves: false, summary: 'invalid: no change' };
   const applied = (p.corrections?.count ?? 0) - (base.project.corrections?.count ?? 0);
   const m = metrics(p), b = base.m;
   // access: rooms that were there before and lose their access count against the candidate; rooms it creates are reported
@@ -53,7 +56,7 @@ export function simulate(issue: GeometryIssue, cand: Candidate, c: Coordinated, 
   // findings only about rooms the candidate itself creates (name it, set its category) are not contradictions
   const aboutNew = (fd: Project['findings'][number]) => !!fd.spaceIds?.length && fd.spaceIds.every((id) => !baseIds.has(id));
   const newContradictions = [...new Set(p.findings.filter((fd) => !fd.resolved && fd.severity !== 'info' && !b.codes.has(fd.code) && !aboutNew(fd)).map((fd) => fd.code))];
-  const resolves = !geometryIssues(p).some((i) => i.id === issue.id);
+  const resolves = !!issue && !geometryIssues(p).some((i) => i.id === issue.id);
   // an edit that did not apply leaves the model as it was: the candidate is invalid
   const skipped = applied < ownEdits ? [`${ownEdits - applied} of its ${ownEdits} edits could not be applied`] : [];
   const valid = !skipped.length && m.errors <= b.errors;

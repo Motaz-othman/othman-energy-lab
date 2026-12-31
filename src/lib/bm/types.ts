@@ -215,11 +215,13 @@ export interface RawImport {
   arch?: ArchFloor[];
   maxWallHint?: number;  // thickest wall found by detection (m): partition matching uses at least this
   storeys?: { family: string; elevation: number; file: string; estimated?: boolean }[];   // storey levels read from a section (level code of the room numbers)
+  schedule?: import('./interpret/types').ScheduleEntry[];   // room schedule entries read from drawing tables (evidence for v2)
+  prep?: import('./interpret/raw').InterpretPrep[];        // v2, transient: what the AI interpretation may read (not saved)
 }
 
 // ------- architectural geometry (detected from drawings without room boundaries) -------
 export type LayerRole = 'wall' | 'glazing' | 'door' | 'column' | 'annotation' | 'furniture' | 'other';
-export interface ArchLayer { name: string; role: LayerRole; basis: 'name' | 'geometry' | 'none'; length: number; pairShare: number }
+export interface ArchLayer { name: string; role: LayerRole; basis: 'name' | 'geometry' | 'ai' | 'none'; length: number; pairShare: number }
 export interface ArchBody { id: string; kind: 'wall' | 'column' | 'closure'; ring: P2[]; thickness?: number; layer: string; refs: string[] }
 export interface ArchOpening {
   id: string; type: 'window' | 'door' | 'opening'; a: P2; b: P2;   // a, b: centres of the two jambs
@@ -233,6 +235,8 @@ export interface ArchFloor {
   outside: RoomLabel[];   // names that are in no enclosed region (outdoor areas or open boundaries)
   tags?: RoomLabel[];     // room-number tags (one per room in a tagged drawing): used to check that every tagged room is enclosed on its own
   profile?: import('./topo/profile').DraftingProfile;   // how this drawing is drafted (no geometry): evidence, AI context, cache key
+  evidence?: import('./interpret/types').FloorEvidence;   // v2: the shared evidence model the rooms were solved from (solved again for overrides)
+  solution?: { decisions: { sep: string; active: boolean; margin: number }[]; alternatives: import('./topo/solve').Alternative[]; cost: number };
 }
 
 // floor coverage (independent footprint): where the floor area enclosed by the walls went

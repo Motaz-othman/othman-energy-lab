@@ -12,7 +12,7 @@ export interface InvDeps {
   project: string; budgetUsd?: number; cancelled?: () => boolean; onStep?: (s: InvStep) => void;
 }
 
-const TASK = 'Investigate the geometric problems of this floor-plan model. Start with list_issues, read the drawing around each issue with inspect_region, form your own interpretation, test it with simulate, and propose only corrections the simulation and the drawing support.';
+const TASK = 'Investigate this floor-plan model. Start with survey (problems code flagged are one source among others), read the drawing where something looks wrong with inspect_region, open an investigation for problems nobody flagged, test your interpretation with simulate, and propose only changes the comparison and the drawing support.';
 const RESULT_CHARS = 24_000;
 const COST_STOPS = new Set(['request-cap', 'request-cost-limit']);
 

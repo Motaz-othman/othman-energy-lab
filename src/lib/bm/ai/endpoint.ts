@@ -16,6 +16,8 @@ export interface Deps {
 }
 import { LIMITS } from './limits.js';
 import { investigatorStep } from './investigator/server.js';
+import { interpreterCall } from './interpreter/server.js';
+import { INTERPRET_TASKS } from './interpreter/spec.js';
 export { LIMITS };
 
 const SYSTEM: Record<Role, string> = {
@@ -57,6 +59,19 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
     d.log?.({ bm_ai: { role: 'investigator', ok: r.ok, error: r.error, step: b.step, usd: +r.usd.toFixed(6), in: r.usage?.input, out: r.usage?.output, cr: r.usage?.cacheRead } });
     if (!r.ok) return json({ error: r.error === 'ai-switched-off' ? 'AI is switched off at the moment.' : 'AI investigation step failed. Nothing was changed.', code: r.error }, r.error === 'sign-in-required' ? 401 : 429);
     return json({ ok: true, content: r.content, stop: r.stop, usd: r.usd, model: MODELS.architect });
+  }
+  // AI interpretation before geometry reconstruction: conventions (layer list, blocks, text samples), the rendered sheet
+  // (only when the engineer allowed sheet images), or tables; one call per request
+  if (b.role === 'interpreter') {
+    const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+    const uid = token ? await d.verifyToken(token).catch(() => null) : null;
+    if (!uid) return json({ error: 'Sign in to use AI interpretation.' }, 401);
+    if (!idOk(b.project) || !idOk(b.requestId) || !INTERPRET_TASKS.includes(b.task)) return json({ error: 'Invalid request.' }, 400);
+    const image = b.task === 'visual' && b.image && (b.image.mediaType === 'image/png' || b.image.mediaType === 'image/jpeg') && typeof b.image.data === 'string' ? { mediaType: b.image.mediaType, data: b.image.data } : undefined;
+    const r = await interpreterCall({ user: { id: 'u:' + uid, tier: 'registered' }, project: 'u:' + b.project, requestId: b.requestId, model: MODELS.architect, task: b.task, payload: b.payload, image }, d.adapter('architect'), d.ledger);
+    d.log?.({ bm_ai: { role: 'interpreter', task: b.task, ok: r.ok, error: r.error, usd: +r.usd.toFixed(6), in: r.usage?.input, out: r.usage?.output, image: !!image } });
+    if (!r.ok) return json({ error: r.error === 'ai-switched-off' ? 'AI is switched off at the moment.' : 'AI interpretation failed. The drawing was read without it.', code: r.error }, r.error === 'sign-in-required' ? 401 : r.error === 'invalid-request' || r.error === 'request-too-large' ? 400 : 429);
+    return json({ ok: true, result: r.result, usd: r.usd, model: MODELS.architect });
   }
   const role: Role = b.role === 'architect' ? 'architect' : b.role === 'verifier' ? 'verifier' : 'assistant';
   const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');

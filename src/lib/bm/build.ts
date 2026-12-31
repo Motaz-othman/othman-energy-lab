@@ -7,11 +7,15 @@ import { DEFAULT_SETTINGS, isConditioned, OPENING_LABEL, PROVISIONAL_FTF, FALLBA
 import * as G from './geom';
 import { classifySpace, categoryById, CATEGORIES, subtypeOf, multiFunction } from './classify';
 import { translateFloor, type Coordinated } from './coordinate';
+import { withOverrides } from './interpret/resolve';
 import { applyEdits, roomKey, type Edit } from './arch/edit';
 import { floorCoverage } from './arch/footprint';
 import { fitToHost } from './precision';
 
 export interface Answers {
+  // decisions about boundary candidates (v2 evidence model) by the engineer or an approved AI investigation: the floors
+  // they concern are solved again from their evidence before anything else reads the rooms
+  overrides?: import('./interpret/types').Override[];
   floors: Record<string, { elevation?: number; floorToFloor?: number; ceilingHeight?: number; belowGrade?: boolean }>;
   north?: number;
   below?: 'ground' | 'unconditioned' | 'exterior' | 'adiabatic';
@@ -143,6 +147,7 @@ export function envelopeUnion(spaces: Space[], strips: Map<string, G.MP[]> | und
 // incremental recalculation: the storeys and band envelopes of the whole building passed in; what the build made returned
 export interface BuildCtx { floors?: Floor[]; union?: Map<string, G.MP>; out?: { floors?: Floor[]; union?: Map<string, G.MP>; strips?: Strips; maxWall?: number } }
 export function buildProject(c: Coordinated, ans: Answers, settings: Settings = DEFAULT_SETTINGS, name = 'Building 01', ctx?: BuildCtx): Project {
+  c = withOverrides(c, ans.overrides);
   // storeys the engineer keeps as drawn: the automatic core alignment is reversed (on a copy; the import stays as read)
   const kept = (c.alignments || []).filter((a) => a.floorKeys.some((k) => ans.alignment?.[k] === 'as-drawn'));
   if (kept.length) { c = structuredClone(c); for (const a of kept) for (const k of a.floorKeys) translateFloor(c, k, -a.dx, -a.dy); }

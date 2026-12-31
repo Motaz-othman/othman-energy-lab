@@ -10,6 +10,9 @@ import { essentialQuestions } from './questions';
 import { geometrySession } from './ai/geometry/session';
 import { startInvestigation, runInvestigatorTool, type InvState } from './ai/investigator/tools';
 import { DEFAULT_SETTINGS, type RawImport } from './types';
+import { applyScheduleEvidence } from './interpret/resolve';
+import { renderSheet } from './interpret/raw';
+import type { ScheduleEntry } from './interpret/types';
 
 let ifcApi: any = null, W: any = null;
 async function ifcLib() {
@@ -68,13 +71,13 @@ self.onmessage = async (ev: MessageEvent) => {
           checkMemory(src.name,sizeOf(src),(performance as any).memory);
           const f = { name: src.name, buf: src.buf || (await src.file!.arrayBuffer()) };
           t1 = performance.now();
-          if (ext === 'dxf') { parts.push(readDxf(new Uint8Array(f.buf), f.name, f.name, { wallPref: ev.data.pref, arcTol: DEFAULT_SETTINGS.arcTol, bytes: f.buf.byteLength, scale: ev.data.scales?.[f.name], engine: ev.data.engine === 'v2' ? 'v2' : 'v1' })); }
+          if (ext === 'dxf') { parts.push(readDxf(new Uint8Array(f.buf), f.name, f.name, { wallPref: ev.data.pref, arcTol: DEFAULT_SETTINGS.arcTol, bytes: f.buf.byteLength, scale: ev.data.scales?.[f.name], engine: ev.data.engine === 'v2' ? 'v2' : 'v1', ai: ev.data.ai?.[f.name], prep: !!ev.data.prep })); }
           else if (ext === 'dwg') {
             const v = dwgVersion(f.buf);
             if (!v?.accepted) throw new Error(dwgRejection(f.name, v));
             if (f.buf.byteLength > DWG_LIMIT_BYTES) throw new Error(`${f.name}: the DWG is ${(f.buf.byteLength / 1e6).toFixed(0)} MB; DWG files are converted in the browser up to ${DWG_LIMIT_BYTES / 1e6} MB (conversion needs about 85 times the file size in memory). Save the plan as DXF from your CAD program; DXF is read up to ${FILE_LIMIT_BYTES / 1e6} MB.`);
             const d = await dwgToDxf(f.buf, f.name);
-            const r = readDxf(d.bytes, f.name, f.name, { wallPref: ev.data.pref, arcTol: DEFAULT_SETTINGS.arcTol, bytes: f.buf.byteLength, scale: ev.data.scales?.[f.name], engine: ev.data.engine === 'v2' ? 'v2' : 'v1' });
+            const r = readDxf(d.bytes, f.name, f.name, { wallPref: ev.data.pref, arcTol: DEFAULT_SETTINGS.arcTol, bytes: f.buf.byteLength, scale: ev.data.scales?.[f.name], engine: ev.data.engine === 'v2' ? 'v2' : 'v1', ai: ev.data.ai?.[f.name], prep: !!ev.data.prep });
             r.findings.push({ severity: 'info', code: 'dwg-converted', message: `${f.name}: DWG (${v.label}) converted to DXF in the browser with LibreDWG${d.skipped ? '; some objects it does not support were skipped' : ''}. Check the extracted drawing against the original.`, source: { file: f.name, entity: 'DWG' } } as any);
             parts.push(r);
           }
@@ -95,7 +98,15 @@ self.onmessage = async (ev: MessageEvent) => {
       }
       if (skipped.length) errors.push(`Stopped before ${skipped.join(', ')}: not read. Add them again to continue; the drawings already read are kept.`);
       cancelled.delete(id); paused.delete(id);
-      const c: Coordinated & { conditions?: Record<string, string>; errors?: string[] } = coordinate(parts);
+      let c: Coordinated & { conditions?: Record<string, string>; errors?: string[] } = coordinate(parts);
+      // schedule evidence (tables in the drawings, and the AI's reading of tables) for the v2 floors whose rooms they name
+      const sched = [...(c.schedule || []), ...((ev.data.aiSchedule || []) as ScheduleEntry[])];
+      if (sched.length) { const r = applyScheduleEvidence(c, sched); if (r.floors) { c = Object.assign(r.c, { conditions: c.conditions, errors: c.errors }); c.notes.push(`Room schedule: stated areas of ${r.matched} rooms used as evidence on ${r.floors} floor${r.floors > 1 ? 's' : ''}.`); } }
+      // sheets rendered for the AI's visual reading, only when the engineer allowed it (images stay on the device otherwise)
+      if (c.prep?.length && ev.data.images) for (const p of c.prep as any[]) {
+        const d = c.drawing.find((x) => x.floorKey === p.floorKey), arch = c.arch?.find((a) => a.floorKey === p.floorKey), roles = new Map((arch?.layers || []).map((l) => [l.name, l.role] as const));
+        if (d) { try { const img = await renderSheet(d, (l) => roles.get(l) || 'other', p.labels); if (img) p.image = img; } catch { /* no image: the visual reading is skipped */ } }
+      }
       c.conditions = conditions; c.errors = errors; (c as any).stats = stats; (c as any).skipped = skipped;
       (self as any).postMessage({ id, ok: true, coordinated: c });
     } else if (type === 'build') {

@@ -8,11 +8,13 @@ import { applyEdits, roomKey, type Edit } from '../../arch/edit';
 import { partitionByCuts } from '../../arch/partition';
 import * as G from '../../geom';
 import { digest } from '../verify/fingerprint';
+import { withOverrides } from '../../interpret/resolve';
 import type { GeometryIssue } from './issues';
+import type { Override } from '../../interpret/types';
 
 type Body<E> = E extends unknown ? Omit<E, 't' | 'why'> : never;
 export type EditBody = Body<Edit>;
-export interface Change { edits?: EditBody[]; alignment?: Record<string, 'as-drawn' | 'confirmed'> }
+export interface Change { edits?: EditBody[]; alignment?: Record<string, 'as-drawn' | 'confirmed'>; overrides?: Override[] }
 export interface Candidate {
   id: string; issueId: string; label: string; change: Change;
   consequential: boolean;     // changes rooms (adds, deletes, divides, moves a storey): needs the engineer's confirmation
@@ -25,7 +27,7 @@ const keep = (issue: GeometryIssue): Candidate => ({ id: KEEP, issueId: issue.id
 
 // the rooms as currently corrected (the engineer's edits replayed), by source key
 export function liveRooms(c: Coordinated, ans: Answers): Map<string, RawRoom> {
-  return new Map(applyEdits(c.rooms, ans.edits).rooms.map((r) => [roomKey(r), r]));
+  return new Map(applyEdits(withOverrides(c, ans.overrides).rooms, ans.edits).rooms.map((r) => [roomKey(r), r]));
 }
 
 export function geometryCandidates(issue: GeometryIssue, p: Project, c: Coordinated, ans: Answers): Candidate[] {

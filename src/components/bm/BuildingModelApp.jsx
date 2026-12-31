@@ -102,10 +102,15 @@ export default function BuildingModelApp() {
   // the engineer's AI choice is remembered on this device (on once ticked, until unticked)
   const setAi = (u) => setAi0((cur) => { const n = typeof u === 'function' ? u(cur) : u; if (n.consent !== cur.consent) try { localStorage.setItem('bm-ai-consent-v2', n.consent ? '1' : '0'); } catch {} return n; });
   const [scales, setScales] = useState({});
+  // permission for the AI to see rendered plan images (device setting, off until ticked)
+  const [sheets, setSheets0] = useState(false);
+  useEffect(() => { try { setSheets0(localStorage.getItem('bm-ai-sheets-v1') === '1'); } catch {} }, []);
+  const setSheets = (v) => { setSheets0(v); try { localStorage.setItem('bm-ai-sheets-v1', v ? '1' : '0'); } catch {} };
   const [nav, setNav] = useState(null);              // navigation request from the assistant panel (e.g. open the register)
   const [sheet,setSheet]=useState(null), [paused,setPaused]=useState(false);
   const [pref,setPref]=useState('');
   const bufs = useRef([]);
+  const lastAi = useRef(null);   // the AI interpretation of the drawings now open (reused when they are read again)
   const user = useAccount();
   const [cloudRow, setCloudRow] = useState(null);     // the cloud project this model was opened from or saved to
   const say = (m) => setMsgs((l) => [...l, { id: Math.random().toString(36).slice(2), ...m }]);
@@ -114,14 +119,46 @@ export default function BuildingModelApp() {
   const loadAi = () => fetch('/api/bm-v1/ai/', { cache: 'no-store', headers: user?.token ? { authorization: 'Bearer ' + user.token } : {} }).then((r) => (r.ok ? r.json() : { enabled: false })).then((d) => setAi((a) => ({ ...a, enabled: !!d.enabled, allow: d.quick ? d : null }))).catch(() => setAi((a) => ({ ...a, enabled: false, allow: null })));
   useEffect(() => { loadAi(); }, [user?.token]);
 
-  async function importFiles(list, sc = scales) {
+  async function importFiles(list, sc = scales, x = {}) {
     // checked before anything is read; the File objects are kept (read again from disk when units change), not copies
     checkBatch(list);
     setPaused(false);
     // the File handles go to the worker (no bytes copied); it reads one drawing at a time
     bufs.current = list;
-    const r = await call({ type: 'import', files: list.map((f) => ({ name: f.name, file: f })), scales: sc, engine: ENGINE, pref: Number(pref)>0?[Number(pref)*.0008,Number(pref)*.0012]:settings.wallPref }, [], (p) => p.sheet ? setSheet(p.sheet) : setBusy(`Reading drawing ${p.index + 1} of ${p.total}: ${p.file} (${(p.bytes / 1e6).toFixed(p.bytes < 1e7 ? 1 : 0)} MB)…`));
+    const r = await call({ type: 'import', files: list.map((f) => ({ name: f.name, file: f })), scales: sc, engine: ENGINE, pref: Number(pref)>0?[Number(pref)*.0008,Number(pref)*.0012]:settings.wallPref, ...x }, [], (p) => p.sheet ? setSheet(p.sheet) : setBusy(`Reading drawing ${p.index + 1} of ${p.total}: ${p.file} (${(p.bytes / 1e6).toFixed(p.bytes < 1e7 ? 1 : 0)} MB)…`));
     return r.coordinated;
+  }
+  // AI interpretation before geometry reconstruction (topology engine only; signed in, AI allowed): the drawing's
+  // conventions (layer names, blocks, representative texts), the rendered sheets (only when the engineer allowed sheet
+  // images on this device) and any tables are read by the AI; its readings come back validated and enter the evidence
+  // model of the next read, where they weigh the candidates the deterministic engine built. Without AI, or if a reading
+  // fails, the drawing is read without it.
+  const sheetsAllowed = () => sheets;
+  async function interpretAi(c) {
+    const prep = c.prep || []; if (!prep.length) return null;
+    const projectId = String(c.uid || 'local').replace(/[^A-Za-z0-9:._-]/g, '').slice(0, 80) || 'local', stamp = Date.now().toString(36);
+    const jobs = [];
+    for (const p of prep) {
+      jobs.push({ p, task: 'conventions', payload: { layers: p.summary.layers, blocks: p.summary.blocks, texts: p.summary.texts } });
+      if (p.image) { const T = p.image.transform;
+        jobs.push({ p, task: 'visual', image: { mediaType: p.image.mediaType, data: p.image.data }, payload: { transform: T, labels: p.labels.slice(0, 300).map((l) => ({ text: l.text.trim().split(/\r?\n/)[0].slice(0, 60), at: [Math.round((l.at[0] - T.x0) * T.s), Math.round((T.y1 - l.at[1]) * T.s)] })) } }); }
+      if (p.tables?.length >= 3) jobs.push({ p, task: 'schedule', payload: { rows: p.tables.slice(0, 300) } });
+    }
+    say({ role: 'checker', text: `Sent to the AI for interpretation: ${plural(prep.length, 'drawing')} (layer names, block names and sample texts${jobs.some((j) => j.image) ? ', rendered sheet images' : ''}${jobs.some((j) => j.task === 'schedule') ? ', tables' : ''}). Geometry stays on this device.` });
+    const ai = {}, schedule = []; let usd = 0, ok = 0, failed = 0, next = 0;
+    const one = async (j, i) => {
+      try {
+        const res = await fetch('/api/bm-v1/ai/', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + user.token }, body: JSON.stringify({ consent: true, role: 'interpreter', task: j.task, project: projectId, requestId: `ip${stamp}x${i}`, payload: j.payload, ...(j.image ? { image: j.image } : {}) }) });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok || !d.ok) { failed++; return; }
+        usd += Number(d.usd) || 0; ok++;
+        const f = (ai[j.p.file] ||= {});
+        if (j.task === 'conventions') f.conventions = d.result; else if (j.task === 'visual') f.visual = d.result; else schedule.push(...(d.result.rooms || []));
+      } catch { failed++; }
+    };
+    await Promise.all(Array.from({ length: Math.min(3, jobs.length) }, async () => { while (next < jobs.length) { const i = next++; await one(jobs[i], i); } }));
+    loadAi();
+    return { ai, schedule, usd, ok, failed, jobs: jobs.length };
   }
   async function rebuild(c, a, s = settings) {
     const r = await call({ type: 'build', coordinated: c, answers: a, settings: s, name: 'Building 01' });
@@ -140,7 +177,19 @@ export default function BuildingModelApp() {
     say({ role: 'user', text: note.trim() || '', files: filesToUse.map((f) => f.name) });
     setBusy('Reading drawings…'); setStopping(false);
     try {
-      const c = await importFiles(filesToUse);
+      const useAi = ENGINE === 'v2' && !!(ai.enabled && ai.consent && user?.token);
+      lastAi.current = null;
+      let c = await importFiles(filesToUse, scales, useAi ? { prep: true, images: sheetsAllowed() } : {});
+      if (useAi && c.prep?.length) {
+        const it = await interpretAi(c).catch(() => null);
+        if (it?.ok) {
+          setBusy('Reading drawings with the AI interpretation…');
+          const c2 = await importFiles(filesToUse, scales, { ai: it.ai, aiSchedule: it.schedule }).catch(() => null);
+          if (c2) { c = c2; lastAi.current = { ai: it.ai, aiSchedule: it.schedule }; c.interpretation = { usd: it.usd, readings: it.ok, failed: it.failed, at: new Date().toISOString() }; }
+          say({ role: 'checker', text: `AI interpretation: ${it.ok} of ${it.jobs} readings used as evidence${it.failed ? `, ${it.failed} failed (read without them)` : ''} · US${it.usd.toFixed(4)}` });
+        } else if (it) say({ role: 'checker', text: 'AI interpretation failed; the drawing was read without it.', error: true });
+      }
+      if (c.prep) { c = { ...c }; delete c.prep; }
       // an unsaved project gets its own identity (kept in the project file), so its AI decisions are never shared
       if (!c.uid) c.uid = 'local-' + (globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2));
       runSeq.current++;
@@ -244,7 +293,7 @@ export default function BuildingModelApp() {
     }
     const cost = usd ? ` · US${usd.toFixed(4)}` : '';
     // the open-ended investigation is offered whenever issues remain and AI may be used; it starts only on the engineer's click
-    const investigate = g.investigated > 0 && !!(ai.enabled && ai.consent && user?.token) ? { revision: g.revision } : null;
+    const investigate = !!(ai.enabled && ai.consent && user?.token) ? { revision: g.revision } : null;
     if (!g.proposals.length) { if (g.items.length || investigate) say({ role: 'checker', text: `Geometry check: ${plural(g.investigated, 'issue')} looked at; ${byAi ? 'AI and code found' : 'code found'} no correction the evidence supports. They stay listed in Model check.${cost}`, investigate }); return; }
     say({ role: 'checker', text: `Geometry check: ${g.proposals.length} correction${g.proposals.length > 1 ? 's' : ''} proposed from ${g.investigated} issues${byAi ? ' (chosen by AI among alternatives code generated)' : ''}. Nothing changes until you apply one; Undo restores.${cost}`, geometry: g.proposals, revision: g.revision, investigate });
   }
@@ -259,7 +308,6 @@ export default function BuildingModelApp() {
     setBusy('AI investigating the geometry…');
     try {
       const st = await call({ type: 'investigate', op: 'start', key, coordinated: raw, answers, settings, name: project.building.name });
-      if (!st.issues) { say({ role: 'checker', text: 'No geometric issue is left to investigate.' }); return; }
       const post = async (body) => {
         const res = await fetch('/api/bm-v1/ai/', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + user.token }, body: JSON.stringify(body) });
         const d = await res.json().catch(() => ({})); return { ...d, ok: res.ok && !!d.ok };
@@ -274,8 +322,8 @@ export default function BuildingModelApp() {
         : c.name === 'simulate' ? `simulate "${c.input?.label || ''}": ${c.result?.effect || c.result?.why || ''}${c.result?.wallEvidence !== undefined ? ', new lines on drawn walls ' + pct(c.result.wallEvidence) : ''}`
         : c.name === 'propose' ? `propose: ${c.result?.accepted ? 'accepted' : 'refused, ' + (c.result?.why || '')}` : c.name.replace('_', ' ');
       const table = run.steps.map((s) => [String(s.step + 1), [s.text, ...s.calls.map(brief)].filter(Boolean).join(' · ').slice(0, 600)]);
-      const geometry = run.proposals.map((p) => ({ issue: p.issue, type: p.type, message: p.message, candidate: p.simulation, label: p.label, summary: `${p.summary}; new lines on drawn walls ${pct(p.support)}`,
-        change: { edits: p.edits }, needsConfirmation: true, by: 'ai', reason: p.reason, confidence: p.confidence }));
+      const geometry = run.proposals.map((p) => ({ issue: p.issue || p.investigation, type: p.type, message: p.message, candidate: p.simulation, label: p.label, summary: `${p.summary}; new lines on drawn walls ${pct(p.support)}${p.compare ? `; region: merged rooms ${p.compare.before.merged}→${p.compare.after.merged}, stated areas matched ${p.compare.before.agree}→${p.compare.after.agree}` : ''}`,
+        change: { edits: p.edits, overrides: p.overrides }, needsConfirmation: true, by: 'ai', reason: p.reason, confidence: p.confidence }));
       const end = run.stopped === 'error' ? ` It stopped: ${run.error}` : run.stopped === 'budget' ? ' It stopped at its cost limit.' : run.stopped === 'steps' ? ' It stopped at its step limit.' : '';
       const found = geometry.length ? `${geometry.length} correction${geometry.length > 1 ? 's' : ''} proposed, each simulated and checked. Nothing changes until you apply one; Undo restores.` : 'no correction the drawing and the simulations support.';
       say({ role: 'checker', text: `AI investigation: ${plural(run.steps.length, 'step')}, ${found}${end} · US${run.usd.toFixed(4)}`, table, ...(geometry.length ? { geometry, revision: rev } : {}), error: run.stopped === 'error' && !geometry.length });
@@ -285,11 +333,13 @@ export default function BuildingModelApp() {
   async function applyGeometry(m, k) {
     const g = m.geometry[k];
     if (!project || revisionOf(project) !== m.revision) { setMsgs((l) => l.map((x) => (x.id === m.id ? { ...x, stale: true } : x))); say({ role: 'checker', text: 'The model has changed since this proposal; it was not applied. The next import or check proposes again.' }); return; }
-    if (g.change.alignment && !g.change.edits?.length && !window.confirm(`${g.label}\n${g.summary}`)) return;
+    if (g.change.alignment && !g.change.edits?.length && !g.change.overrides?.length && !window.confirm(`${g.label}\n${g.summary}`)) return;
     const t = Date.now(), why = { by: g.by, issue: g.issue, candidate: g.candidate, reason: g.reason, confidence: g.confidence, confirmed: true };
     const ok = await edit((a) => {
       if (g.change.edits?.length) a.edits = [...(a.edits || []), ...g.change.edits.map((e) => ({ ...e, t, why }))];
       if (g.change.alignment) a.alignment = { ...(a.alignment || {}), ...g.change.alignment };
+      // candidate decisions: the floor's topology is solved again from its evidence with them (part of the one model)
+      if (g.change.overrides?.length) a.overrides = [...(a.overrides || []), ...g.change.overrides.map((o) => ({ ...o, by: g.by === 'ai' ? 'ai' : 'engineer', reason: o.reason || g.reason }))];
     }, `Geometry correction: ${g.label}.`);
     if (ok) setMsgs((l) => l.map((x) => (x.id === m.id ? { ...x, applied: { ...(x.applied || {}), [k]: true }, stale: true } : x)));
   }
@@ -441,7 +491,8 @@ export default function BuildingModelApp() {
     const before = project ? outstanding(project) : [];
     try {
       const sc = { ...scales }; for (const f of fileList) sc[f] = unit;
-      const c = await importFiles(bufs.current, sc);
+      // (the sheet reading is in the old scale's image coordinates, so only conventions and schedules are reused)
+      const c = await importFiles(bufs.current, sc, lastAi.current ? { ai: Object.fromEntries(Object.entries(lastAi.current.ai).map(([k, v]) => [k, { conventions: v.conventions }])), aiSchedule: lastAi.current.aiSchedule } : {});
       if(!c.rooms.length || c.errors?.length)throw Error('Scale change could not rebuild every drawing. The previous model is retained.');
       const a = { ...structuredClone(answers), unitsConfirmed: true };
       say({ role: 'user', text: `Drawing units: ${UNIT_OPTS.find((u) => u[0] === unit)?.[1].toLowerCase()}.` });
@@ -548,6 +599,7 @@ function Upload({ pref,setPref,sample,files, setFiles, note, setNote, onSubmit, 
           <input ref={input} type="file" multiple accept={ACCEPT} hidden onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
           <span className="bm-formats">DXF · DWG · IFC · gbXML · PDF <Tip text={`DXF: ASCII, one floor per file; rooms as closed polylines on a ROOM/SPACE/AREA layer, or walls the detector can close; windows and doors as blocks; sections with level marks (FFL +3.500) give heights. IFC 2x3/IFC4 with IfcSpace. gbXML 0.37 or later. Revit (RVT is not read): File → Export → gbXML with Use Room/Space Volumes and export category Rooms; or File → Export → IFC, IFC4 Reference View or IFC2x3 Coordination View 2.0, Space boundaries 1st Level, rooms exported. Rooms must be placed and bounded. DWG: AutoCAD 2018 format only (written by AutoCAD 2018 and later), converted to DXF in your browser with LibreDWG; older DWG files are refused, save them as 2018 DWG or DXF. A saved project (.oelbm) reopens here without the drawings. ${IMPORT_HINT} Vector PDF only. Check the scale on each page.`}/></span>
           {ai.enabled && <label className="bm-consent"><input type="checkbox" checked={ai.consent} onChange={(e) => setAi({ ...ai, consent: e.target.checked })} /> Use AI <Tip text={AI_TIP} /></label>}
+          {ai.enabled && ai.consent && ENGINE === 'v2' && <label className="bm-consent"><input type="checkbox" checked={sheets} onChange={(e) => setSheets(e.target.checked)} /> Let AI view rendered sheets <Tip text="The AI interprets the drawing's layer names, block names and sample texts before the geometry is built. With this ticked it also sees an image of each plan rendered on this device. The drawing file itself is never sent." /></label>}
           <button type="submit" className="bm-primary" disabled={!files.length}>Submit</button>
         </div>
       </div>

@@ -11,6 +11,7 @@ import { DEFAULT_SETTINGS } from '../types';
 import type { Coordinated } from '../coordinate';
 import { buildProject, autoNumber, envelopeUnion, spaceIds, type Answers, type BuildCtx, type Strips } from '../build';
 import { applyEdits } from '../arch/edit';
+import { withOverrides } from '../interpret/resolve';
 import * as G from '../geom';
 
 export interface ThermalState {
@@ -25,7 +26,7 @@ const topMax = (t: Space['top'] | undefined, ring: [number, number][]) => !t ? u
 const globalAns = (a: Answers) => JSON.stringify({ ...a, spaces: undefined, ai: undefined, edits: undefined, comments: undefined });
 
 function signatures(c: Coordinated, ans: Answers, maxWall: number) {
-  const ed = applyEdits(c.rooms, ans.edits, maxWall);
+  const ed = applyEdits(withOverrides(c, ans.overrides).rooms, ans.edits, maxWall);
   const sig = new Map<string, string>(), room = new Map<string, (typeof ed.rooms)[number]>(), sid = spaceIds(ed.rooms);
   for (const r of ed.rooms) { const id = sid.of(r); room.set(id, r);
     sig.set(id, JSON.stringify([r.floorKey, r.ring, r.holes, r.z0, r.top, r.clearHeight, r.suspendedCeiling, r.undersideHeight, r.conditioning, r.number, r.name, ans.spaces[id], ans.ai?.[id]])); }
