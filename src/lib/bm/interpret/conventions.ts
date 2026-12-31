@@ -6,7 +6,7 @@
 import type { ArchLayer, LayerRole } from '../types';
 import * as G from '../geom';
 import { isRoomNo } from '../classify';
-import { type Prims, layerRoleByName, findPairs, softPref, thicknessModes } from '../arch/prims';
+import { type Prims, layerRoleByName, findPairs, softPref, thicknessModes, Grid, bbox, segDist } from '../arch/prims';
 import type { AiConventions, Conventions } from './types';
 
 export const NAME_LAYER = /(iden|room|name|area|rm-?name|space)/i;
@@ -21,6 +21,31 @@ export function layerPairShare(P: Prims, name: string, length: number, pref: [nu
   const used = new Set<number>(); let paired = 0;
   for (const p of pr) if (softPref(p.d, pref) > 0.5) { for (const i of [p.i, p.j]) if (!used.has(i)) { used.add(i); paired += G.dist(P.segs[i].a, P.segs[i].b); } }
   return length ? paired / length : 0;
+}
+
+// the share of a layer's line length drawn as window symbols: three or more parallel lines of about the same length lying
+// over one another within a wall thickness (outer face, glass, inner face), each ending on lines of another wall layer
+// (the jambs that cap the window). Wall faces pair up too, but a wall is two lines and runs on past its openings; a
+// cavity wall's several lines do not end on another layer's jambs
+export function windowSymbolShare(P: Prims, name: string, length: number, otherWall: Set<string>): number {
+  const idx = P.segs.map((s, i) => (s.layer === name ? i : -1)).filter((i) => i >= 0);
+  if (!idx.length || idx.length > 20000 || !otherWall.size) return 0;
+  const jam = P.segs.filter((s) => otherWall.has(s.layer)); const jg = new Grid<number>(1); jam.forEach((s, i) => jg.add(bbox([s.a, s.b]), i));
+  const capped = (p: [number, number]) => [...jg.near([p[0] - 0.03, p[1] - 0.03, p[0] + 0.03, p[1] + 0.03])].some((j) => segDist(p, jam[j].a, jam[j].b) <= 0.03);
+  const cand = idx.filter((i) => { const L = G.dist(P.segs[i].a, P.segs[i].b); return L >= 0.2 && L <= 4; });
+  const g = new Grid<number>(1); cand.forEach((i) => g.add(bbox([P.segs[i].a, P.segs[i].b]), i));
+  let hit = 0;
+  for (const i of cand) {
+    const s = P.segs[i], L = G.dist(s.a, s.b), d = G.unit(G.sub(s.b, s.a)), b = bbox([s.a, s.b]);
+    let n = 0;
+    for (const j of g.near([b[0] - 0.6, b[1] - 0.6, b[2] + 0.6, b[3] + 0.6])) { if (j === i) continue; const o = P.segs[j], Lo = G.dist(o.a, o.b);
+      if (Math.abs(G.cross(d, G.unit(G.sub(o.b, o.a)))) > 0.02 || Math.abs(Lo - L) > 0.1 * L) continue;
+      const lat = Math.abs(G.cross(d, G.sub(o.a, s.a))); if (lat < 0.005 || lat > 0.6) continue;
+      const t = [G.dot(G.sub(o.a, s.a), d), G.dot(G.sub(o.b, s.a), d)].sort((p, q) => p - q); if (Math.min(t[1], L) - Math.max(t[0], 0) < 0.9 * L) continue;
+      n++; }
+    if (n >= 2 && capped(s.a) && capped(s.b)) hit += L;
+  }
+  return length ? hit / length : 0;
 }
 
 export function identifyConventions(P: Prims, pref: [number, number], ai?: AiConventions): Conventions {
@@ -65,6 +90,13 @@ export function identifyConventions(P: Prims, pref: [number, number], ai?: AiCon
     // substantial share of the drawing (>= the named wall length) or mostly paired lines (>= 80 %, >= 20 m)
     if (L.pairShare >= 0.6 && L.length >= 10 && (!namedWall || (L.pairShare >= 0.7 && L.length >= namedWall) || (L.pairShare >= 0.8 && L.length >= 20))) { L.role = 'wall'; L.basis = 'geometry'; }
   }
+  // a wall layer (by its geometry or the AI's statement, not its name) drawn as window symbols between the jambs of
+  // another wall layer is the glazing layer
+  { const wallL = layers.filter((l) => l.role === 'wall');
+    for (const L of wallL) { if (L.basis === 'name') continue;
+      const others = new Set(wallL.filter((x) => x !== L).map((x) => x.name)), share = windowSymbolShare(P, L.name, L.length, others);
+      if (share >= 0.5) { if (L.basis === 'ai') rejected.push(`${L.name}: called walls, but ${Math.round(share * 100)} % of its lines are window symbols between the jambs of another wall layer: read as glazing`);
+        L.role = 'glazing'; L.basis = 'geometry'; } } }
   const role = (l: string) => byName.get(l)?.role || 'other';
   // wall thickness modes over every wall-layer edge
   const wallIdx = P.segs.map((s, i) => (role(s.layer) === 'wall' ? i : -1)).filter((i) => i >= 0);

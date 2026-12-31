@@ -241,9 +241,13 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
     const qb = bbox(quad), grow = 0.03;
     const inQ = (p: P2) => p[0] >= qb[0] - grow && p[0] <= qb[2] + grow && p[1] >= qb[1] - grow && p[1] <= qb[3] + grow && inOrOn(p, quad, grow);
     const gl = glazSegs.filter((s) => inQ(s.a) && inQ(s.b));
-    const glLen = gl.reduce((m, s) => Math.max(m, G.dist(s.a, s.b)), 0);
-    if (glLen >= 0.6 * g) return { type: 'window', symbols: [...new Set(gl.map((s) => s.ref))].slice(0, 6), basis: 'glazing lines in the opening' };
     const m0: P2 = [(jambs[0][0] + jambs[1][0]) / 2, (jambs[0][1] + jambs[1][1]) / 2], m1: P2 = [(jambs[2][0] + jambs[3][0]) / 2, (jambs[2][1] + jambs[3][1]) / 2];
+    // glazing across the gap: the union of the glass lines' spans along it (a window cut from a model or drawn with
+    // mullions arrives as many short pieces; no single piece need span the gap)
+    const glLen = (() => { const d = G.unit(G.sub(m1, m0)), iv = gl.filter((s) => Math.abs(G.dot(G.unit(G.sub(s.b, s.a)), d)) > 0.9)
+      .map((s) => { const ta = G.dot(G.sub(s.a, m0), d), tb = G.dot(G.sub(s.b, m0), d); return [Math.min(ta, tb), Math.max(ta, tb)] as [number, number]; }).sort((p, q) => p[0] - q[0]);
+      let cov = 0, e = -Infinity; for (const [x, y] of iv) if (y > e) { cov += y - Math.max(x, e); e = y; } return cov; })();
+    if (glLen >= 0.6 * g) return { type: 'window', symbols: [...new Set(gl.map((s) => s.ref))].slice(0, 6), basis: 'glazing lines in the opening' };
     // a door or window block closes this gap only when it spans it: a block at one jamb (a louvre in the façade, a door in
     // a cross wall) does not make a 7 m gap across a room a window or a door
     const gapDir = G.unit(G.sub(m1, m0)), spanOf = (box: P2[]) => { const t = box.map((q) => G.dot(G.sub(q, m0), gapDir)); return Math.max(...t) - Math.min(...t); };
@@ -524,6 +528,66 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
       const end = G.add(p, G.mul(d, best)), mid = G.add(p, G.mul(d, best / 2));
       if (!doorArcs.some((a) => G.dist(a.c, mid) <= best / 2 + 0.15 && a.r >= 0.35 * best && a.r <= 1.15 * best)) continue;
       bodies.push({ id: 'GZ' + ++gid, kind: 'closure', ring: band(p, end), layer: '(door in glazed partition)', refs: [s.ref] });
+    }
+  }
+  // glazing that is itself the envelope (a glazed façade or curtain wall with no wall gap to hold it) is a window: glass
+  // lines outside every wall opening are merged into runs (pieces of one line of glazing, mullion gaps up to 0.3 m, the
+  // parallel lines of one frame within 0.35 m), and a run of at least 0.4 m with no enclosed area on one side becomes a
+  // window over its length. A glass run between two enclosed areas is a glazed partition (kept above as a boundary only)
+  {
+    const inGap = (p: P2) => closures.some((q) => inOrOn(p, q, 0.02));
+    const gs = glazSegs.filter((s) => G.dist(s.a, s.b) >= 0.005 && !inGap([(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2]));
+    if (gs.length && gs.length <= 20000) {
+      const par = gs.map((_, i) => i), find = (i: number): number => (par[i] === i ? i : (par[i] = find(par[i])));
+      const dir = gs.map((s) => { const d = G.unit(G.sub(s.b, s.a)); return d[0] < 0 || (d[0] === 0 && d[1] < 0) ? G.mul(d, -1) : d; });
+      const grid = new Grid<number>(1); gs.forEach((s, i) => grid.add(bbox([s.a, s.b]), i));
+      gs.forEach((s, i) => { for (const j of grid.near((([x0, y0, x1, y1]) => [x0 - 0.35, y0 - 0.35, x1 + 0.35, y1 + 0.35])(bbox([s.a, s.b])))) { if (j <= i) continue; const d = dir[i], e = dir[j];
+        if (Math.abs(G.cross(d, e)) > 0.08) continue;
+        const o = gs[j], lat = Math.abs(G.cross(d, G.sub([(o.a[0] + o.b[0]) / 2, (o.a[1] + o.b[1]) / 2], s.a))); if (lat > 0.35) continue;
+        const ti = [G.dot(s.a, d), G.dot(s.b, d)].sort((p, q) => p - q), tj = [G.dot(o.a, d), G.dot(o.b, d)].sort((p, q) => p - q);
+        if (Math.max(ti[0], tj[0]) - Math.min(ti[1], tj[1]) > 0.15) continue;
+        par[find(i)] = find(j); } });
+      const groups = new Map<number, number[]>(); gs.forEach((_, i) => { const r = find(i); (groups.get(r) || groups.set(r, []).get(r)!).push(i); });
+      const solidAt = (p: P2) => [...bgrid.near([p[0] - 0.01, p[1] - 0.01, p[0] + 0.01, p[1] + 0.01])].some((j) => bodies[j].kind !== 'closure' && inOrOn(p, bodies[j].ring, 0.002));
+      const inHole = (p: P2) => first.some((h) => G.pointInRing(p, h));
+      let wid = 0;
+      for (const idx of groups.values()) {
+        const k0 = idx.reduce((m, i) => (G.dist(gs[i].a, gs[i].b) > G.dist(gs[m].a, gs[m].b) ? i : m), idx[0]), d = dir[k0], n: P2 = [-d[1], d[0]];
+        const iv = idx.map((i) => { const t = [G.dot(gs[i].a, d), G.dot(gs[i].b, d)].sort((p, q) => p - q); return t as [number, number]; }).sort((p, q) => p[0] - q[0]);
+        const offs = idx.map((i) => G.dot([(gs[i].a[0] + gs[i].b[0]) / 2, (gs[i].a[1] + gs[i].b[1]) / 2], n));
+        const c = offs.reduce((s, v) => s + v, 0) / offs.length, spread = Math.max(...offs) - Math.min(...offs);
+        const runs: [number, number][] = []; for (const [x, y] of iv) { const r = runs[runs.length - 1]; if (r && x <= r[1] + 0.15) r[1] = Math.max(r[1], y); else runs.push([x, y]); }
+        for (const [t0, t1] of runs) {
+          if (t1 - t0 < 0.4) continue;
+          const P0 = G.add(G.mul(d, t0), G.mul(n, c)), P1 = G.add(G.mul(d, t1), G.mul(n, c)), mid: P2 = [(P0[0] + P1[0]) / 2, (P0[1] + P1[1]) / 2];
+          // already a window found in a wall gap here
+          // (parallel, on the same line, over at least half of the shorter of the two)
+          if (openings.some((o) => { if (o.type !== 'window' || Math.abs(G.dot(G.unit(G.sub(o.b, o.a)), d)) < 0.9) return false; if (Math.abs(G.dot(G.sub([(o.a[0] + o.b[0]) / 2, (o.a[1] + o.b[1]) / 2], mid), n)) > 0.5) return false;
+            const u = [G.dot(o.a, d), G.dot(o.b, d)].sort((p, q) => p - q); return Math.min(u[1], t1) - Math.max(u[0], t0) >= 0.5 * Math.min(u[1] - u[0], t1 - t0); })) continue;
+          const off = spread / 2 + 0.4, sa = G.add(mid, G.mul(n, off)), sb = G.add(mid, G.mul(n, -off));
+          if (solidAt(sa) || solidAt(sb) || (inHole(sa) && inHole(sb))) continue;
+          const id = 'GW' + ++wid; openings.push({ id, type: 'window', symbols: [...new Set(idx.map((i) => gs[i].ref))].slice(0, 6), basis: 'glazed run without a wall gap (glazed façade or curtain wall)', a: P0, b: P1, width: t1 - t0, thickness: Math.max(0.05, spread), closed: true });
+          external.add(id);
+        }
+      }
+    }
+  }
+  // one opening through a wall drawn as several leaves (veneer, cavity, inner leaf as separate bodies): each leaf leaves its
+  // own gap and only one carries the window or door symbol. A symbol-less gap parallel to a window or door, of the same
+  // width, overlapping it along the wall and within 0.5 m across it, is the same opening and takes its type
+  for (let changed = true, pass = 0; changed && pass < 4; pass++) {
+    changed = false;
+    for (const o of openings) {
+      if (o.type !== 'opening') continue;
+      const d = G.unit(G.sub(o.b, o.a)), n: P2 = [-d[1], d[0]], m: P2 = [(o.a[0] + o.b[0]) / 2, (o.a[1] + o.b[1]) / 2];
+      const u = [G.dot(o.a, d), G.dot(o.b, d)].sort((p, q) => p - q);
+      const k = openings.find((q) => { if (q === o || (q.type !== 'window' && q.type !== 'door')) return false;
+        if (Math.abs(G.dot(G.unit(G.sub(q.b, q.a)), d)) < 0.95 || Math.abs(q.width - o.width) > Math.max(0.1, 0.1 * o.width)) return false;
+        if (Math.abs(G.dot(G.sub([(q.a[0] + q.b[0]) / 2, (q.a[1] + q.b[1]) / 2], m), n)) > 0.5) return false;
+        const v = [G.dot(q.a, d), G.dot(q.b, d)].sort((p, r) => p - r); return Math.min(u[1], v[1]) - Math.max(u[0], v[0]) >= 0.8 * Math.min(u[1] - u[0], v[1] - v[0]); });
+      if (!k) continue;
+      o.type = k.type; o.basis = `${k.type} in the next leaf of the same wall (wall drawn as several leaves)`; o.symbols = [...k.symbols];
+      if (external.has(k.id)) external.add(o.id); changed = true;
     }
   }
   return { bodies, openings, closures, closureOf, reopen, external, alcove, glazSegs, doorArcs };

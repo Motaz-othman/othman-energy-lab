@@ -99,7 +99,8 @@ for (const cf of cfgs) {
   let vRef = 0, vMod = 0, vTp = 0;
   ref.vert.forEach((v: any, i: number) => { const S = one[i]; if (!S) return; const r = ref.rooms[i];
     if (v.abovePlanned) { const rp = new Set<number>(v.abovePairs.filter((p: number[]) => p[1] >= 1 && one[p[0]]).map((p: number[]) => p[0]));
-      const mpairs = new Set<number>(S.surfaces.filter((f: any) => (f.k === 'ceiling' || f.k === 'roof') && f.adj && refOf.has(f.adj)).map((f: any) => refOf.get(f.adj)!));
+      const shared = new Map<number, number>(); for (const f of S.surfaces) if ((f.k === 'ceiling' || f.k === 'roof') && f.adj && refOf.has(f.adj)) { const j = refOf.get(f.adj)!; shared.set(j, (shared.get(j) || 0) + f.g); }
+      const mpairs = new Set<number>([...shared].filter(([, a]) => a >= 1).map(([j]) => j));   // the same 1 m2 threshold as the reference
       vRef += rp.size; vMod += mpairs.size; for (const j of mpairs) if (rp.has(j)) vTp++; }
     const roof = S.surfaces.filter((f: any) => (f.k === 'roof' || f.k === 'ceiling') && (f.b === 'exterior')).reduce((q: number, f: any) => q + f.g, 0);
     const flo = S.surfaces.filter((f: any) => f.k === 'floor' && (f.b === 'ground' || f.b === 'exterior')).reduce((q: number, f: any) => q + f.g, 0);
@@ -117,16 +118,38 @@ for (const cf of cfgs) {
   T['vadj.ref'] = vRef; T['vadj.model'] = vMod; T['vadj.tp'] = vTp;
   // ---- openings (drawing openings vs IFC)
   const got = (d.openings as any[]).map((o, k) => ({ ...o, k })); const used = new Set<number>();
-  for (const o of ref.openings) { const file = fileOf.get(o.floorKey); inc(o.type === 'window' ? 'op.refWin' : 'op.refDoor');
+  // openings stacked in elevation at one plan position (a high window over a low one): one plan opening in any drawing.
+  // The widest of each cluster within 0.3 m is the plan opening; the others are a reference convention, not misses.
+  ref.openings.forEach((o: any, i: number) => { o.stacked = ref.openings.some((q: any, j: number) => j !== i && q.floorKey === o.floorKey && Math.hypot(q.at[0] - o.at[0], q.at[1] - o.at[1]) < 0.3 && (q.width > o.width || (q.width === o.width && j < i))); });
+  T['op.stacked'] = ref.openings.filter((o: any) => o.stacked).length;
+  for (const o of [...ref.openings].sort((x: any, y: any) => Number(!!x.stacked) - Number(!!y.stacked))) { const file = fileOf.get(o.floorKey); const vis = o.visible !== false && !o.stacked; inc(o.type === 'window' ? 'op.refWin' : 'op.refDoor'); if (vis) inc(o.type === 'window' ? 'op.visWin' : 'op.visDoor');
+    if (o.kind === 'curtain wall') { inc('op.refCW'); const inside = got.filter((g) => !used.has(g.k) && g.type === 'window' && (!g.file || g.file === file || g.floorKey === file) && Math.hypot(g.at[0] - o.at[0], g.at[1] - o.at[1]) <= o.width / 2 + 0.1);
+      const cov = inside.reduce((t, g) => t + Math.min(g.width, o.width), 0);
+      if (cov < 0.5 * o.width) { F('windows', null, o.stacked ? 'reference incompatibility (stacked in elevation at one plan position)' : o.exterior === false && o.type === 'window' ? 'reference incompatibility (interior glazing: a glazed partition in the model)' : o.visible === false ? 'missing architectural information (not in the drawing: outside the cut)' : 'genuine engineering error', `curtain wall ${o.width.toFixed(2)} m not found (${cov.toFixed(2)} m covered)`); continue; }
+      for (const g of inside) used.add(g.k); inc('op.foundWin'); inc('op.foundCW'); if (vis) inc('op.foundVisWin'); inc('op.type'); if (Math.abs(cov - o.width) <= 0.1) { inc('op.w5'); inc('op.w10'); } continue; }
     let best = 0.6, k = -1; got.forEach((g) => { if (used.has(g.k) || (g.file && g.file !== file && g.floorKey !== file)) return; const dd = Math.hypot(g.at[0] - o.at[0], g.at[1] - o.at[1]); if (dd < best) { best = dd; k = g.k; } });
-    if (k < 0) { F(o.type === 'window' ? 'windows' : 'doors', null, 'genuine engineering error', `${o.type} ${o.width.toFixed(2)} m not found`); continue; }
-    used.add(k); inc(o.type === 'window' ? 'op.foundWin' : 'op.foundDoor'); const g = got[k];
+    if (k < 0) { F(o.type === 'window' ? 'windows' : 'doors', null, o.stacked ? 'reference incompatibility (stacked in elevation at one plan position)' : o.exterior === false && o.type === 'window' ? 'reference incompatibility (interior glazing: a glazed partition in the model)' : vis && o.type === 'window' && got.some((g) => g.type === 'window' && g.width >= 1.5 * o.width && Math.hypot(g.at[0] - o.at[0], g.at[1] - o.at[1]) <= (g.width - o.width) / 2 + 0.1) ? 'reference incompatibility (abutting windows read as one opening, same glazed area)' : vis ? 'genuine engineering error' : 'missing architectural information (not in the drawing: outside the cut)', `${o.type} ${o.width.toFixed(2)} m not found`); continue; }
+    used.add(k); inc(o.type === 'window' ? 'op.foundWin' : 'op.foundDoor'); if (vis) inc(o.type === 'window' ? 'op.foundVisWin' : 'op.foundVisDoor'); const g = got[k];
     if (g.type === o.type) inc('op.type'); else F('opening type', null, 'genuine engineering error', `${o.type} read as ${g.type}`);
     if (Math.abs(g.width - o.width) <= 0.05) inc('op.w5'); if (Math.abs(g.width - o.width) <= 0.1) inc('op.w10'); }
   T['op.model'] = got.length; T['op.extra'] = got.length - used.size;
   // glazing area: IFC windows (width x height) vs windows placed on the model's walls
   T['glz.ref'] = ref.openings.filter((o: any) => o.type === 'window').reduce((q: number, o: any) => q + o.width * o.height, 0);
+  T['glz.refVis'] = ref.openings.filter((o: any) => o.type === 'window' && o.visible !== false).reduce((q: number, o: any) => q + o.width * o.height, 0);
+  T['glz.refVisExt'] = ref.openings.filter((o: any) => o.type === 'window' && o.visible !== false && !o.stacked && o.exterior !== false).reduce((q: number, o: any) => q + o.width * o.height, 0);
+  T['glz.modelExt'] = sp.reduce((q, s) => q + s.surfaces.filter((f: any) => f.b === 'exterior').reduce((a: number, f: any) => a + f.op.filter((o: any) => o.t === 'window').reduce((b: number, o: any) => b + o.a, 0), 0), 0);
   T['glz.model'] = sp.reduce((q, s) => q + s.surfaces.reduce((a: number, f: any) => a + f.op.filter((o: any) => o.t === 'window').reduce((b: number, o: any) => b + o.a, 0), 0), 0) / 1;
+  // glazing on the rooms both sides found: IFC windows on the boundary (within 0.5 m) of a matched reference room, against the
+  // windows the model placed on those rooms. The same IFC widths at the model's default window height separate the height
+  // convention (a plan carries no sill or head) from association and width errors.
+  { const sd = (p: number[], a: number[], b: number[]) => { const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy; const t = L ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L)) : 0; return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); };
+    const mh = sp.flatMap((x) => x.surfaces.flatMap((f: any) => f.op.filter((o: any) => o.t === 'window' && o.h).map((o: any) => o.h)))[0] ?? 1.5;
+    let refM = 0, refMh = 0; const hostS = new Set<any>();
+    for (const o of ref.openings as any[]) { if (o.type !== 'window' || o.visible === false || o.stacked || o.exterior === false) continue;
+      const host = ref.rooms.map((r: any, i: number) => ({ i, d: r.floorKey !== o.floorKey ? 1e9 : Math.min(...[r.ring, ...r.holes].flatMap((g: any) => g.map((p: any, k: number) => sd(o.at, p, g[(k + 1) % g.length])))) })).filter((h: any) => h.d < 0.5);
+      const m = host.filter((h: any) => one[h.i]); if (!m.length) continue; refM += o.width * o.height; refMh += o.width * mh; for (const h of m) hostS.add(one[h.i]); }
+    T['glz.refMatched'] = refM; T['glz.refMatchedModelH'] = refMh;
+    T['glz.modelMatched'] = [...hostS].reduce((q, x: any) => q + x.surfaces.filter((f: any) => f.b === 'exterior').reduce((a: number, f: any) => a + f.op.filter((o: any) => o.t === 'window').reduce((b: number, o: any) => b + o.a, 0), 0), 0); }
   // placed windows are counted once per wall side: windows in walls between two model spaces would count twice (rare)
   // ---- identification
   ref.rooms.forEach((r: any, i: number) => { const S = one[i]; if (!S) return; inc('id.n');

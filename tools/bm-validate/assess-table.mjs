@@ -28,11 +28,15 @@ const rows = [
   ['Floor exposure within 1 m2/10 %', (T) => pc(T['vexp.floor'], T['vexp.n']), (T) => (T['vexp.n'] || 0) - (T['vexp.floor'] || 0), 'floor exposure'],
   ['  of which partial floor exposure', (T) => pc(T['vexp.partialFloor'], T['vexp.partialFloorN']), (T) => (T['vexp.partialFloorN'] || 0) - (T['vexp.partialFloor'] || 0), null],
   ['Windows found (IFC windows)', (T) => pc(T['op.foundWin'], T['op.refWin']), (T) => (T['op.refWin'] || 0) - (T['op.foundWin'] || 0), 'windows'],
+  ['Windows found (visible in the drawing)', (T) => pc(T['op.foundVisWin'], T['op.visWin']), (T) => (T['op.visWin'] || 0) - (T['op.foundVisWin'] || 0), null],
+  ['Doors found (visible in the drawing)', (T) => pc(T['op.foundVisDoor'], T['op.visDoor']), (T) => (T['op.visDoor'] || 0) - (T['op.foundVisDoor'] || 0), null],
   ['Doors found (IFC doors)', (T) => pc(T['op.foundDoor'], T['op.refDoor']), (T) => (T['op.refDoor'] || 0) - (T['op.foundDoor'] || 0), 'doors'],
   ['Opening type right (found)', (T) => pc(T['op.type'], (T['op.foundWin'] || 0) + (T['op.foundDoor'] || 0)), (T) => (T['op.foundWin'] || 0) + (T['op.foundDoor'] || 0) - (T['op.type'] || 0), 'opening type'],
   ['Opening width within 10 cm (found)', (T) => pc(T['op.w10'], (T['op.foundWin'] || 0) + (T['op.foundDoor'] || 0)), (T) => (T['op.foundWin'] || 0) + (T['op.foundDoor'] || 0) - (T['op.w10'] || 0), null],
   ['Drawing openings with no IFC opening', (T) => `${T['op.extra'] || 0} of ${T['op.model'] || 0}`, (T) => T['op.extra'] || 0, null],
-  ['Glazing area placed / IFC (m2)', (T) => `${(T['glz.model'] || 0).toFixed(0)} / ${(T['glz.ref'] || 0).toFixed(0)}`, () => '', null],
+  ['Exterior glazing: placed on exterior walls / IFC visible exterior (m2)', (T) => T['glz.refVisExt'] == null ? 'n/a' : `${(T['glz.modelExt'] || 0).toFixed(0)} / ${(T['glz.refVisExt'] || 0).toFixed(0)}`, () => '', null],
+  ['Exterior glazing on matched rooms: placed / IFC widths at model height / IFC (m2)', (T) => T['glz.refMatched'] == null ? 'n/a' : `${(T['glz.modelMatched'] || 0).toFixed(0)} / ${(T['glz.refMatchedModelH'] || 0).toFixed(0)} / ${(T['glz.refMatched'] || 0).toFixed(0)}`, () => '', null],
+  ['Glazing area placed / IFC visible / IFC all (m2)', (T) => `${(T['glz.model'] || 0).toFixed(0)} / ${(T['glz.refVis'] || 0).toFixed(0)} / ${(T['glz.ref'] || 0).toFixed(0)}`, () => '', null],
   ['Room number right (one-to-one)', (T) => pc(T['id.number'], T['id.n']), (T) => (T['id.n'] || 0) - (T['id.number'] || 0), 'room number'],
   ['Room name right (one-to-one)', (T) => pc(T['id.name'], T['id.n']), (T) => (T['id.n'] || 0) - (T['id.name'] || 0), 'room name'],
   ['Category right (reviewer reference)', (T) => pc(T['cls.right'], T['cls.n']), (T) => T['cls.wrong'] || 0, 'classification'],
@@ -52,4 +56,9 @@ for (const [name, acc, nf, metric] of rows) {
   const c = metric && causes[labels.at(-1)]?.[metric] ? Object.entries(causes[labels.at(-1)][metric]).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join('; ') : '';
   console.log(`| ${name} | ${labels.map((l) => `${acc(pool[l])} / ${nf(pool[l])}`).join(' | ')} | ${c} |`);
 }
+console.log('\nFailures by class (' + labels.join(' / ') + '):');
+const cls = (c) => /^(genuine|propagated: genuine|identification)/.test(c) ? 'genuine geometry or identification error' : /missing architectural|propagated: missing/.test(c) ? 'missing architectural information' : /reference incompat|propagated: reference/.test(c) ? 'incompatible convention or reference' : /warning on a correct/.test(c) ? 'unnecessary warning' : /unsupported/.test(c) ? 'unsupported interpretation' : 'other (' + c + ')';
+const metrics = [...new Set(labels.flatMap((l) => Object.keys(causes[l] || {})))];
+console.log('| Metric | ' + labels.map((l) => l + ': genuine / missing info / convention').join(' | ') + ' |'); console.log('|---|' + labels.map(() => '---|').join(''));
+for (const m of metrics) console.log('| ' + m + ' | ' + labels.map((l) => { const by = {}; for (const [c, n] of Object.entries(causes[l]?.[m] || {})) by[cls(c)] = (by[cls(c)] || 0) + n; return `${by['genuine geometry or identification error'] || 0} / ${by['missing architectural information'] || 0} / ${by['incompatible convention or reference'] || 0}`; }).join(' | ') + ' |');
 console.log('\nreference spaces', labels.map((l) => l + ' ' + pool[l]['ref.spaces']).join(', '));

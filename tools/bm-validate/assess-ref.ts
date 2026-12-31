@@ -144,7 +144,43 @@ const vert = rooms.map((r) => {
   return { i: r.i, abovePlanned: planFloors.includes(up), belowPlanned: planFloors.includes(dn), aboveCovered: a.covered, abovePairs: a.pairs, belowCovered: b.covered, belowPairs: b.pairs,
     roofExposed: Math.max(0, r.area - a.covered), floorExposed: Math.max(0, r.area - b.covered) };
 });
-const openings = raw.openings.filter((o: any) => planFloors.includes(o.floorKey)).map((o: any) => ({ floorKey: o.floorKey, type: o.type, at: o.at, width: o.width, height: o.height, sill: o.sill }));
+// an IFC opening is visible in the supplied drawing only if the plan cut drew its own body near it (windows: glazing or
+// curtain-wall layers; doors: the door layer): openings above or below the cut plane exist only in the reference
+const layered = (txt: string) => { const L = txt.split(/\r?\n/), out: { a: P; b: P; layer: string }[] = [];
+  for (let i = 0; i + 1 < L.length; i += 2) { if (L[i].trim() !== '0' || L[i + 1].trim() !== 'LINE') continue; const v: Record<string, string> = {};
+    for (let k = i + 2; k + 1 < L.length && L[k].trim() !== '0'; k += 2) v[L[k].trim()] = L[k + 1].trim();
+    out.push({ a: [Number(v['10']) / 1000, Number(v['20']) / 1000], b: [Number(v['11']) / 1000, Number(v['21']) / 1000], layer: v['8'] }); } return out; };
+const drawnOpen = new Map<string, { a: P; b: P; layer: string }[]>();
+for (const m of man) drawnOpen.set(m.floorKey, layered(fs.readFileSync(`${plans}/${m.file}`, 'latin1')).filter((x) => /^A-(GLAZ|GLAZ-CWMG|DOOR)$/.test(x.layer)));
+const visible = (o: any) => { const segs = drawnOpen.get(o.floorKey) || [], r = Math.max(0.3, (o.width || 0) / 2);
+  const want = o.type === 'window' ? /^A-GLAZ/ : /^A-DOOR$/; return segs.some((x) => want.test(x.layer) && segDist(o.at, x.a, x.b) <= r); };
+// curtain walls are glazing too (IfcCurtainWall, with its plates and members aggregated under it); the IfcWindow-only
+// reference left them out. Plan extent along the wall's principal axis and height from the meshed geometry; storey from
+// spatial containment. Added 2026-12-31 (stage 2 methodology), reported as kind 'curtain wall'.
+const cw: any[] = []; {
+  const parent = new Map<number, number>(); const cwIds = new Set(ids(A.IFCCURTAINWALL));
+  for (const id of ids(A.IFCRELAGGREGATES)) { const r = api.GetLine(model, id); const p = val(r.RelatingObject); if (cwIds.has(p)) for (const c of r.RelatedObjects) parent.set(val(c), p); }
+  const storey = new Map<number, number>();
+  for (const id of ids(A.IFCRELCONTAINEDINSPATIALSTRUCTURE)) { const r = api.GetLine(model, id); for (const e of r.RelatedElements) storey.set(val(e), val(r.RelatingStructure)); }
+  const pts = new Map<number, number[][]>();
+  api.StreamAllMeshesWithTypes(model, [A.IFCCURTAINWALL, A.IFCPLATE, A.IFCMEMBER], (m: any) => { const owner = cwIds.has(m.expressID) ? m.expressID : parent.get(m.expressID); if (owner == null) return;
+    const L = pts.get(owner) || []; pts.set(owner, L);
+    for (let i = 0; i < m.geometries.size(); i++) { const pg = m.geometries.get(i), geom = api.GetGeometry(model, pg.geometryExpressID); const v = api.GetVertexArray(geom.GetVertexData(), geom.GetVertexDataSize()), T = pg.flatTransformation;
+      for (let q = 0; q + 5 < v.length; q += 6) { const x = v[q], y = v[q + 1], z = v[q + 2]; L.push([T[0] * x + T[4] * y + T[8] * z + T[12], -(T[2] * x + T[6] * y + T[10] * z + T[14]), T[1] * x + T[5] * y + T[9] * z + T[13]]); } geom.delete?.(); } });
+  for (const [id, P] of pts) { if (P.length < 4) continue; const sid = storey.get(id); if (sid == null) continue; const floorKey = `${path.basename(file)}#${sid}`;
+    const mx = P.reduce((t, p) => t + p[0], 0) / P.length, my = P.reduce((t, p) => t + p[1], 0) / P.length; let sxx = 0, syy = 0, sxy = 0;
+    for (const p of P) { sxx += (p[0] - mx) ** 2; syy += (p[1] - my) ** 2; sxy += (p[0] - mx) * (p[1] - my); }
+    const th = 0.5 * Math.atan2(2 * sxy, sxx - syy), d = [Math.cos(th), Math.sin(th)]; const u = P.map((p) => (p[0] - mx) * d[0] + (p[1] - my) * d[1]);
+    const u0 = Math.min(...u), u1 = Math.max(...u), z0 = Math.min(...P.map((p) => p[2])), z1 = Math.max(...P.map((p) => p[2])), um = (u0 + u1) / 2;
+    cw.push({ floorKey, type: 'window', kind: 'curtain wall', at: [mx + d[0] * um, my + d[1] * um], dir: d, width: u1 - u0, height: z1 - z0, sill: null }); }
+}
+// exterior: a probe 0.6 m to either side (perpendicular to the opening when its direction is known, else the four axis
+// directions) falls outside every space of the storey, 'open to below' voids included. Interior glazing (onto an atrium,
+// a glazed enclosure inside one space) is a glazed partition, not envelope glazing.
+const pip = (p: P, g: P[]) => { let c = false; for (let i = 0, j = g.length - 1; i < g.length; j = i++) { const a = g[i], b = g[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+const exterior = (o: any) => { const rs = rooms.filter((r) => r.floorKey === o.floorKey); const d = o.dir ? [[-o.dir[1], o.dir[0]], [o.dir[1], -o.dir[0]]] : [[0, 1], [0, -1], [1, 0], [-1, 0]];
+  return d.some((v) => { const p: P = [o.at[0] + v[0] * 0.6, o.at[1] + v[1] * 0.6]; return !rs.some((r) => pip(p, r.ring) && !r.holes.some((h: P[]) => pip(p, h))); }); };
+const openings = [...raw.openings, ...cw].filter((o: any) => planFloors.includes(o.floorKey)).map((o: any) => ({ floorKey: o.floorKey, type: o.type, kind: o.kind, at: o.at, dir: o.dir, width: o.width, height: o.height, sill: o.sill, visible: visible(o), exterior: exterior(o) }));
 fs.writeFileSync(outFile, JSON.stringify({ prefix, model: path.basename(file), floors: allFloors.map((f: any) => ({ key: f.key, name: f.name, elevation: f.elevation, planned: planFloors.includes(f.key) })), rooms: rooms.map((r) => ({ ...r, pre: pre[r.i], extGeo: extGeo[r.i] })), hAdj, vert, openings,
   boundaries: { total: n, skipped } }));
-console.log(`${prefix}: ${rooms.length} spaces (${rooms.filter((r) => r.ext != null).length} with readable wall boundaries), ${hAdj.length} horizontal adjacencies, ${vert.reduce((s, v) => s + v.abovePairs.length, 0)} vertical pairs, ${openings.length} openings (${openings.filter((o: any) => o.type === 'window').length} windows)`);
+console.log(`${prefix}: ${rooms.length} spaces (${rooms.filter((r) => r.ext != null).length} with readable wall boundaries), ${hAdj.length} horizontal adjacencies, ${vert.reduce((s, v) => s + v.abovePairs.length, 0)} vertical pairs, ${openings.length} openings (${openings.filter((o: any) => o.type === 'window').length} windows; visible in the drawing: ${openings.filter((o: any) => o.type === 'window' && o.visible).length} windows, ${openings.filter((o: any) => o.type !== 'window' && o.visible).length} doors)`);
