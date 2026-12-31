@@ -53,7 +53,7 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
   if (conv.ai?.applied.length) findings.push({ severity: 'info', code: 'ai-conventions', message: `Drafting conventions read with AI (checked against the geometry): ${conv.ai.applied.slice(0, 6).join('; ')}${conv.ai.applied.length > 6 ? '; …' : ''}.`, source: src('-'), resolved: 'auto' });
   if (conv.ai?.rejected.length) findings.push({ severity: 'info', code: 'ai-conventions-refused', message: `AI statements about the conventions not taken (the geometry disagrees): ${conv.ai.rejected.slice(0, 4).join('; ')}${conv.ai.rejected.length > 4 ? '; …' : ''}.`, source: src('-'), resolved: 'auto' });
   const layers = conv.layers;
-  o.debug?.('conventions', conv);
+  o.debug?.('conventions', conv); o.debug?.('prims', P);
   const wallLayers = layers.filter((l) => l.role === 'wall');
   if (!wallLayers.length) {
     // bounded second reading (v2): walls drawn on a layer named for furniture or fixtures. The layer with the strongest

@@ -14,7 +14,9 @@
 //             division does not depend on the order of the separators (local search alone stops at the first cut found)
 //  furnWalls  no wall layer at all: a furniture-named layer with a strong wall pattern is read as walls in a bounded
 //             second reading, kept only if it encloses the room labels in rooms of their own
-export type GeomFlag = 'leafOwn' | 'flushEnd' | 'facade' | 'reveal' | 'altPair' | 'boundaryCheck' | 'cutSwap' | 'furnWalls';
+//  fixtureLayer  with no named walls, a further layer paired less than walls (< 85 %) is walls only if its main thickness
+//             is a thickness of the first wall layer found (cabinets and counters pair at depths that are no wall thickness)
+export type GeomFlag = 'leafOwn' | 'flushEnd' | 'facade' | 'reveal' | 'altPair' | 'boundaryCheck' | 'cutSwap' | 'furnWalls' | 'fixtureLayer';
 export function geomOn(f: GeomFlag): boolean {
   const off = (globalThis as { __BM_GEOM_OFF__?: string }).__BM_GEOM_OFF__ ?? (typeof process !== 'undefined' ? process.env?.BM_GEOM_OFF : undefined);
   if (!off) return true;

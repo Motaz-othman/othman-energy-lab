@@ -8,6 +8,7 @@ import * as G from '../geom';
 import { isRoomNo } from '../classify';
 import { type Prims, layerRoleByName, findPairs, softPref, thicknessModes, Grid, bbox, segDist } from '../arch/prims';
 import type { AiConventions, Conventions } from './types';
+import { geomOn } from '../arch/geomflags';
 
 export const NAME_LAYER = /(iden|room|name|area|rm-?name|space)/i;
 const SEP_LAYER = /(room.?sep|rm.?sep|separat|room.?bound|area.?bound|space.?bound|bdry|boundary)/i;
@@ -56,6 +57,7 @@ export function identifyConventions(P: Prims, pref: [number, number], ai?: AiCon
   const layers: ArchLayer[] = names.map((name) => ({ name, role: layerRoleByName(name), basis: layerRoleByName(name) === 'other' ? 'none' : 'name', length: layerLen.get(name) || 0, pairShare: 0 }));
   const byName = new Map(layers.map((l) => [l.name, l] as const));
   const pairShareOf = (L: ArchLayer) => layerPairShare(P, L.name, L.length, pref);
+  const layerModes = (name: string) => { const idx = P.segs.map((s, i) => (s.layer === name ? i : -1)).filter((i) => i >= 0); return idx.length && idx.length <= 20000 ? thicknessModes(findPairs(P.segs, idx, 1.0), pref) : []; };
   // AI statements first (they may name the role of a layer whose name says nothing), each checked against the geometry
   const applied: string[] = [], rejected: string[] = [], aiLabel = new Set<string>(), aiNotLabel = new Set<string>(), aiSep = new Set<string>();
   const aiRole = new Set<string>(), stmts: { id: string; layer: string; from: string; to: string }[] = [];
@@ -87,9 +89,24 @@ export function identifyConventions(P: Prims, pref: [number, number], ai?: AiCon
   for (const L of unnamed) {
     if (P.segs.filter((s) => s.layer === L.name).length > 20000) continue;
     L.pairShare = pairShareOf(L);
+  }
+  // the longest layer paired like walls (>= 85 %) first: with no named walls, it is the reference for the others
+  let lead: { t: number }[] | null = null;
+  for (const L of [...unnamed].sort((a, b) => +(b.pairShare >= 0.85) - +(a.pairShare >= 0.85) || b.length - a.length || a.name.localeCompare(b.name))) {
+    if (P.segs.filter((s) => s.layer === L.name).length > 20000) continue;
     // walls on an unnamed layer: taken by their parallel-line pattern; next to named wall layers only when the layer is a
     // substantial share of the drawing (>= the named wall length) or mostly paired lines (>= 80 %, >= 20 m)
-    if (L.pairShare >= 0.6 && L.length >= 10 && (!namedWall || (L.pairShare >= 0.7 && L.length >= namedWall) || (L.pairShare >= 0.8 && L.length >= 20))) { L.role = 'wall'; L.basis = 'geometry'; }
+    if (L.pairShare >= 0.6 && L.length >= 10 && (!namedWall || (L.pairShare >= 0.7 && L.length >= namedWall) || (L.pairShare >= 0.8 && L.length >= 20))) {
+      // a further layer next to the walls found by geometry: cabinets, counters and fixtures pair too (60-80 %), at depths
+      // that are no wall thickness of the drawing; it is walls only when paired like walls (>= 85 %) or when its main
+      // thickness is one of the first wall layer's thicknesses (within 10 mm). Switch: fixtureLayer
+      if (!namedWall && lead && L.pairShare < 0.85 && geomOn('fixtureLayer')) {
+        const m = layerModes(L.name);
+        if (!m.length || !lead.some((x) => Math.abs(x.t - m[0].t) <= 0.01)) continue;
+      }
+      L.role = 'wall'; L.basis = 'geometry';
+      if (!namedWall && !lead) lead = layerModes(L.name);
+    }
   }
   // no wall layer at all (by name, AI or geometry): the walls may be on a layer whose name misleads (walls on a note or
   // dimension layer). The annotation layer with the strongest wall pattern (>= 70 % paired lines, >= 20 m, not one the

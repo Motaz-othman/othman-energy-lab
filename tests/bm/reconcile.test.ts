@@ -19,6 +19,10 @@ const clean = new Uint8Array(fs.readFileSync('tests/bm/real/BFP-TP-01-clean.dxf'
 
 // ---------- the TP-01 meaningless-layer case: real AI readings of the drawing with its layer names made opaque ----------
 describe('TP-01 with meaningless layer names (real AI readings): conflicting interpretations', () => {
+  // the captured AI readings were taken against the deterministic reading before the fixtures-layer rule (fixtureLayer,
+  // 2027-01-01), which now reads this drawing like the clean one; it is switched off here to keep testing reconciliation
+  beforeAll(() => { (globalThis as any).__BM_GEOM_OFF__ = 'fixtureLayer'; });
+  afterAll(() => { delete (globalThis as any).__BM_GEOM_OFF__; });
   const fx = JSON.parse(fs.readFileSync('tests/bm/real/BFP-TP-01-opaque-ai.json', 'utf8'));
   // the opaque drawing is generated here from the openly licensed DXF: only group-code-8 values (layer names) change
   const lines = new TextDecoder().decode(clean).split(/\r?\n/);
