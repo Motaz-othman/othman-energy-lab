@@ -11,13 +11,14 @@
 // with openly licensed development drawings: the conversation holds drawing extracts)
 // --v2: the topology engine (?engine=v2), which runs the AI interpretation; --sheets: allow rendered sheet images to be
 // sent (the app's own setting); --interpret-only: record the chat once the AI interpretation has been applied and close
-// the page (the later verification and geometry check are not run)
+// the page (the later verification and geometry check are not run); --keep-readings <file>: write the validated AI
+// interpretation results to a local file (openly licensed development drawings only; never private drawings)
 import fs from 'node:fs';
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright-core';
 let closed = false;
 
-const args = process.argv.slice(2).filter((a) => !a.startsWith("--")), investigate = process.argv.includes("--investigate"), acceptAll = process.argv.includes("--accept-all"), v2 = process.argv.includes("--v2"), sheets = process.argv.includes("--sheets"), interpretOnly = process.argv.includes("--interpret-only");
+const args = process.argv.slice(2).filter((a, i, l) => !a.startsWith("--") && l[i - 1] !== "--keep-readings"), investigate = process.argv.includes("--investigate"), acceptAll = process.argv.includes("--accept-all"), v2 = process.argv.includes("--v2"), sheets = process.argv.includes("--sheets"), interpretOnly = process.argv.includes("--interpret-only"), keepAt = process.argv.indexOf("--keep-readings"), keepFile = keepAt > 0 ? process.argv[keepAt + 1] : null, readings = [];
 const [url, drawing, profile, out, budgetArg] = args;
 if (!url || !drawing || !profile || !out) { console.error('usage: ai-pilot.mjs <preview-url> <drawing> <profile-dir> <out.json> [budgetUsd]'); process.exit(2); }
 const budget = Number(budgetArg || 10);
@@ -40,6 +41,8 @@ ctx.on('response', async (res) => {
   try { sent = JSON.parse(q.postData() || '{}'); } catch {}
   try { body = await res.json(); } catch {}
   const usd = Number(body.usd) || 0; spent += usd;
+  // --keep-readings: the validated interpretation results, written to a LOCAL file (openly licensed drawings only)
+  if (keepFile && sent.role === 'interpreter' && body.ok) { readings.push({ task: sent.task, requestId: sent.requestId, crop: !!(sent.task === 'visual' && readings.some((x) => x.task === 'visual')), result: body.result }); fs.writeFileSync(keepFile, JSON.stringify(readings, null, 1)); }
   if (sent.role === 'investigator' && investigate) conversation = [...(sent.messages || []), { role: 'assistant', content: body.content || body.error }];
   // content-free record: no room names, texts or images
   calls.push({ at: new Date().toISOString(), status: res.status(), role: sent.role, task: sent.task && sent.role === 'interpreter' ? sent.task : undefined, skill: sent.skill ?? null, level: sent.level ?? null, items: Array.isArray(sent.items) ? sent.items.length : 0,

@@ -29,21 +29,26 @@ export function identifyConventions(P: Prims, pref: [number, number], ai?: AiCon
   };
   // AI statements first (they may name the role of a layer whose name says nothing), each checked against the geometry
   const applied: string[] = [], rejected: string[] = [], aiLabel = new Set<string>(), aiNotLabel = new Set<string>(), aiSep = new Set<string>();
-  const aiRole = new Set<string>();
-  for (const s of ai?.layers || []) {
-    const L = byName.get(s.name); if (!L || !(s.confidence >= 0.6)) continue;
-    if (s.role === 'label') { if (P.texts.some((t) => t.layer === s.name)) { aiLabel.add(s.name); applied.push(`${s.name}: room labels`); } else rejected.push(`${s.name}: no texts on this layer`); continue; }
-    if (s.role === 'separation') { if (L.length > 0) { aiSep.add(s.name); applied.push(`${s.name}: room separation lines`); } else rejected.push(`${s.name}: no lines on this layer`); continue; }
-    if (s.role === L.role) { applied.push(`${s.name}: ${s.role} (confirms the layer name)`); aiRole.add(s.name); continue; }
+  const aiRole = new Set<string>(), stmts: { id: string; layer: string; from: string; to: string }[] = [];
+  (ai?.layers || []).forEach((s, i) => {
+    const L = byName.get(s.name); if (!L || !(s.confidence >= 0.6)) return;
+    const id = s.id || `C${i}`, from = L.role, n0 = applied.length;
+    step(s, L);
+    if (applied.length > n0) stmts.push({ id, layer: s.name, from, to: s.role === 'label' || s.role === 'separation' ? s.role : L.role });
+  });
+  function step(s: AiConventions['layers'][number], L: ArchLayer) {
+    if (s.role === 'label') { if (P.texts.some((t) => t.layer === s.name)) { aiLabel.add(s.name); applied.push(`${s.name}: room labels`); } else rejected.push(`${s.name}: no texts on this layer`); return; }
+    if (s.role === 'separation') { if (L.length > 0) { aiSep.add(s.name); applied.push(`${s.name}: room separation lines`); } else rejected.push(`${s.name}: no lines on this layer`); return; }
+    if (s.role === L.role) { applied.push(`${s.name}: ${s.role} (confirms the layer name)`); aiRole.add(s.name); return; }
     if (s.role === 'wall') {
       L.pairShare = pairShareOf(L);
       const outlines = P.polys.some((p) => p.layer === s.name && p.closed && p.pts.length >= 3);
       if (L.pairShare >= 0.3 || outlines) { L.role = 'wall'; L.basis = 'ai'; aiRole.add(s.name); applied.push(`${s.name}: walls (${Math.round(L.pairShare * 100)} % paired lines)`); }
       else rejected.push(`${s.name}: called walls, but only ${Math.round(L.pairShare * 100)} % of its lines are wall-like pairs`);
-      continue;
+      return;
     }
     // demoting a layer the name reads as walls needs a confident statement
-    if (L.role === 'wall' && s.confidence < 0.8) { rejected.push(`${s.name}: called ${s.role} with confidence ${s.confidence}; the name reads as walls`); continue; }
+    if (L.role === 'wall' && s.confidence < 0.8) { rejected.push(`${s.name}: called ${s.role} with confidence ${s.confidence}; the name reads as walls`); return; }
     L.role = s.role as LayerRole; L.basis = 'ai'; aiRole.add(s.name); applied.push(`${s.name}: ${s.role}`);
     if (s.role !== 'annotation') aiNotLabel.add(s.name);
   }
@@ -72,6 +77,6 @@ export function identifyConventions(P: Prims, pref: [number, number], ai?: AiCon
     numberShapes: [...shapes].map(([shape, count]) => ({ shape, count })).sort((a, b) => b.count - a.count).slice(0, 8),
     doors: { swings: P.arcs.filter((a) => role(a.layer) === 'door').length, blocks: P.inserts.filter((i) => role(i.layer) === 'door' || /door|^dr/i.test(i.name)).length },
     glazing: { lines: P.segs.filter((s) => role(s.layer) === 'glazing').length, blocks: P.inserts.filter((i) => role(i.layer) === 'glazing' || /win|wdw|glaz/i.test(i.name)).length },
-    ...(ai ? { ai: { applied, rejected } } : {}),
+    ...(ai ? { ai: { applied, rejected, stmts } } : {}),
   };
 }

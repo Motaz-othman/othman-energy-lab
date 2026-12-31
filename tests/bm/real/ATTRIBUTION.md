@@ -16,3 +16,8 @@ BFP-TP-03-gap.dxf is an adapted copy of BFP-TP-03-clean.dxf ("BFP-TP-03 The Corn
 changed for testing: the partition between WALK-IN COOLER and FREEZER (LWPOLYLINE 124) was shortened from 52" to 6"
 so that the room reader merges the two rooms. It is a development case with a known answer for the AI geometry
 investigation (the correct correction restores the partition line); it is not a drawing of the original plan.
+
+BFP-TP-01-opaque-ai.json holds AI readings (layer conventions and a sheet reading) of an adapted copy of
+BFP-TP-01-clean.dxf ("BFP-TP-01 The Teaching House", Big Floor Plans, CC BY 4.0), changed for testing: its eight layers
+were renamed L01…L08 (the mapping is in the file) so that layer names carry no meaning. The adapted DXF is generated at
+test time from BFP-TP-01-clean.dxf; the readings were captured once from the AI provider for the openly licensed copy.

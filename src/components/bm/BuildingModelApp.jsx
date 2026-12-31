@@ -34,6 +34,7 @@ import { geometryChecks } from '../../lib/bm/ai/verify/checks';
 import { thermalFindings, THERMAL_TITLE } from '../../lib/bm/thermal/verify';
 import { runInvestigation } from '../../lib/bm/ai/investigator/run';
 import { detailRegions } from '../../lib/bm/interpret/raw';
+import { reconciliationText } from '../../lib/bm/interpret/reconcile';
 import { DEFAULT_CAPS } from '../../lib/bm/ai/controller';
 // room detection engine: v1 (default) or the redesigned topology engine v2, chosen for review with ?engine=v2
 // what the AI interpretation changed in the geometry, measured against the same drawings read without it
@@ -131,7 +132,8 @@ export default function BuildingModelApp() {
   const [sheet,setSheet]=useState(null), [paused,setPaused]=useState(false);
   const [pref,setPref]=useState('');
   const bufs = useRef([]);
-  const lastAi = useRef(null);   // the AI interpretation of the drawings now open (reused when they are read again)
+  const lastAi = useRef(null);   // the AI interpretation of the drawings now open (reused when they are read again), with the engineer's reconciliation decisions
+  const baselineRef = useRef(null);   // the drawing-only reading of the drawings now open (the reconciliation's baseline)
   const user = useAccount();
   const [cloudRow, setCloudRow] = useState(null);     // the cloud project this model was opened from or saved to
   const say = (m) => setMsgs((l) => [...l, { id: Math.random().toString(36).slice(2), ...m }]);
@@ -148,6 +150,33 @@ export default function BuildingModelApp() {
     bufs.current = list;
     const r = await call({ type: 'import', files: list.map((f) => ({ name: f.name, file: f })), scales: sc, engine: ENGINE, pref: Number(pref)>0?[Number(pref)*.0008,Number(pref)*.0012]:settings.wallPref, ...x }, [], (p) => p.sheet ? setSheet(p.sheet) : setBusy(`Reading drawing ${p.index + 1} of ${p.total}: ${p.file} (${(p.bytes / 1e6).toFixed(p.bytes < 1e7 ? 1 : 0)} MB)…`));
     return r.coordinated;
+  }
+  // the AI-assisted reading of the same drawings, reconciled in the worker with the drawing-only baseline (region by
+  // region against the drawing evidence; interpret/reconcile.ts): returns the authoritative reading and the report
+  // the reconciliation in the chat: a summary, and each region left for the engineer with both readings to choose from
+  function reconcileSay(rep) {
+    const esc = rep.regions.filter((g) => g.verdict === 'escalated' && g.decidedBy !== 'engineer');
+    const label = (g) => (g.rooms.baseline.length || g.rooms.ai.length ? `${g.rooms.baseline.join(', ') || 'no room'} (drawing) / ${g.rooms.ai.join(', ') || 'no room'} (AI-assisted)` : `${g.openings.changed.length} opening(s) near ${g.box.slice(0, 2).join(', ')}`) + ` · now: ${g.take === 'ai' ? 'AI-assisted' : 'drawing-only'}`;
+    say({ role: 'checker', text: reconciliationText(rep) + (rep.validation.length ? ' ' + rep.validation.join('; ') + '.' : '') + (rep.preserved ? '' : ' Some geometry outside the compared regions changed in the rebuild: check the model.'), ...(esc.length ? { reconcile: esc.map((g) => ({ id: g.id, label: label(g), reason: g.reason })) } : {}) });
+  }
+  // the engineer's choice for an escalated region: the reconciliation runs again with it (the same rebuild, one model)
+  async function decideRegion(m, k, side) {
+    const g = m.reconcile[k]; if (!lastAi.current || !baselineRef.current || !bufs.current.length) { say({ role: 'checker', text: 'The drawings are not open any more; read them again to decide this region.', error: true }); return; }
+    setBusy('Applying your decision…');
+    try {
+      const decisions = { ...(lastAi.current.decisions || {}), [g.id]: side };
+      const { ai: a0, aiSchedule, aiOpenings, aiLevels } = lastAi.current;
+      const rr = await interpretFiles(bufs.current, scales, { ai: a0, aiSchedule, aiOpenings, aiLevels }, baselineRef.current, decisions);
+      const c = { ...rr.coordinated, uid: raw?.uid, interpretation: raw?.interpretation };
+      const r = await rebuild(c, answers);
+      lastAi.current = { ...lastAi.current, decisions }; setRaw(c);
+      setMsgs((l) => l.map((x) => (x.id === m.id ? { ...x, decided: { ...(x.decided || {}), [k]: side } } : x)));
+      say({ role: 'checker', text: `Your decision: the ${side === 'ai' ? 'AI-assisted' : 'drawing-only'} reading for ${g.label.split(' · ')[0]}. ${reconciliationText(rr.report)} ${readyText(r.project)}` });
+    } catch (e) { say({ role: 'checker', text: (e && e.message) || 'The decision could not be applied. The model is unchanged.', error: true }); }
+    setBusy('');
+  }
+  async function interpretFiles(list, sc, extra, baseline, decisions) {
+    return call({ type: 'interpret', files: list.map((f) => ({ name: f.name, file: f })), scales: sc, engine: ENGINE, pref: Number(pref)>0?[Number(pref)*.0008,Number(pref)*.0012]:settings.wallPref, ...extra, baseline, decisions }, [], () => {});
   }
   // AI interpretation before geometry reconstruction (topology engine only; signed in, AI allowed): the drawing's
   // conventions (layer names, blocks, representative texts), the rendered sheets (only when the engineer allowed sheet
@@ -230,15 +259,18 @@ export default function BuildingModelApp() {
     setBusy('Reading drawings…'); setStopping(false);
     try {
       const useAi = ENGINE === 'v2' && !!(ai.enabled && ai.consent && user?.token);
-      lastAi.current = null;
+      lastAi.current = null; baselineRef.current = null;
       let c = await importFiles(filesToUse, scales, useAi ? { prep: true, images: sheetsAllowed() } : {});
       if (useAi && c.prep?.length) {
         const it = await interpretAi(c).catch(() => null);
         if (it?.ok) {
           setBusy('Reading drawings with the AI interpretation…');
           const extra = { ai: it.ai, aiSchedule: it.schedule, aiOpenings: it.openings, aiLevels: it.levels };
-          const c2 = await importFiles(filesToUse, scales, extra).catch(() => null);
-          if (c2) { say({ role: 'checker', text: influenceText(c, c2) }); c = c2; lastAi.current = extra; c.interpretation = { usd: it.usd, readings: it.ok, failed: it.failed, at: new Date().toISOString() }; }
+          const base = { ...c }; delete base.prep;
+          setBusy('Reconciling the AI-assisted reading with the drawing evidence…');
+          const rr = await interpretFiles(filesToUse, scales, extra, base, {}).catch(() => null);
+          if (rr) { say({ role: 'checker', text: influenceText(c, rr.assisted) }); reconcileSay(rr.report); c = rr.coordinated; baselineRef.current = base; lastAi.current = { ...extra, decisions: {} }; c.interpretation = { usd: it.usd, readings: it.ok, failed: it.failed, at: new Date().toISOString() }; }
+          else say({ role: 'checker', text: 'The AI-assisted reading could not be reconciled with the drawing evidence; the drawing-only reading is used.', error: true });
           say({ role: 'checker', text: `AI interpretation: ${it.ok} of ${it.jobs} readings used as evidence${it.failed ? `, ${it.failed} failed (read without them)` : ''} · US${it.usd.toFixed(4)}` });
         } else if (it) say({ role: 'checker', text: 'AI interpretation failed; the drawing was read without it.', error: true });
       }
@@ -545,7 +577,9 @@ export default function BuildingModelApp() {
     try {
       const sc = { ...scales }; for (const f of fileList) sc[f] = unit;
       // (the sheet reading is in the old scale's image coordinates, so only conventions and schedules are reused)
-      const c = await importFiles(bufs.current, sc, lastAi.current ? { ai: Object.fromEntries(Object.entries(lastAi.current.ai).map(([k, v]) => [k, { conventions: v.conventions }])), aiSchedule: lastAi.current.aiSchedule, aiOpenings: lastAi.current.aiOpenings, aiLevels: lastAi.current.aiLevels } : {});
+      let c = await importFiles(bufs.current, sc, {});
+      if (lastAi.current) { const base = c; const rr = await interpretFiles(bufs.current, sc, { ai: Object.fromEntries(Object.entries(lastAi.current.ai).map(([k, v]) => [k, { conventions: v.conventions }])), aiSchedule: lastAi.current.aiSchedule, aiOpenings: lastAi.current.aiOpenings, aiLevels: lastAi.current.aiLevels }, base, lastAi.current.decisions || {});
+        c = rr.coordinated; baselineRef.current = base; reconcileSay(rr.report); }
       if(!c.rooms.length || c.errors?.length)throw Error('Scale change could not rebuild every drawing. The previous model is retained.');
       const a = { ...structuredClone(answers), unitsConfirmed: true };
       say({ role: 'user', text: `Drawing units: ${UNIT_OPTS.find((u) => u[0] === unit)?.[1].toLowerCase()}.` });
@@ -590,7 +624,7 @@ export default function BuildingModelApp() {
   }} files={files} setFiles={setFiles} note={note} setNote={setNote} onSubmit={submit} ai={ai} setAi={setAi} user={user}
     account={user ? <CloudProjects user={user} onOpen={(t, row) => openProjectText(t, row.name + PROJECT_EXT, false, row)} busy={busy} say={say} /> : <SignIn />} /></>;
   const chat = (
-    <Chat msgs={msgs} busy={busy} rooms={project ? new Map(project.building.spaces.map((x) => [x.id, x])) : new Map()} onApply={applyAi} onUndo={undoAi} onLook={lookAi} onResume={resumeAi} onGeometry={applyGeometry} onInvestigate={investigateAi} onGeometryAgain={() => { if (project && raw) void checkGeometry(project, answers, raw, projectIdOf(raw, cloudRow)).catch(() => say({ role: 'checker', text: 'The geometry check could not run. The model is unchanged.' })); }} stopping={stopping} onStop={busy.startsWith('Reading drawing') ? () => { if (stopping) call.stopNow(); else { setStopping(true); call.cancel(); } } : null}>
+    <Chat msgs={msgs} busy={busy} rooms={project ? new Map(project.building.spaces.map((x) => [x.id, x])) : new Map()} onApply={applyAi} onUndo={undoAi} onLook={lookAi} onResume={resumeAi} onGeometry={applyGeometry} onInvestigate={investigateAi} onReconcile={decideRegion} onGeometryAgain={() => { if (project && raw) void checkGeometry(project, answers, raw, projectIdOf(raw, cloudRow)).catch(() => say({ role: 'checker', text: 'The geometry check could not run. The model is unchanged.' })); }} stopping={stopping} onStop={busy.startsWith('Reading drawing') ? () => { if (stopping) call.stopNow(); else { setStopping(true); call.cancel(); } } : null}>
       {phase === 'workspace' && project && <OpenItems questions={questions} edit={edit} setUnits={setUnits} disabled={!!busy} onReview={() => setNav({ t: Date.now(), tab: 'assumptions' })} />}
     </Chat>
   );
@@ -670,7 +704,7 @@ function Upload({ pref,setPref,sample,files, setFiles, note, setNote, onSubmit, 
 }
 
 // ---------------- assistant panel ----------------
-function Chat({ msgs, busy, onStop, stopping, children, rooms, onApply, onUndo, onLook, onResume, onGeometry, onGeometryAgain, onInvestigate }) {
+function Chat({ msgs, busy, onStop, stopping, children, rooms, onApply, onUndo, onLook, onResume, onGeometry, onGeometryAgain, onInvestigate, onReconcile }) {
   const end = useRef(null);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs, busy]);
   return (
@@ -684,6 +718,7 @@ function Chat({ msgs, busy, onStop, stopping, children, rooms, onApply, onUndo, 
           {m.resume && onResume && <p className="bm-prop-done"><button type="button" className="bm-link" disabled={!!busy} onClick={() => onResume(m)}>Check the next rooms</button></p>}
           {m.errors?.length > 0 && <ul className="bm-errs">{m.errors.map((e, i) => <li key={i}>{e}</li>)}</ul>}
           {m.proposals && <Proposals m={m} rooms={rooms} onApply={onApply} onUndo={onUndo} disabled={!!busy} />}
+          {m.reconcile && <ul className="bm-geo">{m.reconcile.map((g, k) => <li key={g.id}><span>{g.label}</span> <Tip text={g.reason} /> {m.decided?.[k] ? <em>{m.decided[k] === 'ai' ? 'AI-assisted reading kept' : 'drawing-only reading kept'}</em> : <><button type="button" className="bm-link" disabled={!!busy || !onReconcile} onClick={() => onReconcile(m, k, 'ai')}>Use AI-assisted</button> <button type="button" className="bm-link" disabled={!!busy || !onReconcile} onClick={() => onReconcile(m, k, 'baseline')}>Keep drawing-only</button></>}</li>)}</ul>}
           {m.geometry && <ul className="bm-geo">{m.geometry.map((g, k) => <li key={k}><span>{g.label}</span> <Tip text={`${g.message} Measured effect: ${g.summary}.${g.by === 'ai' ? ` AI: ${g.reason} (confidence ${Math.round(g.confidence * 100)}%).` : g.by === 'rule' ? ' Code: the only alternative that resolves it without side effects.' : ''}`} /> {m.applied?.[k] ? <em>applied</em> : m.stale ? <em>not current</em> : <button type="button" className="bm-link" disabled={!!busy || !onGeometry} onClick={() => onGeometry(m, k)}>Apply</button>}</li>)}</ul>}
           {m.investigate && onInvestigate && <p className="bm-prop-done"><button type="button" className="bm-link" disabled={!!busy} onClick={() => onInvestigate(m)}>Let AI investigate</button> <Tip text="The AI reads the drawing around each remaining issue (only the line work, texts and room outlines of that area are sent), forms its own interpretation, tests it with the geometry tools on your device and proposes only corrections it simulated. At most 14 steps and US$1." /></p>}
           {m.geometry && m.stale && onGeometryAgain && m.geometry.some((_, k) => !m.applied?.[k]) && <p className="bm-prop-done"><button type="button" className="bm-link" disabled={!!busy} onClick={onGeometryAgain}>Check geometry again</button></p>}

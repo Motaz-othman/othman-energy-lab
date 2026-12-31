@@ -7,7 +7,8 @@ import type { P2, ArchLayer, ArchOpening, LayerRole, RoomLabel } from '../types.
 
 export type EvSource = 'convention' | 'vector' | 'ai-convention' | 'ai-visual' | 'schedule' | 'ai-schedule' | 'size-tag' | 'engineer' | 'investigator';
 // weight: log-odds contribution for "this is a boundary" (+ for, - against)
-export interface EvItem { source: EvSource; note: string; weight: number; ref?: string }
+// stmt: the AI statements (local ids, interpret/trace.ts) an AI item comes from - for decision traceability, never logged
+export interface EvItem { source: EvSource; note: string; weight: number; ref?: string; stmt?: string[] }
 
 export type CandKind = 'wall' | 'column' | 'partition-line' | 'paired-lines';
 export interface WallCand {
@@ -33,19 +34,20 @@ export interface Conventions {
   numberShapes: { shape: string; count: number }[];
   doors: { swings: number; blocks: number };
   glazing: { lines: number; blocks: number };
-  ai?: { applied: string[]; rejected: string[] };   // AI convention statements taken, and refused with the reason
+  ai?: { applied: string[]; rejected: string[]; stmts?: { id: string; layer: string; from: string; to: string }[] };   // AI convention statements taken (stmts: the role changes, by statement id), and refused with the reason
 }
 
 // ---- AI interpretation results (validated before use; coordinates of the visual reading are image pixels) ----
-export interface AiConventions { layers: { name: string; role: LayerRole | 'separation' | 'label'; confidence: number; why?: string }[]; notes?: string }
+// id (optional): the statement's local id (interpret/trace.ts stamps them; filtering keeps the ids of what remains)
+export interface AiConventions { layers: { name: string; role: LayerRole | 'separation' | 'label'; confidence: number; why?: string; id?: string }[]; notes?: string }
 export interface RenderTransform { x0: number; y1: number; s: number; w: number; h: number }   // plan (x, y) -> pixel ((x - x0)s, (y1 - y)s)
 export interface AiVisual {
   transform: RenderTransform;
-  rooms: { label: string; box: [number, number, number, number]; kind?: string; confidence: number }[];
-  walls: { a: [number, number]; b: [number, number]; confidence: number }[];
-  open: { labels: [string, string]; confidence: number }[];       // two labels in one open space (no boundary between them)
-  separate: { labels: [string, string]; confidence: number }[];   // two labels the drawing separates (even by a thin line)
-  notWalls?: { a: [number, number]; b: [number, number]; confidence: number }[];   // drawn lines the AI reads as not bounding rooms
+  rooms: { label: string; box: [number, number, number, number]; kind?: string; confidence: number; id?: string }[];
+  walls: { a: [number, number]; b: [number, number]; confidence: number; id?: string }[];
+  open: { labels: [string, string]; confidence: number; id?: string }[];       // two labels in one open space (no boundary between them)
+  separate: { labels: [string, string]; confidence: number; id?: string }[];   // two labels the drawing separates (even by a thin line)
+  notWalls?: { a: [number, number]; b: [number, number]; confidence: number; id?: string }[];   // drawn lines the AI reads as not bounding rooms
   detail?: [number, number, number, number][];   // pixel regions the AI could not read at this resolution
 }
 export interface ScheduleEntry { number: string; name?: string; area?: number; source: 'schedule' | 'ai-schedule'; ref: string }
@@ -83,9 +85,10 @@ export interface FloorEvidence {
   tags: RoomLabel[];
   leaderMoved: string[];                // label refs read at the end of a leader line (positions in labelTexts / tags)
   areas: { identity: string; area: number; source: EvSource; ref: string }[];   // stated areas (size tags, schedules)
-  pairs: { a: string; b: string; separate: boolean; w: number; source: EvSource }[];
+  pairs: { a: string; b: string; separate: boolean; w: number; source: EvSource; stmt?: string[] }[];
   visual?: AiVisual;
   crops?: AiVisual[];
   visualEffect?: { added: string[]; rejected: string[]; challenged: string[]; supported: string[] };   // what the visual reading did to the candidates
   schedule?: ScheduleEntry[];
+  tolerance?: import('./tolerance.js').TolerancePolicy;   // geometric tolerances of this drawing (precision, wall thicknesses)
 }

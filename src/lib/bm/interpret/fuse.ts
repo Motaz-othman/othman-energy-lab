@@ -10,6 +10,8 @@ import { isRoomNo } from '../classify';
 import type { LabelReader } from '../arch/labelread';
 import type { VectorResult } from '../arch/vector';
 import { visualEvidence } from './visual';
+import { correlateAi } from './correlate';
+import { tolerancePolicy } from './tolerance';
 import type { AiVisual, Conventions, EvItem, FloorEvidence, ScheduleEntry, SepCand, TLabel, WallCand } from './types';
 
 export interface FuseInput { file: string; floorKey: string; P: Prims; conv: Conventions; vec: VectorResult; lab: LabelReader; lines: WallCand[]; visual?: AiVisual; crops?: AiVisual[]; schedule?: ScheduleEntry[] }
@@ -21,12 +23,12 @@ const rr = (r: P2[]) => G.cleanRing(r.map(r3), 1e-5);
 // drawing's wall thicknesses
 export function bodyEvidence(layer: ArchLayer | undefined, thickness: number | undefined, conv: Conventions): EvItem[] {
   const ev: EvItem[] = [];
-  const basis = layer?.basis;
+  const basis = layer?.basis, stmt = layer ? conv.ai?.stmts?.filter((x) => x.layer === layer.name).map((x) => x.id) : undefined, st = stmt?.length ? { stmt } : {};
   if (layer?.role === 'wall') ev.push(basis === 'name' ? { source: 'convention', note: `wall layer by its name (${layer.name})`, weight: 4 }
-    : basis === 'ai' ? { source: 'ai-convention', note: `wall layer by the AI's reading of the conventions, confirmed by its paired lines (${layer.name})`, weight: 3 }
+    : basis === 'ai' ? { source: 'ai-convention', note: `wall layer by the AI's reading of the conventions, confirmed by its paired lines (${layer.name})`, weight: 3, ...st }
     : { source: 'convention', note: `wall layer by its parallel-line pattern (${layer?.name})`, weight: 2.5 });
   else ev.push({ source: 'vector', note: `wall-like outline on layer ${layer?.name || '?'}`, weight: 2 });
-  if (basis === 'name' && conv.ai?.applied.some((a) => a.startsWith(layer!.name + ': wall'))) ev.push({ source: 'ai-convention', note: 'the AI reads this layer as walls too', weight: 0.5 });
+  if (basis === 'name' && conv.ai?.applied.some((a) => a.startsWith(layer!.name + ': wall'))) ev.push({ source: 'ai-convention', note: 'the AI reads this layer as walls too', weight: 0.5, ...st });
   if (thickness != null && conv.modes.length) {
     const tMin = Math.min(...conv.modes.map((m) => m.t));
     if (conv.modes.some((m) => Math.abs(thickness - m.t) <= Math.max(0.015, m.t * 0.06))) ev.push({ source: 'vector', note: `${thickness.toFixed(3)} m thick: one of the drawing's wall thicknesses`, weight: 1 });
@@ -99,8 +101,11 @@ export function fuseEvidence(x: FuseInput): FloorEvidence {
   const vis = visualEvidence(readings, walls, P, conv, labels, identity, axisOf);
   walls.push(...vis.added);
   const pairs: FloorEvidence['pairs'] = vis.pairs;
+  // AI observations of one candidate from the same model are correlated: counted once per channel, capped together
+  correlateAi(walls); correlateAi(seps);
+  const tolerance = tolerancePolicy(P.segs, conv.modes.map((m) => m.t));
   return { v: 1, floorKey: x.floorKey, file: x.file, conventions: conv, walls, seps, openings: vec.openings, sepOfOpening, external, labels,
-    labelTexts: lab.judged(P.texts), tags: rt, leaderMoved: [], areas, pairs, ...(x.visual ? { visual: x.visual } : {}), ...(x.crops?.length ? { crops: x.crops } : {}), ...(readings.length ? { visualEffect: { added: vis.added.filter((w) => w.status === 'candidate').map((w) => w.id), rejected: vis.added.filter((w) => w.status === 'rejected').map((w) => w.id), challenged: vis.challenged, supported: vis.supported } } : {}), ...(x.schedule?.length ? { schedule: x.schedule } : {}) };
+    labelTexts: lab.judged(P.texts), tags: rt, leaderMoved: [], areas, pairs, tolerance, ...(x.visual ? { visual: x.visual } : {}), ...(x.crops?.length ? { crops: x.crops } : {}), ...(readings.length ? { visualEffect: { added: vis.added.filter((w) => w.status === 'candidate').map((w) => w.id), rejected: vis.added.filter((w) => w.status === 'rejected').map((w) => w.id), challenged: vis.challenged, supported: vis.supported } } : {}), ...(x.schedule?.length ? { schedule: x.schedule } : {}) };
 }
 
 // the centre line of a wall-like ring: its longest edge moved onto the ring's middle

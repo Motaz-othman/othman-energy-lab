@@ -15,6 +15,7 @@ import { metrics, simulate, withCandidate, type Assessment, type Metrics } from 
 import type { Candidate, EditBody } from '../geometry/candidates';
 import { liveRooms } from '../geometry/candidates';
 import { applyEdits, roomKey } from '../../arch/edit';
+import { tolerancePolicy, type TolerancePolicy } from '../../interpret/tolerance';
 import { solveFloor, withOverrides } from '../../interpret/resolve';
 import { evScore, LOCK } from '../../interpret/boundaries';
 import { axisOf } from '../../interpret/fuse';
@@ -128,14 +129,23 @@ function meterOf(st: InvState): Meter {
   }, { lines: linesOf });
   meters.set(st, meter); return meter;
 }
+// the drawing's tolerance policy (interpret/tolerance.ts): from the evidence model, or measured for a v1 floor
+const tolerances = new WeakMap<InvState, Map<string, TolerancePolicy>>();
+function tolOf(st: InvState, fk: string): TolerancePolicy {
+  const m = tolerances.get(st) || tolerances.set(st, new Map()).get(st)!; const hit = m.get(fk); if (hit) return hit;
+  const a = st.c.arch?.find((x) => x.floorKey === fk);
+  const p = a?.evidence?.tolerance || tolerancePolicy(st.c.drawing.filter((d) => d.floorKey === fk).flatMap((d) => d.segs), (a?.thicknesses || []).map((x) => x.t));
+  m.set(fk, p); return p;
+}
 // a drawn wall that the line continues: a wall line running along it (parallel within 10°, within its tolerance) with an
-// end on the line or within 5 cm of its ends - a nib or stub projecting into the room (the room's outline wraps around
-// it, so the line starts at its tip). A collinear wall beyond the room ends at least a wall thickness from the room's
-// face and does not count. As the solver's own virtual cuts, the division continues the drawn wall.
-function continues(m: Meter, fk: string, a: P2, b: P2): boolean {
-  const L = G.dist(a, b); if (L < 0.3) return false; const u = G.unit(G.sub(b, a));
-  return m.lines(fk).some((s) => s.wall && G.dist(s.a, s.b) >= 0.05 && Math.abs(G.cross(u, G.unit(G.sub(s.b, s.a)))) <= Math.sin(Math.PI / 18)
-    && [s.a, s.b].some((p) => { const t = G.dot(G.sub(p, a), u); return t >= -0.05 && t <= L + 0.05 && Math.abs(G.cross(u, G.sub(p, a))) <= s.tol; }));
+// end on the line or within the drawing's nib tolerance of its ends (half its thinnest wall, at least its join tolerance)
+// - a nib or stub projecting into the room (the room's outline wraps around it, so the line starts at its tip). A
+// collinear wall beyond the room ends at least the host wall's thickness from the room's face and does not count. As the
+// solver's own virtual cuts, the division continues the drawn wall.
+function continues(m: Meter, pol: TolerancePolicy, fk: string, a: P2, b: P2): boolean {
+  const L = G.dist(a, b); if (L < 3 * pol.tMin) return false; const u = G.unit(G.sub(b, a)), e = pol.nibEnd;
+  return m.lines(fk).some((s) => s.wall && G.dist(s.a, s.b) >= e && Math.abs(G.cross(u, G.unit(G.sub(s.b, s.a)))) <= Math.sin(Math.PI / 18)
+    && [s.a, s.b].some((p) => { const t = G.dot(G.sub(p, a), u); return t >= -e && t <= L + e && Math.abs(G.cross(u, G.sub(p, a))) <= s.tol; }));
 }
 const isVirtualSplit = (e: EditBody) => e.op === 'split' && !!(e as { virtual?: boolean }).virtual;
 const share = (x: { n: number; on: number }) => (x.n ? r2(x.on / x.n) : 1);
@@ -186,7 +196,7 @@ function validateChanges(st: InvState, floor: string | undefined, edits: EditBod
       const separates = !!(A && B && A.merged < B.merged);
       if (A && B && (A.agree > B.agree || A.disagree < B.disagree)) support.push('stated areas agree better');
       if (sh >= 0.2) support.push(`drawn along ${Math.round(sh * 100)} %`);
-      if (continues(m, o.floorKey, o.add.a, o.add.b)) support.push('continues a drawn wall that stops short on it');
+      if (continues(m, tolOf(st, o.floorKey), o.floorKey, o.add.a, o.add.b)) support.push('continues a drawn wall that stops short on it');
       if (A && B && a) { const was = B.identities.filter((x) => x.ids.length > 1), now = new Map<string, number>(); A.identities.forEach((x, i) => x.ids.forEach((id) => now.set(id, i)));
         const split: [string, string][] = []; for (const g of was) for (const p of g.ids) for (const q of g.ids) if (p < q && now.has(p) && now.has(q) && now.get(p) !== now.get(q)) split.push([p, q]);
         if (a.evidence.pairs.some((pr) => pr.separate && split.some(([p, q]) => (shortIdOf(pr.a) === p && shortIdOf(pr.b) === q) || (shortIdOf(pr.a) === q && shortIdOf(pr.b) === p)))) support.push('the AI sheet reading separates these rooms'); }
@@ -205,7 +215,7 @@ function validateChanges(st: InvState, floor: string | undefined, edits: EditBod
     const separates = A && B ? A.merged < B.merged : pieces.length === 2 && pieces.every((q) => (q.labels || []).length > 0);
     if (A && B && (A.agree > B.agree || A.disagree < B.disagree)) support.push('stated areas agree better');
     if (sh >= 0.2) support.push(`drawn along ${Math.round(sh * 100)} %`);
-    if (cut.some((q) => continues(m, q.fk, q.a, q.b))) support.push('continues a drawn wall that stops short on it');
+    if (cut.some((q) => continues(m, tolOf(st, q.fk), q.fk, q.a, q.b))) support.push('continues a drawn wall that stops short on it');
     if (a && pieces.length === 2) { const ids = pieces.map((q) => new Set((q.labels || []).map((l: any) => shortIdOf(String(l.text || '')))));
       if (a.evidence.pairs.some((pr) => pr.separate && ((ids[0].has(shortIdOf(pr.a)) && ids[1].has(shortIdOf(pr.b))) || (ids[0].has(shortIdOf(pr.b)) && ids[1].has(shortIdOf(pr.a)))))) support.push('the AI sheet reading separates these rooms'); }
     out.push({ change: `virtual split of ${[r.number, r.name].filter(Boolean).join(' ') || 'room'}`, kind: 'virtual-boundary', requirement: VREQ, measured: `${separates ? 'separates identities' : 'separates no identities'}, ${L.toFixed(1)} m, support: ${support.join('; ') || 'none'}`, pass: separates && L <= 12 && support.length > 0 }); }

@@ -14,6 +14,8 @@ import { applyScheduleEvidence } from './interpret/resolve';
 import { renderSheet } from './interpret/raw';
 import { linkDocuments } from './interpret/crossdoc';
 import type { ScheduleEntry } from './interpret/types';
+import { reconcile } from './interpret/reconcile';
+import { stampAi } from './interpret/trace';
 
 let ifcApi: any = null, W: any = null;
 async function ifcLib() {
@@ -44,6 +46,70 @@ const current = (c: Coordinated, ans: unknown, settings: unknown, name?: string)
 };
 const sizeOf = (f: { buf?: ArrayBuffer; file?: Blob }) => (f.buf ? f.buf.byteLength : f.file?.size || 0);
 
+// one read of the drawings (also called again by the reconciliation, with some AI statements withdrawn)
+async function importAll(id: number, data: any): Promise<Coordinated & { conditions?: Record<string, string>; errors?: string[] }> {
+  const files: { name: string; buf?: ArrayBuffer; file?: Blob }[] = data.files;
+  checkBatch(files.map(f=>({name:f.name,size:sizeOf(f)})));
+  const parts: RawImport[] = [];
+  const conditions: Record<string, string> = {};
+  const errors: string[] = [];
+  const stats: { file: string; bytes: number; readMs: number; parseMs: number; ok: boolean }[] = [];
+  const skipped: string[] = [];
+  for (let k = 0; k < files.length; k++) {
+    const src = files[k];
+    await new Promise(r=>setTimeout(r,10));
+    while(paused.has(id)) await new Promise(r=>setTimeout(r,100));
+    if (cancelled.has(id)) { skipped.push(src.name); continue; }
+    (self as any).postMessage({ id, progress: { index: k, total: files.length, file: src.name, bytes: sizeOf(src) } });
+    const ext = src.name.toLowerCase().split('.').pop();
+    const t0 = performance.now(); let t1 = t0, ok = false;
+    try {
+      if(ext==='dwg' && sizeOf(src)>DWG_LIMIT_BYTES) throw Error(src.name+' exceeds the DWG limit of '+DWG_LIMIT_BYTES/1e6+' MB. Save as DXF.');
+      checkMemory(src.name,sizeOf(src),(performance as any).memory);
+      const f = { name: src.name, buf: src.buf || (await src.file!.arrayBuffer()) };
+      t1 = performance.now();
+      if (ext === 'dxf') { parts.push(readDxf(new Uint8Array(f.buf), f.name, f.name, { wallPref: data.pref, arcTol: DEFAULT_SETTINGS.arcTol, bytes: f.buf.byteLength, scale: data.scales?.[f.name], engine: data.engine === 'v2' ? 'v2' : 'v1', ai: data.ai?.[f.name], prep: !!data.prep })); }
+      else if (ext === 'dwg') {
+        const v = dwgVersion(f.buf);
+        if (!v?.accepted) throw new Error(dwgRejection(f.name, v));
+        if (f.buf.byteLength > DWG_LIMIT_BYTES) throw new Error(`${f.name}: the DWG is ${(f.buf.byteLength / 1e6).toFixed(0)} MB; DWG files are converted in the browser up to ${DWG_LIMIT_BYTES / 1e6} MB (conversion needs about 85 times the file size in memory). Save the plan as DXF from your CAD program; DXF is read up to ${FILE_LIMIT_BYTES / 1e6} MB.`);
+        const d = await dwgToDxf(f.buf, f.name);
+        const r = readDxf(d.bytes, f.name, f.name, { wallPref: data.pref, arcTol: DEFAULT_SETTINGS.arcTol, bytes: f.buf.byteLength, scale: data.scales?.[f.name], engine: data.engine === 'v2' ? 'v2' : 'v1', ai: data.ai?.[f.name], prep: !!data.prep });
+        r.findings.push({ severity: 'info', code: 'dwg-converted', message: `${f.name}: DWG (${v.label}) converted to DXF in the browser with LibreDWG${d.skipped ? '; some objects it does not support were skipped' : ''}. Check the extracted drawing against the original.`, source: { file: f.name, entity: 'DWG' } } as any);
+        parts.push(r);
+      }
+      else if (ext === 'xml' || ext === 'gbxml') { const r = readGbxml(new TextDecoder('utf-8').decode(f.buf), f.name, f.buf.byteLength); Object.assign(conditions, r.conditions); parts.push(r); }
+      else if (ext === 'pdf') {
+        const {readPdf}=await import('./pdf');
+        const result=await readPdf(f.buf,f.name,sheet=>new Promise(resolve=>{
+          calibration.set(id,resolve); self.postMessage({id,progress:{sheet}});
+        }),()=>cancelled.has(id),data.pref);
+        parts.push(...result.parts); errors.push(...result.errors);
+        if (!result.parts.length) continue;
+      }
+      else if (ext === 'ifc') { await ifcLib(); parts.push(readIfc(W, ifcApi, new Uint8Array(f.buf), f.name)); }
+      else { errors.push(`${f.name}: not read. Supported: vector PDF, DXF, DWG (AutoCAD 2018 format), IFC, gbXML (.xml).`); continue; }
+      ok = true;
+    } catch (e: any) { errors.push(e instanceof RangeError || /out of memory|allocation failed|Array buffer allocation/i.test(e?.message || '') ? `${src.name}: the browser ran out of memory reading this file. Close other tabs and try again, or split the drawing (one floor per file).` : e?.message || String(e)); }
+    finally { stats.push({ file: src.name, bytes: sizeOf(src), readMs: Math.round(t1 - t0), parseMs: Math.round(performance.now() - t1), ok }); src.buf = undefined; }
+  }
+  if (skipped.length) errors.push(`Stopped before ${skipped.join(', ')}: not read. Add them again to continue; the drawings already read are kept.`);
+  cancelled.delete(id); paused.delete(id);
+  let c: Coordinated & { conditions?: Record<string, string>; errors?: string[] } = coordinate(parts);
+  // schedule evidence (tables in the drawings, and the AI's reading of tables) for the v2 floors whose rooms they name
+  const sched = [...(c.schedule || []), ...((data.aiSchedule || []) as ScheduleEntry[])];
+  if (sched.length) { const r = applyScheduleEvidence(c, sched); if (r.floors) { c = Object.assign(r.c, { conditions: c.conditions, errors: c.errors }); c.notes.push(`Room schedule: stated areas of ${r.matched} rooms used as evidence on ${r.floors} floor${r.floors > 1 ? 's' : ''}.`); } }
+  // schedules, sections and elevations linked to the plans, spaces and openings (conflicts and unresolved entries kept)
+  { const r = linkDocuments(c, { aiRooms: data.aiSchedule, aiOpenings: data.aiOpenings, aiLevels: data.aiLevels }); if (r.links.length) c = Object.assign(r.c, { conditions: c.conditions, errors: c.errors }); }
+  // sheets rendered for the AI's visual reading, only when the engineer allowed it (images stay on the device otherwise)
+  if (c.prep?.length && data.images) for (const p of c.prep as any[]) {
+    const d = c.drawing.find((x) => x.floorKey === p.floorKey), arch = c.arch?.find((a) => a.floorKey === p.floorKey), roles = new Map((arch?.layers || []).map((l) => [l.name, l.role] as const));
+    if (d) { try { const img = await renderSheet(d, (l) => roles.get(l) || 'other', p.labels); if (img) p.image = img; } catch { /* no image: the visual reading is skipped */ } }
+  }
+  c.conditions = conditions; c.errors = errors; (c as any).stats = stats; (c as any).skipped = skipped;
+  return c;
+}
+
 self.onmessage = async (ev: MessageEvent) => {
   const { id, type } = ev.data;
   if (type === 'scale') { calibration.get(id)?.(ev.data.value); calibration.delete(id); return; }
@@ -52,66 +118,15 @@ self.onmessage = async (ev: MessageEvent) => {
   if (type === 'cancel') { cancelled.add(ev.data.target); paused.delete(ev.data.target); calibration.get(ev.data.target)?.(null); calibration.delete(ev.data.target); return; }
   try {
     if (type === 'import') {
-      const files: { name: string; buf?: ArrayBuffer; file?: Blob }[] = ev.data.files;
-      checkBatch(files.map(f=>({name:f.name,size:sizeOf(f)})));
-      const parts: RawImport[] = [];
-      const conditions: Record<string, string> = {};
-      const errors: string[] = [];
-      const stats: { file: string; bytes: number; readMs: number; parseMs: number; ok: boolean }[] = [];
-      const skipped: string[] = [];
-      for (let k = 0; k < files.length; k++) {
-        const src = files[k];
-        await new Promise(r=>setTimeout(r,10));
-        while(paused.has(id)) await new Promise(r=>setTimeout(r,100));
-        if (cancelled.has(id)) { skipped.push(src.name); continue; }
-        (self as any).postMessage({ id, progress: { index: k, total: files.length, file: src.name, bytes: sizeOf(src) } });
-        const ext = src.name.toLowerCase().split('.').pop();
-        const t0 = performance.now(); let t1 = t0, ok = false;
-        try {
-          if(ext==='dwg' && sizeOf(src)>DWG_LIMIT_BYTES) throw Error(src.name+' exceeds the DWG limit of '+DWG_LIMIT_BYTES/1e6+' MB. Save as DXF.');
-          checkMemory(src.name,sizeOf(src),(performance as any).memory);
-          const f = { name: src.name, buf: src.buf || (await src.file!.arrayBuffer()) };
-          t1 = performance.now();
-          if (ext === 'dxf') { parts.push(readDxf(new Uint8Array(f.buf), f.name, f.name, { wallPref: ev.data.pref, arcTol: DEFAULT_SETTINGS.arcTol, bytes: f.buf.byteLength, scale: ev.data.scales?.[f.name], engine: ev.data.engine === 'v2' ? 'v2' : 'v1', ai: ev.data.ai?.[f.name], prep: !!ev.data.prep })); }
-          else if (ext === 'dwg') {
-            const v = dwgVersion(f.buf);
-            if (!v?.accepted) throw new Error(dwgRejection(f.name, v));
-            if (f.buf.byteLength > DWG_LIMIT_BYTES) throw new Error(`${f.name}: the DWG is ${(f.buf.byteLength / 1e6).toFixed(0)} MB; DWG files are converted in the browser up to ${DWG_LIMIT_BYTES / 1e6} MB (conversion needs about 85 times the file size in memory). Save the plan as DXF from your CAD program; DXF is read up to ${FILE_LIMIT_BYTES / 1e6} MB.`);
-            const d = await dwgToDxf(f.buf, f.name);
-            const r = readDxf(d.bytes, f.name, f.name, { wallPref: ev.data.pref, arcTol: DEFAULT_SETTINGS.arcTol, bytes: f.buf.byteLength, scale: ev.data.scales?.[f.name], engine: ev.data.engine === 'v2' ? 'v2' : 'v1', ai: ev.data.ai?.[f.name], prep: !!ev.data.prep });
-            r.findings.push({ severity: 'info', code: 'dwg-converted', message: `${f.name}: DWG (${v.label}) converted to DXF in the browser with LibreDWG${d.skipped ? '; some objects it does not support were skipped' : ''}. Check the extracted drawing against the original.`, source: { file: f.name, entity: 'DWG' } } as any);
-            parts.push(r);
-          }
-          else if (ext === 'xml' || ext === 'gbxml') { const r = readGbxml(new TextDecoder('utf-8').decode(f.buf), f.name, f.buf.byteLength); Object.assign(conditions, r.conditions); parts.push(r); }
-          else if (ext === 'pdf') {
-            const {readPdf}=await import('./pdf');
-            const result=await readPdf(f.buf,f.name,sheet=>new Promise(resolve=>{
-              calibration.set(id,resolve); self.postMessage({id,progress:{sheet}});
-            }),()=>cancelled.has(id),ev.data.pref);
-            parts.push(...result.parts); errors.push(...result.errors);
-            if (!result.parts.length) continue;
-          }
-          else if (ext === 'ifc') { await ifcLib(); parts.push(readIfc(W, ifcApi, new Uint8Array(f.buf), f.name)); }
-          else { errors.push(`${f.name}: not read. Supported: vector PDF, DXF, DWG (AutoCAD 2018 format), IFC, gbXML (.xml).`); continue; }
-          ok = true;
-        } catch (e: any) { errors.push(e instanceof RangeError || /out of memory|allocation failed|Array buffer allocation/i.test(e?.message || '') ? `${src.name}: the browser ran out of memory reading this file. Close other tabs and try again, or split the drawing (one floor per file).` : e?.message || String(e)); }
-        finally { stats.push({ file: src.name, bytes: sizeOf(src), readMs: Math.round(t1 - t0), parseMs: Math.round(performance.now() - t1), ok }); src.buf = undefined; }
-      }
-      if (skipped.length) errors.push(`Stopped before ${skipped.join(', ')}: not read. Add them again to continue; the drawings already read are kept.`);
-      cancelled.delete(id); paused.delete(id);
-      let c: Coordinated & { conditions?: Record<string, string>; errors?: string[] } = coordinate(parts);
-      // schedule evidence (tables in the drawings, and the AI's reading of tables) for the v2 floors whose rooms they name
-      const sched = [...(c.schedule || []), ...((ev.data.aiSchedule || []) as ScheduleEntry[])];
-      if (sched.length) { const r = applyScheduleEvidence(c, sched); if (r.floors) { c = Object.assign(r.c, { conditions: c.conditions, errors: c.errors }); c.notes.push(`Room schedule: stated areas of ${r.matched} rooms used as evidence on ${r.floors} floor${r.floors > 1 ? 's' : ''}.`); } }
-      // schedules, sections and elevations linked to the plans, spaces and openings (conflicts and unresolved entries kept)
-      { const r = linkDocuments(c, { aiRooms: ev.data.aiSchedule, aiOpenings: ev.data.aiOpenings, aiLevels: ev.data.aiLevels }); if (r.links.length) c = Object.assign(r.c, { conditions: c.conditions, errors: c.errors }); }
-      // sheets rendered for the AI's visual reading, only when the engineer allowed it (images stay on the device otherwise)
-      if (c.prep?.length && ev.data.images) for (const p of c.prep as any[]) {
-        const d = c.drawing.find((x) => x.floorKey === p.floorKey), arch = c.arch?.find((a) => a.floorKey === p.floorKey), roles = new Map((arch?.layers || []).map((l) => [l.name, l.role] as const));
-        if (d) { try { const img = await renderSheet(d, (l) => roles.get(l) || 'other', p.labels); if (img) p.image = img; } catch { /* no image: the visual reading is skipped */ } }
-      }
-      c.conditions = conditions; c.errors = errors; (c as any).stats = stats; (c as any).skipped = skipped;
+      const c = await importAll(id, ev.data);
       (self as any).postMessage({ id, ok: true, coordinated: c });
+    } else if (type === 'interpret') {
+      // the AI-assisted reading, reconciled with the drawing-only baseline the app kept (interpret/reconcile.ts)
+      const files = ev.data.files, ai = Object.fromEntries(Object.entries(ev.data.ai || {}).map(([k, v]) => [k, stampAi(v as any)!]));
+      const run = (a: any, sch: any) => importAll(id, { ...ev.data, files: files.map((x: any) => ({ ...x })), ai: a, aiSchedule: sch });
+      const assisted = await run(ai, ev.data.aiSchedule || []);
+      const { c, report } = await reconcile({ baseline: ev.data.baseline, assisted, ai, schedule: ev.data.aiSchedule || [], rebuild: run, decisions: ev.data.decisions });
+      (self as any).postMessage({ id, ok: true, coordinated: Object.assign(c, { conditions: assisted.conditions, errors: assisted.errors }), assisted, report });
     } else if (type === 'render') {
       // a targeted close-up of one plan region for the AI's visual reading (only regions the app selected)
       const roles = new Map<string, string>(ev.data.roles || []);
