@@ -49,13 +49,16 @@ const p = buildProject(c, ans, settings, name);
 const buildMs = Date.now() - t0;
 // warnings the engineer sees: model findings (not info, not resolved); Model Check and thermal invariants where present
 const flagged: Record<string, string[]> = {}; const fl = (id: string, why: string) => { (flagged[id] ||= []).includes(why) || flagged[id].push(why); };
+// info-level items per space (counts by code): diagnostic features, not warnings the engineer sees
+const infoN: Record<string, Record<string, number>> = {}; const fi = (id: string, why: string) => { const m = (infoN[id] ||= {}); m[why] = (m[why] || 0) + 1; };
+for (const x of p.findings as any[]) if (x.severity === 'info') for (const id of x.spaceIds || []) fi(id, 'finding:' + x.code);
 const warn = p.findings.filter((x: any) => x.severity !== 'info' && !x.resolved);
 for (const x of warn as any[]) for (const id of x.spaceIds || []) fl(id, 'finding:' + x.code);
 for (const s of p.building.spaces as any[]) for (const id of s.findings || []) { const x = warn.find((q: any) => q.id === id); if (x) fl(s.id, 'finding:' + (x as any).code); }
 let checks: any[] | null = null, thermal: any[] | null = null;
 const chk = await opt2('../../src/lib/bm/ai/verify/checks'), th = await opt2('../../src/lib/bm/thermal/verify');
-if (chk?.geometryChecks) { checks = chk.geometryChecks(p).findings; for (const x of checks!) if (x.severity !== 'info') for (const id of x.spaceIds || []) fl(id, 'check:' + (x.code || x.kind || 'geometry')); }
-if (th?.thermalFindings) { try { thermal = th.thermalFindings(p); for (const x of thermal!) if (x.severity !== 'info') for (const id of x.spaceIds || []) fl(id, 'thermal:' + (x.code || 'invariant')); } catch { thermal = null; } }
+if (chk?.geometryChecks) { checks = chk.geometryChecks(p).findings; for (const x of checks!) for (const id of x.spaceIds || []) (x.severity !== 'info' ? fl : fi)(id, 'check:' + (x.code || x.kind || 'geometry')); }
+if (th?.thermalFindings) { try { thermal = th.thermalFindings(p); for (const x of thermal!) for (const id of x.spaceIds || []) (x.severity !== 'info' ? fl : fi)(id, 'thermal:' + (x.code || 'invariant')); } catch { thermal = null; } }
 // floor shifts applied by the automatic core alignment: rings are moved back so they compare with the drawing's labels
 const shift: Record<string, [number, number]> = {};
 for (const a of c.alignments || []) for (const k of a.floorKeys) if (ans.alignment?.[k] !== 'as-drawn') shift[k] = [a.dx, a.dy];
@@ -68,7 +71,7 @@ const spaces = p.building.spaces.map((s: any) => {
   const surf = s.surfaces.map((f: any) => ({ k: f.kind, pid: f.physicalId ?? null, b: f.boundary, adj: f.adjacentSpaceId || null, az: f.azimuth == null ? null : Math.round(f.azimuth), g: r3(f.grossArea), n: r3(f.netArea), len: f.edge ? r3(f.edge.t1 - f.edge.t0) : null, z0: f.edge?.z0 ?? null,
     op: (f.openings || []).map((o: any) => ({ t: o.type, w: r3(o.width), h: r3(o.height), a: r3(o.area) })) }));
   return { id: s.id, floorId: s.floorId, number: s.number || '', name: s.name || '', rawName: s.rawName || '', category: s.category, conditioning: s.conditioning, st: s.st || null, review: s.review || null,
-    ai: ans.ai?.[s.id] || null, rings, floorArea: r3(s.floorArea), perimeter: r3(s.perimeter), z0: s.z0, clearHeight: s.clearHeight, airVolume: r3(s.airVolume), shellVolume: r3(s.shellVolume), surfaces: surf, flagged: flagged[s.id] || [] };
+    ai: ans.ai?.[s.id] || null, rings, floorArea: r3(s.floorArea), perimeter: r3(s.perimeter), z0: s.z0, clearHeight: s.clearHeight, airVolume: r3(s.airVolume), shellVolume: r3(s.shellVolume), surfaces: surf, flagged: flagged[s.id] || [], info: infoN[s.id] || {} };
 });
 const openings = (c.openings || []).map((o: any) => { const d = shift[o.floorKey] || [0, 0]; return { floorKey: o.floorKey, file: o.ref?.file, type: o.type, at: [r3(o.at[0] - d[0]), r3(o.at[1] - d[1])], width: r3(o.width || 0), height: o.height ?? null }; });
 const archOpenings = (c.arch || []).flatMap((a: any) => (a.openings || []).map((o: any) => { const d = shift[a.floorKey] || [0, 0]; const m = o.at || (o.a && o.b ? [(o.a[0] + o.b[0]) / 2, (o.a[1] + o.b[1]) / 2] : null); return m ? { floorKey: a.floorKey, type: o.type || o.kind, at: [r3(m[0] - d[0]), r3(m[1] - d[1])], width: r3(o.width || (o.a && o.b ? Math.hypot(o.b[0] - o.a[0], o.b[1] - o.a[1]) : 0)) } : null; }).filter(Boolean));

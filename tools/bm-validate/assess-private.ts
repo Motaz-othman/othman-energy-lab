@@ -44,6 +44,11 @@ if (mode === 'tags') {
         if (s.category && s.category !== 'other') inc('classified');
         if (s.st?.category === 'ai-inferred') inc('catAi');
         const fl = s.flagged.length > 0; if (ok) { inc('okN'); if (fl) inc('okFlagged'); } else { inc('wrong'); if (fl) inc('wrongFlagged'); else inc('silent'); }
+        // which warnings flag wrong and correct rooms (codes only)
+        for (const c of s.flagged) inc((ok ? 'flagOk.' : 'flagWrong.') + c);
+        // info-level reciprocity residues per room (checks + thermal), bucketed: their power to separate wrong rooms
+        { const n = Math.max(s.info?.['check:adjacency-reciprocity'] || 0, s.info?.['thermal:thermal-reciprocity'] || 0); inc((ok ? 'resOk.' : 'resWrong.') + (n >= 4 ? '4+' : String(n)));
+          if (!s.flagged.length && n >= 1) inc((ok ? 'silentRes1.ok' : 'silentRes1.wrong')); if (!s.flagged.length && n >= 2) inc((ok ? 'silentRes2.ok' : 'silentRes2.wrong')); }
         inc('absErr', Math.abs(s.floorArea - g.area)); inc('refArea', g.area);
       }
       T['modelSpaces'] = (T['modelSpaces'] || 0) + sp.length;

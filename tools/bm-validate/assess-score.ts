@@ -184,6 +184,7 @@ for (const cf of cfgs) {
     if (condOk.includes(S.conditioning)) inc('cond.right'); else { inc('cond.wrong'); F('conditioning', r, acc.includes(S.category) ? (S.st?.conditioning === 'ai-inferred' ? 'unsupported interpretation (AI conditioning)' : 'genuine engineering error (conditioning rule)') : 'propagated: category wrong', `${S.conditioning} (ref ${[...new Set(condOk)].join('|')})`); } });
   // ---- warnings: silent errors, unnecessary warnings
   ref.rooms.forEach((r: any, i: number) => { const s = hit[i]; if (!s) return; const bad = !one[i] || !within(s.floorArea, r.area, 0, 0.05), fl = s.flagged.length > 0;
+    { const n = Math.max(s.info?.['check:adjacency-reciprocity'] || 0, s.info?.['thermal:thermal-reciprocity'] || 0); inc((bad ? 'res.wrong.' : 'res.ok.') + (n >= 4 ? '4+' : String(n))); if (!fl && n >= 2) inc(bad ? 'res.silent2.wrong' : 'res.silent2.ok'); }
     if (bad) { inc('warn.wrong'); if (fl) inc('warn.wrongFlagged'); else { inc('warn.silent'); F('silent errors', r, one[i] ? areaCause(i, '') : causeOf(i, ''), !one[i] ? 'merged, no warning' : 'area off, no warning'); } }
     else { inc('warn.ok'); if (fl) { inc('warn.okFlagged'); F('unnecessary warnings', r, 'warning on a correct room', s.flagged.join(', ')); } } });
   const falseSp = sp.filter((s) => s.floorArea >= 1 && !ref.rooms.some((r: any) => r.file === s.floorId && inside(r.at, s.rings)));
