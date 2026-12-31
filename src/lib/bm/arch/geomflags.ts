@@ -12,7 +12,9 @@
 //             'incorrect-boundary' issue; the solver's own competing decisions next to it are its candidate corrections
 //  cutSwap    topology solver: an inferred (virtual) cut is exchanged for a cheaper one dividing the same region, so the
 //             division does not depend on the order of the separators (local search alone stops at the first cut found)
-export type GeomFlag = 'leafOwn' | 'flushEnd' | 'facade' | 'reveal' | 'altPair' | 'boundaryCheck' | 'cutSwap';
+//  furnWalls  no wall layer at all: a furniture-named layer with a strong wall pattern is read as walls in a bounded
+//             second reading, kept only if it encloses the room labels in rooms of their own
+export type GeomFlag = 'leafOwn' | 'flushEnd' | 'facade' | 'reveal' | 'altPair' | 'boundaryCheck' | 'cutSwap' | 'furnWalls';
 export function geomOn(f: GeomFlag): boolean {
   const off = (globalThis as { __BM_GEOM_OFF__?: string }).__BM_GEOM_OFF__ ?? (typeof process !== 'undefined' ? process.env?.BM_GEOM_OFF : undefined);
   if (!off) return true;

@@ -24,13 +24,14 @@ import { type Prims, type PText, bbox, segDist, sizeArea, layerRoleByName } from
 import { readLabels, type LabelReader } from './labelread';
 import { interpretVector, type VectorResult } from './vector';
 import { nameRoom, roomFindings } from './naming';
-import { identifyConventions } from '../interpret/conventions';
+import { identifyConventions, layerPairShare } from '../interpret/conventions';
 import { lineCandidates } from '../interpret/candidates';
 import { fuseEvidence } from '../interpret/fuse';
 import { boundaryProblem } from '../interpret/boundaries';
 import { assembleRooms, solutionHoles } from '../interpret/rooms';
 import type { Conventions, FloorAi, Override, ScheduleEntry } from '../interpret/types';
 import { isRoomNo } from '../classify';
+import { geomOn } from './geomflags';
 import { interpretPrep, type InterpretPrep } from '../interpret/raw';
 
 export type { PSeg, PPoly, PArc, PText, PIns, Prims } from './prims';
@@ -41,19 +42,40 @@ export { nameRoom, roomFindings } from './naming';
 // fixed costs (it must give v1's rooms: a regression guard for the solver)
 // ai: the AI's reading of the conventions and of the rendered sheet (v2); schedule: room areas stated in schedules
 // (v2); overrides: decisions about candidates by the engineer or an approved AI investigation (v2)
-export interface DetectOpts { pref: [number, number]; arcTol: number; units: string; engine?: 'v1' | 'v2' | 'v2-parity'; debug?: (what: string, data: unknown) => void; ai?: FloorAi; schedule?: ScheduleEntry[]; overrides?: Override[]; prep?: boolean }
+export interface DetectOpts { pref: [number, number]; arcTol: number; units: string; engine?: 'v1' | 'v2' | 'v2-parity'; debug?: (what: string, data: unknown) => void; ai?: FloorAi; schedule?: ScheduleEntry[]; overrides?: Override[]; prep?: boolean; tryWalls?: string[] }
 export interface DetectResult { rooms: RawRoom[]; openings: RawOpening[]; arch: ArchFloor; findings: RawImport['findings']; maxWall: number; prep?: InterpretPrep }
 
 export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectOpts): DetectResult {
   const findings: RawImport['findings'] = [];
   const src = (entity: string, note?: string) => ({ file, entity, note });
   // C conventions (with the AI's reading when given)
-  const conv = identifyConventions(P, o.pref, o.engine === 'v2' ? o.ai?.conventions : undefined);
+  const conv = identifyConventions(P, o.pref, o.engine === 'v2' ? o.ai?.conventions : undefined, o.tryWalls);
   if (conv.ai?.applied.length) findings.push({ severity: 'info', code: 'ai-conventions', message: `Drafting conventions read with AI (checked against the geometry): ${conv.ai.applied.slice(0, 6).join('; ')}${conv.ai.applied.length > 6 ? '; …' : ''}.`, source: src('-'), resolved: 'auto' });
   if (conv.ai?.rejected.length) findings.push({ severity: 'info', code: 'ai-conventions-refused', message: `AI statements about the conventions not taken (the geometry disagrees): ${conv.ai.rejected.slice(0, 4).join('; ')}${conv.ai.rejected.length > 4 ? '; …' : ''}.`, source: src('-'), resolved: 'auto' });
   const layers = conv.layers;
+  o.debug?.('conventions', conv);
   const wallLayers = layers.filter((l) => l.role === 'wall');
   if (!wallLayers.length) {
+    // bounded second reading (v2): walls drawn on a layer named for furniture or fixtures. The layer with the strongest
+    // wall pattern (then the longest closed-outline layer) is read as walls, at most two layers, one reading each; a reading is kept only when it encloses the drawing's room labels in rooms of
+    // their own (furniture outlines do not), otherwise the first result stands with a diagnostic naming what was tried
+    if (o.engine === 'v2' && !o.tryWalls && geomOn('furnWalls')) {
+      const outl = (n: string) => P.polys.filter((p) => p.layer === n && p.closed && p.pts.length >= 3).length;
+      const cand = layers.filter((l) => l.role === 'furniture' && l.length >= 20 && P.segs.filter((s) => s.layer === l.name).length <= 20000)
+        .map((l) => ({ l, share: layerPairShare(P, l.name, l.length, o.pref), outlines: outl(l.name) })).filter((x) => x.share >= 0.6 || x.outlines > 0)
+        .sort((x, y) => (y.share >= 0.6 ? 1 : 0) - (x.share >= 0.6 ? 1 : 0) || y.share * y.l.length - x.share * x.l.length || y.l.length - x.l.length || x.l.name.localeCompare(y.l.name)).slice(0, 2);
+      const tags = cand.length ? readLabels(P, conv).roomTags().length : 0, tried: string[] = [];
+      for (const c of cand) {
+        const alt = detectRooms(P, file, floorKey, { ...o, tryWalls: [c.l.name] });
+        const named = alt.rooms.filter((r) => (r.labels || []).some((x) => x.kind !== 'size')).length;
+        if (named >= 2 && named >= 0.5 * tags) {
+          alt.findings.unshift({ severity: 'warning', code: 'walls-misnamed-layer', message: `${file}: no wall layer was found; layer ${c.l.name} (named as furniture) was read as walls in a second reading (${c.share >= 0.6 ? Math.round(c.share * 100) + ' % of its lines are parallel wall pairs' : 'drawn as closed outlines'}) and it encloses ${named} labelled rooms. Check the walls; genuine furniture on that layer would be read as walls too.`, source: src('-') });
+          return alt;
+        }
+        tried.push(`${c.l.name} (${named} of ${tags} room labels enclosed)`);
+      }
+      if (tried.length) findings.push({ severity: 'info', code: 'walls-retry-refused', message: `${file}: layers named as furniture were tried as walls and not used: ${tried.join('; ')}.`, source: src('-') });
+    }
     findings.push({ severity: 'error', code: 'no-walls', message: `${file}: no wall layer found (by name, by parallel wall lines${conv.ai ? ' or by the AI reading' : ''}). Rooms cannot be detected.`, source: src('-') });
     const none: DetectResult = { rooms: [], openings: [], findings, maxWall: 0, arch: { floorKey, file, units: o.units, layers, thicknesses: [], bodies: [], openings: [], rooms: [], outside: [] } };
     // the AI may still read the conventions (its reading can identify the wall layer when names and geometry do not)

@@ -48,7 +48,8 @@ export function windowSymbolShare(P: Prims, name: string, length: number, otherW
   return length ? hit / length : 0;
 }
 
-export function identifyConventions(P: Prims, pref: [number, number], ai?: AiConventions): Conventions {
+// tryWalls: layers to read as walls in a bounded second reading (detect.ts, when the first found no wall layer at all)
+export function identifyConventions(P: Prims, pref: [number, number], ai?: AiConventions, tryWalls?: string[]): Conventions {
   const layerLen = new Map<string, number>();
   P.segs.forEach((s) => layerLen.set(s.layer, (layerLen.get(s.layer) || 0) + G.dist(s.a, s.b)));
   const names = [...new Set([...P.segs.map((s) => s.layer), ...P.texts.map((t) => t.layer), ...P.arcs.map((a) => a.layer), ...P.inserts.map((i) => i.layer)])];
@@ -99,6 +100,7 @@ export function identifyConventions(P: Prims, pref: [number, number], ai?: AiCon
     const best = cand.filter((l) => l.pairShare >= 0.7).sort((a, b) => b.pairShare * b.length - a.pairShare * a.length)[0];
     if (best) { best.role = 'wall'; best.basis = 'geometry'; }
   }
+  if (tryWalls?.length && !layers.some((l) => l.role === 'wall')) for (const n of tryWalls) { const L = byName.get(n); if (L) { L.pairShare = pairShareOf(L); L.role = 'wall'; L.basis = 'geometry'; } }
   // a wall layer (by its geometry or the AI's statement, not its name) drawn as window symbols between the jambs of
   // another wall layer is the glazing layer
   { const wallL = layers.filter((l) => l.role === 'wall');

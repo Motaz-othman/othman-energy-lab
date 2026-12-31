@@ -1,6 +1,6 @@
 // Engineering reconciliation of the AI-assisted interpretation (interpret/reconcile.ts), with the decision trace,
 // correlated AI evidence and the drawing tolerance policy it relies on. Targeted functional tests only.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import fs from 'node:fs';
 import { readDxf } from '../../src/lib/bm/dxf';
 import { coordinate, type Coordinated } from '../../src/lib/bm/coordinate';
@@ -283,6 +283,10 @@ describe('decision traceability stays on the device', () => {
 
 // ---------- a mislayered drawing: walls on a layer named as annotation (generated from the CC BY TP-01) ----------
 describe('mislayered walls: a layer statement the drawing supports', () => {
+  // the AI path for a drawing the deterministic reader cannot read: the deterministic second reading of furniture-named
+  // layers (furnWalls, 2027-01-01) reads this one by itself, so it is switched off here to keep testing reconciliation
+  beforeAll(() => { (globalThis as any).__BM_GEOM_OFF__ = 'furnWalls'; });
+  afterAll(() => { delete (globalThis as any).__BM_GEOM_OFF__; });
   const txt = new TextDecoder().decode(clean).split(/\r?\n/);
   for (let i = 0; i + 1 < txt.length; i++) if (txt[i].trim() === '8' && txt[i + 1].trim() === 'A-WALL') txt[i + 1] = 'A-FURN-CASE';   // a furniture name: never promoted to walls by geometry (an annotation name now is)
   const n = 'TP01-wallnote.dxf', bytes = new TextEncoder().encode(txt.join('\n'));
