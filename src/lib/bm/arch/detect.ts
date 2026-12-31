@@ -20,7 +20,7 @@ import { followLeaders, movedPositions, settleMoves } from './leaders';
 import { partitionByCuts } from './partition';
 import { solveRooms, type Separator, type Label as TLabel } from '../topo/solve';
 import { draftingProfile } from '../topo/profile';
-import { type Prims, type PText, bbox, segDist, sizeArea } from './prims';
+import { type Prims, type PText, bbox, segDist, sizeArea, layerRoleByName } from './prims';
 import { readLabels, type LabelReader } from './labelread';
 import { interpretVector, type VectorResult } from './vector';
 import { nameRoom, roomFindings } from './naming';
@@ -61,7 +61,10 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
     return none;
   }
   const byGeo = wallLayers.filter((l) => l.basis === 'geometry' || l.basis === 'ai');
-  if (byGeo.length) findings.push({ severity: 'warning', code: 'walls-by-geometry', message: `Walls were taken from layer ${byGeo.map((l) => l.name).join(', ')} by their parallel-line pattern${byGeo.some((l) => l.basis === 'ai') ? ' and the AI reading' : ''} (no layer is named as walls).`, source: src('-') });
+  const misnamed = byGeo.filter((l) => l.basis === 'geometry' && layerRoleByName(l.name) !== 'other'), plain = byGeo.filter((l) => !misnamed.includes(l));
+  if (plain.length) findings.push({ severity: 'warning', code: 'walls-by-geometry', message: `Walls were taken from layer ${plain.map((l) => l.name).join(', ')} by their parallel-line pattern${plain.some((l) => l.basis === 'ai') ? ' and the AI reading' : ''} (no layer is named as walls).`, source: src('-') });
+  // a layer named for something else (annotation, furniture) holding the walls: the drawing's layer names mislead
+  if (misnamed.length) findings.push({ severity: 'warning', code: 'walls-misnamed-layer', message: `Layer ${misnamed.map((l) => `${l.name} (named as ${layerRoleByName(l.name)})`).join(', ')} holds the walls: no layer is named as walls and its lines are mostly parallel wall pairs. Check that the walls and rooms are right; the drawing's layer names do not describe its content.`, source: src('-') });
   const lab = readLabels(P, conv);                       // labels
   const vec = interpretVector(P, conv, lab, o);          // D
   // glazing that is in no opening (windows drawn over a continuous wall)

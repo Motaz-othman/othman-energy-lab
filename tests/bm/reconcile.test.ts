@@ -284,16 +284,16 @@ describe('decision traceability stays on the device', () => {
 // ---------- a mislayered drawing: walls on a layer named as annotation (generated from the CC BY TP-01) ----------
 describe('mislayered walls: a layer statement the drawing supports', () => {
   const txt = new TextDecoder().decode(clean).split(/\r?\n/);
-  for (let i = 0; i + 1 < txt.length; i++) if (txt[i].trim() === '8' && txt[i + 1].trim() === 'A-WALL') txt[i + 1] = 'A-ANNO-NOTE';
+  for (let i = 0; i + 1 < txt.length; i++) if (txt[i].trim() === '8' && txt[i + 1].trim() === 'A-WALL') txt[i + 1] = 'A-FURN-CASE';   // a furniture name: never promoted to walls by geometry (an annotation name now is)
   const n = 'TP01-wallnote.dxf', bytes = new TextEncoder().encode(txt.join('\n'));
   // a hand-written statement for this test (not an AI reply): the wall layer read as walls
-  const ai = { [n]: stampAi({ conventions: { layers: [{ name: 'A-ANNO-NOTE', role: 'wall', confidence: 0.9 }] } })! };
+  const ai = { [n]: stampAi({ conventions: { layers: [{ name: 'A-FURN-CASE', role: 'wall', confidence: 0.9 }] } })! };
   const rd = (a?: FloorAi) => read(bytes, n, a);
   it('with no wall layer found by name or geometry, the AI still gets the conventions to read, with measured pair shares', () => {
     const c = coordinate([readDxf(bytes as any, n, n, { arcTol: DEFAULT_SETTINGS.arcTol, bytes: bytes.length, engine: 'v2', prep: true } as any)]);
     expect(c.rooms.length).toBe(0);
     expect(c.prep?.length).toBe(1);
-    expect(c.prep![0].summary.layers.find((l) => l.name === 'A-ANNO-NOTE')!.pairShare).toBeGreaterThan(0.9);
+    expect(c.prep![0].summary.layers.find((l) => l.name === 'A-FURN-CASE')!.pairShare).toBeGreaterThan(0.9);
   });
   it('the drawing-only reading finds no rooms; the drawn walls (from both readings’ line work) support the AI-assisted rooms; a merged-label room is escalated', async () => {
     const c0 = rd(), c1 = rd(ai[n]);
@@ -310,7 +310,7 @@ describe('mislayered walls: a layer statement the drawing supports', () => {
     // decision is refused and the last valid model kept
     const r2 = await reconcile({ baseline: c0, assisted: c1, ai, rebuild: (a) => rd(a[n]), decisions: { [esc[0].id]: 'baseline' }, lastValid: c });
     expect(r2.report.status).toBe('held');
-    expect(r2.report.held[0]).toMatch(/could not be applied \(it needs withdrawing layer A-ANNO-NOTE/);
+    expect(r2.report.held[0]).toMatch(/could not be applied \(it needs withdrawing layer A-FURN-CASE/);
     expect(r2.c.rooms).toBe(c.rooms);   // the last valid model's geometry, unchanged
     const r3 = await reconcile({ baseline: c0, assisted: c1, ai, rebuild: (a) => rd(a[n]), decisions: { [esc[0].id]: 'ai' }, lastValid: c });
     expect(r3.report.status).toBe('applied');

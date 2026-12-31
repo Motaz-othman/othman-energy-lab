@@ -5,7 +5,7 @@
 // Level marks (FFL +3.500 etc.) from sections and elevations. Units: $INSUNITS.
 import type { P2, RawImport, RawOpening, RawRoom, SourceRef, LevelMark, DrawingLayer } from './types';
 import { bulgePoints, arcPoints, cleanRing, pointInRing, signedArea, selfIntersects } from './geom';
-import { parseLabel } from './classify';
+import { parseLabel, isRoomNo } from './classify';
 import { detectRooms, type PArc, type PIns } from './arch/detect';
 import { extractSchedule } from './interpret/schedules';
 import { extractOpeningSchedule } from './interpret/crossdoc';
@@ -328,6 +328,10 @@ export function readDxf(text: string | Uint8Array, file: string, floorKey: strin
       if (detected.rooms.length || detected.arch.layers.some((l) => l.role === 'wall')) findings.push(...detected.findings);
       else if (schedule.length >= 3) findings.push({ severity: 'info', code: 'schedule-sheet', message: `${file}: a room schedule (${schedule.length} rooms with areas); used as evidence for the rooms it names, not as a plan.`, source: { file, entity: '-' } });
       else if (openingSchedule.length >= 3) findings.push({ severity: 'info', code: 'schedule-sheet', message: `${file}: a door/window schedule (${openingSchedule.length} marks); linked to the openings tagged on the plans, not read as a plan.`, source: { file, entity: '-' } });
+      // a floor plan whose walls were not recognised (doors, glazing or room numbers drawn, no wall layer by name, geometry
+      // or AI): its errors are reported, never an empty model without a word; any other sheet is noted as not a plan
+      else if (detected.arch.layers.some((l) => (l.role === 'door' || l.role === 'glazing') && l.length > 1) || texts.filter((t) => isRoomNo(String(t.text || '').split(/\r?\n|\\P/)[0])).length >= 3) findings.push(...detected.findings.filter((x) => x.severity !== 'info'));
+      else findings.push({ severity: 'info', code: 'not-a-plan', message: `${file}: no walls, rooms or schedules recognised; not used as a floor plan.`, source: { file, entity: '-' } });
       rooms.push(...detected.rooms);
     }
   }

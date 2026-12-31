@@ -90,6 +90,15 @@ export function identifyConventions(P: Prims, pref: [number, number], ai?: AiCon
     // substantial share of the drawing (>= the named wall length) or mostly paired lines (>= 80 %, >= 20 m)
     if (L.pairShare >= 0.6 && L.length >= 10 && (!namedWall || (L.pairShare >= 0.7 && L.length >= namedWall) || (L.pairShare >= 0.8 && L.length >= 20))) { L.role = 'wall'; L.basis = 'geometry'; }
   }
+  // no wall layer at all (by name, AI or geometry): the walls may be on a layer whose name misleads (walls on a note or
+  // dimension layer). The annotation layer with the strongest wall pattern (>= 70 % paired lines, >= 20 m, not one the
+  // AI settled) is taken as walls; detection warns naming it. Furniture and fixture outlines pair too well to be tried
+  if (!layers.some((l) => l.role === 'wall')) {
+    const cand = layers.filter((l) => l.basis === 'name' && l.role === 'annotation' && l.length >= 20 && !aiRole.has(l.name) && P.segs.filter((s) => s.layer === l.name).length <= 20000);
+    for (const L of cand) L.pairShare = pairShareOf(L);
+    const best = cand.filter((l) => l.pairShare >= 0.7).sort((a, b) => b.pairShare * b.length - a.pairShare * a.length)[0];
+    if (best) { best.role = 'wall'; best.basis = 'geometry'; }
+  }
   // a wall layer (by its geometry or the AI's statement, not its name) drawn as window symbols between the jambs of
   // another wall layer is the glazing layer
   { const wallL = layers.filter((l) => l.role === 'wall');
