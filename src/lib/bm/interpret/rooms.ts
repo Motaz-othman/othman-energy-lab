@@ -2,7 +2,7 @@
 // only (no drawing primitives), so the same code assembles the rooms of the first interpretation and of every re-solve
 // (an override, an approved investigation, schedule evidence that arrived later). Implied divisions are the solver's
 // own decisions (virtual edges); nothing is divided after the solver.
-import type { P2, ArchBody, ArchOpening, ArchRoom, RawImport, RawOpening, RawRoom, RoomLabel } from '../types';
+import type { P2, ArchBody, ArchOpening, ArchRoom, RawImport, RawOpening, RawRoom, RoomLabel, BoundaryOrigin } from '../types';
 import * as G from '../geom';
 import { pairTags } from '../arch/labelread';
 import { nameRoom, roomFindings } from '../arch/naming';
@@ -12,12 +12,24 @@ import type { FloorEvidence, LabelText } from './types';
 
 export interface Holes { holeList: { ring: P2[]; area: number; virtual?: ArchRoom['virtual'] }[]; polys: P2[][][]; islandsOf: number[][] }
 
+// a cut lies on the region's face; an added thermal boundary has a band (a few cm), so its line is moved onto the
+// parallel face of this region's outline it runs along, where the room's surface is
+function onFace<T extends { a: P2; b: P2 }>(c: T, ring: P2[]): T {
+  const d = G.sub(c.b, c.a), L = G.len(d); if (L < 1e-9) return c; const u = G.mul(d, 1 / L), n: P2 = [-u[1], u[0]];
+  let best = Infinity, off = 0;
+  for (let i = 0; i < ring.length; i++) { const p = ring[i], q = ring[(i + 1) % ring.length], e = G.sub(q, p), le = G.len(e); if (le < 1e-6) continue;
+    if (Math.abs(e[0] * u[1] - e[1] * u[0]) / le > 0.02) continue;
+    const o = G.dot(G.sub(p, c.a), n); if (Math.abs(o) > 0.1 || Math.abs(o) >= Math.abs(best)) continue;
+    const t0 = G.dot(G.sub(p, c.a), u), t1 = G.dot(G.sub(q, c.a), u); if (Math.min(Math.max(t0, t1), L) - Math.max(Math.min(t0, t1), 0) < 0.5 * Math.min(L, le)) continue;
+    best = o; off = o; }
+  return best === Infinity || Math.abs(off) < 1e-6 ? c : { ...c, a: G.add(c.a, G.mul(n, off)), b: G.add(c.b, G.mul(n, off)) };
+}
 // each region polygon is an enclosed area; each of its inner rings an island inside it (as the outline of a solid, CCW)
 export function solutionHoles(sol: Solution): Holes {
   const holeList: Holes['holeList'] = [], polys: P2[][][] = [], islandsOf: number[][] = [];
   for (const r of sol.regions) for (const rs of r.rings) {
     // inferred boundaries the solver chose (continuations of wall faces), kept as virtual divisions
-    const virtual = r.cuts.map((c) => ({ id: c.id, a: c.a, b: c.b, origin: 'virtual-division' as const, sourceRefs: r.labels, confidence: Math.max(0.3, Math.min(0.9, 0.5 + 0.2 * c.margin)), inferred: true }));
+    const virtual = r.cuts.map((c0) => { const c = onFace(c0, rs[0]); return { id: c.id, a: c.a, b: c.b, origin: (c.id.startsWith('OV') ? 'thermal-zone' : 'virtual-division') as BoundaryOrigin, sourceRefs: c.id.startsWith('OV') ? [c.id, ...r.labels] : r.labels, confidence: c.id.startsWith('OV') ? 0.9 : Math.max(0.3, Math.min(0.9, 0.5 + 0.2 * c.margin)), inferred: !c.id.startsWith('OV') }; });
     holeList.push({ ring: G.cleanRing(rs[0], 1e-4), area: Math.abs(G.signedArea(rs[0])), ...(virtual.length ? { virtual } : {}) });
     islandsOf.push(rs.slice(1).map((h) => { polys.push([h.slice().reverse()]); return polys.length - 1; }));
   }

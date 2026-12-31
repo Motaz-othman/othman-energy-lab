@@ -33,8 +33,26 @@ import { extractSvg } from '../../lib/bm/ai/verify/evidence';
 import { geometryChecks } from '../../lib/bm/ai/verify/checks';
 import { thermalFindings, THERMAL_TITLE } from '../../lib/bm/thermal/verify';
 import { runInvestigation } from '../../lib/bm/ai/investigator/run';
+import { detailRegions } from '../../lib/bm/interpret/raw';
 import { DEFAULT_CAPS } from '../../lib/bm/ai/controller';
 // room detection engine: v1 (default) or the redesigned topology engine v2, chosen for review with ?engine=v2
+// what the AI interpretation changed in the geometry, measured against the same drawings read without it
+function influenceText(c0, c1) {
+  const lines = []; let flips = 0, added = 0, challenged = 0, supported = 0, rejected = 0, roles = 0;
+  for (const a of c1.arch || []) { if (!a.evidence) continue;
+    const b = (c0.arch || []).find((x) => x.floorKey === a.floorKey && x.file === a.file);
+    const before = new Map((b?.solution?.decisions || []).map((d) => [d.sep, d.active]));
+    for (const d of a.solution?.decisions || []) if (before.has(d.sep) && before.get(d.sep) !== d.active) flips++;
+    const e = a.evidence.visualEffect; if (e) { added += e.added.length; challenged += e.challenged.length; supported += e.supported.length; rejected += e.rejected.length; }
+    roles += a.evidence.conventions.ai?.applied.length || 0; }
+  const area = (r) => Math.abs(r.ring.reduce((s, p, i, R) => s + p[0] * R[(i + 1) % R.length][1] - R[(i + 1) % R.length][0] * p[1], 0) / 2);
+  const key = (r) => r.floorKey + '|' + (r.number || r.name || '');
+  const m0 = new Map(c0.rooms.map((r) => [key(r), area(r)])); let changed = 0; for (const r of c1.rooms) { const a0 = m0.get(key(r)); if (a0 !== undefined && Math.abs(area(r) - a0) > 0.01 * Math.max(1, a0)) changed++; }
+  lines.push(`AI interpretation effect on the geometry (against the same drawings read without it): rooms ${c0.rooms.length} → ${c1.rooms.length}, ${changed} rooms changed area, ${flips} boundary decisions changed`);
+  lines.push(`layer roles from the AI ${roles}; sheet reading: ${supported} walls confirmed, ${added} candidates added from drawn lines, ${challenged} challenged, ${rejected} seen but not drawn`);
+  const links = c1.documents?.links || []; if (links.length) lines.push(`documents linked: ${links.filter((l) => l.status === 'matched').length} matched, ${links.filter((l) => l.status === 'conflict').length} conflicts, ${links.filter((l) => l.status === 'unresolved').length} unresolved`);
+  return lines.join('; ') + '.';
+}
 const ENGINE = typeof location !== 'undefined' && /^(v1|v2)$/.test(new URLSearchParams(location.search).get('engine') || '') ? new URLSearchParams(location.search).get('engine') : 'v1';
 import { outcomesFromAnswers, outcomeStore, fit } from '../../lib/bm/ai/calibrate';
 const loadModelView = () => import('./ModelView.jsx');
@@ -145,7 +163,7 @@ export default function BuildingModelApp() {
       if (p.tables?.length >= 3) jobs.push({ p, task: 'schedule', payload: { rows: p.tables.slice(0, 300) } });
     }
     say({ role: 'checker', text: `Sent to the AI for interpretation: ${plural(prep.length, 'drawing')} (layer names, block names and sample texts${jobs.some((j) => j.image) ? ', rendered sheet images' : ''}${jobs.some((j) => j.task === 'schedule') ? ', tables' : ''}). Geometry stays on this device.` });
-    const ai = {}, schedule = []; let usd = 0, ok = 0, failed = 0, next = 0;
+    const ai = {}, schedule = [], openings = [], levels = []; let usd = 0, ok = 0, failed = 0, next = 0, crops = 0;
     const one = async (j, i) => {
       try {
         const res = await fetch('/api/bm-v1/ai/', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + user.token }, body: JSON.stringify({ consent: true, role: 'interpreter', task: j.task, project: projectId, requestId: `ip${stamp}x${i}`, payload: j.payload, ...(j.image ? { image: j.image } : {}) }) });
@@ -153,12 +171,37 @@ export default function BuildingModelApp() {
         if (!res.ok || !d.ok) { failed++; return; }
         usd += Number(d.usd) || 0; ok++;
         const f = (ai[j.p.file] ||= {});
-        if (j.task === 'conventions') f.conventions = d.result; else if (j.task === 'visual') f.visual = d.result; else schedule.push(...(d.result.rooms || []));
+        if (j.task === 'conventions') f.conventions = d.result;
+        else if (j.task === 'visual') { if (j.crop) (f.crops ||= []).push(d.result); else f.visual = d.result; }
+        else { schedule.push(...(d.result.rooms || [])); openings.push(...(d.result.openings || [])); levels.push(...(d.result.levels || []).map((l) => ({ ...l, ref: `ai-schedule:ip${stamp}x${i}` }))); }
       } catch { failed++; }
     };
-    await Promise.all(Array.from({ length: Math.min(3, jobs.length) }, async () => { while (next < jobs.length) { const i = next++; await one(jobs[i], i); } }));
+    const pool = async (list, base) => { let k = 0; await Promise.all(Array.from({ length: Math.min(3, list.length) }, async () => { while (k < list.length) { const i = k++; await one(list[i], base + i); } })); };
+    await pool(jobs, 0);
+    // targeted close-ups, only where the whole sheet was not enough: regions the AI asked for, and, when the sheet draws
+    // the thinnest wall under 2.5 px, the solver's closest decisions and rooms holding several identities (at most 3 per
+    // drawing, 6 in all)
+    const cropJobs = [];
+    for (const p of prep) {
+      const v = ai[p.file]?.visual; if (!v || !p.image) continue;
+      const arch = (c.arch || []).find((a) => a.floorKey === p.floorKey && a.evidence);
+      const regions = detailRegions({ transform: p.image.transform, requested: v.detail, evidence: arch?.evidence, solution: arch?.solution,
+        regions: (arch?.rooms || []).map((r) => ({ at: r.ring.reduce((m, q) => [m[0] + q[0] / r.ring.length, m[1] + q[1] / r.ring.length], [0, 0]), ids: new Set(r.labels.filter((l) => l.kind === 'name').map((l) => l.text)).size })) }, 3);
+      const d = c.drawing.find((x) => x.floorKey === p.floorKey); if (!d) continue;
+      const roles = (arch?.layers || []).map((l) => [l.name, l.role]);
+      for (const box of regions) {
+        if (cropJobs.length >= 6) break;
+        const inB = (q) => q[0] >= box[0] && q[0] <= box[2] && q[1] >= box[1] && q[1] <= box[3];
+        const segs = d.segs.filter((sg) => inB(sg.a) || inB(sg.b) || (Math.min(sg.a[0], sg.b[0]) <= box[2] && Math.max(sg.a[0], sg.b[0]) >= box[0] && Math.min(sg.a[1], sg.b[1]) <= box[3] && Math.max(sg.a[1], sg.b[1]) >= box[1]));
+        const labels = p.labels.filter((l) => inB(l.at));
+        const r = await call({ type: 'render', drawing: { ...d, segs, texts: [] }, roles, labels, box }).catch(() => null);
+        if (!r?.image) continue; const T = r.image.transform;
+        cropJobs.push({ p, crop: true, task: 'visual', image: { mediaType: r.image.mediaType, data: r.image.data }, payload: { transform: T, labels: labels.slice(0, 300).map((l) => ({ text: l.text.trim().split(/\r?\n/)[0].slice(0, 60), at: [Math.round((l.at[0] - T.x0) * T.s), Math.round((T.y1 - l.at[1]) * T.s)] })) } });
+      }
+    }
+    if (cropJobs.length) { say({ role: 'checker', text: `Sent to the AI: ${plural(cropJobs.length, 'close-up region')} of the rendered sheets where the whole sheet was not enough.` }); const before = ok; await pool(cropJobs, jobs.length); crops = ok - before; }
     loadAi();
-    return { ai, schedule, usd, ok, failed, jobs: jobs.length };
+    return { ai, schedule, openings, levels, usd, ok, failed, crops, jobs: jobs.length + cropJobs.length };
   }
   async function rebuild(c, a, s = settings) {
     const r = await call({ type: 'build', coordinated: c, answers: a, settings: s, name: 'Building 01' });
@@ -184,8 +227,9 @@ export default function BuildingModelApp() {
         const it = await interpretAi(c).catch(() => null);
         if (it?.ok) {
           setBusy('Reading drawings with the AI interpretation…');
-          const c2 = await importFiles(filesToUse, scales, { ai: it.ai, aiSchedule: it.schedule }).catch(() => null);
-          if (c2) { c = c2; lastAi.current = { ai: it.ai, aiSchedule: it.schedule }; c.interpretation = { usd: it.usd, readings: it.ok, failed: it.failed, at: new Date().toISOString() }; }
+          const extra = { ai: it.ai, aiSchedule: it.schedule, aiOpenings: it.openings, aiLevels: it.levels };
+          const c2 = await importFiles(filesToUse, scales, extra).catch(() => null);
+          if (c2) { say({ role: 'checker', text: influenceText(c, c2) }); c = c2; lastAi.current = extra; c.interpretation = { usd: it.usd, readings: it.ok, failed: it.failed, at: new Date().toISOString() }; }
           say({ role: 'checker', text: `AI interpretation: ${it.ok} of ${it.jobs} readings used as evidence${it.failed ? `, ${it.failed} failed (read without them)` : ''} · US${it.usd.toFixed(4)}` });
         } else if (it) say({ role: 'checker', text: 'AI interpretation failed; the drawing was read without it.', error: true });
       }
@@ -492,7 +536,7 @@ export default function BuildingModelApp() {
     try {
       const sc = { ...scales }; for (const f of fileList) sc[f] = unit;
       // (the sheet reading is in the old scale's image coordinates, so only conventions and schedules are reused)
-      const c = await importFiles(bufs.current, sc, lastAi.current ? { ai: Object.fromEntries(Object.entries(lastAi.current.ai).map(([k, v]) => [k, { conventions: v.conventions }])), aiSchedule: lastAi.current.aiSchedule } : {});
+      const c = await importFiles(bufs.current, sc, lastAi.current ? { ai: Object.fromEntries(Object.entries(lastAi.current.ai).map(([k, v]) => [k, { conventions: v.conventions }])), aiSchedule: lastAi.current.aiSchedule, aiOpenings: lastAi.current.aiOpenings, aiLevels: lastAi.current.aiLevels } : {});
       if(!c.rooms.length || c.errors?.length)throw Error('Scale change could not rebuild every drawing. The previous model is retained.');
       const a = { ...structuredClone(answers), unitsConfirmed: true };
       say({ role: 'user', text: `Drawing units: ${UNIT_OPTS.find((u) => u[0] === unit)?.[1].toLowerCase()}.` });

@@ -26,10 +26,10 @@ export interface RegionStats { rooms: number; merged: number; agree: number; dis
 export interface Comparison { region: number[]; before: RegionStats; after: RegionStats; rooms: { before: { name: string; area: number }[]; after: { name: string; area: number }[] } }
 export interface InvProposal {
   issue?: string; investigation?: string; type: string; message: string; simulation: string; label: string; summary: string;
-  edits: EditBody[]; overrides: Override[]; confidence: number; reason: string; evidence: string[]; support: number; compare?: Comparison;
+  edits: EditBody[]; overrides: Override[]; confidence: number; reason: string; evidence: string[]; support: number; compare?: Comparison; checks: Check[];
 }
 export interface Investigation { id: string; floor: string; box: number[]; hypothesis: string }
-interface Sim { issue: GeometryIssue | null; inv: Investigation | null; label: string; edits: EditBody[]; overrides: Override[]; a: Assessment; support: number; compare: Comparison | null; better: boolean }
+interface Sim { issue: GeometryIssue | null; inv: Investigation | null; label: string; edits: EditBody[]; overrides: Override[]; a: Assessment; support: number; compare: Comparison | null; better: boolean; checks: Check[] }
 export interface InvState {
   c: Coordinated; ans: Answers; settings: Settings; project: Project; base: { project: Project; m: Metrics };
   issues: Map<string, GeometryIssue>;
@@ -89,18 +89,22 @@ export function regionStats(ev: FloorEvidence, sol: Solution, bx?: number[]): Re
   return out;
 }
 
-// how much of what a change adds is drawn: new or moved room edges, and added partitions, measured against wall-like
-// drawn lines only (wall, glazing and door layers, and the wall candidates' centre lines), parallel within 10° and
-// within 0.6 x the wall thickness (at least 0.05 m), through a 1 m grid
-export function wallSupport(st: InvState, edits: EditBody[], overrides: Override[]): number {
-  const lines = new Map<string, { a: P2; b: P2; tol: number }[]>(), grids = new Map<string, Map<string, number[]>>();
+// Drawn-line support of a line: the share of points along it lying on wall-like drawn lines (wall, glazing and door
+// layers, and the wall candidates' centre lines), parallel within 10° and within 0.6 x the wall thickness (at least
+// 0.05 m), through a 1 m grid. One meter per investigation, built lazily per floor.
+type Line = { a: P2; b: P2; tol: number; wall: boolean };
+type Meter = ((fk: string, a: P2, b: P2) => { n: number; on: number }) & { lines: (fk: string) => Line[] };
+const meters = new WeakMap<InvState, Meter>();
+function meterOf(st: InvState): Meter {
+  const hit = meters.get(st); if (hit) return hit;
+  const lines = new Map<string, Line[]>(), grids = new Map<string, Map<string, number[]>>();
   const linesOf = (fk: string) => {
     let L = lines.get(fk); if (L) return L; L = [];
     const a = st.c.arch?.find((x) => x.floorKey === fk);
     const role = new Map((a?.layers || []).map((l) => [l.name, l.role]));
     const t = Math.max(0.1, ...(a?.thicknesses || []).map((x) => x.t)), tol = Math.max(0.05, 0.6 * t);
-    for (const d of st.c.drawing) if (d.floorKey === fk) for (const s of d.segs) { const r = role.get(s.layer); if ((r === 'wall' || r === 'glazing' || r === 'door') && G.dist(s.a, s.b) > 0.05) L.push({ a: s.a, b: s.b, tol }); }
-    for (const w of archOf(st.c, fk)?.evidence.walls || []) { if (w.kind === 'column' || w.status !== 'candidate') continue; const ax = axisOf(w.ring); if (ax && ax.L > 0.05) L.push({ a: ax.a, b: ax.b, tol: Math.max(0.05, 0.6 * (w.thickness || t)) }); }
+    for (const d of st.c.drawing) if (d.floorKey === fk) for (const s of d.segs) { const r = role.get(s.layer); if ((r === 'wall' || r === 'glazing' || r === 'door') && G.dist(s.a, s.b) > 0.05) L.push({ a: s.a, b: s.b, tol, wall: r === 'wall' }); }
+    for (const w of archOf(st.c, fk)?.evidence.walls || []) { if (w.kind === 'column' || w.status !== 'candidate') continue; const ax = axisOf(w.ring); if (ax && ax.L > 0.05) L.push({ a: ax.a, b: ax.b, tol: Math.max(0.05, 0.6 * (w.thickness || t)), wall: true }); }
     lines.set(fk, L); return L;
   };
   const gridOf = (fk: string) => {
@@ -112,27 +116,112 @@ export function wallSupport(st: InvState, edits: EditBody[], overrides: Override
     });
     grids.set(fk, m); return m;
   };
-  let total = 0, on = 0;
-  const edge = (fk: string, a: P2, b: P2) => {
-    const Lg = G.dist(a, b); if (Lg < 0.05) return;
-    const u = G.unit(G.sub(b, a)), L = linesOf(fk), g = gridOf(fk), n = Math.max(2, Math.ceil(Lg / 0.25));
+  const meter: Meter = Object.assign((fk: string, a: P2, b: P2) => {
+    const Lg = G.dist(a, b); if (Lg < 0.05) return { n: 0, on: 0 };
+    const u = G.unit(G.sub(b, a)), L = linesOf(fk), g = gridOf(fk), n = Math.max(2, Math.ceil(Lg / 0.25)); let on = 0;
     for (let k = 0; k <= n; k++) {
-      const q = G.add(a, G.mul(G.sub(b, a), k / n)); total++;
+      const q = G.add(a, G.mul(G.sub(b, a), k / n));
       const cell = g.get(Math.floor(q[0]) + ',' + Math.floor(q[1])) || [];
       if (cell.some((i) => { const s = L[i], d = G.unit(G.sub(s.b, s.a)); return Math.abs(G.cross(u, d)) <= Math.sin(Math.PI / 18) && segDist(q, s.a, s.b) <= s.tol; })) on++;
     }
-  };
-  if (edits.length) {
-    const before = liveRooms(st.c, st.ans);
-    const after = applyEdits(withOverrides(st.c, st.ans.overrides).rooms, [...(st.ans.edits || []), ...edits.map((e) => ({ ...e, t: 0 }))] as any, st.project.settings.maxWall).rooms;
-    // an edge lying on an earlier outline (whole or a piece of it after a split) is not new: only new lines need wall evidence
-    const old: [P2, P2][] = []; for (const r of before.values()) r.ring.forEach((a, i) => old.push([a, r.ring[(i + 1) % r.ring.length]]));
-    const onOld = (a: P2, b: P2) => old.some(([p, q]) => segDist(a, p, q) <= 0.01 && segDist(b, p, q) <= 0.01);
-    for (const r of after) r.ring.forEach((a, i) => { const b = r.ring[(i + 1) % r.ring.length]; if (!onOld(a, b)) edge(r.floorKey, a, b); });
-  }
-  for (const o of overrides) if ('add' in o) edge(o.floorKey, o.add.a, o.add.b);
-  return total ? r2(on / total) : 1;
+    return { n: n + 1, on };
+  }, { lines: linesOf });
+  meters.set(st, meter); return meter;
 }
+// a drawn wall that the line continues: a wall line running along it (parallel within 10°, within its tolerance) with an
+// end on the line or within 5 cm of its ends - a nib or stub projecting into the room (the room's outline wraps around
+// it, so the line starts at its tip). A collinear wall beyond the room ends at least a wall thickness from the room's
+// face and does not count. As the solver's own virtual cuts, the division continues the drawn wall.
+function continues(m: Meter, fk: string, a: P2, b: P2): boolean {
+  const L = G.dist(a, b); if (L < 0.3) return false; const u = G.unit(G.sub(b, a));
+  return m.lines(fk).some((s) => s.wall && G.dist(s.a, s.b) >= 0.05 && Math.abs(G.cross(u, G.unit(G.sub(s.b, s.a)))) <= Math.sin(Math.PI / 18)
+    && [s.a, s.b].some((p) => { const t = G.dot(G.sub(p, a), u); return t >= -0.05 && t <= L + 0.05 && Math.abs(G.cross(u, G.sub(p, a))) <= s.tol; }));
+}
+const isVirtualSplit = (e: EditBody) => e.op === 'split' && !!(e as { virtual?: boolean }).virtual;
+const share = (x: { n: number; on: number }) => (x.n ? r2(x.on / x.n) : 1);
+const sum = (l: { n: number; on: number }[]) => l.reduce((t, x) => ({ n: t.n + x.n, on: t.on + x.on }), { n: 0, on: 0 });
+// the room edges an edit set creates or moves (an edge on an earlier outline, whole or a piece of it, is not new)
+function newEdges(st: InvState, edits: EditBody[]): { fk: string; a: P2; b: P2 }[] {
+  const make = edits.filter((e) => e.op !== 'merge' && e.op !== 'delete'); if (!make.length) return [];
+  const before = liveRooms(st.c, st.ans);
+  const after = applyEdits(withOverrides(st.c, st.ans.overrides).rooms, [...(st.ans.edits || []), ...make.map((e) => ({ ...e, t: 0 }))] as any, st.project.settings.maxWall).rooms;
+  const old: [P2, P2][] = []; for (const r of before.values()) r.ring.forEach((a, i) => old.push([a, r.ring[(i + 1) % r.ring.length]]));
+  const onOld = (a: P2, b: P2) => old.some(([p, q]) => segDist(a, p, q) <= 0.01 && segDist(b, p, q) <= 0.01);
+  const out: { fk: string; a: P2; b: P2 }[] = [];
+  for (const r of after) r.ring.forEach((a, i) => { const b = r.ring[(i + 1) % r.ring.length]; if (!onOld(a, b)) out.push({ fk: r.floorKey, a, b }); });
+  return out;
+}
+// the aggregate drawn-line support of everything a change set adds (reported with each simulation)
+export function wallSupport(st: InvState, edits: EditBody[], overrides: Override[]): number {
+  const m = meterOf(st);
+  return share(sum([...newEdges(st, edits.filter((e) => !isVirtualSplit(e))).map((e) => m(e.fk, e.a, e.b)), ...overrides.filter((o): o is Extract<Override, { add: unknown }> => 'add' in o && !o.virtual).map((o) => m(o.floorKey, o.add.a, o.add.b))]));
+}
+
+// One engineering validation for every kind of correction. A physical wall (a candidate confirmed as a boundary, a
+// partition added as a wall, new room edges from edits) must be drawn: its candidate drawn and not contradicted by the
+// drawing, or at least 60 % of its length on wall-like drawn lines. A virtual thermal boundary (a zone division where
+// nothing is drawn; exported as an air boundary, never as a wall) must separate two room identities and have independent
+// support: a stated area that agrees better, the AI sheet reading separating those rooms, a drawn stub along part of
+// it (at least 20 %) or a drawn wall it continues; at most 12 m long. A room split marked virtual is such a boundary (and
+// is exported as one); a split without it is a physical wall. Removing a boundary may not remove an uncontested drawn wall, a door or window,
+// or two rooms' drawn separation; a room may be deleted only if it has no identity or code found it duplicated or outside.
+const VREQ = 'separates two room identities, ≤ 12 m, and one independent support (stated area, AI sheet reading, drawn stub ≥ 20 %, or the continuation of a drawn wall that stops short)';
+export interface Check { change: string; kind: 'physical-wall' | 'virtual-boundary' | 'removal' | 'room-edit'; requirement: string; measured: string; pass: boolean }
+function validateChanges(st: InvState, floor: string | undefined, edits: EditBody[], overrides: Override[], compare: Comparison | null): Check[] {
+  const out: Check[] = [], m = meterOf(st), a = floor ? archOf(st.c, floor) : undefined;
+  const cand = new Map((a?.evidence.walls || []).map((w) => [w.id, w])), sep = new Map((a?.evidence.seps || []).map((s) => [s.id, s]));
+  for (const o of overrides) {
+    if ('candidate' in o) {
+      const w = cand.get(o.candidate), s = sep.get(o.candidate), ev = w?.ev || s?.ev || [], drawn = ev.filter((e) => e.source === 'vector' || e.source === 'convention').reduce((t, e) => t + e.weight, 0);
+      if (o.set === 'boundary') out.push({ change: `${o.candidate} confirmed as a boundary`, kind: 'physical-wall', requirement: 'drawn and not contradicted by the drawing (drawing evidence ≥ 0)', measured: `drawing evidence ${r2(drawn)}${(w?.refs.length ?? 1) ? '' : ', no drawn lines'}`, pass: drawn >= 0 && (w ? w.refs.length > 0 : true) });
+      else if (s) { const door = ['door', 'window', 'glazed', 'leaf'].includes(s.kind);
+        out.push({ change: `${o.candidate} (${s.kind}) opened`, kind: 'removal', requirement: 'not a drawn door, window or glazed screen', measured: s.kind, pass: !door }); }
+      else if (w) { const score = evScore(w.ev), locked = score >= LOCK && w.ev.every((e) => e.weight >= 0);
+        out.push({ change: `${o.candidate} (${w.kind}) removed as a boundary`, kind: 'removal', requirement: `not an uncontested drawn wall (evidence < ${LOCK} or contested)`, measured: `evidence ${r2(score)}${w.ev.some((e) => e.weight < 0) ? ', contested' : ''}`, pass: !locked }); }
+    } else if (!o.virtual) {
+      const sh = share(m(o.floorKey, o.add.a, o.add.b));
+      out.push({ change: `wall added ${o.add.a.join(',')} → ${o.add.b.join(',')}`, kind: 'physical-wall', requirement: '≥ 60 % of its length on drawn wall lines', measured: `${Math.round(sh * 100)} %`, pass: sh >= 0.6 });
+    } else {
+      const L = G.dist(o.add.a, o.add.b), sh = share(m(o.floorKey, o.add.a, o.add.b)), B = compare?.before, A = compare?.after, support: string[] = [];
+      const separates = !!(A && B && A.merged < B.merged);
+      if (A && B && (A.agree > B.agree || A.disagree < B.disagree)) support.push('stated areas agree better');
+      if (sh >= 0.2) support.push(`drawn along ${Math.round(sh * 100)} %`);
+      if (continues(m, o.floorKey, o.add.a, o.add.b)) support.push('continues a drawn wall that stops short on it');
+      if (A && B && a) { const was = B.identities.filter((x) => x.ids.length > 1), now = new Map<string, number>(); A.identities.forEach((x, i) => x.ids.forEach((id) => now.set(id, i)));
+        const split: [string, string][] = []; for (const g of was) for (const p of g.ids) for (const q of g.ids) if (p < q && now.has(p) && now.has(q) && now.get(p) !== now.get(q)) split.push([p, q]);
+        if (a.evidence.pairs.some((pr) => pr.separate && split.some(([p, q]) => (shortIdOf(pr.a) === p && shortIdOf(pr.b) === q) || (shortIdOf(pr.a) === q && shortIdOf(pr.b) === p)))) support.push('the AI sheet reading separates these rooms'); }
+      out.push({ change: `virtual boundary ${o.add.a.join(',')} → ${o.add.b.join(',')}`, kind: 'virtual-boundary', requirement: VREQ, measured: `${separates ? 'separates identities' : 'separates no identities'}, ${L.toFixed(1)} m, support: ${support.join('; ') || 'none'}`, pass: separates && L <= 12 && support.length > 0 });
+    }
+  }
+  const phys = edits.filter((e) => !isVirtualSplit(e)), make = newEdges(st, phys);
+  if (make.length) { const sh = share(sum(make.map((e) => m(e.fk, e.a, e.b))));
+    out.push({ change: `${phys.filter((e) => e.op !== 'merge' && e.op !== 'delete').length} room edit(s) creating or moving edges`, kind: 'room-edit', requirement: '≥ 60 % of new edges on drawn wall lines (a division with nothing drawn is a virtual boundary: split with virtual: true)', measured: `${Math.round(sh * 100)} %`, pass: sh >= 0.6 }); }
+  const live = liveRooms(st.c, st.ans);
+  // a split marked virtual: a thermal-zone division inside one room, judged as a virtual boundary
+  for (const e of edits) { if (e.op !== 'split' || !isVirtualSplit(e)) continue;
+    const r = live.get(e.room); if (!r) continue;
+    const pieces = applyEdits([r], [{ ...e, t: 0 }] as any, st.project.settings.maxWall).rooms, cut = newEdges(st, [e]);
+    const L = cut.reduce((x, q) => Math.max(x, G.dist(q.a, q.b)), 0), sh = share(sum(cut.map((q) => m(q.fk, q.a, q.b)))), B = compare?.before, A = compare?.after, support: string[] = [];
+    const separates = A && B ? A.merged < B.merged : pieces.length === 2 && pieces.every((q) => (q.labels || []).length > 0);
+    if (A && B && (A.agree > B.agree || A.disagree < B.disagree)) support.push('stated areas agree better');
+    if (sh >= 0.2) support.push(`drawn along ${Math.round(sh * 100)} %`);
+    if (cut.some((q) => continues(m, q.fk, q.a, q.b))) support.push('continues a drawn wall that stops short on it');
+    if (a && pieces.length === 2) { const ids = pieces.map((q) => new Set((q.labels || []).map((l: any) => shortIdOf(String(l.text || '')))));
+      if (a.evidence.pairs.some((pr) => pr.separate && ((ids[0].has(shortIdOf(pr.a)) && ids[1].has(shortIdOf(pr.b))) || (ids[0].has(shortIdOf(pr.b)) && ids[1].has(shortIdOf(pr.a)))))) support.push('the AI sheet reading separates these rooms'); }
+    out.push({ change: `virtual split of ${[r.number, r.name].filter(Boolean).join(' ') || 'room'}`, kind: 'virtual-boundary', requirement: VREQ, measured: `${separates ? 'separates identities' : 'separates no identities'}, ${L.toFixed(1)} m, support: ${support.join('; ') || 'none'}`, pass: separates && L <= 12 && support.length > 0 }); }
+  for (const e of edits) {
+    if (e.op === 'merge') { const [p, q] = (e.rooms || []).map((k) => live.get(k)); if (!p || !q) continue;
+      const shared: { n: number; on: number }[] = []; p.ring.forEach((x, i) => { const y = p.ring[(i + 1) % p.ring.length]; const near = (pt0: P2) => q.ring.some((u, j) => segDist(pt0, u, q.ring[(j + 1) % q.ring.length]) <= 0.35); if (near(x) && near(y)) shared.push(m(p.floorKey, x, y)); });
+      const sh = shared.length ? share(sum(shared)) : 0;
+      out.push({ change: `merge ${[p.number, p.name].filter(Boolean).join(' ') || 'room'} with ${[q.number, q.name].filter(Boolean).join(' ') || 'room'}`, kind: 'removal', requirement: 'no drawn wall along their shared edge (< 60 %)', measured: `${Math.round(sh * 100)} % drawn`, pass: sh < 0.6 }); }
+    if (e.op === 'delete') { const r = live.get(e.room); if (!r) continue; const sp = st.project.building.spaces.find((s) => s.source.file + '|' + s.source.entity === e.room);
+      const flagged = !!sp && [...st.issues.values()].some((i) => (i.type === 'duplicate-space' || i.type === 'outside-footprint') && i.spaceIds.includes(sp.id));
+      out.push({ change: `delete ${[r.number, r.name].filter(Boolean).join(' ') || 'unnamed room'}`, kind: 'removal', requirement: 'no room identity, or found duplicated or outside the walls', measured: flagged ? 'flagged by code' : r.number || r.name ? 'has an identity' : 'no identity', pass: flagged || !(r.number || r.name) }); }
+  }
+  return out;
+}
+const shortIdOf = (s: string) => (s.startsWith('#') ? s.slice(1) : s.split('@')[0]);
+
 
 // the overrides an agent's changes describe, checked against the floor's candidates; an added partition is snapped to
 // the drawn boundaries it must connect (each end within 0.5 m of a wall candidate or a solved body)
@@ -157,7 +246,7 @@ function overridesFrom(st: InvState, floor: string, changes: any[]): { ok: true;
       const A = snap(raw[0]), B = snap(raw[1]);
       if (!A || !B) return { ok: false, why: 'each end of a partition must lie within 0.5 m of a drawn wall: take wall coordinates from inspect_region' };
       if (G.dist(A, B) < 0.3 || G.dist(A, B) > 30) return { ok: false, why: 'a partition must be 0.3 to 30 m long' };
-      list.push({ floorKey: floor, add: { a: pt(A), b: pt(B) }, by: 'ai', ...(reason ? { reason } : {}) });
+      list.push({ floorKey: floor, add: { a: pt(A), b: pt(B) }, ...(ch.virtual ? { virtual: true } : {}), by: 'ai', ...(reason ? { reason } : {}) });
     } else return { ok: false, why: 'a change is {candidate, set: "boundary"|"no-boundary"} or {add: {a: [x,y], b: [x,y]}}' };
   }
   return { ok: true, list };
@@ -282,18 +371,20 @@ export function runInvestigatorTool(st: InvState, name: string, input: any): unk
         better = a.valid && !a.newContradictions.length && loss === 0 && (a.resolves || a.improves || gain > 0);
       }
     }
-    st.sims.set(id, { issue: issue || null, inv: inv || null, label: cand.label, edits, overrides, a, support, compare, better });
-    return { simulation: id, valid: a.valid, why: a.why, resolves: a.resolves, improves: better, effect: a.summary, delta: a.delta, newFindings: a.newContradictions, wallEvidence: support, compare };
+    const checks = a.valid ? validateChanges(st, floor, edits, overrides, compare) : [];
+    st.sims.set(id, { issue: issue || null, inv: inv || null, label: cand.label, edits, overrides, a, support, compare, better, checks });
+    return { simulation: id, valid: a.valid, why: a.why, resolves: a.resolves, improves: better, effect: a.summary, delta: a.delta, newFindings: a.newContradictions, wallEvidence: support, validation: checks, compare };
   }
   if (name === 'propose') {
     const s = st.sims.get(input?.simulation); if (!s) return { accepted: false, why: 'unknown simulation: simulate first' };
     if (!s.a.valid || !s.better || s.a.newContradictions.length) return { accepted: false, why: 'this simulation did not measurably improve its issue or region without new findings' };
-    if (s.overrides.some((o) => 'add' in o) && s.support < 0.6) return { accepted: false, why: `an added partition must follow drawn wall lines (wall evidence ${s.support}, at least 0.6 needed)` };
+    const failed = s.checks.filter((c) => !c.pass);
+    if (failed.length) return { accepted: false, why: 'engineering validation failed: ' + failed.map((c) => `${c.change} (${c.kind}): needs ${c.requirement}; measured ${c.measured}`).join(' | ') };
     const target = s.issue?.id || s.inv!.id;
     if (st.proposals.some((x) => (x.issue || x.investigation) === target)) return { accepted: false, why: 'a proposal for this issue or investigation was already made' };
     const conf = Math.max(0, Math.min(1, Number(input.confidence) || 0));
     st.proposals.push({ ...(s.issue ? { issue: s.issue.id } : { investigation: s.inv!.id }), type: s.issue?.type || 'investigation', message: s.issue?.message || s.inv!.hypothesis, simulation: input.simulation, label: s.label, summary: s.a.summary,
-      edits: s.edits, overrides: s.overrides, confidence: conf, reason: String(input.reason || '').slice(0, 400), evidence: (Array.isArray(input.evidence) ? input.evidence : []).slice(0, 12).map((x: unknown) => String(x).slice(0, 80)), support: s.support, ...(s.compare ? { compare: s.compare } : {}) });
+      edits: s.edits, overrides: s.overrides, confidence: conf, reason: String(input.reason || '').slice(0, 400), evidence: (Array.isArray(input.evidence) ? input.evidence : []).slice(0, 12).map((x: unknown) => String(x).slice(0, 80)), support: s.support, checks: s.checks, ...(s.compare ? { compare: s.compare } : {}) });
     return { accepted: true };
   }
   return { error: 'unknown tool' };

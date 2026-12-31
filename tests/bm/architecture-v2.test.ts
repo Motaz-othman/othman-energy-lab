@@ -179,7 +179,7 @@ describe('investigator beyond flagged issues', () => {
       expect(ans.overrides?.[0]).toMatchObject({ floorKey: fk, by: 'ai' });
       const p = buildProject(c, ans, DEFAULT_SETTINGS, N1);
       expect(p.building.spaces.length).toBe(st.project.building.spaces.length + 1);
-    } else expect(pr.why).toMatch(/drawn wall lines/);
+    } else expect(pr.why).toMatch(/engineering validation failed: .*physical-wall/);
   });
 
   it('the conversation check knows the new tools', () => {

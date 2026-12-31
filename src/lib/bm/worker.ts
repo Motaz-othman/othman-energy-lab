@@ -12,6 +12,7 @@ import { startInvestigation, runInvestigatorTool, type InvState } from './ai/inv
 import { DEFAULT_SETTINGS, type RawImport } from './types';
 import { applyScheduleEvidence } from './interpret/resolve';
 import { renderSheet } from './interpret/raw';
+import { linkDocuments } from './interpret/crossdoc';
 import type { ScheduleEntry } from './interpret/types';
 
 let ifcApi: any = null, W: any = null;
@@ -102,6 +103,8 @@ self.onmessage = async (ev: MessageEvent) => {
       // schedule evidence (tables in the drawings, and the AI's reading of tables) for the v2 floors whose rooms they name
       const sched = [...(c.schedule || []), ...((ev.data.aiSchedule || []) as ScheduleEntry[])];
       if (sched.length) { const r = applyScheduleEvidence(c, sched); if (r.floors) { c = Object.assign(r.c, { conditions: c.conditions, errors: c.errors }); c.notes.push(`Room schedule: stated areas of ${r.matched} rooms used as evidence on ${r.floors} floor${r.floors > 1 ? 's' : ''}.`); } }
+      // schedules, sections and elevations linked to the plans, spaces and openings (conflicts and unresolved entries kept)
+      { const r = linkDocuments(c, { aiRooms: ev.data.aiSchedule, aiOpenings: ev.data.aiOpenings, aiLevels: ev.data.aiLevels }); if (r.links.length) c = Object.assign(r.c, { conditions: c.conditions, errors: c.errors }); }
       // sheets rendered for the AI's visual reading, only when the engineer allowed it (images stay on the device otherwise)
       if (c.prep?.length && ev.data.images) for (const p of c.prep as any[]) {
         const d = c.drawing.find((x) => x.floorKey === p.floorKey), arch = c.arch?.find((a) => a.floorKey === p.floorKey), roles = new Map((arch?.layers || []).map((l) => [l.name, l.role] as const));
@@ -109,6 +112,11 @@ self.onmessage = async (ev: MessageEvent) => {
       }
       c.conditions = conditions; c.errors = errors; (c as any).stats = stats; (c as any).skipped = skipped;
       (self as any).postMessage({ id, ok: true, coordinated: c });
+    } else if (type === 'render') {
+      // a targeted close-up of one plan region for the AI's visual reading (only regions the app selected)
+      const roles = new Map<string, string>(ev.data.roles || []);
+      const img = await renderSheet(ev.data.drawing, (l) => roles.get(l) || 'other', ev.data.labels || [], 1568, ev.data.box);
+      (self as any).postMessage({ id, ok: true, image: img });
     } else if (type === 'build') {
       const settings = ev.data.settings || DEFAULT_SETTINGS, key = fingerprint(ev.data.coordinated) + '|' + (ev.data.name || '');
       let st: ThermalState, local = false;

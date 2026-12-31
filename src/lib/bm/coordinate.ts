@@ -42,6 +42,7 @@ export function coordinate(parts: (RawImport & { conditions?: Record<string, Con
     if (p.arch) (out.arch ||= []).push(...p.arch);
     if (p.storeys) (out.storeys ||= []).push(...p.storeys);
     if (p.schedule) (out.schedule ||= []).push(...p.schedule);
+    if (p.openingSchedule) (out.openingSchedule ||= []).push(...p.openingSchedule);
     if (p.prep) (out.prep ||= []).push(...p.prep);
     if (p.maxWallHint) out.maxWallHint = Math.max(out.maxWallHint || 0, p.maxWallHint);
     if (p.north && !out.north) out.north = p.north;

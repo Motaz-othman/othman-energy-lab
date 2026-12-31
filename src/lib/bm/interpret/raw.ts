@@ -40,12 +40,14 @@ export function interpretPrep(P: Prims, conv: Conventions, file: string, floorKe
 }
 
 // the plan rendered for the AI's visual reading (browser worker only): wall-role layers dark and thick, other line work
-// grey, room labels in their places. Long side at most `size` px. Returns the image and the plan-to-pixel transform.
-export async function renderSheet(d: DrawingLayer, roleOf: (layer: string) => string, labels: { text: string; at: P2 }[], size = 1568): Promise<{ data: string; mediaType: 'image/jpeg'; transform: RenderTransform } | null> {
+// grey, room labels in their places. Long side at most `size` px. With a box, only that plan region is rendered (a
+// targeted close-up at a higher resolution). Returns the image and the plan-to-pixel transform.
+export async function renderSheet(d: DrawingLayer, roleOf: (layer: string) => string, labels: { text: string; at: P2 }[], size = 1568, box?: [number, number, number, number]): Promise<{ data: string; mediaType: 'image/jpeg'; transform: RenderTransform } | null> {
   const OC = (globalThis as any).OffscreenCanvas; if (!OC || !d.segs.length) return null;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const s of d.segs) for (const p of [s.a, s.b]) { if (p[0] < x0) x0 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[0] > x1) x1 = p[0]; if (p[1] > y1) y1 = p[1]; }
-  const pad = 1, W0 = x1 - x0 + 2 * pad, H0 = y1 - y0 + 2 * pad; if (!(W0 > 0 && H0 > 0)) return null;
+  if (box) [x0, y0, x1, y1] = box;
+  else for (const s of d.segs) for (const p of [s.a, s.b]) { if (p[0] < x0) x0 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[0] > x1) x1 = p[0]; if (p[1] > y1) y1 = p[1]; }
+  const pad = box ? 0 : 1, W0 = x1 - x0 + 2 * pad, H0 = y1 - y0 + 2 * pad; if (!(W0 > 0 && H0 > 0)) return null;
   const s = size / Math.max(W0, H0), w = Math.max(64, Math.round(W0 * s)), h = Math.max(64, Math.round(H0 * s));
   const T: RenderTransform = { x0: x0 - pad, y1: y1 + pad, s, w, h };
   const cv = new OC(w, h), g = cv.getContext('2d'); if (!g) return null;
@@ -55,11 +57,36 @@ export async function renderSheet(d: DrawingLayer, roleOf: (layer: string) => st
     g.beginPath();
     for (const q of d.segs) { const r = roleOf(q.layer), k = r === 'wall' || r === 'column' ? 'wall' : r === 'glazing' ? 'glazing' : r === 'door' ? 'door' : 'other'; if (k !== pass || r === 'annotation') continue;
       const a = px(q.a), b = px(q.b); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); }
-    g.strokeStyle = pass === 'wall' ? '#000' : pass === 'glazing' ? '#1d4ed8' : pass === 'door' ? '#b45309' : '#9ca3af'; g.lineWidth = pass === 'wall' ? 2 : 1; g.stroke();
+    g.strokeStyle = pass === 'wall' ? '#000' : pass === 'glazing' ? '#1d4ed8' : pass === 'door' ? '#b45309' : '#9ca3af'; g.lineWidth = pass === 'wall' ? (s > 30 ? 3 : 2) : 1; g.stroke();
   }
   g.fillStyle = '#b91c1c'; g.font = `${Math.max(9, Math.min(14, Math.round(0.35 * s)))}px sans-serif`; g.textAlign = 'center';
   for (const l of labels) { const p = px(l.at); g.fillText(l.text.split('\n')[0].slice(0, 24), p[0], p[1]); }
   const blob = await cv.convertToBlob({ type: 'image/jpeg', quality: 0.72 });
   const u8 = new Uint8Array(await blob.arrayBuffer()); let bin = ''; for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode(...u8.subarray(i, i + 0x8000));
   return { data: btoa(bin), mediaType: 'image/jpeg', transform: T };
+}
+
+// Targeted close-ups (only where needed): the regions the AI said it could not read on the whole sheet, and, when the
+// whole-sheet image draws the thinnest wall under 2.5 px, the places where the solver's decisions are closest (its
+// alternatives) and rooms holding several identities. Each region is sized so the thinnest wall is about 4 px wide
+// (8 to 40 m square), and at most `max` regions are returned, most important first. Plan coordinates.
+export function detailRegions(o: { transform: RenderTransform; requested?: [number, number, number, number][]; evidence?: import('./types').FloorEvidence; solution?: { alternatives: { sep: string; delta: number }[] }; regions?: { at: P2; ids: number }[] }, max = 3): [number, number, number, number][] {
+  const T = o.transform, ev = o.evidence;
+  const tMin = ev?.conventions.modes.length ? Math.min(...ev.conventions.modes.map((m) => m.t)) : 0.1;
+  const side = Math.max(8, Math.min(40, 1568 / Math.max(1, 4 / Math.max(0.05, tMin))));
+  const pts: { at: P2; w: number }[] = [];
+  for (const b of o.requested || []) pts.push({ at: [((b[0] + b[2]) / 2) / T.s + T.x0, T.y1 - ((b[1] + b[3]) / 2) / T.s], w: 10 });
+  if (T.s * tMin < 2.5 && ev) {
+    const ring = new Map([...ev.walls.map((w) => [w.id, w.ring] as const), ...ev.seps.map((x) => [x.id, x.ring] as const)]);
+    for (const a of o.solution?.alternatives || []) { const r = ring.get(a.sep); if (r) { let cx = 0, cy = 0; for (const p of r) { cx += p[0]; cy += p[1]; } pts.push({ at: [cx / r.length, cy / r.length], w: 2 / (1 + a.delta) }); } }
+    for (const r of o.regions || []) if (r.ids > 1) pts.push({ at: r.at, w: 1.5 });
+  }
+  pts.sort((a, b) => b.w - a.w);
+  const out: [number, number, number, number][] = [], h = side / 2;
+  for (const p of pts) {
+    if (out.length >= max) break;
+    if (out.some((b) => p.at[0] >= b[0] && p.at[0] <= b[2] && p.at[1] >= b[1] && p.at[1] <= b[3])) continue;
+    out.push([p.at[0] - h, p.at[1] - h, p.at[0] + h, p.at[1] + h]);
+  }
+  return out;
 }

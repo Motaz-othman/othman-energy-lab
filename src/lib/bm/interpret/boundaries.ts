@@ -32,7 +32,8 @@ export function boundaryProblem(ev: FloorEvidence, overrides: Override[] = [], o
   }
   for (const s of ev.seps) { const f = forced.get(s.id), items = f ? [...s.ev, f] : s.ev; seps.push({ id: s.id, ring: s.ring, kind: s.kind, cost: -evScore(items), why: items.map((e) => e.note).join('; ') }); }
   // a boundary the engineer or an approved investigation drew along drawn lines (exact geometry from the drawing)
-  for (const x of mine) if ('add' in x) seps.push({ id: overrideId(x.add.a, x.add.b), ring: bandOf(x.add.a, x.add.b), kind: 'partition', cost: -FORCE, why: (x.by === 'ai' ? 'added by the AI investigation' : 'added by the engineer') + (x.reason ? `: ${x.reason}` : ''), line: [x.add.a, x.add.b] });
+  // a virtual one (a thermal-zone division where nothing is drawn) bounds the rooms as an inferred division, not a wall
+  for (const x of mine) if ('add' in x) seps.push({ id: overrideId(x.add.a, x.add.b), ring: bandOf(x.add.a, x.add.b), kind: x.virtual ? 'virtual' : 'partition', cost: -FORCE, why: (x.by === 'ai' ? 'added by the AI investigation' : 'added by the engineer') + (x.virtual ? ' as a virtual thermal boundary' : '') + (x.reason ? `: ${x.reason}` : ''), line: [x.add.a, x.add.b] });
   const areas: Record<string, number> = {}; for (const a of ev.areas) areas[a.identity] = a.area;
   return { solids, seps, labels: ev.labels, locked, opts: { cuts: o.cuts ?? true, areas, pairs: ev.pairs.map((p) => ({ a: p.a, b: p.b, separate: p.separate, w: p.w })), alternatives: o.alternatives ?? 12 } };
 }

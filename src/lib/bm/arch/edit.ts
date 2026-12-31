@@ -11,7 +11,7 @@ export type Edit = { t: number; anchor?: P2; next?: P2; why?: EditOrigin } & (
   | { op: 'move'; room: string; ring: number; i: number; to: P2 }
   | { op: 'insert'; room: string; ring: number; i: number; at: P2 }   // new vertex after index i
   | { op: 'remove'; room: string; ring: number; i: number }
-  | { op: 'split'; room: string; a: P2; b: P2 }
+  | { op: 'split'; room: string; a: P2; b: P2; virtual?: boolean }   // virtual: a thermal-zone division where no wall is drawn (an air boundary)
   | { op: 'merge'; rooms: [string, string] }
   | { op: 'delete'; room: string }
   | { op: 'add'; room: string; floorKey: string; ring: P2[]; labels?: RoomLabel[] }   // a room drawn over floor area no room covers (proposed by the geometry check); labels: drawing labels found in that area
@@ -58,7 +58,8 @@ export function applyEdits(input: RawRoom[], edits: Edit[] | undefined, maxWall 
       if (pieces.length !== 2) { fail('the line does not cut the room in two'); continue; }
       const k = roomKey(r);
       const made = pieces.map((rs, i) => ({ ...r, ref: { ...r.ref, entity: r.ref.entity + '~' + (i + 1) }, ring: rs[0], holes: rs.slice(1),
-        labels: (r.labels || []).filter((l) => G.pointInRings(l.at, rs)) }));
+        labels: (r.labels || []).filter((l) => G.pointInRings(l.at, rs)),
+        ...(e.virtual ? { virtual: [...(r.virtual || []), { id: 'ES' + Math.round(e.a[0] * 100).toString(36) + '_' + Math.round(e.a[1] * 100).toString(36) + '_' + Math.round(e.b[0] * 100).toString(36) + '_' + Math.round(e.b[1] * 100).toString(36), a: e.a, b: e.b, origin: 'thermal-zone' as const, sourceRefs: ['edit:' + k, ...(e.why?.issue ? [e.why.issue] : [])], confidence: e.why?.confidence ?? 0.9, inferred: false }] } : {}) }));
       rooms = rooms.flatMap((x) => (roomKey(x) === k ? made : [x]));
       made.forEach((m) => touched.add(roomKey(m))); applied++;
     } else if (e.op === 'merge') {

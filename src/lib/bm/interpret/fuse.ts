@@ -1,17 +1,18 @@
 // Stage G: the shared evidence model of one floor. Vector interpretation (wall bodies, openings, closures, labels), the
-// line-work candidates v1 discards, the drafting conventions, the AI's reading of the rendered sheet and the stated areas
-// of schedules and size tags all become weighted, referenced evidence on the same candidates. AI evidence never adds
-// geometry: a wall the AI sees supports the drawn candidate it lies on; a pair of rooms the AI reads as open or separated
-// weighs the solver's choice between candidates that exist in the drawing.
+// line-work candidates v1 discards, the drafting conventions, the AI's reading of the rendered sheet (and of crops) and
+// the stated areas of schedules and size tags all become weighted, referenced evidence on the same candidates. The AI's
+// visual reading may introduce a candidate where vector detection failed, but only one reconstructed from drawn lines,
+// and may challenge vector evidence (interpret/visual.ts).
 import type { P2, ArchLayer } from '../types';
 import * as G from '../geom';
 import { type Prims, type PText, sizeArea } from '../arch/prims';
 import { isRoomNo } from '../classify';
 import type { LabelReader } from '../arch/labelread';
 import type { VectorResult } from '../arch/vector';
+import { visualEvidence } from './visual';
 import type { AiVisual, Conventions, EvItem, FloorEvidence, ScheduleEntry, SepCand, TLabel, WallCand } from './types';
 
-export interface FuseInput { file: string; floorKey: string; P: Prims; conv: Conventions; vec: VectorResult; lab: LabelReader; lines: WallCand[]; visual?: AiVisual; schedule?: ScheduleEntry[] }
+export interface FuseInput { file: string; floorKey: string; P: Prims; conv: Conventions; vec: VectorResult; lab: LabelReader; lines: WallCand[]; visual?: AiVisual; crops?: AiVisual[]; schedule?: ScheduleEntry[] }
 
 const r3 = (p: P2): P2 => [Math.round(p[0] * 1000) / 1000, Math.round(p[1] * 1000) / 1000];
 const rr = (r: P2[]) => G.cleanRing(r.map(r3), 1e-5);
@@ -93,27 +94,13 @@ export function fuseEvidence(x: FuseInput): FloorEvidence {
     const k = areas.findIndex((a) => a.identity === id); const e = { identity: id, area: s.area, source: s.source, ref: s.ref } as const;
     if (k >= 0) areas[k] = e; else areas.push(e); }
 
-  // ---- the AI's reading of the rendered sheet ----
-  const pairs: FloorEvidence['pairs'] = [];
-  if (x.visual) {
-    const T = x.visual.transform, toPlan = (q: [number, number]): P2 => [q[0] / T.s + T.x0, T.y1 - q[1] / T.s];
-    for (const [list, separate] of [[x.visual.open, false], [x.visual.separate, true]] as const)
-      for (const p of list) { const a = identity(p.labels[0]), b = identity(p.labels[1]); if (a && b && a !== b) pairs.push({ a, b, separate, w: Math.min(1, Math.max(0, p.confidence)) * 1.2, source: 'ai-visual' }); }
-    // a candidate lying along a wall the AI sees on the sheet is supported by it (within 6 px or 0.3 m, parallel within 15°)
-    const vw = x.visual.walls.map((w) => ({ a: toPlan(w.a), b: toPlan(w.b), c: Math.min(1, Math.max(0, w.confidence)) })).filter((w) => G.dist(w.a, w.b) > 0.3);
-    const tol = Math.max(0.3, 6 / T.s);
-    for (const c of walls) {
-      if (c.kind === 'column' || c.status !== 'candidate') continue;
-      const ax = axisOf(c.ring); if (!ax || ax.L < 0.5) continue;
-      const u = G.unit(G.sub(ax.b, ax.a)); let hit = 0, conf = 0;
-      for (let k = 1; k <= 5; k++) { const p = G.add(ax.a, G.mul(G.sub(ax.b, ax.a), k / 6));
-        for (const w of vw) { const d = G.unit(G.sub(w.b, w.a)); if (Math.abs(G.cross(u, d)) > Math.sin(Math.PI / 12)) continue;
-          if (segDist(p, w.a, w.b) <= tol) { hit++; conf = Math.max(conf, w.c); break; } } }
-      if (hit >= 3) c.ev.push({ source: 'ai-visual', note: 'drawn as a wall on the rendered sheet (AI reading)', weight: 1.5 * conf });
-    }
-  }
+  // ---- the AI's reading of the rendered sheet and of targeted crops: independent evidence (interpret/visual.ts) ----
+  const readings = [...(x.visual ? [x.visual] : []), ...(x.crops || [])];
+  const vis = visualEvidence(readings, walls, P, conv, labels, identity, axisOf);
+  walls.push(...vis.added);
+  const pairs: FloorEvidence['pairs'] = vis.pairs;
   return { v: 1, floorKey: x.floorKey, file: x.file, conventions: conv, walls, seps, openings: vec.openings, sepOfOpening, external, labels,
-    labelTexts: lab.judged(P.texts), tags: rt, leaderMoved: [], areas, pairs, ...(x.visual ? { visual: x.visual } : {}), ...(x.schedule?.length ? { schedule: x.schedule } : {}) };
+    labelTexts: lab.judged(P.texts), tags: rt, leaderMoved: [], areas, pairs, ...(x.visual ? { visual: x.visual } : {}), ...(x.crops?.length ? { crops: x.crops } : {}), ...(readings.length ? { visualEffect: { added: vis.added.filter((w) => w.status === 'candidate').map((w) => w.id), rejected: vis.added.filter((w) => w.status === 'rejected').map((w) => w.id), challenged: vis.challenged, supported: vis.supported } } : {}), ...(x.schedule?.length ? { schedule: x.schedule } : {}) };
 }
 
 // the centre line of a wall-like ring: its longest edge moved onto the ring's middle
@@ -123,4 +110,3 @@ export function axisOf(r: P2[]): { a: P2; b: P2; L: number } | null {
   const a = r[k], b = r[(k + 1) % r.length], u = G.unit(G.sub(b, a)), n: P2 = [-u[1], u[0]], c = G.centroid(r), off = G.dot(G.sub(c, a), n);
   return { a: G.add(a, G.mul(n, off)), b: G.add(b, G.mul(n, off)), L };
 }
-function segDist(p: P2, a: P2, b: P2) { const ab = G.sub(b, a), L2 = G.dot(ab, ab); const t = L2 ? Math.max(0, Math.min(1, G.dot(G.sub(p, a), ab) / L2)) : 0; return G.dist(p, G.add(a, G.mul(ab, t))); }

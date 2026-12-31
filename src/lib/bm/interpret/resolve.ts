@@ -61,7 +61,9 @@ export function withOverrides(c: Coordinated, overrides: Override[] | undefined)
     const file = arch.file;
     const mine = (r: { floorKey: string; ref: { file: string; entity?: string; layer?: string } }) => r.floorKey === fk && r.ref.file === file;
     const rooms: RawRoom[] = [...out.rooms.filter((r) => !(mine(r) && r.ref.entity.startsWith('arch:'))), ...A.rooms];
-    const det = A.openings;
+    // what other documents gave an opening (a door or window schedule's height and sill) stays with it
+    const det = A.openings.map((d) => { const o = out.openings.find((x) => x.floorKey === fk && x.type === d.type && Math.hypot(x.at[0] - d.at[0], x.at[1] - d.at[1]) < 0.1 && (x.height !== undefined || x.sill !== undefined));
+      return o ? { ...d, ...(o.height !== undefined ? { height: o.height } : {}), ...(o.sill !== undefined ? { sill: o.sill } : {}), ...(o.note ? { note: o.note } : {}) } : d; });
     const openings: RawOpening[] = [...det, ...out.openings.filter((op) => !(mine(op) && op.ref.layer === '(detected)') && !(op.floorKey === fk && det.some((d) => Math.hypot(d.at[0] - op.at[0], d.at[1] - op.at[1]) < Math.max(0.4, d.width / 2))))];
     const findings: RawImport['findings'] = [...out.findings.filter((f) => !(f.source?.file === file && ASSEMBLY.has(f.code))), ...A.findings];
     const archs = (out.arch || []).map((a) => (a === arch || (a.floorKey === fk && a.file === file) ? { ...a, bodies: A.bodies, openings: A.archOpenings, rooms: A.archRooms, outside: A.outside, tags: A.tags, solution: { decisions: sol.decisions, alternatives: sol.alternatives, cost: sol.cost } } : a));

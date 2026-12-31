@@ -76,7 +76,9 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
 function evidencePipeline(P: Prims, file: string, floorKey: string, o: DetectOpts, conv: Conventions, lab: LabelReader, vec: VectorResult, findings: RawImport['findings'], glazingNote: RawImport['findings'][number] | null): DetectResult {
   const src = (entity: string, note?: string) => ({ file, entity, note });
   const lines = lineCandidates(P, conv, vec.bodies);
-  const ev = fuseEvidence({ file, floorKey, P, conv, vec, lab, lines, visual: o.ai?.visual, schedule: o.schedule });
+  const ev = fuseEvidence({ file, floorKey, P, conv, vec, lab, lines, visual: o.ai?.visual, crops: o.ai?.crops, schedule: o.schedule });
+  if (ev.visualEffect) { const e = ev.visualEffect;
+    findings.push({ severity: 'info', code: 'ai-visual', message: `AI sheet reading${ev.crops?.length ? ` (with ${ev.crops.length} close-up region${ev.crops.length > 1 ? 's' : ''})` : ''}: ${e.supported.length} drawn walls confirmed, ${e.added.length} boundary candidates added from drawn lines vector detection had missed, ${e.challenged.length} drawn candidates challenged, ${e.rejected.length} walls seen but not drawn (kept for review, not used).`, source: src('(ai-visual)') }); }
   let prob = boundaryProblem(ev, o.overrides);
   let sol = solveRooms(prob.solids, prob.seps, prob.labels, prob.opts);
   // labels written outside their room with a leader line are read where the leader ends; the floor is solved again with

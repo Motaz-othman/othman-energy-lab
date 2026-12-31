@@ -216,6 +216,8 @@ export interface RawImport {
   maxWallHint?: number;  // thickest wall found by detection (m): partition matching uses at least this
   storeys?: { family: string; elevation: number; file: string; estimated?: boolean }[];   // storey levels read from a section (level code of the room numbers)
   schedule?: import('./interpret/types').ScheduleEntry[];   // room schedule entries read from drawing tables (evidence for v2)
+  openingSchedule?: import('./interpret/types').OpeningScheduleEntry[];   // door and window schedules read from drawing tables
+  documents?: { links: import('./interpret/types').DocLink[] };   // schedules, sections and elevations linked to plans, spaces and openings
   prep?: import('./interpret/raw').InterpretPrep[];        // v2, transient: what the AI interpretation may read (not saved)
 }
 

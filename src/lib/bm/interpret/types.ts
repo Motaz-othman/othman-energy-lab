@@ -45,15 +45,30 @@ export interface AiVisual {
   walls: { a: [number, number]; b: [number, number]; confidence: number }[];
   open: { labels: [string, string]; confidence: number }[];       // two labels in one open space (no boundary between them)
   separate: { labels: [string, string]; confidence: number }[];   // two labels the drawing separates (even by a thin line)
+  notWalls?: { a: [number, number]; b: [number, number]; confidence: number }[];   // drawn lines the AI reads as not bounding rooms
+  detail?: [number, number, number, number][];   // pixel regions the AI could not read at this resolution
 }
 export interface ScheduleEntry { number: string; name?: string; area?: number; source: 'schedule' | 'ai-schedule'; ref: string }
 export interface StoreyEntry { name: string; elevation: number; source: 'section' | 'ai-schedule'; ref: string }
-export interface FloorAi { conventions?: AiConventions; visual?: AiVisual }
+// crops: readings of targeted high-resolution regions of the same sheet (each with its own transform)
+export interface FloorAi { conventions?: AiConventions; visual?: AiVisual; crops?: AiVisual[] }
+// door and window schedules (drawn tables or the AI's reading of them); dimensions in metres
+export interface OpeningScheduleEntry { mark: string; kind: 'door' | 'window'; width?: number; height?: number; sill?: number; type?: string; source: 'schedule' | 'ai-schedule'; ref: string }
+// links between documents (schedules, sections, elevations) and the plans, spaces and thermal elements they describe;
+// conflicts and unresolved entries are kept, never silently dropped
+export interface DocLink {
+  kind: 'room' | 'door' | 'window' | 'level';
+  source: { doc: 'room-schedule' | 'door-schedule' | 'window-schedule' | 'section' | 'elevation' | 'level-table'; ref: string; text: string };
+  target?: { floorKey: string; id: string; text: string };
+  status: 'matched' | 'conflict' | 'unresolved';
+  note: string;
+  applied?: string;   // what was applied to the model (e.g. opening height and sill)
+}
 
 // ---- engineer / investigator overrides of candidate decisions (part of the answers: one authoritative model) ----
 export type Override =
   | { floorKey: string; candidate: string; set: 'boundary' | 'no-boundary'; by: 'engineer' | 'ai'; reason?: string }
-  | { floorKey: string; add: { a: P2; b: P2 }; by: 'engineer' | 'ai'; reason?: string };
+  | { floorKey: string; add: { a: P2; b: P2 }; virtual?: boolean; by: 'engineer' | 'ai'; reason?: string };   // virtual: a thermal-zone division with nothing drawn (exported as an air boundary)
 
 export interface FloorEvidence {
   v: 1; floorKey: string; file: string;
@@ -70,5 +85,7 @@ export interface FloorEvidence {
   areas: { identity: string; area: number; source: EvSource; ref: string }[];   // stated areas (size tags, schedules)
   pairs: { a: string; b: string; separate: boolean; w: number; source: EvSource }[];
   visual?: AiVisual;
+  crops?: AiVisual[];
+  visualEffect?: { added: string[]; rejected: string[]; challenged: string[]; supported: string[] };   // what the visual reading did to the candidates
   schedule?: ScheduleEntry[];
 }

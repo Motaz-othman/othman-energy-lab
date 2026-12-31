@@ -8,6 +8,7 @@ import { bulgePoints, arcPoints, cleanRing, pointInRing, signedArea, selfInterse
 import { parseLabel } from './classify';
 import { detectRooms, type PArc, type PIns } from './arch/detect';
 import { extractSchedule } from './interpret/schedules';
+import { extractOpeningSchedule } from './interpret/crossdoc';
 import { sheetKind, sectionStoreys } from './arch/sheet';
 
 type Pair = [number, string];
@@ -302,7 +303,8 @@ export function readDxf(text: string | Uint8Array, file: string, floorKey: strin
 
   // ---- no room outlines: detect rooms from walls, openings and labels ----
   // room schedules and area tables in this drawing's text (Stage F): evidence for the rooms of every plan they name
-  const schedule = extractSchedule(texts.map((t) => ({ at: S(t.at), text: t.text, h: t.h * scale, ref: t.handle })));
+  const tt = texts.map((t) => ({ at: S(t.at), text: t.text, h: t.h * scale, ref: t.handle }));
+  const schedule = extractSchedule(tt), openingSchedule = extractOpeningSchedule(tt);
   let detected: ReturnType<typeof detectRooms> | null = null;
   let storeys: { family: string; elevation: number; file: string; estimated?: boolean }[] = [];
   if (!rooms.length && segs.length && !/(section|elevation|\bsect\b|\belev\b)/i.test(file)) {
@@ -325,6 +327,7 @@ export function readDxf(text: string | Uint8Array, file: string, floorKey: strin
     } else {
       if (detected.rooms.length || detected.arch.layers.some((l) => l.role === 'wall')) findings.push(...detected.findings);
       else if (schedule.length >= 3) findings.push({ severity: 'info', code: 'schedule-sheet', message: `${file}: a room schedule (${schedule.length} rooms with areas); used as evidence for the rooms it names, not as a plan.`, source: { file, entity: '-' } });
+      else if (openingSchedule.length >= 3) findings.push({ severity: 'info', code: 'schedule-sheet', message: `${file}: a door/window schedule (${openingSchedule.length} marks); linked to the openings tagged on the plans, not read as a plan.`, source: { file, entity: '-' } });
       rooms.push(...detected.rooms);
     }
   }
@@ -420,7 +423,7 @@ export function readDxf(text: string | Uint8Array, file: string, floorKey: strin
     sources: [{ file, kind: 'DXF', role, bytes: opts.bytes }], unitsStated, unitName, scale,
     arch: detected && detected.rooms.length ? [detected.arch] : undefined, maxWallHint: detected?.rooms.length ? detected.maxWall : undefined,
     storeys: storeys.length ? storeys : undefined,
-    ...(schedule.length ? { schedule } : {}), ...(detected?.prep ? { prep: [detected.prep] } : {}),
+    ...(schedule.length ? { schedule } : {}), ...(openingSchedule.length ? { openingSchedule } : {}), ...(detected?.prep ? { prep: [detected.prep] } : {}),
   };
 }
 
