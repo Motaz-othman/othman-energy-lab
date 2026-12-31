@@ -80,10 +80,13 @@ await app.evaluate(() => { const i = document.querySelector('form input[type=fil
 if (interpretOnly) {
   const t0 = Date.now(); let seen = false;
   while (!stopped && Date.now() - t0 < 10 * 60000) { seen = await app.evaluate(() => /AI interpretation: |AI interpretation failed/.test(document.body.textContent)).catch(() => false); if (seen) break; await new Promise((r) => setTimeout(r, 1000)); }
+  // the rooms of the model built with the interpretation (names only, from the workspace tree)
+  await app.waitForSelector('.bm-ws', { timeout: 120000 }).catch(() => {});
+  const rooms = await app.evaluate(() => document.body.innerText.split('\n').filter((l) => /^\d{3} /.test(l))).catch(() => []);
   const chat = await app.evaluate(() => [...document.querySelectorAll('.bm-msg, .bm-chat li')].map((e) => e.textContent.trim()).slice(-30)).catch(() => []);
   stopped = true; for (const t of ctx.pages()) await t.close().catch(() => {});
   await new Promise((r) => setTimeout(r, 3000));
-  fs.writeFileSync(out, JSON.stringify({ preview: base, drawing: drawing.split(/[\\/]/).pop(), budget, spent, seen, timing: { totalS: Math.round((Date.now() - tStart) / 1000) }, calls, chat }, null, 1));
+  fs.writeFileSync(out, JSON.stringify({ preview: base, drawing: drawing.split(/[\\/]/).pop(), budget, spent, seen, timing: { totalS: Math.round((Date.now() - tStart) / 1000) }, calls, chat, rooms }, null, 1));
   console.log(`Done (interpretation only): ${calls.length} AI calls, US${spent.toFixed(4)}. Summary in ${out}`);
   await browser.close().catch(() => {}); proc.kill(); process.exit(0);
 }

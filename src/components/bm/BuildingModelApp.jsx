@@ -48,7 +48,10 @@ function influenceText(c0, c1) {
   const area = (r) => Math.abs(r.ring.reduce((s, p, i, R) => s + p[0] * R[(i + 1) % R.length][1] - R[(i + 1) % R.length][0] * p[1], 0) / 2);
   const key = (r) => r.floorKey + '|' + (r.number || r.name || '');
   const m0 = new Map(c0.rooms.map((r) => [key(r), area(r)])); let changed = 0; for (const r of c1.rooms) { const a0 = m0.get(key(r)); if (a0 !== undefined && Math.abs(area(r) - a0) > 0.01 * Math.max(1, a0)) changed++; }
-  lines.push(`AI interpretation effect on the geometry (against the same drawings read without it): rooms ${c0.rooms.length} → ${c1.rooms.length}, ${changed} rooms changed area, ${flips} boundary decisions changed`);
+  // rooms that only one reading has (merged, split, renamed or removed by the interpretation), by name
+  const k1 = new Set(c1.rooms.map(key)), only0 = c0.rooms.filter((r) => !k1.has(key(r))), only1 = c1.rooms.filter((r) => !m0.has(key(r)));
+  const names = (l) => l.slice(0, 6).map((r) => r.number || r.name || 'unnamed').join(', ') + (l.length > 6 ? ` and ${l.length - 6} more` : '');
+  lines.push(`AI interpretation effect on the geometry (against the same drawings read without it): rooms ${c0.rooms.length} → ${c1.rooms.length}, ${changed} rooms changed area${only0.length ? `, no longer separate: ${names(only0)}` : ''}${only1.length ? `, new: ${names(only1)}` : ''}, ${flips} boundary decisions changed`);
   lines.push(`layer roles from the AI ${roles}; sheet reading: ${supported} walls confirmed, ${added} candidates added from drawn lines, ${challenged} challenged, ${rejected} seen but not drawn`);
   const links = c1.documents?.links || []; if (links.length) lines.push(`documents linked: ${links.filter((l) => l.status === 'matched').length} matched, ${links.filter((l) => l.status === 'conflict').length} conflicts, ${links.filter((l) => l.status === 'unresolved').length} unresolved`);
   return lines.join('; ') + '.';
