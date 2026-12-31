@@ -148,15 +148,16 @@ describe('escalation and the engineer decision', () => {
   const at = ([[0, 2.5], [0, -2.5], [2.5, 0], [-2.5, 0]] as P2[]).map((d) => G.add(w.at, d) as P2).find(far)!;
   const c1 = { ...base, openings: [...base.openings, { ...w, ref: { ...w.ref, entity: w.ref.entity + 'x' }, at }] } as Coordinated;
 
-  it('indistinguishable readings are escalated, provisionally the drawing-only reading, and the report says the model could not show it', async () => {
-    const { report } = await reconcile({ baseline: base, assisted: c1, ai: {}, rebuild: () => base });
+  it('indistinguishable readings are escalated, provisionally the drawing-only reading; when no AI statement can be withdrawn the result is held and the last valid model kept', async () => {
+    const { c, report } = await reconcile({ baseline: base, assisted: c1, ai: {}, rebuild: () => base });
     const r = report.regions[0];
     expect(r.verdict).toBe('escalated');
     expect(r.take).toBe('baseline');
     expect(r.reason).toMatch(/no independent evidence distinguishes them/);
-    expect(r.satisfied).toBe(false);
-    expect(r.reason).toMatch(/until you decide/);
-    expect(reconciliationText(report)).toMatch(/1 for your review/);
+    expect(report.status).toBe('held');
+    expect(c.openings.length).toBe(base.openings.length);   // the AI-only opening did not enter the model
+    expect(r.satisfied).toBe(true);
+    expect(reconciliationText(report)).toMatch(/held.*1 region for your review/);
   });
 
   it('the engineer’s decision replaces the provisional choice', async () => {
@@ -164,7 +165,50 @@ describe('escalation and the engineer decision', () => {
     const { c, report } = await reconcile({ baseline: base, assisted: c1, ai: {}, rebuild: () => base, decisions: { [id]: 'ai' } });
     const r = report.regions[0];
     expect(r).toMatchObject({ take: 'ai', decidedBy: 'engineer', satisfied: true });
+    expect(report.status).toBe('applied');
     expect(c.openings.length).toBe(base.openings.length + 1);
+  });
+
+  it('an engineer’s decision that cannot be applied is not accepted: the last valid model is kept and the conflict stays open', async () => {
+    const id = diffInterpretations(base, c1)[0].id, last = { ...c1, uid: 'last' } as Coordinated;
+    const { c, report } = await reconcile({ baseline: base, assisted: c1, ai: {}, rebuild: () => base, decisions: { [id]: 'baseline' }, lastValid: last });
+    expect(report.status).toBe('held');
+    expect(report.held[0]).toMatch(/your decision .* could not be applied/);
+    expect(c.uid).toBe('last');
+    expect(report.regions[0].verdict).toBe('escalated');
+  });
+});
+
+describe('safeguards: no automatic acceptance of an inconsistent result', () => {
+  it('geometry outside the compared regions changed in the rebuild: held, the last valid model kept', async () => {
+    const { c: c1, room } = split(base);
+    const ai = { [n1]: stampAi({ visual: visual([{ labels: [room.name!, room.name!], confidence: 0.8 }]) as any })! };
+    const e = c1.arch![0].evidence!; (c1.arch![0] as any).evidence = { ...e, pairs: [...e.pairs, { a: room.name!, b: room.name!, separate: true, w: 1, source: 'ai-visual', stmt: ['V0s0'] }] };
+    // withdrawing the statement restores the region but the rebuild also loses a room both readings agreed on
+    const other = base.rooms.find((x) => x !== room && x.name)!;
+    const lossy = { ...base, rooms: base.rooms.filter((x) => x !== other) } as Coordinated;
+    const { c, report } = await reconcile({ baseline: base, assisted: c1, ai, rebuild: () => lossy });
+    expect(report.preserved).toBe(false);
+    expect(report.status).toBe('held');
+    expect(report.held[0]).toMatch(/agreed on changed/);
+    expect(c.rooms.length).toBe(base.rooms.length);
+    expect(c.rooms.some((x) => x.ref.entity === other.ref.entity)).toBe(true);   // the baseline, not the lossy rebuild
+    expect(report.regions[0].verdict).toBe('rejected');   // the rejection itself stands: the kept baseline shows it
+  });
+
+  it('a new critical thermal finding in the rebuilt model: held and the last valid model kept', async () => {
+    const { c: c1, room } = split(base);
+    const ai = { [n1]: stampAi({ visual: visual([{ labels: [room.name!, room.name!], confidence: 0.8 }]) as any })! };
+    const e = c1.arch![0].evidence!; (c1.arch![0] as any).evidence = { ...e, pairs: [...e.pairs, { a: room.name!, b: room.name!, separate: true, w: 1, source: 'ai-visual', stmt: ['V0s0'] }] };
+    // the rebuild restores the region but brings an overlapping room (an error finding neither reading had)
+    const dup = { ...base.rooms[0], ref: { ...base.rooms[0].ref, entity: base.rooms[0].ref.entity + 'dup' }, number: 'X1' };
+    const broken = { ...base, rooms: [...base.rooms, dup] } as Coordinated;
+    const { c, report } = await reconcile({ baseline: base, assisted: c1, ai, rebuild: () => broken });
+    expect(report.validation.join(' ')).toMatch(/new error after reconciliation/);
+    expect(report.status).toBe('held');
+    expect(report.held.join(' ')).toMatch(/critical thermal/);
+    expect(c.rooms.length).toBe(base.rooms.length);
+    expect(c.rooms.some((x) => x.ref.entity.endsWith('dup'))).toBe(false);
   });
 });
 
@@ -235,4 +279,35 @@ describe('decision traceability stays on the device', () => {
       expect(body).not.toMatch(/reconcil|RG\d+-|"V\d+[wnros]\d+"|"C\d+"|restoredBy|withdrawn|criteria/);
     }
   });
+});
+
+// ---------- a mislayered drawing: walls on a layer named as annotation (generated from the CC BY TP-01) ----------
+describe('mislayered walls: a layer statement the drawing supports', () => {
+  const txt = new TextDecoder().decode(clean).split(/\r?\n/);
+  for (let i = 0; i + 1 < txt.length; i++) if (txt[i].trim() === '8' && txt[i + 1].trim() === 'A-WALL') txt[i + 1] = 'A-ANNO-NOTE';
+  const n = 'TP01-wallnote.dxf', bytes = new TextEncoder().encode(txt.join('\n'));
+  // a hand-written statement for this test (not an AI reply): the wall layer read as walls
+  const ai = { [n]: stampAi({ conventions: { layers: [{ name: 'A-ANNO-NOTE', role: 'wall', confidence: 0.9 }] } })! };
+  const rd = (a?: FloorAi) => read(bytes, n, a);
+  it('the drawing-only reading finds no rooms; the drawn walls (from both readings’ line work) support the AI-assisted rooms; a merged-label room is escalated', async () => {
+    const c0 = rd(), c1 = rd(ai[n]);
+    expect(c0.rooms.length).toBe(0);
+    const { c, report } = await reconcile({ baseline: c0, assisted: c1, ai, rebuild: (a) => rd(a[n]) });
+    expect(report.status).toBe('applied');
+    expect(report.regions.filter((r) => r.verdict === 'accepted').length).toBeGreaterThanOrEqual(15);
+    expect(report.regions.every((r) => r.verdict !== 'rejected')).toBe(true);
+    const esc = report.regions.filter((r) => r.verdict === 'escalated');
+    expect(esc.length).toBeGreaterThanOrEqual(1);
+    expect(esc[0].criteria.find((k) => k.name === 'identity merges')!.favours).toBe('baseline');
+    expect(c.rooms.length).toBe(c1.rooms.length);
+    // the engineer keeps the drawing-only reading there: it needs the layer statement the accepted rooms rely on, so the
+    // decision is refused and the last valid model kept
+    const r2 = await reconcile({ baseline: c0, assisted: c1, ai, rebuild: (a) => rd(a[n]), decisions: { [esc[0].id]: 'baseline' }, lastValid: c });
+    expect(r2.report.status).toBe('held');
+    expect(r2.report.held[0]).toMatch(/could not be applied \(it needs withdrawing layer A-ANNO-NOTE/);
+    expect(r2.c.rooms).toBe(c.rooms);   // the last valid model's geometry, unchanged
+    const r3 = await reconcile({ baseline: c0, assisted: c1, ai, rebuild: (a) => rd(a[n]), decisions: { [esc[0].id]: 'ai' }, lastValid: c });
+    expect(r3.report.status).toBe('applied');
+    expect(reconciliationText(r3.report)).toMatch(/decided by you in 1/);
+  }, 60000);
 });

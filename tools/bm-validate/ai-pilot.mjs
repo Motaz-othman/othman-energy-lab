@@ -12,13 +12,16 @@
 // --v2: the topology engine (?engine=v2), which runs the AI interpretation; --sheets: allow rendered sheet images to be
 // sent (the app's own setting); --interpret-only: record the chat once the AI interpretation has been applied and close
 // the page (the later verification and geometry check are not run); --keep-readings <file>: write the validated AI
-// interpretation results to a local file (openly licensed development drawings only; never private drawings)
+// interpretation results to a local file (openly licensed development drawings only; never private drawings);
+// --decide <ai|baseline> (with --interpret-only): press "Use AI-assisted" or "Keep drawing-only" on the first region the
+// reconciliation left for the engineer, then save the project, reopen the saved file in a fresh page, save it again
+// and compare the two saved models (rooms, areas, openings, reconciliation)
 import fs from 'node:fs';
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright-core';
 let closed = false;
 
-const args = process.argv.slice(2).filter((a, i, l) => !a.startsWith("--") && l[i - 1] !== "--keep-readings"), investigate = process.argv.includes("--investigate"), acceptAll = process.argv.includes("--accept-all"), v2 = process.argv.includes("--v2"), sheets = process.argv.includes("--sheets"), interpretOnly = process.argv.includes("--interpret-only"), keepAt = process.argv.indexOf("--keep-readings"), keepFile = keepAt > 0 ? process.argv[keepAt + 1] : null, readings = [];
+const args = process.argv.slice(2).filter((a, i, l) => !a.startsWith("--") && l[i - 1] !== "--keep-readings" && l[i - 1] !== "--decide"), investigate = process.argv.includes("--investigate"), acceptAll = process.argv.includes("--accept-all"), v2 = process.argv.includes("--v2"), sheets = process.argv.includes("--sheets"), interpretOnly = process.argv.includes("--interpret-only"), keepAt = process.argv.indexOf("--keep-readings"), keepFile = keepAt > 0 ? process.argv[keepAt + 1] : null, readings = [], decideAt = process.argv.indexOf("--decide"), decide = decideAt > 0 ? process.argv[decideAt + 1] : null;
 const [url, drawing, profile, out, budgetArg] = args;
 if (!url || !drawing || !profile || !out) { console.error('usage: ai-pilot.mjs <preview-url> <drawing> <profile-dir> <out.json> [budgetUsd]'); process.exit(2); }
 const budget = Number(budgetArg || 10);
@@ -85,11 +88,42 @@ if (interpretOnly) {
   while (!stopped && Date.now() - t0 < 10 * 60000) { seen = await app.evaluate(() => /AI interpretation: |AI interpretation failed/.test(document.body.textContent)).catch(() => false); if (seen) break; await new Promise((r) => setTimeout(r, 1000)); }
   // the rooms of the model built with the interpretation (names only, from the workspace tree)
   await app.waitForSelector('.bm-ws', { timeout: 120000 }).catch(() => {});
+  const chatNow = () => app.evaluate(() => [...document.querySelectorAll('.bm-msg, .bm-chat li')].map((e) => e.textContent.trim())).catch(() => []);
+  const waitText = async (re, ms) => { const t = Date.now(); while (Date.now() - t < ms) { if ((await chatNow()).some((x) => re.test(x))) return true; await new Promise((q) => setTimeout(q, 1000)); } return false; };
+  await waitText(/Reconciliation/, 120000);
+  let decision = null; const chatFirst = (await chatNow()).slice(-12);
+  if (decide) {
+    const label = decide === 'ai' ? 'Use AI-assisted' : 'Keep drawing-only';
+    const save = async (file) => { const dl = app.waitForEvent('download', { timeout: 30000 }).catch(() => null);
+      await app.evaluate(() => [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Save project' && !x.disabled)?.click()).catch(() => {});
+      const d = await dl; if (d) { await d.saveAs(file); return file; } return null; };
+    const summary = (file) => { const p = JSON.parse(fs.readFileSync(file, 'utf8')), c = p.coordinated, area = (r) => { let a = 0; for (let i = 0; i < r.length; i++) { const [x1, y1] = r[i], [x2, y2] = r[(i + 1) % r.length]; a += x1 * y2 - x2 * y1; } return Math.abs(a / 2); };
+      return { rooms: c.rooms.length, names: c.rooms.map((x) => x.name || '').sort(), area: +c.rooms.reduce((t, x) => t + area(x.ring), 0).toFixed(3), openings: c.openings.length,
+        reconciliation: c.reconciliation ? { status: c.reconciliation.status, regions: c.reconciliation.regions.map((g) => ({ id: g.id, verdict: g.verdict, take: g.take, decidedBy: g.decidedBy, satisfied: g.satisfied })) } : null }; };
+    const pre = out.replace(/\.json$/, '') + '-before.oelbm'; await save(pre);
+    const clicked = await app.evaluate((lb) => { const b = [...document.querySelectorAll('.bm-geo button')].find((x) => x.textContent.trim() === lb && !x.disabled); b?.click(); return !!b; }, label).catch(() => false);
+    const done = clicked && await waitText(/^.{0,40}(Your decision|decision was not applied)/, 300000);
+    await app.waitForTimeout(3000);
+    const after = out.replace(/\.json$/, '') + '-after.oelbm'; await save(after);
+    const chatAfter = (await chatNow()).slice(-4);
+    // reopen the saved project in a fresh page, as the engineer would, and save it again
+    await app.goto(base + '/hvac/building-model/' + (v2 ? '?engine=v2' : ''));
+    const f2 = app.locator('form:has(button[type=submit])').first();
+    for (let i = 0; i < 30 && !(await enabled()); i++) { await f2.locator('input[type=file]').first().setInputFiles(after); await app.waitForTimeout(2000); }
+    await app.evaluate(() => { const i = document.querySelector('form input[type=file]'); i?.closest('form')?.querySelector('button[type=submit]:not([disabled])')?.click(); });
+    await app.waitForSelector('.bm-ws', { timeout: 120000 }).catch(() => {});
+    await waitText(/Project opened/, 120000);
+    const opened = (await chatNow()).filter((x) => /Project opened/.test(x)).slice(-1)[0] || null;
+    const re = out.replace(/\.json$/, '') + '-reopened.oelbm'; await save(re);
+    const S0 = summary(pre), S1 = summary(after), S2 = summary(re);
+    decision = { label, clicked, done, chatAfter, opened, before: S0, after: S1, reopened: S2, reopenedEqual: JSON.stringify(S1) === JSON.stringify(S2) };
+    console.log('Decision: ' + JSON.stringify({ label, clicked, done, before: S0.rooms, after: S1.rooms, reopened: S2.rooms, equal: decision.reopenedEqual }));
+  }
   const rooms = await app.evaluate(() => document.body.innerText.split('\n').filter((l) => /^\d{3} /.test(l))).catch(() => []);
   const chat = await app.evaluate(() => [...document.querySelectorAll('.bm-msg, .bm-chat li')].map((e) => e.textContent.trim()).slice(-30)).catch(() => []);
   stopped = true; for (const t of ctx.pages()) await t.close().catch(() => {});
   await new Promise((r) => setTimeout(r, 3000));
-  fs.writeFileSync(out, JSON.stringify({ preview: base, drawing: drawing.split(/[\\/]/).pop(), budget, spent, seen, timing: { totalS: Math.round((Date.now() - tStart) / 1000) }, calls, chat, rooms }, null, 1));
+  fs.writeFileSync(out, JSON.stringify({ preview: base, drawing: drawing.split(/[\\/]/).pop(), budget, spent, seen, timing: { totalS: Math.round((Date.now() - tStart) / 1000) }, calls, chat, rooms, chatFirst, decision }, null, 1));
   console.log(`Done (interpretation only): ${calls.length} AI calls, US${spent.toFixed(4)}. Summary in ${out}`);
   await browser.close().catch(() => {}); proc.kill(); process.exit(0);
 }

@@ -25,6 +25,10 @@
 //     (conflict, escalated).
 //  7. The rebuilt model is validated: every region shows the geometry decided for it, geometry outside the regions is
 //     preserved, and the thermal build has no error the two readings did not have.
+//  8. Safeguards: if geometry outside the regions changed, if any region (an engineer's decision included) does not show
+//     its decided geometry, or if the rebuilt model has a new critical (error) thermal finding, the result is HELD: the
+//     last valid model (the baseline, or the model before an engineer's decision) is returned unchanged, no region is
+//     accepted automatically, and the conflict is escalated with the reasons.
 // The trace (statements, candidate weights, solver decisions per region) stays on the device.
 import type { P2, RawOpening, RawRoom } from '../types.js';
 import type { Coordinated } from '../coordinate';
@@ -59,7 +63,9 @@ export interface RegionReport {
   trace: RegionTrace;
   satisfied?: boolean;       // the rebuilt model shows the decided geometry
 }
-export interface Reconciliation { v: 1; regions: RegionReport[]; withdrawn: Record<string, string[]>; rebuilds: number; preserved: boolean; validation: string[]; notes: string[] }
+// status: 'applied' (the rebuilt model is the authoritative model) or 'held' (a safeguard failed: the last valid model is
+// kept unchanged, nothing is accepted automatically, and the reasons are in held)
+export interface Reconciliation { v: 1; status: 'applied' | 'held'; held: string[]; regions: RegionReport[]; withdrawn: Record<string, string[]>; rebuilds: number; preserved: boolean; validation: string[]; notes: string[] }
 
 type Room = RawRoom;
 // per-object caches (never stored on the rooms: a copied room must not inherit the cache of its original)
@@ -87,7 +93,10 @@ function independent(c0: Coordinated, c1: Coordinated, fk: string): Independent 
   const role0 = new Map((a0?.layers || []).map((l) => [l.name, l.role])), role1 = new Map((a1?.layers || []).map((l) => [l.name, l.role]));
   // drawn lines: every layer except those BOTH readings call annotation or furniture (an uncontested reading of the layer)
   const agreedOff = (l: string) => { const x = role0.get(l), y = role1.get(l); return x === y && (x === 'annotation' || x === 'furniture'); };
-  const segs = c0.drawing.filter((d) => d.floorKey === fk).flatMap((d) => d.segs).filter((s) => !agreedOff(s.layer) && G.dist(s.a, s.b) > 0.02).map((s) => ({ a: s.a, b: s.b, u: G.unit(G.sub(s.b, s.a)) }));
+  // the line work of both readings (a reading that found no rooms on a floor may keep no drawing for it), each line once
+  const seen = new Set<string>(), k = (p: P2) => Math.round(p[0] * 1000) + ',' + Math.round(p[1] * 1000);
+  const segs = [...c0.drawing, ...c1.drawing].filter((d) => d.floorKey === fk).flatMap((d) => d.segs).filter((s) => { if (agreedOff(s.layer) || G.dist(s.a, s.b) <= 0.02) return false;
+    const key = s.layer + '|' + [k(s.a), k(s.b)].sort().join('|'); if (seen.has(key)) return false; seen.add(key); return true; }).map((s) => ({ a: s.a, b: s.b, u: G.unit(G.sub(s.b, s.a)) }));
   const grid = new Map<string, number[]>();
   segs.forEach((s, i) => { const x0 = Math.floor(Math.min(s.a[0], s.b[0]) - 0.5), x1 = Math.floor(Math.max(s.a[0], s.b[0]) + 0.5), y0 = Math.floor(Math.min(s.a[1], s.b[1]) - 0.5), y1 = Math.floor(Math.max(s.a[1], s.b[1]) + 0.5);
     if ((x1 - x0 + 1) * (y1 - y0 + 1) > 4000) return; for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) { const k = x + ',' + y; (grid.get(k) || grid.set(k, []).get(k)!).push(i); } });
@@ -268,6 +277,7 @@ export interface ReconcileInput {
   ai: Record<string, FloorAi>; schedule?: ScheduleEntry[];
   rebuild: (ai: Record<string, FloorAi>, schedule: ScheduleEntry[]) => Promise<Coordinated> | Coordinated;
   decisions?: Record<string, Side>;   // the engineer's choice for escalated regions (region id -> reading)
+  lastValid?: Coordinated;            // the model kept if a safeguard fails (default: the baseline)
   maxRebuilds?: number;
 }
 
@@ -317,8 +327,20 @@ export async function reconcile(x: ReconcileInput): Promise<{ c: Coordinated; re
   const common = c0.rooms.filter((a) => c1.rooms.some((b) => same(a, b)));
   const preserved = common.every((a) => c.rooms.some((b) => same(a, b)));
   if (!preserved) notes.push(`${common.filter((a) => !c.rooms.some((b) => same(a, b))).length} rooms both readings agreed on changed in the rebuild`);
-  const validation = validate(c, c0, c1);
-  const report: Reconciliation = { v: 1, regions, withdrawn: Object.fromEntries(Object.entries(withdrawn).map(([k, v]) => [k, [...v]])), rebuilds, preserved, validation, notes: notes.filter((n) => !n.startsWith('conflict:')) };
+  const { text: validation, fresh } = validate(c, c0, c1);
+  // safeguards: nothing is accepted automatically unless the rebuilt model is consistent
+  const held: string[] = [];
+  if (!preserved) held.push('geometry both readings agreed on changed in the rebuild');
+  const blockers = (r: RegionReport) => { const l = r.trace.statements.filter((t) => notes.includes('conflict:' + t.id)).map((t) => t.what); return l.length ? ` (it needs withdrawing ${l.join('; ')}, which regions taken from the AI reading rely on)` : ''; };
+  for (const r of regions) if (!r.satisfied) held.push(r.decidedBy === 'engineer' ? `your decision for ${r.rooms.baseline.join(', ') || r.rooms.ai.join(', ') || r.id} could not be applied${blockers(r)}` : `region ${r.rooms.baseline.join(', ') || r.rooms.ai.join(', ') || r.id} does not show its decided geometry${blockers(r)}`);
+  if (fresh.length) held.push(`${fresh.length} new critical thermal finding(s)`);
+  if (held.length) {
+    c = x.lastValid || c0;
+    for (const r of regions) { if (r.verdict === 'accepted') r.verdict = 'escalated';
+      r.reason += `. Held: ${held.join('; ')}; the last valid model is kept and your review is needed`;
+      const d = diffs.find((q) => q.id === r.id)!; r.satisfied = roomsMatch(r.take === 'ai' ? d.R1 : d.R0, c, r.floorKey) && opsMatch(r, c, r.take); }
+  }
+  const report: Reconciliation = { v: 1, status: held.length ? 'held' : 'applied', held, regions, withdrawn: Object.fromEntries(Object.entries(withdrawn).map(([k, v]) => [k, [...v]])), rebuilds, preserved, validation, notes: notes.filter((n) => !n.startsWith('conflict:')) };
   return { c: { ...c, reconciliation: report }, report };
 }
 
@@ -328,22 +350,25 @@ function opsMatch(r: RegionReport, c: Coordinated, side: Side = 'baseline'): boo
 }
 
 // the thermal build of the authoritative model has no error severity finding that both readings are free of
-function validate(c: Coordinated, c0: Coordinated, c1: Coordinated): string[] {
+function validate(c: Coordinated, c0: Coordinated, c1: Coordinated): { text: string[]; fresh: string[] } {
   try {
     const errs = (k: Coordinated) => new Set(buildProject(k, emptyAnswers()).findings.filter((f) => f.severity === 'error').map((f) => f.code + ':' + f.message));
     const e = errs(c), e0 = errs(c0), e1 = errs(c1), fresh = [...e].filter((m) => !e0.has(m) && !e1.has(m));
-    return fresh.length ? fresh.map((m) => 'new error after reconciliation: ' + m.slice(m.indexOf(':') + 1)) : [`thermal build checked: ${e.size} error finding(s), none new against the two readings`];
-  } catch (err) { return ['thermal build failed: ' + String((err as Error)?.message || err)]; }
+    return { fresh, text: fresh.length ? fresh.map((m) => 'new error after reconciliation: ' + m.slice(m.indexOf(':') + 1)) : [`thermal build checked: ${e.size} error finding(s), none new against the two readings`] };
+  } catch (err) { const m = 'thermal build failed: ' + String((err as Error)?.message || err); return { fresh: [m], text: [m] }; }
 }
 
 // one line for the engineer (counts only; the detail is in the reconciliation report on the device)
 export function reconciliationText(r: Reconciliation): string {
   if (!r.regions.length) return 'Reconciliation: the AI-assisted reading gives the same geometry as the drawing-only reading.';
+  if (r.status === 'held') return `Reconciliation held: ${r.held.join('; ')}. The last valid model is kept; ${r.regions.length} region${r.regions.length > 1 ? 's' : ''} for your review.`;
   const n = (v: RegionReport['verdict']) => r.regions.filter((x) => x.verdict === v);
   const desc = (x: RegionReport) => (x.rooms.ai.length || x.rooms.baseline.length ? `${x.rooms.baseline.join(', ') || '-'} | ${x.rooms.ai.join(', ') || '-'}` : `${x.openings.changed.length} opening(s)`);
   const parts = [`Reconciliation against the drawing evidence: ${r.regions.length} region${r.regions.length > 1 ? 's differ' : ' differs'}`];
   if (n('accepted').length) parts.push(`AI-assisted geometry taken in ${n('accepted').length} (${n('accepted').map(desc).join('; ')})`);
   if (n('rejected').length) parts.push(`rejected in ${n('rejected').length} (${n('rejected').map((x) => `${desc(x)}: ${x.reason}`).join('; ')})`);
-  if (n('escalated').length) parts.push(`${n('escalated').length} for your review`);
+  const mine = n('escalated').filter((x) => x.decidedBy === 'engineer' && x.satisfied), open = n('escalated').length - mine.length;
+  if (mine.length) parts.push(`decided by you in ${mine.length} (${mine.map((x) => `${desc(x)}: ${x.take === 'ai' ? 'AI-assisted' : 'drawing-only'}`).join('; ')})`);
+  if (open) parts.push(`${open} for your review`);
   return parts.join('; ') + '.';
 }

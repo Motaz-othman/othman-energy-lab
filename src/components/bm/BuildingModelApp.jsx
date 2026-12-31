@@ -155,7 +155,7 @@ export default function BuildingModelApp() {
   // region against the drawing evidence; interpret/reconcile.ts): returns the authoritative reading and the report
   // the reconciliation in the chat: a summary, and each region left for the engineer with both readings to choose from
   function reconcileSay(rep) {
-    const esc = rep.regions.filter((g) => g.verdict === 'escalated' && g.decidedBy !== 'engineer');
+    const esc = rep.regions.filter((g) => g.verdict === 'escalated' && (g.decidedBy !== 'engineer' || !g.satisfied));
     const label = (g) => (g.rooms.baseline.length || g.rooms.ai.length ? `${g.rooms.baseline.join(', ') || 'no room'} (drawing) / ${g.rooms.ai.join(', ') || 'no room'} (AI-assisted)` : `${g.openings.changed.length} opening(s) near ${g.box.slice(0, 2).join(', ')}`) + ` · now: ${g.take === 'ai' ? 'AI-assisted' : 'drawing-only'}`;
     say({ role: 'checker', text: reconciliationText(rep) + (rep.validation.length ? ' ' + rep.validation.join('; ') + '.' : '') + (rep.preserved ? '' : ' Some geometry outside the compared regions changed in the rebuild: check the model.'), ...(esc.length ? { reconcile: esc.map((g) => ({ id: g.id, label: label(g), reason: g.reason })) } : {}) });
   }
@@ -166,7 +166,9 @@ export default function BuildingModelApp() {
     try {
       const decisions = { ...(lastAi.current.decisions || {}), [g.id]: side };
       const { ai: a0, aiSchedule, aiOpenings, aiLevels } = lastAi.current;
-      const rr = await interpretFiles(bufs.current, scales, { ai: a0, aiSchedule, aiOpenings, aiLevels }, baselineRef.current, decisions);
+      const rr = await interpretFiles(bufs.current, scales, { ai: a0, aiSchedule, aiOpenings, aiLevels }, baselineRef.current, decisions, raw);
+      // a safeguard failed (the decision could not be applied consistently): the model stays as it was
+      if (rr.report.status === 'held') { say({ role: 'checker', text: `Your decision was not applied: ${rr.report.held.join('; ')}. The model is unchanged.`, error: true }); setBusy(''); return; }
       const c = { ...rr.coordinated, uid: raw?.uid, interpretation: raw?.interpretation };
       const r = await rebuild(c, answers);
       lastAi.current = { ...lastAi.current, decisions }; setRaw(c);
@@ -175,8 +177,8 @@ export default function BuildingModelApp() {
     } catch (e) { say({ role: 'checker', text: (e && e.message) || 'The decision could not be applied. The model is unchanged.', error: true }); }
     setBusy('');
   }
-  async function interpretFiles(list, sc, extra, baseline, decisions) {
-    return call({ type: 'interpret', files: list.map((f) => ({ name: f.name, file: f })), scales: sc, engine: ENGINE, pref: Number(pref)>0?[Number(pref)*.0008,Number(pref)*.0012]:settings.wallPref, ...extra, baseline, decisions }, [], () => {});
+  async function interpretFiles(list, sc, extra, baseline, decisions, lastValid) {
+    return call({ type: 'interpret', files: list.map((f) => ({ name: f.name, file: f })), scales: sc, engine: ENGINE, pref: Number(pref)>0?[Number(pref)*.0008,Number(pref)*.0012]:settings.wallPref, ...extra, baseline, decisions, ...(lastValid ? { lastValid } : {}) }, [], () => {});
   }
   // AI interpretation before geometry reconstruction (topology engine only; signed in, AI allowed): the drawing's
   // conventions (layer names, blocks, representative texts), the rendered sheets (only when the engineer allowed sheet
@@ -310,11 +312,17 @@ export default function BuildingModelApp() {
       runSeq.current++;
       bufs.current = []; setRaw(f.coordinated); setAnswers(f.answers); setSettings(f.settings); setScales(f.scales || {});
       const r = await rebuild(f.coordinated, f.answers, f.settings);
-      say({ role: 'checker', text: `Project opened (saved ${new Date(f.savedAt).toLocaleString()}): ${plural(r.project.building.spaces.length, 'room')} from ${f.sources.map((x) => x.file).join(', ') || 'no source list'}. The original drawings are not part of the project file; schedules, edits and exports work without them.${extra ? ' Only the project file was opened; to add drawings, start a new import.' : ''}` });
+      say({ role: 'checker', text: `Project opened (saved ${new Date(f.savedAt).toLocaleString()}): ${plural(r.project.building.spaces.length, 'room')} from ${f.sources.map((x) => x.file).join(', ') || 'no source list'}. The original drawings are not part of the project file; schedules, edits and exports work without them.${reconcileNote(f.coordinated.reconciliation)}${extra ? ' Only the project file was opened; to add drawings, start a new import.' : ''}` });
       setPhase('workspace'); setCloudRow(row); history.current = { past: [], future: [] };
       remember(row ? { id: row.id, name: row.name, kind: 'Cloud project' } : { name, kind: 'Project file' });
     } catch (err) { say({ role: 'checker', text: err.message, error: true }); if (!raw) setPhase('upload'); }
     setBusy('');
+  }
+  // the reconciliation the saved model came from (decisions are part of the saved geometry; an open choice needs the drawings)
+  function reconcileNote(rep) {
+    if (!rep?.regions?.length) return '';
+    const eng = rep.regions.filter((g) => g.decidedBy === 'engineer' && g.satisfied).length, open = rep.regions.filter((g) => g.verdict === 'escalated' && !(g.decidedBy === 'engineer' && g.satisfied)).length;
+    return ` Reconciliation of the AI-assisted reading: ${rep.regions.length} region${rep.regions.length > 1 ? 's' : ''}${rep.status === 'held' ? ' (held: last valid model kept)' : ''}${eng ? `, ${eng} decided by you` : ''}${open ? `, ${open} still open (attach the drawings again to decide)` : ''}.`;
   }
   const projectText = () => serializeProject({ name: cloudRow?.name || 'Building 01', coordinated: raw, answers, settings, scales });
   function saveProject() {

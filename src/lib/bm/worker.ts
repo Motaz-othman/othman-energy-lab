@@ -125,7 +125,7 @@ self.onmessage = async (ev: MessageEvent) => {
       const files = ev.data.files, ai = Object.fromEntries(Object.entries(ev.data.ai || {}).map(([k, v]) => [k, stampAi(v as any)!]));
       const run = (a: any, sch: any) => importAll(id, { ...ev.data, files: files.map((x: any) => ({ ...x })), ai: a, aiSchedule: sch });
       const assisted = await run(ai, ev.data.aiSchedule || []);
-      const { c, report } = await reconcile({ baseline: ev.data.baseline, assisted, ai, schedule: ev.data.aiSchedule || [], rebuild: run, decisions: ev.data.decisions });
+      const { c, report } = await reconcile({ baseline: ev.data.baseline, assisted, ai, schedule: ev.data.aiSchedule || [], rebuild: run, decisions: ev.data.decisions, lastValid: ev.data.lastValid });
       (self as any).postMessage({ id, ok: true, coordinated: Object.assign(c, { conditions: assisted.conditions, errors: assisted.errors }), assisted, report });
     } else if (type === 'render') {
       // a targeted close-up of one plan region for the AI's visual reading (only regions the app selected)
