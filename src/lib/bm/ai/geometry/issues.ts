@@ -76,7 +76,14 @@ export function identitiesOf(s: Space, ids: Iterable<string>): string[] {
   const num = s.number?.trim(), nm = s.name?.trim().toUpperCase();
   return [...ids].filter((x) => (num ? x === '#' + num : !!nm && !x.startsWith('#') && shortIdentity(x).trim().toUpperCase() === nm));
 }
+// the inferred divisions of a space whose position is uncertain (the solver's cheapest other cut costs < 0.1 more)
+export function uncertainDivisions(p: Project, s: Space) {
+  const arch = p.architecture?.find((a) => a.floorKey === s.floorId); if (!arch) return [];
+  const r = arch.rooms.find((x) => 'arch:' + x.id === s.source.entity);
+  return (r?.virtual || []).filter((v) => v.alt && v.swap !== undefined && v.swap < 0.1);
+}
 function suspiciousBoundary(p: Project, s: Space): { code: string; why: string } | null {
+  if (geomOn('divisionCheck') && uncertainDivisions(p, s).length) return { code: 'division-uncertain', why: 'an inferred boundary (no wall drawn) could equally lie elsewhere: the solver has another cut, along the drawn walls, that costs almost the same.' };
   const arch = p.architecture?.find((a) => a.floorKey === s.floorId && a.evidence && a.solution); if (!arch?.evidence) return null;
   const A = s.floorArea;
   // a stated area (size tag or schedule) for exactly this room

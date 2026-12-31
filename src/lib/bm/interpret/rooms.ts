@@ -30,7 +30,7 @@ export function solutionHoles(sol: Solution): Holes {
   const holeList: Holes['holeList'] = [], polys: P2[][][] = [], islandsOf: number[][] = [];
   for (const r of sol.regions) for (const rs of r.rings) {
     // inferred boundaries the solver chose (continuations of wall faces), kept as virtual divisions
-    const virtual = r.cuts.map((c0) => { const c = onFace(c0, rs[0]); return { id: c.id, a: c.a, b: c.b, origin: (c.id.startsWith('OV') ? 'thermal-zone' : 'virtual-division') as BoundaryOrigin, sourceRefs: c.id.startsWith('OV') ? [c.id, ...r.labels] : r.labels, confidence: c.id.startsWith('OV') ? 0.9 : Math.max(0.3, Math.min(0.9, 0.5 + 0.2 * c.margin)), inferred: !c.id.startsWith('OV'), ...(c0.swap !== undefined ? { swap: c0.swap } : {}) }; });
+    const virtual = r.cuts.map((c0) => { const c = onFace(c0, rs[0]); return { id: c.id, a: c.a, b: c.b, origin: (c.id.startsWith('OV') ? 'thermal-zone' : 'virtual-division') as BoundaryOrigin, sourceRefs: c.id.startsWith('OV') ? [c.id, ...r.labels] : r.labels, confidence: c.id.startsWith('OV') ? 0.9 : Math.max(0.3, Math.min(0.9, 0.5 + 0.2 * c.margin)), inferred: !c.id.startsWith('OV'), ...(c0.swap !== undefined ? { swap: c0.swap } : {}), ...(c0.alt ? { alt: c0.alt } : {}) }; });
     holeList.push({ ring: G.cleanRing(rs[0], 1e-4), area: Math.abs(G.signedArea(rs[0])), ...(virtual.length ? { virtual } : {}) });
     islandsOf.push(rs.slice(1).map((h) => { polys.push([h.slice().reverse()]); return polys.length - 1; }));
   }

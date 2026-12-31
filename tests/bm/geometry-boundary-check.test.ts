@@ -9,6 +9,8 @@ import { buildProject, emptyAnswers } from '../../src/lib/bm/build';
 import { DEFAULT_SETTINGS } from '../../src/lib/bm/types';
 import { geometryIssues } from '../../src/lib/bm/ai/geometry/issues';
 import { geometryCandidates, KEEP } from '../../src/lib/bm/ai/geometry/candidates';
+import { investigateIssue, withCandidate } from '../../src/lib/bm/ai/geometry/simulate';
+import { reasoningLoop } from '../../src/lib/bm/ai/geometry/investigate';
 import { dxf, lwpoly } from './dxf-writer';
 
 type P = [number, number];
@@ -71,5 +73,41 @@ describe('geometry check: incorrect boundary', () => {
     (globalThis as any).__BM_GEOM_OFF__ = 'boundaryCheck';
     const { p } = suspicious();
     expect(geometryIssues(p).some((x) => x.type === 'incorrect-boundary')).toBe(false);
+  });
+});
+
+// an inferred division the drawing does not settle: two corridors meeting at an L corner of equal width
+describe('geometry check: uncertain inferred division', () => {
+  const L = [rect(-120, -120, 6120, 0), rect(6000, 0, 6120, 1830), rect(1710, 1710, 6120, 1830), rect(1710, 1710, 1830, 6120), rect(-120, 6000, 1830, 6120), rect(-120, -120, 0, 6120)];
+  const mk = () => { const t = dxf({ units: 4, rooms: [], lines: [], raw: L, texts: [{ at: [850, 5000], text: '201', layer: 'A-AREA-IDEN' }, { at: [5000, 850], text: '202', layer: 'A-AREA-IDEN' }] });
+    const c: any = coordinate([readDxf(t, 'u.dxf', 'u.dxf', { arcTol: DEFAULT_SETTINGS.arcTol, bytes: t.length, engine: 'v2' } as any)]);
+    const ans: any = emptyAnswers(); ans.floors = Object.fromEntries(c.floors.map((f: any) => [f.key, { elevation: 0, floorToFloor: 3, ceilingHeight: 2.7 }]));
+    return { c, ans, p: buildProject(c, ans, DEFAULT_SETTINGS) }; };
+  it('is an incorrect-boundary issue with two candidates from the solver (confirm, move); moving needs confirmation; no AI coordinates', () => {
+    const { c, ans, p } = mk();
+    const i = geometryIssues(p).find((x) => x.type === 'incorrect-boundary' && x.findingCodes[0] === 'division-uncertain');
+    expect(i).toBeTruthy();
+    const cands = geometryCandidates(i!, p, c, ans);
+    const confirm = cands.find((x) => /confirm/.test(x.label))!, move = cands.find((x) => /^move/.test(x.label))!;
+    expect(confirm.consequential).toBe(false); expect(move.consequential).toBe(true);
+    for (const x of [confirm, move]) expect(x.change.overrides?.[0]).toMatchObject({ virtual: true, by: 'ai' });
+  });
+  it('simulated: both settle the question and conserve the combined floor area; the rule does not choose between them', async () => {
+    const { c, ans, p } = mk();
+    const i = geometryIssues(p).find((x) => x.type === 'incorrect-boundary' && x.findingCodes[0] === 'division-uncertain')!;
+    const inv = investigateIssue(i, p, c, ans);
+    const total = (q: any) => q.building.spaces.reduce((t: number, s: any) => t + s.floorArea, 0);
+    for (const cd of inv.candidates.filter((x) => x.id !== KEEP)) {
+      expect(inv.assessments.get(cd.id)!.resolves).toBe(true);
+      const q = buildProject(c, withCandidate(ans, cd), DEFAULT_SETTINGS);
+      // the drawn interior of the L is 6 x 1.71 + 1.71 x 4.29 = 17.596 m2; a confirmed or moved air boundary takes none of
+      // it (the 2 mm band of a virtual override). The automatic reading is within 0.011 m2 of it (its cut end runs 5 mm
+      // past the reflex corner)
+      expect(Math.abs(total(q) - 17.5959)).toBeLessThan(0.005);
+      expect(Math.abs(total(p) - 17.5959)).toBeLessThan(0.02);
+    }
+    const r = await reasoningLoop(p, c, ans, {});
+    expect(r.proposals.some((x) => x.issue.id === i.id)).toBe(false);
+    expect(r.items.some((x) => x.issue === i.id)).toBe(true);
   });
 });

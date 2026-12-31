@@ -9,7 +9,7 @@ import { partitionByCuts } from '../../arch/partition';
 import * as G from '../../geom';
 import { digest } from '../verify/fingerprint';
 import { withOverrides } from '../../interpret/resolve';
-import { identitiesOf, type GeometryIssue } from './issues';
+import { identitiesOf, uncertainDivisions, type GeometryIssue } from './issues';
 import type { Override } from '../../interpret/types';
 
 type Body<E> = E extends unknown ? Omit<E, 't' | 'why'> : never;
@@ -87,6 +87,18 @@ export function geometryCandidates(issue: GeometryIssue, p: Project, c: Coordina
           [x.sep], others.length > 0);
       }
     }
+  }
+  if (issue.type === 'incorrect-boundary' && issue.floorId && issue.findingCodes[0] === 'division-uncertain') {
+    // the solver's other cut for the same rooms, as a virtual (thermal-zone) boundary along its line: the line is the
+    // solver's own candidate (a continuation of drawn wall faces), never a coordinate from the AI. It moves a division
+    // between named rooms, so it always needs the engineer's confirmation
+    const s = byId.get(issue.spaceIds[0]);
+    // the current position, confirmed, is a candidate too: both settle the question, so the rule cannot pick one; the
+    // AI (with the drawing evidence) or the engineer decides
+    if (s) for (const v of uncertainDivisions(p, s)) add(`confirm the inferred boundary of ${label(s.id)} where it is`,
+      { overrides: [{ floorKey: issue.floorId, add: { a: v.a, b: v.b }, virtual: true, by: 'ai', reason: 'division-uncertain: the current position confirmed' }] }, [v.id], false);
+    if (s) for (const v of uncertainDivisions(p, s)) add(`move the inferred boundary of ${label(s.id)} to the other position the drawn walls support (extra cost ${v.swap!.toFixed(2)})`,
+      { overrides: [{ floorKey: issue.floorId, add: { a: v.alt!.a, b: v.alt!.b }, virtual: true, by: 'ai', reason: 'division-uncertain: the solver\'s other cut for these rooms' }] }, [v.id], true);
   }
   if (issue.type === 'floor-misalignment' && issue.floorId) add('keep this storey as drawn (undo the core alignment)', { alignment: { [issue.floorId]: 'as-drawn' } }, [], true);
   return out;
