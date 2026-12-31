@@ -6,7 +6,7 @@
 // loads an openly licensed drawing, ticks AI consent, lets the app run its AI verification and geometry check, and
 // records every AI call the page makes (role, skill, cost, decisions), stopping the page once the pilot budget is used.
 // Analytics are blocked. Usage:
-//   node tools/bm-validate/ai-pilot.mjs <preview-url> <drawing.dxf|ifc> <profile-dir> <out.json> [budgetUsd=10] [--investigate]
+//   node tools/bm-validate/ai-pilot.mjs <preview-url> <drawing.dxf|ifc>[|<more drawings>] <profile-dir> <out.json> [budgetUsd=10] [--investigate]
 // --investigate: afterwards click "Let AI investigate" and keep the agent's full conversation in the summary (use only
 // with openly licensed development drawings: the conversation holds drawing extracts)
 // --v2: the topology engine (?engine=v2), which runs the AI interpretation; --sheets: allow rendered sheet images to be
@@ -51,6 +51,7 @@ ctx.on('response', async (res) => {
   calls.push({ at: new Date().toISOString(), status: res.status(), role: sent.role, task: sent.task && sent.role === 'interpreter' ? sent.task : undefined, skill: sent.skill ?? null, level: sent.level ?? null, items: Array.isArray(sent.items) ? sent.items.length : 0,
     images: Array.isArray(sent.images) ? sent.images.length : sent.image ? 1 : 0, decisions: Array.isArray(body.decisions) ? body.decisions.length : 0, usd, model: body.model, error: body.code || (body.error ? 'error' : undefined), trace: body.trace });
   if (sent.role === 'investigator') calls.at(-1).step = sent.step;
+  if (!sheets && calls.at(-1).images) { console.log('An image was sent although --sheets was not given: stopping.'); stopped = true; for (const t of ctx.pages()) await t.close().catch(() => {}); }
   console.log(`AI call ${calls.length}: ${sent.role}/${calls.at(-1).task ?? sent.skill ?? '-'} level ${sent.level ?? '-'} items ${calls.at(-1).items} → ${res.status()} decisions ${calls.at(-1).decisions} US$${usd.toFixed(4)} (total ${spent.toFixed(4)})`);
   if (spent >= budget && !stopped) { stopped = true; console.log(`Pilot budget US$${budget} reached: closing the page.`); for (const t of ctx.pages()) await t.close().catch(() => {}); }
 });
@@ -74,12 +75,13 @@ console.log('Signed in.');
 // 2. the app with an openly licensed drawing, AI consent ticked as an engineer would
 const app = ctx.pages().find((t) => !t.isClosed()) || await ctx.newPage();
 await app.goto(base + '/hvac/building-model/' + (v2 ? '?engine=v2' : ''));
-await app.evaluate((sh) => { localStorage.setItem('bm-ai-consent-v2', '1'); if (sh) localStorage.setItem('bm-ai-sheets-v1', '1'); }, sheets);
+// sheet images: set explicitly every run (the setting persists in the profile; without --sheets no image is sent)
+await app.evaluate((sh) => { localStorage.setItem('bm-ai-consent-v2', '1'); localStorage.setItem('bm-ai-sheets-v1', sh ? '1' : '0'); }, sheets);
 await app.reload();
 const form = app.locator('form:has(button[type=submit])').first();
 // the form takes the drawing only once the app has loaded the signed-in session: attach until it is accepted
 const enabled = () => app.evaluate(() => !document.querySelector('button[type=submit]')?.disabled);
-for (let i = 0; i < 30 && !(await enabled()); i++) { await form.locator('input[type=file]').first().setInputFiles(drawing); await app.waitForTimeout(2000); }
+for (let i = 0; i < 30 && !(await enabled()); i++) { await form.locator('input[type=file]').first().setInputFiles(drawing.split('|')); await app.waitForTimeout(2000); }
 if (!(await enabled())) { console.log('The app did not accept the drawing (is the session signed in on this page?). Nothing was spent.'); await browser.close().catch(() => {}); proc.kill(); process.exit(1); }
 // the submit button of the form holding the drawing (a page may carry other, hidden submit buttons)
 await app.evaluate(() => { const i = document.querySelector('form input[type=file]'); const b = i?.closest('form')?.querySelector('button[type=submit]:not([disabled])'); b?.click(); });
