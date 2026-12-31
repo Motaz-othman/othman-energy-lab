@@ -166,8 +166,14 @@ export default function BuildingModelApp() {
     const ai = {}, schedule = [], openings = [], levels = []; let usd = 0, ok = 0, failed = 0, next = 0, crops = 0;
     const one = async (j, i) => {
       try {
-        const res = await fetch('/api/bm-v1/ai/', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + user.token }, body: JSON.stringify({ consent: true, role: 'interpreter', task: j.task, project: projectId, requestId: `ip${stamp}x${i}`, payload: j.payload, ...(j.image ? { image: j.image } : {}) }) });
-        const d = await res.json().catch(() => ({}));
+        // the ledger keeps at most two open AI calls per user: a call refused as busy (nothing reserved) is sent again
+        let res, d;
+        for (let t = 0; t < 4; t++) {
+          res = await fetch('/api/bm-v1/ai/', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + user.token }, body: JSON.stringify({ consent: true, role: 'interpreter', task: j.task, project: projectId, requestId: `ip${stamp}x${i}`, payload: j.payload, ...(j.image ? { image: j.image } : {}) }) });
+          d = await res.json().catch(() => ({}));
+          if (!(res.status === 429 && d.code === 'busy')) break;
+          await new Promise((ok) => setTimeout(ok, 1500 * (t + 1)));
+        }
         if (!res.ok || !d.ok) { failed++; return; }
         usd += Number(d.usd) || 0; ok++;
         const f = (ai[j.p.file] ||= {});
@@ -176,7 +182,7 @@ export default function BuildingModelApp() {
         else { schedule.push(...(d.result.rooms || [])); openings.push(...(d.result.openings || [])); levels.push(...(d.result.levels || []).map((l) => ({ ...l, ref: `ai-schedule:ip${stamp}x${i}` }))); }
       } catch { failed++; }
     };
-    const pool = async (list, base) => { let k = 0; await Promise.all(Array.from({ length: Math.min(3, list.length) }, async () => { while (k < list.length) { const i = k++; await one(list[i], base + i); } })); };
+    const pool = async (list, base) => { let k = 0; await Promise.all(Array.from({ length: Math.min(2, list.length) }, async () => { while (k < list.length) { const i = k++; await one(list[i], base + i); } })); };
     await pool(jobs, 0);
     // targeted close-ups, only where the whole sheet was not enough: regions the AI asked for, and, when the sheet draws
     // the thinnest wall under 2.5 px, the solver's closest decisions and rooms holding several identities (at most 3 per
