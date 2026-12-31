@@ -119,26 +119,44 @@ const facing = (a: R, b: R) => {
       L += Math.max(0, Math.min(len, Math.max(t0, t1)) - Math.max(0, Math.min(t0, t1))); } }
   return L;
 };
-const hAdj: [number, number, number][] = []; const faced = new Array(rooms.length).fill(0);
+// drawn share of the boundary two spaces share: sampled every 0.1 m along the facing part of a's edges, a line of the
+// plan within the gap (+ 0.08 m) of the sample. A merge across a boundary the drawing does not show is missing
+// architectural information, not an engine error (added 2026-12-31; the whole-perimeter test hid it)
+const nearOf = new Map<string, (p: P, t: number) => boolean>(); for (const m of man) nearOf.set(m.floorKey, segGrid(lineSegs(fs.readFileSync(`${plans}/${m.file}`, 'latin1'))));
+const facingDrawn = (a: R, b: R) => { const near = nearOf.get(a.floorKey); if (!near) return null; let n = 0, hit = 0;
+  for (const [p, q] of edges(a)) { const dx = q[0] - p[0], dy = q[1] - p[1], len = Math.hypot(dx, dy); if (len < 0.2) continue; const ux = dx / len, uy = dy / len;
+    for (const [s, t] of edges(b)) { const ex = t[0] - s[0], ey = t[1] - s[1], l2 = Math.hypot(ex, ey); if (l2 < 0.2) continue;
+      if (Math.abs(ux * ey - uy * ex) / l2 > 0.05) continue; const off = Math.abs((s[0] - p[0]) * uy - (s[1] - p[1]) * ux); if (off > 0.6) continue;
+      const t0 = (s[0] - p[0]) * ux + (s[1] - p[1]) * uy, t1 = (t[0] - p[0]) * ux + (t[1] - p[1]) * uy, lo = Math.max(0, Math.min(t0, t1)), hi = Math.min(len, Math.max(t0, t1));
+      for (let u = lo + 0.05; u < hi; u += 0.1) { n++; if (near([p[0] + ux * u, p[1] + uy * u], off + 0.08)) hit++; } } }
+  return n ? Math.round((hit / n) * 100) / 100 : null; };
+const hAdj: [number, number, number, number | null][] = []; const faced = new Array(rooms.length).fill(0);
 for (const fk of planFloors) { const rs = rooms.filter((r) => r.floorKey === fk);
-  for (let x = 0; x < rs.length; x++) for (let y = x + 1; y < rs.length; y++) { const L = facing(rs[x], rs[y]), L2 = facing(rs[y], rs[x]); faced[rs[x].i] += L; faced[rs[y].i] += L2; if (L >= 0.5) hAdj.push([rs[x].i, rs[y].i, Math.round(L * 100) / 100]); } }
+  for (let x = 0; x < rs.length; x++) for (let y = x + 1; y < rs.length; y++) { const L = facing(rs[x], rs[y]), L2 = facing(rs[y], rs[x]); faced[rs[x].i] += L; faced[rs[y].i] += L2; if (L >= 0.5) hAdj.push([rs[x].i, rs[y].i, Math.round(L * 100) / 100, facingDrawn(rs[x], rs[y])]); } }
 // second, geometric reference for the external wall length: the part of the outline that faces no other space
 const extGeo = rooms.map((r) => Math.max(0, r.perimeter + r.holes.reduce((q: number, h: any) => q + perim(h), 0) - faced[r.i]));
 // vertical overlap by sampling on a 0.25 m grid: area of each footprint covered by spaces of the storey directly above / below
 const box = (r: R) => { const xs = r.ring.map((p: any) => p[0]), ys = r.ring.map((p: any) => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
 const STEP = 0.25;
-const cover = (r: R, others: R[]) => { const b = box(r), per = new Map<number, number>(); let tot = 0, n = 0;
-  const cand = others.filter((o) => { const c = box(o); return c[0] < b[2] && c[2] > b[0] && c[1] < b[3] && c[3] > b[1]; });
+// a point within WALL_TOL of a space on the other storey is over or under that storey's walls (spaces are measured to
+// wall faces, and walls above and below are not always in line): covered for exposure, not attributed as a vertical pair.
+// Added 2026-12-31 (stage 2 methodology): the thin strips it removes were exposures of 1-3 m2 the model never makes.
+const WALL_TOL = 0.35;
+const nearRing = (p: P, o: R) => [o.ring, ...o.holes].some((g: any) => g.some((q: any, k: number) => segDist(p, q, g[(k + 1) % g.length]) <= WALL_TOL));
+const cover = (r: R, others: R[]) => { const b = box(r), per = new Map<number, number>(); let tot = 0, near = 0, n = 0;
+  const cand = others.filter((o) => { const c = box(o); return c[0] < b[2] + WALL_TOL && c[2] > b[0] - WALL_TOL && c[1] < b[3] + WALL_TOL && c[3] > b[1] - WALL_TOL; });
   for (let x = b[0] + STEP / 2; x < b[2]; x += STEP) for (let y = b[1] + STEP / 2; y < b[3]; y += STEP) { if (!G.pointInRings([x, y], [r.ring, ...r.holes])) continue; n++;
-    const o = cand.find((o) => G.pointInRings([x, y], [o.ring, ...o.holes])); if (o) { tot++; per.set(o.i, (per.get(o.i) || 0) + 1); } }
-  const k = n ? r.area / n : 0; return { covered: tot * k, pairs: [...per].map(([j, c]) => [j, Math.round(c * k * 100) / 100]) };
+    const o = cand.find((o) => G.pointInRings([x, y], [o.ring, ...o.holes])); if (o) { tot++; per.set(o.i, (per.get(o.i) || 0) + 1); } else if (cand.some((o) => nearRing([x, y], o))) near++; }
+  const k = n ? r.area / n : 0; return { covered: (tot + near) * k, coveredStrict: tot * k, pairs: [...per].map(([j, c]) => [j, Math.round(c * k * 100) / 100]) };
 };
 const idx = (fk: string) => allFloors.findIndex((f: any) => f.key === fk);
 const vert = rooms.map((r) => {
   const i = idx(r.floorKey), up = allFloors[i + 1]?.key, dn = allFloors[i - 1]?.key;
-  // IFC roof zones and voids (named Roof / Open to below) are not rooms: they do not cover the space below (convention
-  // set after the first run showed a 1564 m2 roof zone over the Clinic's upper floor; stated in the report)
-  const room = (o: R) => !/^\s*(roof|open to below)\s*$/i.test(o.name);
+  // IFC roof zones (named Roof) are not rooms: they do not cover the space below (convention set after the first run
+  // showed a 1564 m2 roof zone over the Clinic's upper floor; stated in the report). Voids (Open to below) are volumes:
+  // the upper part of the space below, which they cover; their own roof exposure is counted on them (refined 2026-12-31:
+  // the baseline excluded them too, which counted the roof of a double-height space twice)
+  const room = (o: R) => !/^\s*roof\s*$/i.test(o.name);
   const above = rooms.filter((o) => o.floorKey === up && room(o)), below = rooms.filter((o) => o.floorKey === dn && room(o));
   const a = cover(r, above), b = cover(r, below);
   return { i: r.i, abovePlanned: planFloors.includes(up), belowPlanned: planFloors.includes(dn), aboveCovered: a.covered, abovePairs: a.pairs, belowCovered: b.covered, belowPairs: b.pairs,

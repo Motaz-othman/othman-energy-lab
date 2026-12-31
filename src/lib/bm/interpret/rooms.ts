@@ -70,7 +70,8 @@ export function assembleRooms(ev: FloorEvidence, prob: BoundaryProblem, sol: Sol
     // an unlabelled sliver (wall cavity, small duct space between walls) is not a room
     if (!named.length && h.area < 1.5) { slivers++; return; }
     // an unnamed long strip between parallel lines (ramp edges, route lines, trenches) is not a room
-    { const per = G.perimeter(h.ring), wd = (2 * h.area) / per; if (!named.length && wd < 1.3 && per / 2 > 15) { slivers++; return; } }
+    // and an unnamed enclosure narrower than any room (mean width 2A/P under 0.6 m: a cavity between wall leaves) is not one
+    { const per = G.perimeter(h.ring), wd = (2 * h.area) / per; if (!named.length && ((wd < 1.3 && per / 2 > 15) || wd < 0.6)) { slivers++; return; } }
     const labels: RoomLabel[] = [
       ...pairTags(named, tagList.filter((t) => inRoom(t.at))),
       ...sizes.filter((t) => inRoom(t.at)).map((t) => ({ text: t.text.trim(), at: t.at, ref: t.ref, kind: 'size' as const })),

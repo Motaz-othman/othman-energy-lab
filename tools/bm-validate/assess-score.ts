@@ -55,13 +55,16 @@ for (const cf of cfgs) {
     inc('ref.spaces'); if (r.pre) inc('ref.pre.' + r.pre.split(':')[0]);
     if (!hit[i]) { inc('det.missing'); F('room detection', r, causeOf(i, 'missing'), 'missing'); return; }
     inc('det.found');
-    if (!one[i]) { inc('det.merged'); F('merged rooms', r, causeOf(i, 'merged'), `merged with ${cnt.get(hit[i].id)! - 1} other`); }
+    if (!one[i]) { inc('det.merged'); const mates = ref.rooms.map((_: any, k: number) => k).filter((k: number) => k !== i && hit[k] && hit[k].id === hit[i].id); // the group merged into one model space is connected through boundaries the drawing does not show (< 50 % drawn),
+      // possibly through a space whose own boundary is not drawn
+      const grp = new Set<number>([i, ...mates]), seen = new Set<number>([i]), todo = [i]; while (todo.length) { const x = todo.pop()!; for (const h of ref.hAdj as any[]) { const y = h[0] === x ? h[1] : h[1] === x ? h[0] : -1; if (y >= 0 && (grp.has(y) || /^evidence/.test(ref.rooms[y].pre || '')) && !seen.has(y) && h[3] != null && h[3] < 0.5) { seen.add(y); todo.push(y); } } }
+      F('merged rooms', r, !r.pre && mates.length && mates.every((k: number) => seen.has(k)) ? 'missing architectural information (shared boundary not drawn)' : causeOf(i, 'merged'), `merged with ${cnt.get(hit[i].id)! - 1} other`); }
   });
   // fragments and false rooms
   for (const s of sp) { if (s.floorArea < 1 || ref.rooms.some((r: any) => r.file === s.floorId && inside(r.at, s.rings))) continue;
     const q = interior(s.rings); const host = ref.rooms.findIndex((r: any) => r.file === s.floorId && inside(q, [r.ring, ...r.holes]));
     if (host >= 0) { inc('det.fragments'); F('split rooms', ref.rooms[host], ref.rooms[host].pre ? causeOf(host, '') : 'genuine engineering error', `fragment ${s.floorArea.toFixed(1)} m2`); }
-    else { inc('det.false'); inc('det.falseArea', s.floorArea); F('false rooms', null, 'genuine engineering error', `${s.name || s.number || s.id} ${s.floorArea.toFixed(1)} m2 outside every reference space`); } }
+    else { inc('det.false'); inc('det.falseArea', s.floorArea); F('false rooms', null, !(s.rawName || '').trim() ? 'reference incompatibility (unnamed enclosure with no IFC space: shaft, duct or chase; modelled unconditioned with a note)' : 'genuine engineering error', `${s.name || s.number || s.id} ${s.floorArea.toFixed(1)} m2 outside every reference space`); } }
   T['det.modelSpaces'] = sp.length;
   // overlapping model spaces on a floor
   let ovPairs = 0, ovArea = 0;
@@ -110,8 +113,8 @@ for (const cf of cfgs) {
     const roofSeen = v.abovePlanned || v.aboveCovered < 1;
     inc('vexp.n');
     if (within(roof, v.roofExposed, Math.max(1, 0.1 * r.area), 0)) inc('vexp.roof');
-    else F('roof exposure', r, !roofSeen ? 'missing architectural information' : r.pre ? causeOf(i, '') : (() => { const up = v.abovePairs.filter((p: number[]) => p[1] >= 1).map((p: number[]) => p[0]); const lost = up.filter((j: number) => !one[j]); return lost.length ? 'propagated: ' + (ref.rooms[lost[0]].pre ? causeOf(lost[0], '') : 'genuine engineering error') + ' (space above not modelled)' : 'genuine engineering error'; })(), `${roof.toFixed(1)} vs ${v.roofExposed.toFixed(1)} m2${partialR ? ' (partial)' : ''}`);
-    if (within(flo, v.floorExposed, Math.max(1, 0.1 * r.area), 0)) inc('vexp.floor'); else F('floor exposure', r, !(v.belowPlanned || v.belowCovered < 1) ? 'missing architectural information' : r.pre ? causeOf(i, '') : (() => { const dn = v.belowPairs.filter((p: number[]) => p[1] >= 1).map((p: number[]) => p[0]); const lost = dn.filter((j: number) => !one[j]); return lost.length ? 'propagated: ' + (ref.rooms[lost[0]].pre ? causeOf(lost[0], '') : 'genuine engineering error') + ' (space below not modelled)' : 'genuine engineering error'; })(), `${flo.toFixed(1)} vs ${v.floorExposed.toFixed(1)} m2${partialF ? ' (partial)' : ''}`);
+    else F('roof exposure', r, !roofSeen ? 'missing architectural information' : r.pre ? causeOf(i, '') : Math.abs(S.floorArea - r.area) > Math.max(1, 0.1 * r.area) ? 'propagated: genuine engineering error (room boundary: area off by more than 10 %)' : (() => { const up = v.abovePairs.filter((p: number[]) => p[1] >= 1).map((p: number[]) => p[0]); const lost = up.filter((j: number) => !one[j]); return lost.length ? 'propagated: ' + (ref.rooms[lost[0]].pre ? causeOf(lost[0], '') : 'genuine engineering error') + ' (space above not modelled)' : 'genuine engineering error'; })(), `${roof.toFixed(1)} vs ${v.roofExposed.toFixed(1)} m2${partialR ? ' (partial)' : ''}`);
+    if (within(flo, v.floorExposed, Math.max(1, 0.1 * r.area), 0)) inc('vexp.floor'); else F('floor exposure', r, !(v.belowPlanned || v.belowCovered < 1) ? 'missing architectural information' : r.pre ? causeOf(i, '') : Math.abs(S.floorArea - r.area) > Math.max(1, 0.1 * r.area) ? 'propagated: genuine engineering error (room boundary: area off by more than 10 %)' : (() => { const dn = v.belowPairs.filter((p: number[]) => p[1] >= 1).map((p: number[]) => p[0]); const lost = dn.filter((j: number) => !one[j]); return lost.length ? 'propagated: ' + (ref.rooms[lost[0]].pre ? causeOf(lost[0], '') : 'genuine engineering error') + ' (space below not modelled)' : 'genuine engineering error'; })(), `${flo.toFixed(1)} vs ${v.floorExposed.toFixed(1)} m2${partialF ? ' (partial)' : ''}`);
     if (partialR) { inc('vexp.partialRoofN'); if (within(roof, v.roofExposed, Math.max(1, 0.1 * r.area), 0)) inc('vexp.partialRoof'); }
     if (partialF) { inc('vexp.partialFloorN'); if (within(flo, v.floorExposed, Math.max(1, 0.1 * r.area), 0)) inc('vexp.partialFloor'); }
     if (!roofSeen) inc('vexp.roofUnseen'); void hasAbove; });

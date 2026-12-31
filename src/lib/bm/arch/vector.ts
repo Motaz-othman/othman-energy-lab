@@ -438,13 +438,24 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
   const roomNames = P.texts.filter((t) => t.text && isName(t));
   const tagged = (h: P2[]) => roomNames.some((t) => G.pointInRing(t.at, h));
   const reopen = new Set<number>(), external = new Set<string>(), alcove = new Set<number>();
+  // one opening through a wall drawn as several leaves leaves a gap in each leaf (parallel, the same width, overlapping
+  // along the wall, within 0.5 m across): the spaces it joins are found beyond the outermost leaf, not in the cavities
+  const stack = closures.map((_, ci) => ci), sfind = (i: number): number => (stack[i] === i ? i : (stack[i] = sfind(stack[i])));
+  { const cg = new Grid<number>(1); closures.forEach((q, ci) => cg.add(bbox(q), ci));
+    closures.forEach((q, ci) => { const o = openings[closureOf[ci]], d = G.unit(G.sub(o.b, o.a)), n: P2 = [-d[1], d[0]], m: P2 = [(o.a[0] + o.b[0]) / 2, (o.a[1] + o.b[1]) / 2], u = [G.dot(o.a, d), G.dot(o.b, d)].sort((x, y) => x - y);
+      for (const cj of cg.near((([x0, y0, x1, y1]) => [x0 - 0.5, y0 - 0.5, x1 + 0.5, y1 + 0.5])(bbox(q)))) { if (cj <= ci) continue; const p = openings[closureOf[cj]];
+        if (Math.abs(G.dot(G.unit(G.sub(p.b, p.a)), d)) < 0.95 || Math.abs(p.width - o.width) > Math.max(0.1, 0.1 * o.width)) continue;
+        if (Math.abs(G.dot(G.sub([(p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2], m), n)) > 0.5) continue;
+        const v = [G.dot(p.a, d), G.dot(p.b, d)].sort((x, y) => x - y); if (Math.min(u[1], v[1]) - Math.max(u[0], v[0]) < 0.8 * Math.min(u[1] - u[0], v[1] - v[0])) continue;
+        stack[sfind(cj)] = sfind(ci); } }); }
+  const sidesOf = (ci: number): [number, number] => { const op = openings[closureOf[ci]], mid: P2 = [(op.a[0] + op.b[0]) / 2, (op.a[1] + op.b[1]) / 2], ax = G.unit(G.sub(op.b, op.a)), nn: P2 = [-ax[1], ax[0]];
+    let lo = -op.thickness / 2, hi = op.thickness / 2; const r = sfind(ci);
+    closures.forEach((_, cj) => { if (cj === ci || sfind(cj) !== r) return; const p = openings[closureOf[cj]], t = G.dot(G.sub([(p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2], mid), nn); lo = Math.min(lo, t - p.thickness / 2); hi = Math.max(hi, t + p.thickness / 2); });
+    const side = (p: P2) => first.findIndex((h) => G.pointInRing(p, h)); return [side(G.add(mid, G.mul(nn, hi + 0.05))), side(G.add(mid, G.mul(nn, lo - 0.05)))]; };
   closures.forEach((q, ci) => {
     const op = openings[closureOf[ci]];
     if (op.type !== 'opening') return;
-    const mid: P2 = [(op.a[0] + op.b[0]) / 2, (op.a[1] + op.b[1]) / 2], ax = G.unit(G.sub(op.b, op.a)), nn: P2 = [-ax[1], ax[0]];
-    const off = op.thickness / 2 + 0.05;
-    const side = (p: P2) => first.findIndex((h) => G.pointInRing(p, h));
-    const s1 = side(G.add(mid, G.mul(nn, off))), s2 = side(G.add(mid, G.mul(nn, -off)));
+    const [s1, s2] = sidesOf(ci);
     if (s1 < 0 || s2 < 0) { external.add(op.id); return; }
     if (op.width <= 1.6 || op.basis === 'cased opening (jamb marks)') return;
     // two rooms each with their own name on the drawing are separate rooms: the gap stays closed as a passage between them
@@ -456,8 +467,7 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
   // an unnamed space with doors, reached through a narrow gap, or open
   // onto several rooms, is a space of its own (a lobby, a corridor)
   {
-    const sides = closures.map((q, ci) => { const op = openings[closureOf[ci]]; const mid: P2 = [(op.a[0] + op.b[0]) / 2, (op.a[1] + op.b[1]) / 2], ax = G.unit(G.sub(op.b, op.a)), nn: P2 = [-ax[1], ax[0]], off = op.thickness / 2 + 0.05;
-      const side = (p: P2) => first.findIndex((h) => G.pointInRing(p, h)); return [side(G.add(mid, G.mul(nn, off))), side(G.add(mid, G.mul(nn, -off)))]; });
+    const sides = closures.map((q, ci) => sidesOf(ci));
     // a space drawn with a cross (two diagonals spanning it) is a shaft, lift well or void: never an alcove of its neighbour
     // (the cross may span a group of wells: each diagonal only has to run across most of this space)
     const crossed = (h: P2[]) => {
@@ -489,7 +499,7 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
       // an alcove is open across most of its front: an enclosed space reached through a narrow gap (a lift well behind its
       // door opening, a store) stays a space of its own
       const op0 = openings[closureOf[cis[0]]], ax = G.unit(G.sub(op0.b, op0.a)), pr = first[u].map((p) => G.dot(p, ax));
-      if (cis.reduce((s, ci) => s + openings[closureOf[ci]].width, 0) < 0.5 * (Math.max(...pr) - Math.min(...pr))) continue;
+      if ([...new Map(cis.map((ci) => [sfind(ci), openings[closureOf[ci]].width])).values()].reduce((s, w) => s + w, 0) < 0.5 * (Math.max(...pr) - Math.min(...pr))) continue;
       for (const ci of cis) { reopen.add(ci); alcove.add(ci); openings[closureOf[ci]].closed = false; }
     }
   }
