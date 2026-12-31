@@ -190,7 +190,7 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
   // 4 openings
   const bodyBox = bodies.map((b) => bbox(b.ring));
   const bgrid = new Grid<number>(2); bodies.forEach((b, i) => bgrid.add(bodyBox[i], i));
-  interface End { a: P2; b: P2; mid: P2; n: P2; l: number; body: number; nib: boolean }
+  interface End { a: P2; b: P2; mid: P2; n: P2; l: number; body: number; nib: boolean; stub?: boolean }
   const ends: End[] = [];
   // a wall piece lying inside a column (a square column's opposite faces also pair up as a short wall) is that column:
   // it has no wall end, so a free-standing column never becomes the jamb of an opening across a room. Only a compact
@@ -199,8 +199,22 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
   const inColumn = (bi: number) => { const B = bodies[bi], a = Math.abs(G.signedArea(B.ring)); if (a <= 0) return false;
     for (const j of bgrid.near(bodyBox[bi])) if (j !== bi && bodies[j].kind === 'column' && compact(j) && G.mpArea(G.mpIntersect(G.mpFromRings([B.ring]), G.mpFromRings([bodies[j].ring]))) >= 0.9 * a) return true;
     return false; };
+  // a short wall stub drawn as its own closed outline (the jamb piece of a doorway beside a wall corner) reads as a column;
+  // it is a stub when it abuts another wall body. Its free faces are jambs only for a true wall end of the same thickness,
+  // exactly in line, across a doorway-wide gap (pairing below); a free-standing column never is
+  const contact = (i: number, j: number) => { const A = bodyBox[i], B = bodyBox[j]; if (A[0] > B[2] + 0.004 || B[0] > A[2] + 0.004 || A[1] > B[3] + 0.004 || B[1] > A[3] + 0.004) return false;
+    return bodies[i].ring.some((p) => inOrOn(p, bodies[j].ring, 0.004)) || bodies[j].ring.some((p) => inOrOn(p, bodies[i].ring, 0.004)); };
+  // attached: a wall body is reached through touching pieces (a wall broken into small faces by crossing lines), within 4 steps
+  const touchesWall = (bi: number) => { const seen = new Set([bi]); let front = [bi];
+    for (let d = 0; d < 4 && front.length; d++) { const next: number[] = [];
+      for (const i of front) for (const j of bgrid.near([bodyBox[i][0] - 0.01, bodyBox[i][1] - 0.01, bodyBox[i][2] + 0.01, bodyBox[i][3] + 0.01])) {
+        if (seen.has(j) || bodies[j].kind === 'closure' || !contact(i, j)) continue; seen.add(j);
+        if (bodies[j].kind !== 'column' && !inColumn(j)) return true; next.push(j); }
+      front = next; }
+    return false; };
   bodies.forEach((B, bi) => {
-    if (B.kind === 'column' || inColumn(bi)) return;
+    const stub = (B.kind === 'column' || inColumn(bi)) && B.kind !== 'closure' && Math.abs(G.signedArea(B.ring)) < 0.25 && touchesWall(bi);
+    if ((B.kind === 'column' || inColumn(bi)) && !stub) return;
     const r = B.ring, n = r.length;
     for (let k = 0; k < n; k++) {
       const a = r[k], b = r[(k + 1) % n], l = G.dist(a, b);
@@ -217,7 +231,7 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
       const mid: P2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       const probe = G.add(mid, G.mul(out, 0.006));
             const touching = [...bgrid.near([probe[0] - 0.01, probe[1] - 0.01, probe[0] + 0.01, probe[1] + 0.01])].some((j) => j !== bi && (inOrOn(probe, bodies[j].ring, 0.004)));
-      if (!touching) ends.push({ a, b, mid, n: out, l, body: bi, nib });
+      if (!touching) ends.push({ a, b, mid, n: out, l, body: bi, nib, ...(stub ? { stub: true } : {}) });
     }
   });
   const glazSegs = P.segs.filter((s) => role(s.layer) === 'glazing');
@@ -289,14 +303,16 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
   };
   const usedEnd = new Set<number>();
   // facing free ends
-  const cands: { i: number; j: number; g: number }[] = [];
+  const cands: { i: number; j: number; g: number }[] = [], stubC: typeof cands = [];
   ends.forEach((e, i) => ends.forEach((f, j) => {
     if (j <= i || e.body === f.body) return;
     if (e.nib && f.nib) return;   // two nibs facing across a lobby are not the jambs of one opening
+    if (e.stub && f.stub) return;
     if (G.dot(e.n, f.n) > -Math.cos((10 * Math.PI) / 180)) return;
     const v = G.sub(f.mid, e.mid), g = G.dot(v, e.n), lat = Math.abs(G.cross(e.n, v));
     if (g < 0.03 || g > 8 || lat > Math.max(0.5 * Math.max(e.l, f.l), 0.03)) return;
-    cands.push({ i, j, g });
+    if ((e.stub || f.stub) && (g > 1.6 || Math.abs(e.l - f.l) > 0.03 || lat > 0.03)) return;   // a stub's face: same wall, in line, a doorway
+    (e.stub || f.stub ? stubC : cands).push({ i, j, g });
   }));
   cands.sort((a, b) => a.g - b.g);
   // gaps with a door or window symbol are closed first; a gap without one is closed afterwards, unless both of its jambs
@@ -305,7 +321,8 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
   const flanked = (e: End, axis: P2) => closures.some((q, ci) => { const op = openings[closureOf[ci]]; if (op.type === 'opening') return false;
     const d = G.unit(G.sub(op.b, op.a)); if (Math.abs(G.dot(d, axis)) > 0.3) return false;
     return [e.a, e.b].some((p) => inOrOn(p, q, 0.08)); });
-  for (const pass of [0, 1]) for (const c of pass ? deferred.sort((a, b) => a.g - b.g) : cands) {
+  // stub jambs last (pass 2), only for gaps no other opening already closes
+  for (const pass of [0, 1, 2]) for (const c of pass === 2 ? stubC.sort((a, b) => a.g - b.g) : pass ? deferred.sort((a, b) => a.g - b.g) : cands) {
     if (usedEnd.has(c.i) || usedEnd.has(c.j)) continue;
     const e = ends[c.i], f = ends[c.j];
     // the wall in the opening is as thick as the part both jamb faces share: jambs of unequal length (a wall that turns
@@ -315,6 +332,7 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
       const se = G.dot(e.mid, e.n), sf = G.dot(f.mid, e.n), P = (s: number, o: number): P2 => G.add(G.mul(e.n, s), G.mul(t, o));
       return hull([P(se, o0), P(sf, o0), P(sf, o1), P(se, o1)]); })();
     if (blocked(quad, [e.body, f.body])) continue;
+    if (pass === 2) { const qa = Math.abs(G.signedArea(quad)), qm = G.mpFromRings([quad]); if (closures.some((q) => G.mpArea(G.mpIntersect(qm, G.mpFromRings([q]))) > 0.2 * qa)) continue; }
     const k = classify(quad, [e.a, e.b, f.a, f.b], c.g);
     if (!pass && k.type === 'opening' && k.basis !== 'cased opening (jamb marks)') { deferred.push(c); continue; }
     if (pass) { const axis = G.unit(G.sub(f.mid, e.mid)); if (flanked(e, axis) && flanked(f, axis)) continue; }
@@ -324,7 +342,7 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
   }
   // a free end facing a wall face (door next to a cross wall)
   ends.forEach((e, i) => {
-    if (usedEnd.has(i)) return;
+    if (usedEnd.has(i) || e.stub) return;   // a stub is a jamb only opposite a true wall end
     const reach = 8;   // beyond 3.2 m only with a door or glazing in the gap (a glazed partition with a door)
     let best: { g: number; p: P2; q: P2; body: number } | null = null;
     const far = G.add(e.mid, G.mul(e.n, reach));
@@ -333,7 +351,7 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
       const r = bodies[j].ring;
       for (let k = 0; k < r.length; k++) {
         const a = r[k], b = r[(k + 1) % r.length], d = G.sub(b, a), L = G.len(d);
-        if (L < e.l) continue;
+        if (L < e.l - 0.005) continue;   // a face as wide as the end (to drawing precision) holds both jamb corners
         const nn: P2 = [d[1] / L, -d[0] / L];
         if (G.dot(nn, e.n) > -Math.cos((10 * Math.PI) / 180)) continue;   // the face must look back at the end
         const g = G.dot(G.sub(a, e.mid), nn) / -G.dot(e.n, nn) * -1;
