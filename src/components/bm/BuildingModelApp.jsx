@@ -723,7 +723,7 @@ export default function BuildingModelApp() {
       <a className="bm-me-full" href="/account/">Open the account page</a>
     </aside></div>;
   const meButton = cloudApi.cloudConfigured() && <button type="button" className="bm-me-btn" aria-expanded={me} onClick={() => setMe(!me)} title="Your projects, recent work, AI allowance and account">☰ My projects</button>;
-  const indicator = aiIndicator({ enabled: ai.enabled, allow: ai.allow, consent: ai.consent, analysing: analysing || /^AI /.test(busy), unavailable: ai.down, exhausted: ai.out, signedIn: !!user?.token });
+  const indicator = aiIndicator({ enabled: ai.enabled, allow: ai.allow, consent: phase === 'upload' ? true : ai.consent ?? false, analysing: analysing || /^AI /.test(busy), unavailable: ai.down, exhausted: ai.out, signedIn: !!user?.token });
   const consentQ = askConsent && <ConsentDialog onAnswer={(v) => { const q = askConsent; setAskConsent(null); q.res(v); }} />;
   // withdrawing stops what is pending (the next AI call is not made) and nothing further is sent for the project
   const toggleConsent = () => { const v = ai.consent !== true; setConsent(v); if (!v) { wf.current?.halt('declined'); runSeq.current++; setAnalysing(false); say({ role: 'checker', text: 'AI turned off for this project. Nothing more is sent; results already applied stay (Undo reverses them). Standard modelling continues.' }); } else { if (wf.current?.stop === 'declined') wf.current.stop = null; say({ role: 'checker', text: 'AI allowed for this project. It is used for your questions and the next Generate model or check.' }); } };
