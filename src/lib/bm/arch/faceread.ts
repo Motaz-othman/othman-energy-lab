@@ -146,7 +146,13 @@ export function doorwayGaps(segs: ClassSeg[]): { a: P2; b: P2 }[] {
       // up to 1.6 m between two wall ends (a lift door), 2.2 m in a thick structural wall (a service lift, a fire door);
       // up to 1.25 m onto the face of another wall, 1.6 m from a thick one
       const facing = back0(G.add(s.a, G.mul(n, ta)), n) && back0(G.add(s.b, G.mul(n, tb)), n);
-      if (ta < 0.55 || ta > (facing ? (L >= 0.4 ? 2.2 : 1.6) : L >= 0.4 ? 1.6 : 1.25) || ta < 0.6 * L || Math.abs(ta - tb) > 0.05) continue;
+      // less than a doorway: the packing between a window frame or a lining and the wall, column or frame beside it, which
+      // may be set back from it or stand around a corner
+      if (Math.min(ta, tb) < 0.4 && Math.abs(ta - tb) > 0.05) { const [p, t] = ta < tb ? [pa, ta] : [pb, tb]; out.push({ a: p, b: G.add(p, G.mul(n, t)) }); continue; }
+      if (Math.min(ta, tb) === Infinity) for (const p of [s.a, s.b]) { let q0: P2 | null = null, dq = 0.3;
+        const c = ek(p); for (let i = -10; i <= 10; i++) for (let j = -10; j <= 10; j++) for (const [q] of ends.get(c + i * 16777216 + j) || []) { const w = G.sub(q, p), L1 = G.len(w); if (L1 > 0.03 && L1 < dq && G.dot(w, n) > 0.3 * L1) { dq = L1; q0 = q; } }
+        if (q0) out.push({ a: p, b: q0 }); }
+      if ((ta > 0.4 && ta < 0.55) || ta > (facing ? (L >= 0.4 ? 2.2 : 1.6) : L >= 0.4 ? 1.6 : 1.25) || (ta >= 0.55 && ta < 0.6 * L) || Math.abs(ta - tb) > 0.05) continue;
       out.push({ a: pa, b: G.add(pa, G.mul(n, ta)) }, { a: pb, b: G.add(pb, G.mul(n, tb)) }); } }
   // a wall face that stops and carries on in the same line within a wall thickness: the face behind a wall joining it
   for (const s of segs) { if (G.dist(s.a, s.b) < 0.5) continue;
@@ -290,11 +296,16 @@ export function readFaces(segs: ClassSeg[], names: FaceName[], other: FaceName[]
     const keep = new Set(rooms.filter((x) => x.names)), todo = [...keep];
     while (todo.length) { const x = todo.pop()!; for (const y of rooms) if (!keep.has(y) && near(x, y)) { keep.add(y); todo.push(y); } }
     rooms.splice(0, rooms.length, ...rooms.filter((x) => keep.has(x))); }
+  // an unnamed shape that fills a hole of a room is a large column standing in it
+  { const solid = new Set<FaceReading['rooms'][number]>();
+    for (const x of rooms) { if (x.names || other.some((n) => G.pointInRing(n.at, x.ring))) continue; const A = Math.abs(G.signedArea(x.ring));
+      if (A < 6 && !shafts.some((d) => x.ring.some((v) => segDist(v, d.a, d.b) < 0.05)) && rooms.some((y) => y !== x && y.holes.some((h) => Math.abs(G.signedArea(h)) < 1.3 * A && G.pointInRing(G.centroid(x.ring), h)))) solid.add(x); }
+    if (solid.size) rooms.splice(0, rooms.length, ...rooms.filter((x) => !solid.has(x))); }
   // doors: of the two radii of a swing the closed position, the one lying on the edge of a room, and the doorway gaps; each
   // opening once
   const rb = rooms.map((x) => bbox(x.ring)), onEdge = (p: P2) => rooms.some((x, i) => p[0] >= rb[i][0] - 0.1 && p[0] <= rb[i][2] + 0.1 && p[1] >= rb[i][1] - 0.1 && p[1] <= rb[i][3] + 0.1 && [x.ring, ...x.holes].some((q) => q.some((a, k) => segDist(p, a, q[(k + 1) % q.length]) < 0.06)));
   const at = (d: { a: P2; b: P2 }, t: number): P2 => [d.a[0] + (d.b[0] - d.a[0]) * t, d.a[1] + (d.b[1] - d.a[1]) * t], found: { a: P2; b: P2 }[] = [];
-  for (const d of [...doors, ...gaps]) { if (![0.25, 0.5, 0.75].every((t) => onEdge(at(d, t))) || found.some((x) => G.dist(at(x, 0.5), at(d, 0.5)) < 0.7)) continue; found.push(d); }
+  for (const d of [...doors, ...gaps]) { if (G.dist(d.a, d.b) < 0.5 || ![0.25, 0.5, 0.75].every((t) => onEdge(at(d, t))) || found.some((x) => G.dist(at(x, 0.5), at(d, 0.5)) < 0.7)) continue; found.push(d); }
   return { classes, rooms, score: pick.best, doors: found };
 }
 

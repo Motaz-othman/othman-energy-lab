@@ -18,13 +18,15 @@ export function floorOrder(name: string): number | null {
   if (/ (upper ground|ug|ugf) /.test(s)) return 0.25;
   if (/ (ground|gf|grd|g ?floor) /.test(s)) return 0;
   if (/ (mezz|mezzanine) /.test(s)) return 0.5;
+  // podium floors stand between the ground floor and level 1, which is another floor
+  if ((m = s.match(/ podium (?:level |lvl |floor )?0*([1-9]\d?) /))) return 0.5 + +m[1] / 100;
   if (/ (roof|rf|terrace roof|upper roof) /.test(s)) return 1000;
   for (let i = 1; i < ORD.length; i++) if (s.includes(' ' + ORD[i] + ' ') || s.includes(' ' + ORDN[i] + ' ')) return i;
   if ((m = s.match(/ (?:level|lvl|floor|flr|l|fl) ?0*(\d{1,3}) /)) || (m = s.match(/ 0*(\d{1,2}) ?(?:f|fl|flr|floor) /))) return +m[1];
   return null;
 }
 export const floorName = (o: number, fallback: string) =>
-  o === 0 ? 'Ground floor' : o === 1000 ? 'Roof' : o < 0 ? (o === -0.5 ? 'Lower ground floor' : `Basement ${-o}`) : o === 0.5 ? 'Mezzanine' : o === 0.25 ? 'Upper ground floor'
+  o === 0 ? 'Ground floor' : o === 1000 ? 'Roof' : o < 0 ? (o === -0.5 ? 'Lower ground floor' : `Basement ${-o}`) : o === 0.5 ? 'Mezzanine' : o === 0.25 ? 'Upper ground floor' : o > 0.5 && o < 1 ? `Podium ${Math.round((o - 0.5) * 100)}`
     : Number.isInteger(o) && o < ORD.length ? ORD[o][0].toUpperCase() + ORD[o].slice(1) + ' floor' : Number.isInteger(o) ? `Level ${o}` : fallback;
 
 // alignments: storeys moved onto a shared origin by matching their cores (the engineer can keep them as drawn)
@@ -184,7 +186,7 @@ function applyLevelMarks(floors: RawFloor[], marks: LevelMark[], notes: string[]
   // Section marks can still give the immediate storey height when a plan is absent.
   for (const [i, top] of floors.entries()) {
     if (top.floorToFloor !== undefined || top.elevation === undefined || top.order === undefined) continue;
-    const above = [...byOrder.entries()].filter(([o, m]) => o > top.order! && o <= (floors[i + 1]?.order ?? Infinity) && (o <= top.order! + 1 || o === 1000) && m.elevation > top.elevation!).sort((a, b) => a[1].elevation - b[1].elevation)[0];
+    const above = [...byOrder.entries()].filter(([o, m]) => o > top.order! && o <= (floors[i + 1]?.order ?? Infinity) && (o <= top.order! + 1 || o === 1000) && !(top.order! > 0.5 && top.order! < 1 && (o < 1 ? o > top.order! + 0.015 : m.elevation - top.elevation! > 8)) && m.elevation > top.elevation!).sort((a, b) => a[1].elevation - b[1].elevation)[0];
     if (above) { top.floorToFloor = above[1].elevation - top.elevation; top.src.floorToFloor = `${above[1].ref.file}: "${above[1].ref.note}"`; }
   }
 }

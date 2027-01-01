@@ -56,7 +56,7 @@ export function inventoryOf(c: RawImport & { errors?: string[] }): Inventory {
   const modelHeights = c.floors.filter((f) => models.some((m) => m.file === f.file) && (f.floorToFloor || f.elevation !== undefined));
   if (storeys.length) sections.push({ status: 'available', text: `Storey levels from ${list([...new Set(storeys.map((s) => base(s.file)))])}: ${list(storeys.map((s) => `${s.family} ${s.elevation >= 0 ? '+' : ''}${s.elevation.toFixed(2)} m`), 5)}.` });
   const secSet = new Set(secFiles.map((x) => x.file));
-  const marks = c.levelMarks.filter((m) => secSet.has(m.ref.file));
+  const marks = c.levelMarks.filter((m) => secSet.has(m.ref.file) || m.ref.entity === 'level schedule' || m.ref.entity === 'level mark');   // sections, and levels printed on PDF plans
   const lv = [...new Set(marks.map((m) => +m.elevation.toFixed(2)))].sort((a, b) => a - b);
   if (marks.length && !storeys.length) sections.push({ status: 'available', text: `Levels from ${list([...new Set(marks.map((m) => base(m.ref.file)))])}: ${list(lv.map((v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)} m`), 6)}.` });
   if (secFiles.length && !storeys.length && !marks.length) sections.push({ status: 'partial', text: `${list(secFiles.map((s) => base(s.file)))}: no level marks read. Storey heights will be assumed unless the marks are readable text (FFL +3.500).` });

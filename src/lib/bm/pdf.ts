@@ -4,6 +4,8 @@ import { detectRooms, parseLength, type Prims } from './arch/detect';
 import { DEFAULT_SETTINGS, type ArchFloor, type P2, type RawImport, type RawRoom } from './types';
 import { classifySpace } from './classify';
 import { readFaces, faceNames, encloseScore, textureClasses, type ClassSeg, type FaceName } from './arch/faceread';
+import { glazing } from './arch/faceglass';
+import { sheetLevels } from './interpret/leveltable';
 import { nameRoom, roomFindings } from './arch/naming';
 import { pointInRing, centroid } from './geom';
 import { geomOn } from './arch/geomflags';
@@ -203,7 +205,7 @@ function upright(lines:Seg[],labels:any[],view:number[],rotate:number):number[]{
   return [0,0,Math.abs(c[0][0]-c[1][0]),Math.abs(c[0][1]-c[1][1])];
 }
 // the second reading of a view (arch/faceread.ts) as a detection result. Doors come from the drawn swings and doorway
-// gaps; glazing is not told apart from other lines in a PDF, so no windows are read and the floor says so
+// gaps, windows from a façade line class (arch/faceglass.ts) where the sheet has one; where not, the floor says so
 const NO_ROOMS=(key:string):ReturnType<typeof detectRooms>=>({rooms:[],openings:[],findings:[],maxWall:0,arch:{floorKey:key,file:key,units:'m',layers:[],thicknesses:[],bodies:[],openings:[],rooms:[],outside:[]}});
 function faceResult(segs:ClassSeg[],names:FaceName[],key:string){
   const known=names.filter((n)=>n.known), f=readFaces(segs,known,names.filter((n)=>!n.known)); if(!f||f.rooms.length<3) return null;
@@ -211,12 +213,18 @@ function faceResult(segs:ClassSeg[],names:FaceName[],key:string){
   const rooms=f.rooms.map((x)=>{ const here=names.filter((n)=>inside(n.at,x)), k=here.some((n)=>n.known)?here.filter((n)=>n.known):here; k.forEach((n)=>taken.add(n.ref));
     const c=centroid(x.ring); return {id:'F'+Math.round(c[0]*100).toString(36)+'_'+Math.round(c[1]*100).toString(36),ring:x.ring,holes:x.holes,columns:x.columns,labels:k.map((n)=>({text:n.text,at:n.at,ref:n.ref,kind:'name' as const}))}; });
   const raw:RawRoom[]=rooms.map((x)=>{const q:RawRoom={ref:{file:key,entity:'arch:'+x.id,layer:'(detected)'},floorKey:key,ring:x.ring,holes:x.holes,labels:x.labels};nameRoom(q);return q;});
-  const findings:RawImport['findings']=[{severity:'warning',code:'pdf-windows',message:`${key}: windows are not read from this drawing (its glazing is drawn like its other lines). Set the window sizes or the glazing ratio of the external walls.`,source:{file:key,entity:'openings'}} as any];
+  // a balcony or a terrace is outdoors: the glazing stands between it and the room
+  const open=(q:RawRoom)=>/balcon|terrace|loggia|patio/i.test(q.labels?.map((l)=>l.text).join(' ')||''), shut=raw.filter((q)=>!open(q));
+  // unnamed areas may be parts of balconies: when they hide the façade, the named rooms alone show it
+  const glass=glazing(segs,shut.map((q)=>q.ring),f.doors)||glazing(segs,shut.filter((q)=>q.labels?.length).map((q)=>q.ring),f.doors);
+  const findings:RawImport['findings']=[(glass?{severity:'info',code:'pdf-windows',message:`${key}: ${glass.windows.length} windows read from the façade lines (${glass.cls}); their heights are not on the plan.`,source:{file:key,entity:'openings'}}
+    :{severity:'warning',code:'pdf-windows',message:`${key}: windows are not read from this drawing (its glazing is drawn like its other lines). Set the window sizes or the glazing ratio of the external walls.`,source:{file:key,entity:'openings'}}) as any];
   for(const q of raw) roomFindings(q,findings,key);
   for(const n of known) if(!taken.has(n.ref)) findings.push({severity:'warning',code:'label-outside',message:`"${n.text}" is not inside an enclosed room: an outdoor area, or a room whose walls do not close.`,source:{file:key,entity:n.ref}});
   const outside=known.filter((n)=>!taken.has(n.ref)).map((n)=>({text:n.text,at:n.at,ref:n.ref,kind:'name' as const}));
-  const doors=f.doors.map((d,i)=>({id:'D'+(i+1),type:'door' as const,a:d.a,b:d.b,width:Math.hypot(d.a[0]-d.b[0],d.a[1]-d.b[1]),thickness:0.1,closed:true,symbols:[],basis:'door swing or doorway gap'}));
-  const openings:RawImport['openings']=doors.map((d)=>({ref:{file:key,entity:d.id,layer:'(detected)',note:d.basis},floorKey:key,type:'door',at:[(d.a[0]+d.b[0])/2,(d.a[1]+d.b[1])/2],dir:[(d.b[0]-d.a[0])/d.width,(d.b[1]-d.a[1])/d.width],width:d.width}));
+  const op=<T extends 'door'|'window'>(d:{a:P2;b:P2},id:string,type:T,basis:string)=>({id,type,a:d.a,b:d.b,width:Math.hypot(d.a[0]-d.b[0],d.a[1]-d.b[1]),thickness:0.1,closed:true,symbols:[],basis});
+  const doors=[...f.doors.map((d,i)=>op(d,'D'+(i+1),'door','door swing or doorway gap')),...(glass?.windows||[]).map((d,i)=>op(d,'W'+(i+1),'window','façade glazing line'))];
+  const openings:RawImport['openings']=doors.map((d)=>({ref:{file:key,entity:d.id,layer:'(detected)',note:d.basis},floorKey:key,type:d.type,at:[(d.a[0]+d.b[0])/2,(d.a[1]+d.b[1])/2],dir:[(d.b[0]-d.a[0])/d.width,(d.b[1]-d.a[1])/d.width],width:d.width}));
   const arch:ArchFloor={floorKey:key,file:key,units:'m',layers:[],thicknesses:[],bodies:[],openings:doors,rooms,outside};
   return {r:{rooms:raw,openings,findings,arch,maxWall:0.3} as ReturnType<typeof detectRooms>,classes:f.classes};
 }
@@ -295,7 +303,7 @@ export async function readPdf(buf:ArrayBuffer, filename:string, calibrate:(x:any
         const toPart=(f:typeof found[number],key:string):RawImport=>{
           for(const r of f.r.rooms){ r.floorKey=key; }
           for(const o of f.r.openings) (o as any).floorKey=key;
-          return {floors:[],rooms:f.r.rooms,openings:f.r.openings,levelMarks:[],findings:f.r.findings,
+          return {floors:[],rooms:f.r.rooms,openings:f.r.openings,levelMarks:faces?sheetLevels(labels.map((t)=>({str:t.str,x:t.transform[4],y:t.transform[5]})),key,key.replace(/\.pdf.*$/i,'')):[],findings:f.r.findings,
             sources:[{file:key,kind:'PDF',role:'plan',bytes:parts.length===0?bytes:0}],arch:[{...f.r.arch,floorKey:key} as any],maxWallHint:f.r.maxWall,
             drawing:[{floorKey:key,file:key,segs:f.primitives.segs,texts:f.primitives.texts}]};
         };

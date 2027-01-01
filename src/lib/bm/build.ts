@@ -74,6 +74,8 @@ export function resolveFloors(raw: RawFloor[], ans: Answers, hint: FloorHint = {
   // Roof uses the sentinel 1000. A skipped numbered plan is not a double-height storey.
   const steps = raw.map((f, i) => {
     const next = raw[i + 1]?.order;
+    // podium floors (orders 0.51, 0.52 …): the next one up, or level 1 unless the levels show floors missing between them
+    if (next !== undefined && f.order !== undefined && f.order > 0.5 && f.order < 1) return next < 1 ? Math.max(1, Math.round((next - f.order) * 100)) : f.elevation !== undefined && raw[i + 1].elevation! - f.elevation > 8 ? 2 : Math.max(1, Math.ceil(next));
     return next !== undefined && next < 1000 && f.order !== undefined ? Math.max(1, Math.ceil(next) - Math.floor(f.order)) : 1;
   });
   const el: (number | undefined)[] = [], stE: Status[] = [], srcE: string[] = [];
