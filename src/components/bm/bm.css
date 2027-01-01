@@ -483,3 +483,8 @@ html.eng .bm-app .bm-inv{border-radius:14px!important}
 html.eng .bm-app .bm-inv-sum span,html.eng .bm-app .bm-inv-pill,html.eng .bm-app .bm-inv-ai{border-radius:999px!important}
 html.eng .bm-app .bm-mode-btn,html.eng .bm-app .bm-mode-menu button{border-radius:8px!important}
 html.eng .bm-app .bm-mode-menu{border-radius:12px!important}
+
+.bm-send{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;background:#0b5cad}
+.bm-send:disabled{background:#b9c3cf}
+.bm-cta{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:10px}
+.bm-cta span{font-size:12.5px;color:var(--ink2)}

@@ -296,7 +296,7 @@ export default function BuildingModelApp() {
     if (add.length) remember({ name: all.map((x) => x.name).join(', ').slice(0, 120), kind: 'Drawings' });
     const adv = mode === 'advanced' && !!(ai.enabled && user?.token && ai.allow && ai.allow.state !== 'exhausted');
     const rid = 'sc' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    setMsgs((l) => [...l, { id: rid, role: adv ? 'ai' : 'checker', text: '', pending: 'Checking the drawings…' }]);
+    setMsgs((l) => [...l.map((m) => (m.cta ? { ...m, cta: false } : m)), { id: rid, role: adv ? 'ai' : 'checker', text: '', pending: 'Checking the drawings…' }]);
     const drawings = all.filter((x) => !x.name.toLowerCase().endsWith(PROJECT_EXT)), stated = parseStated(userTexts.current);
     let inv = null;
     if (drawings.length) {
@@ -312,7 +312,7 @@ export default function BuildingModelApp() {
       const reply = !drawings.length ? 'Attach the drawings to start: DXF, DWG, IFC, gbXML or PDF.'
         : mine.length ? `Noted: ${mine.join(', ')}. Used when you generate the model.`
         : text ? 'Standard model uses heights, window sizes and north from your messages. For other requests, switch to Advanced AI model.' : '';
-      patchMsg(rid, { pending: null, inventory: inv, text: reply });
+      patchMsg(rid, { pending: null, inventory: inv, text: reply, cta: drawings.length > 0 });
       return;
     }
     patchMsg(rid, { inventory: inv, pending: 'AI is checking…' });
@@ -321,10 +321,10 @@ export default function BuildingModelApp() {
     let res, d = {};
     try { res = await fetch('/api/bm-v1/ai/', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + user.token }, body: JSON.stringify({ consent: true, role: 'interpreter', task: 'inventory', project: 'upload', requestId: 'iv' + Date.now().toString(36), payload }) }); d = await res.json().catch(() => ({})); }
     catch { res = { ok: false, status: 0 }; }
-    if (res.ok && d.ok) patchMsg(rid, { pending: null, inventory: inv && mergeInventory(inv, d.result), text: d.result?.reply || (mine.length ? `Noted: ${mine.join(', ')}.` : '') });
+    if (res.ok && d.ok) patchMsg(rid, { cta: drawings.length > 0, pending: null, inventory: inv && mergeInventory(inv, d.result), text: d.result?.reply || (mine.length ? `Noted: ${mine.join(', ')}.` : '') });
     else {
       const why = classifyAiFailure(res.status, d.code);
-      patchMsg(rid, { role: 'checker', pending: null, inventory: inv, text: why === 'exhausted' ? exhaustedText(ai.allow) : why === 'unavailable' ? unavailableText : mine.length ? `Noted: ${mine.join(', ')}.` : '' });
+      patchMsg(rid, { cta: drawings.length > 0, role: 'checker', pending: null, inventory: inv, text: why === 'exhausted' ? exhaustedText(ai.allow) : why === 'unavailable' ? unavailableText : mine.length ? `Noted: ${mine.join(', ')}.` : '' });
     }
     loadAi();
   }
@@ -333,6 +333,7 @@ export default function BuildingModelApp() {
     const add = draft.filter((x) => !files.some((y) => y.name === x.name && y.size === x.size)), all = [...files, ...add];
     if (text || add.length) { if (text) userTexts.current.push(text); say({ role: 'user', text, files: add.length ? add.map((x) => x.name) : undefined }); if (add.length) setFiles(all); }
     if (!all.length) return;
+    setMsgs((l) => l.map((m) => (m.cta ? { ...m, cta: false } : m)));
     await submit(null, all);
   }
 
@@ -794,7 +795,7 @@ export default function BuildingModelApp() {
   const toggleConsent = () => { const v = ai.consent !== true; setConsent(v); if (!v) { wf.current?.halt('declined'); runSeq.current++; setAnalysing(false); say({ role: 'checker', text: 'AI turned off for this project. Nothing more is sent; results already applied stay (Undo reverses them). Standard modelling continues.' }); } else { if (wf.current?.stop === 'declined') wf.current.stop = null; say({ role: 'checker', text: 'AI allowed for this project. It is used for your questions and the next Generate model or check.' }); } };
   if(sheet) return <Calibration sheet={sheet} finish={v=>{call.signal('scale',v);setSheet(null);}}/>;
   const chat = (
-    <Chat msgs={msgs} busy={busy} rooms={project ? new Map(project.building.spaces.map((x) => [x.id, x])) : new Map()} onApply={applyAi} onUndo={undoAi} onResume={resumeAi} onGeometry={applyGeometry} onReconcile={decideRegion} onGeometryAgain={() => { if (project && raw) void checkGeometry(project, answers, raw, projectIdOf(raw, cloudRow)).catch(() => say({ role: 'checker', text: 'The geometry check could not run. The model is unchanged.' })); }} stopping={stopping} onStop={busy.startsWith('Reading drawing') ? () => { if (stopping) call.stopNow(); else { setStopping(true); call.cancel(); } } : null}>
+    <Chat onCta={phase !== 'workspace' ? () => generate('', []) : null} msgs={msgs} busy={busy} rooms={project ? new Map(project.building.spaces.map((x) => [x.id, x])) : new Map()} onApply={applyAi} onUndo={undoAi} onResume={resumeAi} onGeometry={applyGeometry} onReconcile={decideRegion} onGeometryAgain={() => { if (project && raw) void checkGeometry(project, answers, raw, projectIdOf(raw, cloudRow)).catch(() => say({ role: 'checker', text: 'The geometry check could not run. The model is unchanged.' })); }} stopping={stopping} onStop={busy.startsWith('Reading drawing') ? () => { if (stopping) call.stopNow(); else { setStopping(true); call.cancel(); } } : null}>
       {phase === 'workspace' && project && <OpenItems questions={questions} edit={edit} setUnits={setUnits} disabled={!!busy} onReview={() => setNav({ t: Date.now(), tab: 'assumptions' })} />}
     </Chat>
   );
@@ -846,7 +847,6 @@ function Home({ started, chat, busy, onSend, onGenerate, hasFiles, indicator, mo
   const gated = cloudApi.cloudConfigured() && !user;
   const add = (list) => { if (gated) { setNeed(true); return; } const arr = [...list]; setDraft((f) => [...f, ...arr.filter((x) => !f.some((y) => y.name === x.name && y.size === x.size))]); };   // copy first: the FileList empties when the input is reset
   const send = (e) => { e?.preventDefault(); if (busy || (!text.trim() && !draft.length)) return; onSend(text.trim(), draft); setText(''); setDraft([]); };
-  const gen = () => { if (busy) return; onGenerate(text.trim(), draft); setText(''); setDraft([]); };
   const drop = { onDragOver: (e) => { e.preventDefault(); setOver(true); }, onDragLeave: () => setOver(false), onDrop: (e) => { e.preventDefault(); setOver(false); add(e.dataTransfer.files); } };
   const box = <div className="bm-box">
     <textarea value={text} onChange={(e) => setText(e.target.value)} rows={started ? 2 : 4} disabled={!!busy}
@@ -858,8 +858,7 @@ function Home({ started, chat, busy, onSend, onGenerate, hasFiles, indicator, mo
       <input ref={input} type="file" multiple accept={ACCEPT} hidden onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
       <span className="bm-formats">DXF · DWG · IFC · gbXML · PDF <Tip text={`DXF: ASCII, one floor per file; rooms as closed polylines on a ROOM/SPACE/AREA layer, or walls the detector can close; windows and doors as blocks; sections with level marks (FFL +3.500) give heights. IFC 2x3/IFC4 with IfcSpace. gbXML 0.37 or later. DWG: AutoCAD 2018 format, converted in your browser with LibreDWG (GPL-3.0). Vector PDF only. A saved project (.oelbm) reopens here. ${IMPORT_HINT}`}/></span>
       <ModePicker ind={indicator} mode={mode} onMode={setMode} />
-      <button type="submit" className="bm-send" disabled={!!busy || (!text.trim() && !draft.length)} aria-label="Send" title="Send (Enter)">↑</button>
-      {(hasFiles || draft.length > 0) && <button type="button" className="bm-primary" disabled={!!busy} onClick={gen}>Generate model</button>}
+      <button type="submit" className="bm-send" disabled={!!busy || (!text.trim() && !draft.length)} aria-label="Send" title="Send (Enter)"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"/></svg></button>
     </div>
   </div>;
   const gate = gated && need && <div className="bm-gate" role="dialog" aria-label="Sign in to upload"><SignInBox intro="Sign in or create a free account to upload your own drawings and save projects. The samples below work without an account. Your drawings are still read in your browser, not uploaded." /><button type="button" className="bm-link" onClick={() => setNeed(false)}>Not now</button></div>;
@@ -924,7 +923,7 @@ function workflowText(t) {
 }
 
 // ---------------- assistant panel ----------------
-function Chat({ msgs, busy, onStop, stopping, children, rooms, onApply, onUndo, onResume, onGeometry, onGeometryAgain, onReconcile }) {
+function Chat({ onCta, msgs, busy, onStop, stopping, children, rooms, onApply, onUndo, onResume, onGeometry, onGeometryAgain, onReconcile }) {
   const end = useRef(null);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs, busy]);
   return (
@@ -943,6 +942,7 @@ function Chat({ msgs, busy, onStop, stopping, children, rooms, onApply, onUndo, 
           {m.rejected > 0 && <p className="bm-prop-done">{m.rejected} suggestion(s) failed the code checks and were dropped.</p>}
           {m.inventory && <InventoryView inv={m.inventory} />}
           {m.pending && <p className="bm-pending">{m.pending}</p>}
+          {m.cta && onCta && <div className="bm-cta"><button type="button" className="bm-primary" disabled={!!busy} onClick={onCta}>Generate model</button><span>Missing items are assumed as listed. You can still add drawings or tell more first.</span></div>}
           {m.table && <table className="bm-mini"><tbody>{m.table.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody></table>}
         </div>
       ))}

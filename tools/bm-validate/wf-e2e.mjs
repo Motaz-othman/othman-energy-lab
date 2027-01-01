@@ -49,7 +49,7 @@ try {
   // the chat flow: the mode picker is the permission (decline = Standard model); Generate model builds directly
   if (SC === 'decline') { await pg.click('.bm-mode-btn'); await pg.click('.bm-mode-menu >> text=Standard model'); }
   await pg.setInputFiles('.bm-upload input[type=file]', FILE);
-  await pg.click('.bm-upload button:has-text("Generate model")');
+  await pg.click('.bm-send'); await pg.click('.bm-cta button', { timeout: 60000 });
   out.consentAsked = false;
   await pg.waitForSelector('.bm-ws', { timeout: 90000 });
   if (SC === 'preserve') {
