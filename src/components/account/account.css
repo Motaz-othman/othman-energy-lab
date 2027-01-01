@@ -29,3 +29,9 @@
 .acc-note{margin:0;color:#6b7b8c;font-size:12.5px}
 .acc-err{margin:0;color:#b42318;font-size:13px}
 .acc-compact{font-size:13px}
+/* drawer (compact): sections stacked as a vertical list, the open one shows its content below it */
+.acc-stack{display:flex;flex-direction:column;gap:2px}
+.acc-item{display:flex;align-items:center;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:8px 10px;font-size:14px;color:#1d2b3a;cursor:pointer}
+.acc-item:hover{background:#eef2f6}
+.acc-item[aria-expanded=true]{background:#e7eef7;font-weight:600}
+.acc-sec>[role=tabpanel]{padding:6px 4px 10px 10px}

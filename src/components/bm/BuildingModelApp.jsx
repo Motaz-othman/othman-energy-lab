@@ -720,11 +720,12 @@ export default function BuildingModelApp() {
     <aside className="bm-me" aria-label="Your account">
       <div className="bm-me-head"><b>Your account</b><button type="button" className="bm-link" onClick={() => setMe(false)}>Close</button></div>
       <AccountPanel compact current={cloudRow} onOpen={async (row) => { setMe(false); try { const o = await cloudApi.openProject(row.id); openProjectText(o.text, o.row.name + PROJECT_EXT, false, o.row); } catch (e) { say({ role: 'checker', text: e.message, error: true }); } }} />
-      <a className="bm-me-full" href="/account/">Open the account page</a>
+      <div className="bm-me-full"><a href="/account/">Open the account page</a> · <a href="/hvac/building-model/samples/ATTRIBUTION.txt" target="_blank" rel="noopener">Sample credits</a></div>
     </aside></div>;
   // left sidebar rail (as in the Claude apps): the projects drawer opens from it, on the upload page and in the workspace
-  const rail = cloudApi.cloudConfigured() && <nav className="bm-rail" aria-label="Projects"><button type="button" className="bm-rail-btn" aria-expanded={me} onClick={() => setMe(!me)} title="Your projects, recent work, AI allowance and account"><span aria-hidden="true">☰</span><small>Projects</small></button></nav>;
-  const shell = (x) => <div className={'bm-shell' + (rail ? ' has-rail' : '')}>{rail}<div className="bm-shell-main">{x}</div></div>;
+  // menu button only (no sidebar column): top-left of the upload page, first item of the workspace top bar
+  const rail = cloudApi.cloudConfigured() && <button type="button" className="bm-burger" aria-expanded={me} aria-label="Projects and account" onClick={() => setMe(!me)} title="Projects, recent work, usage and account">☰</button>;
+  const shell = (x, float = true) => <div className="bm-shell">{float && rail}<div className="bm-shell-main">{x}</div></div>;
   const indicator = aiIndicator({ enabled: ai.enabled, allow: ai.allow, consent: phase === 'upload' ? true : ai.consent ?? false, analysing: analysing || /^AI /.test(busy), unavailable: ai.down, exhausted: ai.out, signedIn: !!user?.token });
   const consentQ = askConsent && <ConsentDialog onAnswer={(v) => { const q = askConsent; setAskConsent(null); q.res(v); }} />;
   // withdrawing stops what is pending (the next AI call is not made) and nothing further is sent for the project
@@ -747,7 +748,7 @@ export default function BuildingModelApp() {
     {!busy?<button className="bm-primary" onClick={()=>setPhase('upload')}>Back to drawings</button>:
     busy.startsWith('Reading drawing') && !stopping && <button onClick={()=>{call.signal(paused?'resume':'pause');setPaused(!paused);}}>{paused?'Resume':'Pause after drawing'}</button>}</div>;
   if(proposal)return <Revision proposal={proposal} finish={finishRevision}/>;
-  return <>{meDrawer}{shell(<Workspace revise={revise} sources={bufs.current.filter(f=>/\.(dxf|dwg|ifc|gbxml|xml)$/i.test(f.name)&&!bufs.current.some(g=>/\.pdf$/i.test(g.name)))} canUndo={!!history.current.past.length} canRedo={!!history.current.future.length} partial={raw.errors||[]} onSave={saveProject} user={user} account={user ? <CloudProjects user={user} current={cloudRow} getText={projectText} originals={bufs.current} onSaved={(row) => { setCloudRow(row); remember({ id: row.id, name: row.name, kind: 'Cloud project' }); }} onOpen={(t, row) => openProjectText(t, row.name + PROJECT_EXT, false, row)} busy={busy} say={say} /> : <SignIn compact />} project={project} chat={chat} msgCount={msgs.length} ai={ai} indicator={indicator} toggleConsent={toggleConsent} onSend={workspaceMessage} edit={edit} answers={answers} settings={settings} say={say} busy={busy} nav={nav} excelInWorker={() => call({ type: 'excel', coordinated: raw, answers, settings, name: project.building.name })} />)}</>;
+  return <>{meDrawer}{shell(<Workspace revise={revise} sources={bufs.current.filter(f=>/\.(dxf|dwg|ifc|gbxml|xml)$/i.test(f.name)&&!bufs.current.some(g=>/\.pdf$/i.test(g.name)))} canUndo={!!history.current.past.length} canRedo={!!history.current.future.length} partial={raw.errors||[]} onSave={saveProject} user={user} account={user ? <CloudProjects user={user} current={cloudRow} getText={projectText} originals={bufs.current} onSaved={(row) => { setCloudRow(row); remember({ id: row.id, name: row.name, kind: 'Cloud project' }); }} onOpen={(t, row) => openProjectText(t, row.name + PROJECT_EXT, false, row)} busy={busy} say={say} /> : <SignIn compact />} project={project} chat={chat} msgCount={msgs.length} ai={ai} indicator={indicator} toggleConsent={toggleConsent} onSend={workspaceMessage} edit={edit} answers={answers} settings={settings} say={say} busy={busy} nav={nav} excelInWorker={() => call({ type: 'excel', coordinated: raw, answers, settings, name: project.building.name })} menu={rail} />, false)}</>;
 }
 
 function interpretation(c, p) {
@@ -808,7 +809,6 @@ function Upload({ sample,files, setFiles, note, setNote, onSubmit, ai, indicator
       {gated && need && <div className="bm-gate" role="dialog" aria-label="Sign in to upload"><SignInBox intro="Sign in or create a free account to upload your own drawings and save projects. The samples below work without an account. Your drawings are still read in your browser, not uploaded." /><button type="button" className="bm-link" onClick={() => setNeed(false)}>Not now</button></div>}
       <div className="bm-samples">Try a sample
         {[['Café · DXF','BFP-TP-03-clean.dxf'],['Office · IFC','Office.ifc'],['Suite · PDF','Suite.pdf']].map(([label,name])=><button key={name} type="button" onClick={()=>sample(name)}>{label}</button>)}
-        <a href="/hvac/building-model/samples/ATTRIBUTION.txt" target="_blank" rel="noopener">Credits</a>
       </div>
     </form>
   );
@@ -896,7 +896,7 @@ export function Allowance({ a, signedIn }) {
 }
 
 // ---------------- workspace ----------------
-function Workspace({ revise,sources,canUndo,canRedo,partial,onSave,user,account, project, chat, msgCount = 0, ai, indicator, toggleConsent, onSend, edit, answers, settings, say, busy, nav, excelInWorker }) {
+function Workspace({ menu, revise,sources,canUndo,canRedo,partial,onSave,user,account, project, chat, msgCount = 0, ai, indicator, toggleConsent, onSend, edit, answers, settings, say, busy, nav, excelInWorker }) {
   const p = project;
   const [sel, setSel] = useState({ type: 'building' });
   const [visited,setVisited]=useState(null);
@@ -1009,6 +1009,7 @@ function Workspace({ revise,sources,canUndo,canRedo,partial,onSave,user,account,
     <div className={'bm-ws'+(assistant?' bm-assist-on':' bm-wide')} style={{'--tree':treeWidth+'%','--assist':assistW+'px'}}>
       <section className="bm-right">
         <div className="bm-top">
+          {menu}
           <button aria-expanded={checks} onClick={()=>setChecks(!checks)}>Model Check ({issues.size+geoGroups.size})</button>
           {space && <button onClick={()=>openFloor(space.floorId)}>← Floor</button>}
           <button disabled={!canUndo||!!busy} onClick={()=>edit(null,'Undo','undo')}>Undo</button>
