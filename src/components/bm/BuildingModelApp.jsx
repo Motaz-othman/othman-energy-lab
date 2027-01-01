@@ -326,7 +326,7 @@ export default function BuildingModelApp() {
     let res, d = {};
     try { res = await fetch('/api/bm-v1/ai/', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + user.token }, body: JSON.stringify({ consent: true, role: 'interpreter', task: 'inventory', project: 'upload', requestId: 'iv' + Date.now().toString(36), payload }) }); d = await res.json().catch(() => ({})); }
     catch { res = { ok: false, status: 0 }; }
-    if (res.ok && d.ok) patchMsg(rid, { cta: drawings.length > 0, pending: null, inventory: showCard || Object.values(d.result || {}).some((v) => Array.isArray(v) && v.length) ? inv && mergeInventory(inv, d.result) : null, text: d.result?.reply || ruleReply });
+    if (res.ok && d.ok) patchMsg(rid, { cta: drawings.length > 0, pending: null, inventory: showCard ? inv && mergeInventory(inv, d.result) : null, text: d.result?.reply || ruleReply });
     else {
       const why = classifyAiFailure(res.status, d.code);
       patchMsg(rid, { cta: drawings.length > 0, role: 'checker', pending: null, inventory: showCard ? inv : null, text: why === 'exhausted' ? exhaustedText(ai.allow) : why === 'unavailable' ? unavailableText : ruleReply || (text ? 'The AI could not answer this time. Your message is kept and used when you generate the model.' : '') });
