@@ -47,6 +47,11 @@ const current = (c: Coordinated, ans: unknown, settings: unknown, name?: string)
 const sizeOf = (f: { buf?: ArrayBuffer; file?: Blob }) => (f.buf ? f.buf.byteLength : f.file?.size || 0);
 
 // one read of the drawings (also called again by the reconciliation, with some AI statements withdrawn)
+// reads kept between the quick read before Generate and Generate itself: the same file read with the same settings gives
+// the same result, so it is not read twice. DXF, DWG and IFC only (a PDF's scale may be confirmed differently at Generate);
+// only the latest batch is kept, and only while its files stay small enough for the copy to be affordable.
+let readCache = new Map<string, RawImport>();
+const CACHE_MAX_BYTES = 120e6;
 async function importAll(id: number, data: any): Promise<Coordinated & { conditions?: Record<string, string>; errors?: string[] }> {
   const files: { name: string; buf?: ArrayBuffer; file?: Blob }[] = data.files;
   checkBatch(files.map(f=>({name:f.name,size:sizeOf(f)})));
@@ -55,6 +60,7 @@ async function importAll(id: number, data: any): Promise<Coordinated & { conditi
   const errors: string[] = [];
   const stats: { file: string; bytes: number; readMs: number; parseMs: number; ok: boolean }[] = [];
   const skipped: string[] = [];
+  const keep = files.reduce((t, f) => t + sizeOf(f), 0) <= CACHE_MAX_BYTES, nextCache = new Map<string, RawImport>();
   for (let k = 0; k < files.length; k++) {
     const src = files[k];
     await new Promise(r=>setTimeout(r,10));
@@ -63,6 +69,10 @@ async function importAll(id: number, data: any): Promise<Coordinated & { conditi
     (self as any).postMessage({ id, progress: { index: k, total: files.length, file: src.name, bytes: sizeOf(src) } });
     const ext = src.name.toLowerCase().split('.').pop();
     const t0 = performance.now(); let t1 = t0, ok = false;
+    const ck = ['dxf', 'dwg', 'ifc'].includes(ext || '') ? JSON.stringify([src.name, sizeOf(src), (src.file as File | undefined)?.lastModified ?? 0, data.engine === 'v2' ? 'v2' : 'v1', data.pref, data.scales?.[src.name] ?? null, !!data.prep, data.ai?.[src.name] ?? null]) : '';
+    const hit = ck ? readCache.get(ck) : undefined;
+    if (hit) { parts.push(structuredClone(hit)); nextCache.set(ck, hit); stats.push({ file: src.name, bytes: sizeOf(src), readMs: 0, parseMs: 0, ok: true }); src.buf = undefined; continue; }
+    const n0 = parts.length;
     try {
       if(ext==='dwg' && sizeOf(src)>DWG_LIMIT_BYTES) throw Error(src.name+' exceeds the DWG limit of '+DWG_LIMIT_BYTES/1e6+' MB. Save as DXF.');
       checkMemory(src.name,sizeOf(src),(performance as any).memory);
@@ -92,11 +102,13 @@ async function importAll(id: number, data: any): Promise<Coordinated & { conditi
       else if (ext === 'ifc') { await ifcLib(); parts.push(readIfc(W, ifcApi, new Uint8Array(f.buf), f.name)); }
       else { errors.push(`${f.name}: not read. Supported: vector PDF, DXF, DWG (AutoCAD 2018 format), IFC, gbXML (.xml).`); continue; }
       ok = true;
+      if (ck && keep && parts.length === n0 + 1) nextCache.set(ck, structuredClone(parts[n0]));
     } catch (e: any) { errors.push(e instanceof RangeError || /out of memory|allocation failed|Array buffer allocation/i.test(e?.message || '') ? `${src.name}: the browser ran out of memory reading this file. Close other tabs and try again, or split the drawing (one floor per file).` : e?.message || String(e)); }
     finally { stats.push({ file: src.name, bytes: sizeOf(src), readMs: Math.round(t1 - t0), parseMs: Math.round(performance.now() - t1), ok }); src.buf = undefined; }
   }
   if (skipped.length) errors.push(`Stopped before ${skipped.join(', ')}: not read. Add them again to continue; the drawings already read are kept.`);
   cancelled.delete(id); paused.delete(id);
+  readCache = nextCache;
   let c: Coordinated & { conditions?: Record<string, string>; errors?: string[] } = coordinate(parts);
   // schedule evidence (tables in the drawings, and the AI's reading of tables) for the v2 floors whose rooms they name
   const sched = [...(c.schedule || []), ...((data.aiSchedule || []) as ScheduleEntry[])];
@@ -124,7 +136,7 @@ self.onmessage = async (ev: MessageEvent) => {
       (self as any).postMessage({ id, ok: true, coordinated: c });
     } else if (type === 'inventory') {
       // what the attached drawings provide (upload page), read on the device; no AI preparation, no images
-      const c = await importAll(id, { ...ev.data, noAsk: true, prep: false, images: false });
+      const c = await importAll(id, { ...ev.data, noAsk: true, prep: !!ev.data.prep, images: false });
       const { inventoryOf, inventoryPayload } = await import('./inventory');
       const inv = inventoryOf(c);
       (self as any).postMessage({ id, ok: true, inventory: inv, payload: inventoryPayload(c, inv, String(ev.data.note || '')) });

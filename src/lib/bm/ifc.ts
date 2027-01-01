@@ -122,7 +122,7 @@ export function readIfc(W: IfcLib, api: any, data: Uint8Array, file: string): Ra
     for (const id of W.IFCRELCONTAINEDINSPATIALSTRUCTURE ? ids(W.IFCRELCONTAINEDINSPATIALSTRUCTURE) : []) { const r = api.GetLine(model, id); const p = val(r.RelatingStructure); for (const c of r.RelatedElements || []) if (!parent.has(val(c))) parent.set(val(c), p); }
     const floorById = new Map(floors.map((f) => [Number(f.key.slice(f.key.lastIndexOf('#') + 1)), f]));
     const storeyOf = (id: number) => { for (let x = parent.get(id), n = 0; x != null && n < 16; x = parent.get(x), n++) { const f = floorById.get(x); if (f) return f; } return undefined; };
-    let byHeight = 0;
+    let byHeight = 0; const lowTop: string[] = [];
     const spaceMeshes = meshes(api, model, [W.IFCSPACE]);
     if (!spaceMeshes.length) findings.push({ severity: 'error', code: 'ifc-nospaces', message: `${file}: this IFC has no rooms (no IfcSpace geometry). In Revit: File → Export → IFC, IFC4 Reference View or IFC2x3 Coordination View 2.0, Space boundaries 1st Level, with rooms exported (from a 3D view: tick Export rooms in 3D views). ArchiCAD: export zones.`, source: { file, entity: '-' } });
     for (const m of spaceMeshes) {
@@ -143,6 +143,8 @@ export function readIfc(W: IfcLib, api: any, data: Uint8Array, file: string): Ra
         if (hi(zs) - lo(zs) < 0.002) top = { kind: 'flat', z: hi(zs) };
         else { const pl = G.fitPlane(tp); top = { kind: 'plane', a: pl.a, b: pl.b, c: pl.c }; if (pl.maxRes > 0.02) hint = `Space ${ref.entity}: the top is not one plane (up to ${pl.maxRes.toFixed(2)} m off); approximated by a single plane.`; }
       }
+      // a space modelled as a thin slab (an area placeholder, e.g. 0.15 m) gives no room height: the storey gives it
+      if (top && G.topZ(top, G.ringsCentroid(rings)) - z0 < 1.5) { lowTop.push(`${String(val(line.LongName) || val(line.Name) || ref.entity)} (${(G.topZ(top, G.ringsCentroid(rings)) - z0).toFixed(2)} m)`); top = undefined; }
       if (top) {
         const area = G.ringsArea(rings), ctr = G.ringsCentroid(rings);
         const prism = area * (G.topZ(top, ctr) - z0), mv = meshVolume(m.tris);
@@ -152,6 +154,17 @@ export function readIfc(W: IfcLib, api: any, data: Uint8Array, file: string): Ra
       if (!fl) continue;
       const L = parseLabel([String(val(line.Name) || ''), String(val(line.LongName) || '')]);
       rooms.push({ ref, floorKey: fl.key, ring: rings[0], holes: rings.slice(1), number: L.number || String(val(line.Name) || '') || undefined, name: String(val(line.LongName) || '') || L.name, z0, top, hint });
+    }
+    if (lowTop.length) findings.push({ severity: 'warning', code: 'ifc-thin-space', message: `${file}: ${lowTop.length} space${lowTop.length > 1 ? 's are' : ' is'} modelled less than 1.5 m tall (${lowTop.slice(0, 4).join(', ')}${lowTop.length > 4 ? ', …' : ''}); their height is taken from the storey, not from the space.`, source: { file, entity: 'IfcSpace' } });
+    // storeys without any room (other buildings' levels, roof levels) are left out: a level 0.15 m above a storey is not
+    // its floor above, and an empty storey adds nothing to the thermal model
+    if (rooms.length) {
+      const used = new Set(rooms.map((r) => r.floorKey)), empty = floors.filter((f) => !used.has(f.key));
+      if (empty.length) {
+        for (const e of empty) floors.splice(floors.indexOf(e), 1);
+        floors.forEach((f, i) => { f.order = i; if (i + 1 < floors.length) { f.floorToFloor = floors[i + 1].elevation! - f.elevation!; f.src.floorToFloor = `${file}: storey elevations`; } else { delete f.floorToFloor; delete f.src.floorToFloor; } });
+        findings.push({ severity: 'info', code: 'ifc-empty-storeys', message: `${file}: ${empty.length} storey${empty.length > 1 ? 's' : ''} without rooms left out (${empty.slice(0, 5).map((e) => e.name).join(', ')}${empty.length > 5 ? ', …' : ''}); floor-to-floor heights are taken between the storeys that hold rooms.`, source: { file, entity: 'IfcBuildingStorey' } });
+      }
     }
     if (byHeight) findings.push({ severity: 'info', code: 'ifc-space-storey', message: `${file}: ${byHeight} space(s) are not linked to a storey in the model; each was given the storey at or below its floor level.`, source: { file, entity: 'IfcSpace' } });
     // top storey floor-to-floor from its spaces

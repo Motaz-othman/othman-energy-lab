@@ -183,6 +183,7 @@ export interface DrawingLayer { floorKey: string; file: string; segs: { a: P2; b
 export interface RawFloor {
   key: string; name: string; order?: number;
   elevation?: number; floorToFloor?: number; ceilingHeight?: number;
+  elevationEstimated?: boolean;   // level estimated (e.g. from the storey spacing in a section), not read from a mark
   src: { elevation?: string; floorToFloor?: string; ceilingHeight?: string };
   file: string;
 }

@@ -17,8 +17,10 @@
 //  fixtureLayer  with no named walls, a further layer paired less than walls (< 85 %) is walls only if its main thickness
 //             is a thickness of the first wall layer found (cabinets and counters pair at depths that are no wall thickness)
 //  divisionCheck  warning on a room whose inferred division could equally lie elsewhere (small swap margin)
+//  earlySection  a section sheet is recognised from its room labels before the boundary search and read for its level
+//             marks only (the search is slow on section hatching and finds no floor plan there)
 //  virtualThin  a virtual boundary added by the engineer or an approved AI correction takes no floor area (2 mm band)
-export type GeomFlag = 'leafOwn' | 'flushEnd' | 'facade' | 'reveal' | 'altPair' | 'boundaryCheck' | 'cutSwap' | 'furnWalls' | 'fixtureLayer' | 'divisionCheck' | 'virtualThin';
+export type GeomFlag = 'leafOwn' | 'flushEnd' | 'facade' | 'reveal' | 'altPair' | 'boundaryCheck' | 'cutSwap' | 'furnWalls' | 'fixtureLayer' | 'divisionCheck' | 'virtualThin' | 'earlySection';
 export function geomOn(f: GeomFlag): boolean {
   const off = (globalThis as { __BM_GEOM_OFF__?: string }).__BM_GEOM_OFF__ ?? (typeof process !== 'undefined' ? process.env?.BM_GEOM_OFF : undefined);
   if (!off) return true;

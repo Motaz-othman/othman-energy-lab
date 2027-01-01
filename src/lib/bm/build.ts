@@ -80,7 +80,7 @@ export function resolveFloors(raw: RawFloor[], ans: Answers, hint: FloorHint = {
   const ftf: (number | undefined)[] = [], stF: Status[] = [], srcF: string[] = [];
   raw.forEach((f, i) => {
     const ue = ans.floors[f.key]?.elevation, uf = ans.floors[f.key]?.floorToFloor;
-    el[i] = ue ?? f.elevation; stE[i] = ue !== undefined ? 'confirmed' : f.elevation !== undefined ? 'extracted' : 'missing'; srcE[i] = ue !== undefined ? 'stated' : f.src.elevation || '';
+    el[i] = ue ?? f.elevation; stE[i] = ue !== undefined ? 'confirmed' : f.elevation !== undefined ? (f.elevationEstimated ? 'assumed' : 'extracted') : 'missing'; srcE[i] = ue !== undefined ? 'stated' : f.src.elevation || '';
     ftf[i] = uf ?? f.floorToFloor; stF[i] = uf !== undefined ? 'confirmed' : f.floorToFloor !== undefined ? 'extracted' : 'missing'; srcF[i] = uf !== undefined ? 'stated' : f.src.floorToFloor || '';
   });
   for (let i = 0; i + 1 < raw.length; i++) if (steps[i] === 1 && ftf[i] === undefined && el[i] !== undefined && el[i + 1] !== undefined) { ftf[i] = el[i + 1]! - el[i]!; stF[i] = derive(stE[i], stE[i + 1]); srcF[i] = 'difference of levels'; }
@@ -94,6 +94,12 @@ export function resolveFloors(raw: RawFloor[], ans: Answers, hint: FloorHint = {
     else { ftf[i] = FALLBACK.floorToFloor; stF[i] = 'assumed'; srcF[i] = 'fallback'; }
   });
   // the lowest floor without a level is the datum 0.000 (a convention: assumed); upper floors stack on floor-to-floor
+  // unless the first floor with a level lies less than 2 m per storey above that datum (a basement under a ground floor
+  // at -0.10): then the floors below it are placed downwards from that level by their floor-to-floor heights (assumed)
+  const j0 = el.findIndex((v) => v !== undefined);
+  if (raw.length && el[0] === undefined && j0 > 0 && el[j0]! < 2 * j0) {
+    for (let i = j0 - 1; i >= 0; i--) { el[i] = el[i + 1]! - steps[i] * ftf[i]!; stE[i] = 'assumed'; srcE[i] = `${raw[i + 1].name} − floor-to-floor`; what[i].push('elevation'); }
+  }
   if (raw.length && el[0] === undefined) { el[0] = 0; stE[0] = 'assumed'; srcE[0] = 'datum 0.000 (lowest floor)'; what[0].push('elevation'); }
   for (let i = 1; i < raw.length; i++) if (el[i] === undefined) { el[i] = el[i - 1]! + steps[i - 1] * ftf[i - 1]!; stE[i] = steps[i - 1] > 1 ? 'assumed' : derive(stE[i - 1], stF[i - 1]); srcE[i] = `${raw[i - 1].name} + floor-to-floor`; what[i].push('elevation'); }
   raw.forEach((f, i) => {

@@ -22,6 +22,11 @@ describe('upload inventory', () => {
     expect(inv.layout.some((p) => /5 windows \(widths from the plan\)/.test(p.text))).toBe(true);
     expect(inv.elevations).toEqual([{ status: 'partial', text: expect.stringMatching(/^Window widths from the plans; heights assumed 1\.5 m with a 0\.9 m sill/) }]);
   });
+  it('window symbols on a section sheet are not counted as plan windows', () => {
+    const c = plan(); const w = c.openings.find((o) => o.type === 'window')!;
+    const withSection = { ...c, openings: [...c.openings, { ...w, floorKey: 'AR301.dxf' }, { ...w, floorKey: 'AR301.dxf' }] };
+    expect(inventoryOf(withSection as any).layout.some((p) => /5 windows \(widths from the plan\)/.test(p.text))).toBe(true);
+  });
   it('nothing readable: the plan is reported missing', () => {
     const inv = inventoryOf({ floors: [], rooms: [], openings: [], levelMarks: [], findings: [], drawing: [], sources: [{ file: 'notes.dxf', kind: 'DXF', role: 'other', bytes: 10 }] });
     expect(inv.layout).toEqual([{ status: 'missing', text: expect.stringMatching(/No floor plan/) }]);

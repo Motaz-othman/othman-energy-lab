@@ -25,7 +25,9 @@ export function inventoryOf(c: RawImport & { errors?: string[] }): Inventory {
   const layout: InvPoint[] = [], sections: InvPoint[] = [], elevations: InvPoint[] = [];
   const floorKeys = [...new Set(c.rooms.map((r) => r.floorKey))];
   const named = c.rooms.filter((r) => r.number || r.name).length;
-  const windows = c.openings.filter((o) => o.type === 'window'), doors = c.openings.filter((o) => o.type === 'door');
+  // openings on the plans only: window and door symbols drawn on a section or elevation sheet are not plan openings
+  const planKeys = new Set(c.rooms.map((r) => r.floorKey)), onPlan = (o: { floorKey: string }) => !planKeys.size || planKeys.has(o.floorKey);
+  const windows = c.openings.filter((o) => o.type === 'window' && onPlan(o)), doors = c.openings.filter((o) => o.type === 'door' && onPlan(o));
 
   // ---- architectural layout ----
   if (models.length) {

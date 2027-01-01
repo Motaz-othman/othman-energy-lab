@@ -302,7 +302,7 @@ export default function BuildingModelApp() {
     if (drawings.length) {
       const key = drawings.map((x) => x.name + ':' + x.size).join('|');
       if (scanCache.current.key !== key) {
-        try { const r = await call({ type: 'inventory', files: drawings.map((x) => ({ name: x.name, file: x })), engine: ENGINE, pref: settings.wallPref }); scanCache.current = { key, inventory: r.inventory, payload: r.payload }; }
+        try { const r = await call({ type: 'inventory', files: drawings.map((x) => ({ name: x.name, file: x })), engine: ENGINE, pref: settings.wallPref, prep: ENGINE === 'v2' && adv }); scanCache.current = { key, inventory: r.inventory, payload: r.payload }; }
         catch (e) { patchMsg(rid, { pending: null, text: 'The drawings could not be read: ' + e.message, error: true }); return; }
       }
       inv = applyStated(scanCache.current.inventory, stated);

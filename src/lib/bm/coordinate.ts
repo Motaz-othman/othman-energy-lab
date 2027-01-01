@@ -102,7 +102,7 @@ export function coordinate(parts: (RawImport & { conditions?: Record<string, Con
     const vals = [...new Set(hits.map((h) => h.elevation))];
     if (vals.length > 1) out.notes.push(`Sections disagree on the level of ${f.name}: ${vals.join(', ')} m; the first is used.`);
     const h = hits.find((x) => !x.estimated) || hits[0];
-    f.elevation = h.elevation; f.src.elevation = h.estimated ? `${h.file}: estimated from the storey spacing in the section (no level mark below the ${fam}… rooms)` : `${h.file}: section level below the ${fam}… room tags`;
+    f.elevation = h.elevation; if (h.estimated) f.elevationEstimated = true; else delete f.elevationEstimated; f.src.elevation = h.estimated ? `${h.file}: estimated from the storey spacing in the section (no level mark below the ${fam}… rooms)` : `${h.file}: section level below the ${fam}… room tags`;
   }
 
   alignByCores(out);

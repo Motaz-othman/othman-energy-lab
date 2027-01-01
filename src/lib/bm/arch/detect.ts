@@ -32,6 +32,7 @@ import { assembleRooms, solutionHoles } from '../interpret/rooms';
 import type { Conventions, FloorAi, Override, ScheduleEntry } from '../interpret/types';
 import { isRoomNo } from '../classify';
 import { geomOn } from './geomflags';
+import { sheetKind } from './sheet';
 import { interpretPrep, type InterpretPrep } from '../interpret/raw';
 
 export type { PSeg, PPoly, PArc, PText, PIns, Prims } from './prims';
@@ -88,6 +89,16 @@ export function detectRooms(P: Prims, file: string, floorKey: string, o: DetectO
   // a layer named for something else (annotation, furniture) holding the walls: the drawing's layer names mislead
   if (misnamed.length) findings.push({ severity: 'warning', code: 'walls-misnamed-layer', message: `Layer ${misnamed.map((l) => `${l.name} (named as ${layerRoleByName(l.name)})`).join(', ')} holds the walls: no layer is named as walls and its lines are mostly parallel wall pairs. Check that the walls and rooms are right; the drawing's layer names do not describe its content.`, source: src('-') });
   const lab = readLabels(P, conv);                       // labels
+  // a section sheet (room labels in one horizontal band per storey) is used for its level marks only: it is recognised
+  // here from its labels, before the boundary search, which on section hatching is slow and finds no floor plan
+  if (o.engine === 'v2' && geomOn('earlySection')) {
+    const tags = lab.roomTags();
+    if (sheetKind(tags).kind === 'section') {
+      const none: DetectResult = { rooms: [], openings: [], findings, maxWall: 0, arch: { floorKey, file, units: o.units, layers, thicknesses: conv.modes, bodies: [], openings: [], rooms: [], outside: [], tags } as ArchFloor };
+      if (o.prep) none.prep = interpretPrep(P, conv, file, floorKey, [...tags, ...lab.labelText.filter((t) => lab.isName(t)).map((t) => ({ text: t.text, at: t.at }))]);
+      return none;
+    }
+  }
   const vec = interpretVector(P, conv, lab, o);          // D
   // glazing that is in no opening (windows drawn over a continuous wall)
   const covered = (s: { a: P2; b: P2 }) => vec.openings.some((op) => segDist([(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2], op.a, op.b) < Math.max(0.3, op.thickness));

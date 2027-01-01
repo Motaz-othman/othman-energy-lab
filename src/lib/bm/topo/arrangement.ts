@@ -107,13 +107,20 @@ function node(segs: S[]): S[] {
   if (!segs.length) return segs;
   let L = 0; for (const s of segs) L += Math.hypot(s.bx - s.ax, s.by - s.ay); const cell = Math.max(64, (L / segs.length) * 2);
   const grid = new Map<number, number[]>();
+  const cx0 = new Int32Array(segs.length), cy0 = new Int32Array(segs.length);
   segs.forEach((s, k) => { const x0 = Math.floor(Math.min(s.ax, s.bx) / cell), x1 = Math.floor(Math.max(s.ax, s.bx) / cell), y0 = Math.floor(Math.min(s.ay, s.by) / cell), y1 = Math.floor(Math.max(s.ay, s.by) / cell);
+    cx0[k] = x0; cy0[k] = y0;
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) { const c = x * 1048576 + y; let l = grid.get(c); if (!l) grid.set(c, (l = [])); l.push(k); } });
   const cuts: number[][] = segs.map(() => []);   // parameters along each segment as grid points [x,y,...]
-  const seen = new Set<number>();
-  for (const l of grid.values()) for (let m = 0; m < l.length; m++) for (let n = m + 1; n < l.length; n++) {
-    const a = l[m], b = l[n], pk = a < b ? a * segs.length + b : b * segs.length + a; if (seen.has(pk)) continue; seen.add(pk);
-    meet(segs[a], segs[b], cuts[a], cuts[b]);
+  // each pair is met once, in the lowest cell both segments cover (no set of pairs: a dense hatch in one cell can hold
+  // more pairs than a Set may store). The cuts are sorted along each segment below, so the order of meeting is immaterial.
+  for (const [c, l] of grid) {
+    const gx = Math.floor(c / 1048576), gy = c - gx * 1048576;
+    for (let m = 0; m < l.length; m++) for (let n = m + 1; n < l.length; n++) {
+      const a = l[m], b = l[n];
+      if (Math.max(cx0[a], cx0[b]) !== gx || Math.max(cy0[a], cy0[b]) !== gy) continue;
+      meet(segs[a], segs[b], cuts[a], cuts[b]);
+    }
   }
   // snap rounding (hot pixels): every vertex — end point or rounded intersection — lying within one grid cell of a segment
   // becomes a node of that segment, so geometry that touches within the grid tolerance is connected (otherwise a
