@@ -412,3 +412,16 @@
 .bm-top>.bm-burger{background:none!important;border:0!important;padding:0 4px!important;min-height:0!important}
 .bm-burger:hover,.bm-burger[aria-expanded=true]{color:var(--acc)}
 .bm-shell-main>.bm-upload{margin:0 auto}
+
+.bm-mode{position:relative;display:inline-flex}
+.bm-mode-btn{display:inline-flex;align-items:center;gap:6px;background:none;border:0;border-radius:6px;padding:5px 8px;font-size:13px;color:var(--ink2);white-space:nowrap;cursor:pointer}
+.bm-mode-btn:hover,.bm-mode-btn[aria-expanded=true]{background:#eef2f6;color:var(--ink)}
+.bm-mode-caret{font-size:10px;opacity:.7}
+.bm-mode-menu{position:absolute;right:0;top:calc(100% + 4px);z-index:60;list-style:none;margin:0;padding:5px;width:300px;background:#fff;border:1px solid var(--rule);border-radius:10px;box-shadow:0 8px 24px rgba(15,27,45,.16)}
+.bm-mode-menu.up{top:auto;bottom:calc(100% + 4px);left:0;right:auto}
+.bm-mode-menu button{display:flex;align-items:flex-start;gap:8px;width:100%;text-align:left;background:none;border:0;border-radius:7px;padding:8px 10px;cursor:pointer;color:var(--ink)}
+.bm-mode-menu button:hover:not(:disabled){background:#eef2f6}
+.bm-mode-menu button:disabled{cursor:not-allowed;opacity:.55}
+.bm-mode-menu b{display:block;font-size:13.5px;font-weight:600}
+.bm-mode-menu small{display:block;font-size:12px;color:var(--ink2);margin-top:2px;line-height:1.35}
+.bm-mode-tick{margin-left:auto;color:var(--acc);font-weight:700}

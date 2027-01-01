@@ -124,6 +124,7 @@ export default function BuildingModelApp() {
   // down / out: the service was unavailable, or the user's credits ran out, during this session's AI work
   const [ai, setAi] = useState({ enabled: null, consent: null, down: false, out: false });
   const [scales, setScales] = useState({});
+  const [mode, setMode] = useState('advanced');          // upload page choice: 'advanced' (AI) or 'standard' (no AI)
   const [askConsent, setAskConsent] = useState(null);   // the open consent question (resolves to true / false)
   const consentFor = () => new Promise((res) => setAskConsent({ res }));
   const setConsent = (v) => setAi((a) => ({ ...a, consent: v }));
@@ -291,7 +292,8 @@ export default function BuildingModelApp() {
     // a new project: AI is asked for once, before anything is sent, when AI can actually be used (signed in, service
     // available, credits left); otherwise standard modelling runs without asking
     const usable = !!(ai.enabled && user?.token && ai.allow?.state !== 'exhausted');
-    const consent = usable ? await consentFor() : null;
+    // Standard model: nothing is sent and nothing is asked; Advanced AI model: the one-time consent for the project
+    const consent = usable ? (mode === 'advanced' ? await consentFor() : false) : null;
     setAi((a) => ({ ...a, consent, down: false, out: false }));
     setPhase('reading');
     say({ role: 'user', text: note.trim() || '', files: filesToUse.map((f) => f.name) });
@@ -731,7 +733,7 @@ export default function BuildingModelApp() {
   // withdrawing stops what is pending (the next AI call is not made) and nothing further is sent for the project
   const toggleConsent = () => { const v = ai.consent !== true; setConsent(v); if (!v) { wf.current?.halt('declined'); runSeq.current++; setAnalysing(false); say({ role: 'checker', text: 'AI turned off for this project. Nothing more is sent; results already applied stay (Undo reverses them). Standard modelling continues.' }); } else { if (wf.current?.stop === 'declined') wf.current.stop = null; say({ role: 'checker', text: 'AI allowed for this project. It is used for your questions and the next Generate model or check.' }); } };
   if(sheet) return <Calibration sheet={sheet} finish={v=>{call.signal('scale',v);setSheet(null);}}/>;
-  if (phase === 'upload') return <>{meDrawer}{shell(<Upload indicator={indicator} consent={consentQ} sample={async name=>{
+  if (phase === 'upload') return <>{meDrawer}{shell(<Upload indicator={indicator} mode={mode} setMode={setMode} consent={consentQ} sample={async name=>{
     try {
       const r=await fetch('/hvac/building-model/samples/'+name);
       if(!r.ok) throw Error('Sample unavailable');
@@ -784,7 +786,7 @@ function recalcText(before, after, p) {
 }
 
 // ---------------- step 1 ----------------
-function Upload({ sample,files, setFiles, note, setNote, onSubmit, ai, indicator, consent, account, user }) {
+function Upload({ mode, setMode, sample,files, setFiles, note, setNote, onSubmit, ai, indicator, consent, account, user }) {
   const input = useRef(null);
   const [over, setOver] = useState(false), [need, setNeed] = useState(false);
   // your own drawings and projects need a free account (samples do not); they are still processed in this browser
@@ -801,7 +803,7 @@ function Upload({ sample,files, setFiles, note, setNote, onSubmit, ai, indicator
           <button type="button" className="bm-attach" onClick={() => (gated ? setNeed(true) : input.current.click())} aria-label="Attach drawings">＋ Attach</button>
           <input ref={input} type="file" multiple accept={ACCEPT} hidden onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
           <span className="bm-formats">DXF · DWG · IFC · gbXML · PDF <Tip text={`DXF: ASCII, one floor per file; rooms as closed polylines on a ROOM/SPACE/AREA layer, or walls the detector can close; windows and doors as blocks; sections with level marks (FFL +3.500) give heights. IFC 2x3/IFC4 with IfcSpace. gbXML 0.37 or later. Revit (RVT is not read): File → Export → gbXML with Use Room/Space Volumes and export category Rooms; or File → Export → IFC, IFC4 Reference View or IFC2x3 Coordination View 2.0, Space boundaries 1st Level, rooms exported. Rooms must be placed and bounded. DWG: AutoCAD 2018 format only (written by AutoCAD 2018 and later), converted to DXF in your browser with LibreDWG (libredwg-web 0.10.1, GPL-3.0, github.com/mlightcad/libredwg-web, loaded only when a DWG is attached); older DWG files are refused, save them as 2018 DWG or DXF. A saved project (.oelbm) reopens here without the drawings. ${IMPORT_HINT} Vector PDF only. Check the scale on each page.`}/></span>
-          <AiStatus ind={indicator} />
+          <ModePicker ind={indicator} mode={mode} onMode={setMode} />
           <button type="submit" className="bm-primary" disabled={!files.length}>Generate model</button>
         </div>
       </div>
@@ -816,8 +818,25 @@ function Upload({ sample,files, setFiles, note, setNote, onSubmit, ai, indicator
 
 // ---------------- AI status and consent ----------------
 const AI_DOT = { active: 'ok', analysing: 'busy', low: 'low', exhausted: 'off', unavailable: 'off', declined: 'off', signin: 'idle', checking: 'idle' };
-function AiStatus({ ind, action }) {
-  return <span className={'bm-aistat ' + ind.state} role="status" data-ai-state={ind.state} title={ind.tip}><span className={'bm-dot ' + AI_DOT[ind.state]} aria-hidden="true" />{ind.label}{action}</span>;
+// the modelling mode, chosen like a model in a chat app: Advanced AI model (AI reads and checks the drawings within the
+// allowance) or Standard model (geometry rules only, nothing sent). When AI cannot be used, Advanced is shown disabled
+// with the reason, and the dot and hover text keep showing the AI state (analysing, credits low, exhausted, unavailable)
+const CAN_ADVANCED = ['active', 'low', 'analysing', 'declined'];
+function ModePicker({ ind, mode, onMode, up }) {
+  const [open, setOpen] = useState(false); const ref = useRef(null);
+  useEffect(() => { if (!open) return; const f = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); }; const k = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', f); document.addEventListener('keydown', k); return () => { document.removeEventListener('mousedown', f); document.removeEventListener('keydown', k); }; }, [open]);
+  const can = CAN_ADVANCED.includes(ind.state), cur = can && mode === 'advanced' ? 'advanced' : 'standard';
+  const extra = cur === 'advanced' && ind.state === 'analysing' ? ' · analysing' : cur === 'advanced' && ind.state === 'low' ? ' · credits low' : '';
+  const opts = [['advanced', 'Advanced AI model', can ? 'AI reads the drawings, checks the rooms and looks into open items. Uses your AI allowance.' : ind.tip],
+    ['standard', 'Standard model', 'Geometry rules only. Nothing is sent to the AI service.']];
+  return <span className="bm-mode" ref={ref}>
+    <button type="button" className="bm-mode-btn" aria-haspopup="listbox" aria-expanded={open} data-ai-state={ind.state} data-mode={cur} title={can ? ind.tip : ind.label + '. ' + ind.tip} onClick={() => setOpen(!open)}>
+      <span className={'bm-dot ' + (cur === 'advanced' ? AI_DOT[ind.state] : 'off')} aria-hidden="true" />{cur === 'advanced' ? 'Advanced AI model' : 'Standard model'}{extra}<span className="bm-mode-caret" aria-hidden="true">▾</span></button>
+    {open && <ul className={'bm-mode-menu' + (up ? ' up' : '')} role="listbox" aria-label="Modelling mode">{opts.map(([k, l, d]) => <li key={k}>
+      <button type="button" role="option" aria-selected={cur === k} disabled={k === 'advanced' && !can} onClick={() => { setOpen(false); onMode(k); }}>
+        <span><b>{l}</b><small>{d}</small></span>{cur === k && <span className="bm-mode-tick" aria-hidden="true">✓</span>}</button></li>)}</ul>}
+  </span>;
 }
 // one question per project, before anything is sent to the AI provider
 function ConsentDialog({ onAnswer }) {
@@ -1069,8 +1088,8 @@ function Workspace({ menu, revise,sources,canUndo,canRedo,partial,onSave,user,ac
         </div>}
         <form className="bm-compose" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { send(text.trim(), 'assistant'); setText(''); } }}>
           {ai.enabled ? <>
-            <AiStatus ind={indicator} action={user?.token && ['active','low','analysing','declined'].includes(indicator.state) && <> <button type="button" className="bm-link" onClick={toggleConsent}>{ai.consent === true ? 'Turn off for this project' : 'Allow AI for this project'}</button></>} />
-            <textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder={canAsk ? 'Ask a question or for a change' : indicator.label} disabled={!canAsk || !!busy} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.form.requestSubmit(); } }} />
+            <ModePicker ind={indicator} up mode={ai.consent === true ? 'advanced' : 'standard'} onMode={(k) => { if ((k === 'advanced') !== (ai.consent === true)) toggleConsent(); }} />
+            <textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder={canAsk ? 'Ask a question or for a change' : indicator.state === 'declined' ? 'Standard model: choose Advanced AI model to ask questions' : indicator.label} disabled={!canAsk || !!busy} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.form.requestSubmit(); } }} />
             <button type="button" className="bm-tool" disabled={!canAsk || !!busy || !user} title={user ? 'The recognition agent checks room labels and categories against the label texts in each room' : 'Sign in to use AI recognition'} onClick={() => send(text.trim() || 'Check room labels and categories.', 'architect')}>Check labels</button>
           </> : ai.enabled === false && <p className="bm-aioff">AI conversation is off. Edit values in the schedules; the model recalculates. <Tip text="The AI service needs the site owner's approval for its running cost. Geometry, classification, schedules, calculations and exports do not depend on it." /></p>}
         </form>
