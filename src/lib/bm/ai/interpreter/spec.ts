@@ -9,7 +9,7 @@ import type { AiConventions, AiVisual, ScheduleEntry, RenderTransform, OpeningSc
 export type InterpretTask = 'conventions' | 'visual' | 'schedule' | 'inventory';
 export const INTERPRET_TASKS: InterpretTask[] = ['conventions', 'visual', 'schedule', 'inventory'];
 // the first read of what was uploaded runs on the light model with a small output limit
-export const INVENTORY_LIMITS = { payloadChars: 20_000, maxTokens: 700 };
+export const INVENTORY_LIMITS = { payloadChars: 20_000, maxTokens: 1200 };
 const invItems = { type: 'array', maxItems: 3, items: { type: 'object', additionalProperties: false, required: ['text', 'status'], properties: { text: { type: 'string' }, status: { type: 'string', enum: ['partial', 'missing'] } } } };
 export const INTERPRET_LIMITS = { payloadChars: 90_000, imageChars: 900_000, maxTokens: 6000, imageTokens: 4000 };
 const ROLES = ['wall', 'column', 'door', 'glazing', 'furniture', 'annotation', 'other', 'separation', 'label'];

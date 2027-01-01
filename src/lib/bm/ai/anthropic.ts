@@ -16,6 +16,7 @@ export function anthropicAdapter(apiKey: string, effort: 'low' | 'medium' = 'low
         system: [{ type: 'text', text: req.system, cache_control: { type: 'ephemeral' } }],
         tools, tool_choice: { type: 'auto' }, messages: req.messages,
         output_config: { effort },
+        ...(req.noThinking ? { thinking: { type: 'disabled' } } : {}),
       }, { signal: req.signal });
       const content: any[] = Array.isArray(msg.content) ? msg.content : [];
       const u = msg.usage || {};

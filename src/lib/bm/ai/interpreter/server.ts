@@ -35,7 +35,7 @@ export async function interpreterCall(inp: InterpretInput, adapter: ModelAdapter
   if (inp.image) content.push({ type: 'image', source: { type: 'base64', media_type: inp.image.mediaType, data: inp.image.data } });
   content.push({ type: 'text', text: `<document id="drawing">${text}</document>\nRecord your reading with ${INTERPRET_TOOLS[inp.task].name}.` });
   let turn;
-  try { turn = await adapter.call({ model: inp.model, system: INTERPRET_SYSTEM[inp.task], messages: [{ role: 'user', content }], tools: [INTERPRET_TOOLS[inp.task]], maxTokens, signal: AbortSignal.timeout(inv ? 30000 : 90000) }); }
+  try { turn = await adapter.call({ model: inp.model, system: INTERPRET_SYSTEM[inp.task], messages: [{ role: 'user', content }], tools: [INTERPRET_TOOLS[inp.task]], maxTokens, ...(inv ? { noThinking: true } : {}), signal: AbortSignal.timeout(inv ? 30000 : 90000) }); }
   catch { return fail('provider-error'); }   // the reservation stays open at its worst case for reconciliation
   const u = turn.usage, ok = [u?.input, u?.output, u?.cacheRead ?? 0, u?.cacheWrite ?? 0].every((x) => Number.isSafeInteger(x) && x >= 0);
   if (!ok) return fail('invalid-usage');

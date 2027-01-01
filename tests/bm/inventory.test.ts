@@ -51,7 +51,8 @@ describe('upload inventory', () => {
     const r = await interpreterCall({ user: { id: 'u:1', tier: 'registered' }, project: 'upload', requestId: 'iv-000001', model: 'claude-haiku-5-5', task: 'inventory', payload: { files: [], found: {}, titles: {}, instructions: '' } }, adapter, new MemoryLedger());
     expect(r.ok).toBe(true);
     expect(seen.model).toBe('claude-haiku-5-5');
-    expect(seen.maxTokens).toBe(700);
+    expect(seen.maxTokens).toBe(1200);
+    expect(seen.noThinking).toBe(true);   // thinking off: the output goes to the reply (it used up the limit before)
     expect((r.result as any).layout).toEqual([{ text: 'Upper floor plan referred to but not uploaded: upload it.', status: 'missing' }]);
     expect((r.result as any).reply).toBe('The upper floor will be added when you upload its plan.');
     expect(r.usd).toBeLessThan(0.01);

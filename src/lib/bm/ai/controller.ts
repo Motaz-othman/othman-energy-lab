@@ -117,7 +117,7 @@ export class MemoryLedger implements Ledger {
 export interface ToolCall { id: string; name: string; input: any }
 // raw: the provider's assistant content blocks (thinking, text, tool use), sent back unchanged on the next turn
 export interface ModelTurn { text: string; toolCalls: ToolCall[]; usage: Usage; stop: 'end' | 'tool_use' | 'max_tokens' | 'refusal'; raw?: unknown[] }
-export interface ModelRequest { model: string; system: string; messages: any[]; tools: ToolSpec[]; maxTokens: number; signal?: AbortSignal }
+export interface ModelRequest { model: string; system: string; messages: any[]; tools: ToolSpec[]; maxTokens: number; signal?: AbortSignal; noThinking?: boolean }   // noThinking: short replies (thinking off, so the output limit goes to the answer)
 export interface ModelAdapter { call(req: ModelRequest): Promise<ModelTurn> }
 export interface ToolSpec { name: string; description: string; input_schema: any }
 
