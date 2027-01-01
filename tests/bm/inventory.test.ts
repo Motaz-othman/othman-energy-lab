@@ -66,4 +66,10 @@ describe('upload inventory', () => {
     expect(inv.elevations).toEqual([{ status: 'available', text: 'Window widths from the plans; window height 1.8 m, sill 0.9 m (from your message).' }]);
     expect(inv.layout.some((p) => /North 15°/.test(p.text))).toBe(true);
   });
+  it('a plain-text answer from the light model is the chat reply (no failure)', async () => {
+    const adapter: ModelAdapter = { async call() { return { text: 'Sure, attach the other floor plans and I will update the check.', toolCalls: [], usage: { input: 700, output: 30 }, stop: 'end_turn', raw: [] } as any; } };
+    const r = await interpreterCall({ user: { id: 'u:1', tier: 'registered' }, project: 'upload', requestId: 'iv-000002', model: 'claude-haiku-5-5', task: 'inventory', payload: { message: 'i need to upload more drawings' } }, adapter, new MemoryLedger());
+    expect(r.ok).toBe(true);
+    expect(r.result).toEqual({ reply: 'Sure, attach the other floor plans and I will update the check.', layout: [], sections: [], elevations: [] });
+  });
 });

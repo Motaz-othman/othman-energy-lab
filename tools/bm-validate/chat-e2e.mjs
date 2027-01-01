@@ -1,10 +1,6 @@
-// Browser test of the chat before generation: send scans and replies (three headings), values stated in the chat are used, Generate builds.
+// Browser test of the chat before generation: send scans and replies (three headings), a plain message gets a reply only, values stated in the chat are used, Generate builds.
 // Local build with a FAKE sign-in address; AI and sign-in intercepted, replies are fixed test stand-ins.
 // usage: node chat-e2e.mjs <out dir> <adv|std> <drawing> <shot.png>
-// Targeted browser test of the automatic AI workflow (Fix 01) on a local build made with a FAKE sign-in address.
-// The AI endpoint and the sign-in service are intercepted: responses are test stand-ins, never a real AI or account.
-// Every request the page sends is recorded (role, task, skill, image or not) as the request trace.
-// usage: node wf-e2e.mjs <out dir> <scenario> <drawing> <shot.png>
 import { chromium } from 'playwright-core'; import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 const [OUT, SC, FILE, SHOT] = process.argv.slice(2);
 const T = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.png': 'image/png', '.webp': 'image/webp', '.dxf': 'application/octet-stream' };
@@ -17,7 +13,6 @@ const now = Math.floor(Date.now() / 1000);
 await ctx.addInitScript((s) => { localStorage.setItem('sb-bmtest-auth-token', JSON.stringify(s)); }, { access_token: 'test-token', token_type: 'bearer', expires_in: 86400, expires_at: now + 86400, refresh_token: 'test-refresh', user: { id: '00000000-0000-4000-8000-000000000001', aud: 'authenticated', role: 'authenticated', email: 'tester@example.invalid', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() } });
 await pg.route(/google-analytics|googletagmanager|doubleclick|_vercel\/(insights|speed-insights)/, (r) => r.abort());
 await pg.route(/bmtest\.supabase\.co/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
-// test stand-ins only: the AI replies below are fixed test data, not a real AI
 const trace = [];
 await pg.route('**/api/bm-v1/ai/', (r) => { const q = r.request(); if (q.method() === 'GET') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ enabled: true, quick: { used: 2, limit: 100 }, advanced: { used: 0, limit: 20 }, month: { usedPct: 10 }, paused: false, state: 'ok', resets: { daily: '2027-01-02T00:00:00Z', monthly: '2027-02-01T00:00:00Z' } }) });
   const b = JSON.parse(q.postData() || '{}'); trace.push(b.role + '/' + (b.task || b.skill || '') + (b.message !== undefined ? ':msg=' + b.payload?.message : '') + (b.payload?.message !== undefined ? ':msg=' + b.payload.message : ''));
@@ -33,14 +28,18 @@ await pg.waitForFunction(() => !['checking', null].includes(document.querySelect
 if (SC === 'std') { await pg.click('.bm-mode-btn'); await pg.click('.bm-mode-menu >> text=Standard model'); }
 await pg.fill('.bm-upload textarea', 'Floor height 4 m');
 await pg.setInputFiles('.bm-upload input[type=file]', FILE);
-await pg.click('.bm-send');
+await pg.screenshot({ path: S + '-0.png', clip: { x: 300, y: 50, width: 900, height: 420 } }); await pg.click('.bm-send');
 await pg.waitForSelector('.bm-convo .bm-inv', { timeout: 60000 }); await pg.waitForFunction(() => !document.querySelector('.bm-pending'), null, { timeout: 30000 });
 res.reply1 = await replies(); res.dialogs = await pg.$$eval('.bm-consent-q', (l) => l.length);
 await pg.screenshot({ path: S + '-1.png' });
-await pg.setInputFiles('.bm-convo input[type=file]', F2); await pg.click('.bm-send');
+await pg.setInputFiles('.bm-convo input[type=file]', F2); await pg.screenshot({ path: S + '-0.png', clip: { x: 300, y: 50, width: 900, height: 420 } }); await pg.click('.bm-send');
 await pg.waitForFunction(() => document.querySelectorAll('.bm-convo .bm-inv').length === 2 && !document.querySelector('.bm-pending'), null, { timeout: 60000 });
 res.reply2 = (await replies()).at(-1);
 await pg.screenshot({ path: S + '-2.png' });
+await pg.fill('.bm-convo textarea', 'i need to upload more drawings'); await pg.click('.bm-send');
+await pg.waitForFunction(() => document.querySelectorAll('.bm-msg:not(.user)').length === 3 && !document.querySelector('.bm-pending'), null, { timeout: 60000 });
+res.reply3 = await pg.$$eval('.bm-msg:not(.user)', (l) => { const x = l[l.length - 1]; return ({ text: x.textContent.replace(/\s+/g, ' ').slice(0, 200), card: !!x.querySelector('.bm-inv'), cta: !!x.querySelector('.bm-cta') }); });
+await pg.screenshot({ path: S + '-2b.png' });
 await pg.click('.bm-convo button:has-text("Generate model")');
 await pg.waitForTimeout(700); res.duringGen = await pg.evaluate(() => ({ pause: /Pause after drawing/.test(document.body.textContent), busy: document.querySelector('.bm-busy')?.textContent }));
 await pg.waitForSelector('.bm-top', { timeout: 90000 }); await pg.waitForTimeout(3000);

@@ -44,6 +44,8 @@ export async function interpreterCall(inp: InterpretInput, adapter: ModelAdapter
   try { await ledger.settle(key, usd); } catch { return fail('ledger-unavailable'); }
   if (turn.stop === 'refusal') return { ok: false, error: 'declined', usd };
   const call = turn.toolCalls.find((c) => c.name === INTERPRET_TOOLS[inp.task].name);
+  // the upload chat: a plain-text answer (no tool call) is the reply, with nothing added to the lists
+  if (!call && inv && typeof turn.text === 'string' && turn.text.trim()) return { ok: true, result: { reply: turn.text.replace(/\s+/g, ' ').trim().slice(0, 400), layout: [], sections: [], elevations: [] }, usd, usage: u };
   if (!call) return { ok: false, error: 'no-reading', usd, usage: u };
   // validated against what was sent (layer names, label texts, image size); anything else is dropped
   const p = inp.payload || {};

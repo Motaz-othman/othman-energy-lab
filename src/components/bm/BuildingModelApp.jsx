@@ -308,23 +308,28 @@ export default function BuildingModelApp() {
       inv = applyStated(scanCache.current.inventory, stated);
     }
     const mine = statedList(parseStated(text ? [text] : []));
+    // the check card is shown when new drawings arrived or the stated values changed it; a plain message gets a reply only
+    const showCard = !!inv && (add.length > 0 || mine.length > 0 || !msgs.some((m) => m.inventory));
+    const uploadTalk = /\b(upload|attach|add|send|more)\b.*\b(drawing|plan|section|elevation|file|schedule)s?\b/i.test(text);
+    const ruleReply = !drawings.length ? 'Attach the drawings to start: DXF, DWG, IFC, gbXML or PDF.'
+      : mine.length ? `Noted: ${mine.join(', ')}. Used when you generate the model.`
+      : uploadTalk ? 'Sure. Attach them with + Attach or drop them here; the check updates when they arrive.'
+      : '';
     if (!adv) {
-      const reply = !drawings.length ? 'Attach the drawings to start: DXF, DWG, IFC, gbXML or PDF.'
-        : mine.length ? `Noted: ${mine.join(', ')}. Used when you generate the model.`
-        : text ? 'Standard model uses heights, window sizes and north from your messages. For other requests, switch to Advanced AI model.' : '';
-      patchMsg(rid, { pending: null, inventory: inv, text: reply, cta: drawings.length > 0 });
+      const reply = ruleReply || (text ? 'Standard model uses heights, window sizes and north from your messages. For other requests, switch to Advanced AI model.' : '');
+      patchMsg(rid, { pending: null, inventory: showCard ? inv : null, text: reply, cta: drawings.length > 0 });
       return;
     }
-    patchMsg(rid, { inventory: inv, pending: 'AI is checking…' });
+    patchMsg(rid, { inventory: showCard ? inv : null, pending: showCard ? 'AI is checking…' : 'AI is answering…' });
     const base = scanCache.current.payload && drawings.length ? scanCache.current.payload : { files: [], titles: {} };
     const payload = { ...base, found: inv ? { layout: inv.layout, sections: inv.sections, elevations: inv.elevations } : {}, instructions: userTexts.current.join('\n').slice(-600), message: text.slice(0, 600) };
     let res, d = {};
     try { res = await fetch('/api/bm-v1/ai/', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + user.token }, body: JSON.stringify({ consent: true, role: 'interpreter', task: 'inventory', project: 'upload', requestId: 'iv' + Date.now().toString(36), payload }) }); d = await res.json().catch(() => ({})); }
     catch { res = { ok: false, status: 0 }; }
-    if (res.ok && d.ok) patchMsg(rid, { cta: drawings.length > 0, pending: null, inventory: inv && mergeInventory(inv, d.result), text: d.result?.reply || (mine.length ? `Noted: ${mine.join(', ')}.` : '') });
+    if (res.ok && d.ok) patchMsg(rid, { cta: drawings.length > 0, pending: null, inventory: showCard || Object.values(d.result || {}).some((v) => Array.isArray(v) && v.length) ? inv && mergeInventory(inv, d.result) : null, text: d.result?.reply || ruleReply });
     else {
       const why = classifyAiFailure(res.status, d.code);
-      patchMsg(rid, { cta: drawings.length > 0, role: 'checker', pending: null, inventory: inv, text: why === 'exhausted' ? exhaustedText(ai.allow) : why === 'unavailable' ? unavailableText : mine.length ? `Noted: ${mine.join(', ')}.` : '' });
+      patchMsg(rid, { cta: drawings.length > 0, role: 'checker', pending: null, inventory: showCard ? inv : null, text: why === 'exhausted' ? exhaustedText(ai.allow) : why === 'unavailable' ? unavailableText : ruleReply || (text ? 'The AI could not answer this time. Your message is kept and used when you generate the model.' : '') });
     }
     loadAi();
   }
