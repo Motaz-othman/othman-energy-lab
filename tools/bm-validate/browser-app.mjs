@@ -33,12 +33,13 @@ const download = async (click) => { const dl = app.waitForEvent('download', { ti
 const press = (label) => app.evaluate((l) => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === l && !x.disabled); b?.click(); return !!b; }, label);
 
 await app.goto(url.replace(/\/$/, '') + '/hvac/building-model/');
-await app.evaluate(() => localStorage.removeItem('bm-ai-consent-v2')); await app.reload();
+// AI consent is per project now (asked when the model is generated); this run answers it with standard modelling
+
 const base = mem(); console.log('browser before import', base, 'MB');
 const form = app.locator('form:has(button[type=submit])').first();
 const ready = () => app.evaluate(() => !document.querySelector('button[type=submit]')?.disabled);
 for (let i = 0; i < 30 && !(await ready()); i++) { await form.locator('input[type=file]').first().setInputFiles(drawings); await app.waitForTimeout(2000); }
-await step('import ' + drawings.length + ' drawings', async () => { await app.click('button[type=submit]'); await app.waitForSelector('.bm-ws', { timeout: 900000 }); await idle();
+await step('import ' + drawings.length + ' drawings', async () => { await app.click('button[type=submit]'); await app.click('text=Use standard modelling', { timeout: 8000 }).catch(() => {}); await app.waitForSelector('.bm-ws', { timeout: 900000 }); await idle();
   return { rooms: await app.evaluate(() => (document.body.textContent.match(/(\d[\d,]*) rooms?/) || [])[1] || null) }; });
 await step('idle 5 s (responsiveness at rest)', async () => { await app.waitForTimeout(5000); });
 const selects = await app.evaluate(() => [...document.querySelectorAll('select[aria-label]')].map((s) => s.getAttribute('aria-label')));

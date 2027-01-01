@@ -75,9 +75,9 @@ console.log('Signed in.');
 // 2. the app with an openly licensed drawing, AI consent ticked as an engineer would
 const app = ctx.pages().find((t) => !t.isClosed()) || await ctx.newPage();
 await app.goto(base + '/hvac/building-model/' + (v2 ? '?engine=v2' : ''));
-// sheet images: set explicitly every run (the setting persists in the profile; without --sheets no image is sent)
-await app.evaluate((sh) => { localStorage.setItem('bm-ai-consent-v2', '1'); localStorage.setItem('bm-ai-sheets-v1', sh ? '1' : '0'); }, sheets);
-await app.reload();
+// AI consent is asked per project when the model is generated (answered below); sheet images are sent by the app only
+// where the structured reading is not enough (--sheets no longer applies)
+void sheets;
 const form = app.locator('form:has(button[type=submit])').first();
 // the form takes the drawing only once the app has loaded the signed-in session: attach until it is accepted
 const enabled = () => app.evaluate(() => !document.querySelector('button[type=submit]')?.disabled);
@@ -85,6 +85,8 @@ for (let i = 0; i < 30 && !(await enabled()); i++) { await form.locator('input[t
 if (!(await enabled())) { console.log('The app did not accept the drawing (is the session signed in on this page?). Nothing was spent.'); await browser.close().catch(() => {}); proc.kill(); process.exit(1); }
 // the submit button of the form holding the drawing (a page may carry other, hidden submit buttons)
 await app.evaluate(() => { const i = document.querySelector('form input[type=file]'); const b = i?.closest('form')?.querySelector('button[type=submit]:not([disabled])'); b?.click(); });
+// the per-project consent question (the owner's own run: AI allowed for this project)
+await app.waitForSelector('[role=dialog][aria-label="Use AI for this project?"]', { timeout: 15000 }).then(() => app.click('text=Allow AI for this project')).catch(() => console.log('No AI consent question (AI not usable for this account right now).'));
 if (interpretOnly) {
   const t0 = Date.now(); let seen = false;
   while (!stopped && Date.now() - t0 < 10 * 60000) { seen = await app.evaluate(() => /AI interpretation: |AI interpretation failed/.test(document.body.textContent)).catch(() => false); if (seen) break; await new Promise((r) => setTimeout(r, 1000)); }

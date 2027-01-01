@@ -396,3 +396,10 @@
 .bm-me-full{font-size:12.5px;margin-top:auto}
 .bm-me-btn{white-space:nowrap}
 .bm-geo-act{margin-left:6px;white-space:nowrap}.bm-geo-act .bm-link{margin-right:8px}
+/* AI status indicator (upload and assistant) and the per-project consent question */
+.bm-dot.busy{background:#228be6}.bm-dot.low{background:#f08c00}
+.bm-aistat{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink2);white-space:nowrap}
+.bm-aistat.exhausted,.bm-aistat.unavailable,.bm-aistat.declined{color:#868e96}
+.bm-consent-q{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:60;box-shadow:0 12px 40px rgba(0,0,0,.18)}
+.bm-consent-q p{margin:0;font-size:14px;line-height:1.45;color:var(--ink2)}
+.bm-consent-act{display:flex;gap:8px;flex-wrap:wrap}
