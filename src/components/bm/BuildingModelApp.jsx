@@ -884,12 +884,20 @@ const AI_DOT = { active: 'ok', analysing: 'busy', low: 'low', exhausted: 'off', 
 // allowance) or Standard model (geometry rules only, nothing sent). When AI cannot be used, Advanced is shown disabled
 // with the reason, and the dot and hover text keep showing the AI state (analysing, credits low, exhausted, unavailable)
 // what the attached drawings provide, under three headings; AI-added points carry an AI tag
-const INV_MARK = { available: '✓', partial: '◐', missing: '✗' };
+// what the drawings provide: a one-line summary, then the three headings, each with its state and the points that
+// matter first (missing, then incomplete, then available); AI-added points carry an AI tag
 const INV_RANK = { missing: 0, partial: 1, available: 2 };
-function InventoryView({ inv, state }) {
-  return <div className="bm-inv" data-inv={inv ? 'ready' : 'reading'}>
-    {inv && INV_HEADINGS.map(([h, title]) => <section key={h}><h4>{title}</h4><ul>{[...inv[h]].sort((a, b) => INV_RANK[a.status] - INV_RANK[b.status]).map((p, i) => <li key={i} className={'st-' + p.status}><span className="bm-inv-mark" aria-label={p.status}>{INV_MARK[p.status]}</span><span>{p.text}{p.by === 'ai' && <small className="bm-inv-ai" title="Added by the light AI check"> AI</small>}</span></li>)}</ul></section>)}
-    {state && <p className="bm-inv-foot">{state}</p>}
+const INV_ICON = { available: '✓', partial: '!', missing: '✕' };
+const INV_STATE = (pts) => (pts.every((p) => p.status === 'available') ? ['ok', 'Complete'] : pts.every((p) => p.status === 'missing') ? ['no', 'Missing'] : ['part', 'Incomplete']);
+function InventoryView({ inv }) {
+  const all = INV_HEADINGS.flatMap(([h]) => inv[h]);
+  const n = (st) => all.filter((p) => p.status === st).length;
+  return <div className="bm-inv" data-inv="ready">
+    <div className="bm-inv-sum"><span className="ok">{n('available')} available</span>{n('partial') > 0 && <span className="part">{n('partial')} to check</span>}{n('missing') > 0 && <span className="no">{n('missing')} missing</span>}</div>
+    {INV_HEADINGS.map(([h, title]) => { const pts = [...inv[h]].sort((a, b) => INV_RANK[a.status] - INV_RANK[b.status]), [k, lab] = INV_STATE(pts); return <section key={h}>
+      <h4>{title}<span className={'bm-inv-pill ' + k}>{lab}</span></h4>
+      <ul>{pts.map((p, i) => <li key={i} className={'st-' + p.status}><span className="bm-inv-mark" aria-label={p.status}>{INV_ICON[p.status]}</span><span>{p.text}{p.by === 'ai' && <small className="bm-inv-ai" title="Added by the AI check">AI</small>}</span></li>)}</ul>
+    </section>; })}
   </div>;
 }
 const CAN_ADVANCED = ['active', 'low', 'analysing', 'declined'];
@@ -923,7 +931,7 @@ function Chat({ msgs, busy, onStop, stopping, children, rooms, onApply, onUndo, 
     <div className="bm-chat">
       {msgs.filter((m) => !m.hidden).map((m) => (
         <div key={m.id} className={`bm-msg ${m.role}${m.error ? ' err' : ''}`}>
-          {m.role !== 'user' && <span className="bm-who">{m.role === 'ai' ? 'AI' : 'Model check'}</span>}
+          {m.role !== 'user' && <span className="bm-who"><i className="bm-av" aria-hidden="true">{m.role === 'ai' ? '✦' : '◇'}</i>{m.role === 'ai' ? 'AI' : 'Model check'}</span>}
           {m.files && <ul className="bm-chips small">{m.files.map((f) => <li key={f}>{f}</li>)}</ul>}
           {m.text && <p>{m.text}{m.tip && <> <Tip text={m.tip} /></>}</p>}
           {m.resume && onResume && <p className="bm-prop-done"><button type="button" className="bm-link" disabled={!!busy} onClick={() => onResume(m)}>Check the next rooms</button></p>}

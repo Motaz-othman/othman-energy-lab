@@ -43,7 +43,7 @@ export function inventoryOf(c: RawImport & { errors?: string[] }): Inventory {
     layout.push(un <= 0.2 * c.rooms.length ? { status: 'available', text: `${plural(c.rooms.length, 'room')}${un ? `, ${un} without a name` : ', all named'}.` }
       : { status: 'partial', text: `${plural(c.rooms.length, 'room')}, ${un} without a name or number: their space category will be assumed. Name them in the drawing or in the schedule after Generate.` });
   }
-  if (c.rooms.length || models.length) layout.push(windows.length || doors.length ? { status: 'available', text: `${plural(windows.length, 'window')} and ${plural(doors.length, 'door')} on the ${models.length && !plans.length ? 'model' : 'plans'}.` }
+  if (c.rooms.length || models.length) layout.push(windows.length || doors.length ? { status: 'available', text: `${plural(windows.length, 'window')}${windows.length && !(models.length && !plans.length) ? ' (widths from the plan)' : ''} and ${plural(doors.length, 'door')} on the ${models.length && !plans.length ? 'model' : 'plans'}.` }
     : { status: 'missing', text: 'No windows or doors found. Upload a plan with window and door blocks, or glazing will be missing from the model.' });
   if (c.rooms.length || models.length) layout.push(c.north ? { status: 'available', text: `North point: ${c.north.deg.toFixed(0)}°.` } : { status: 'missing', text: 'No north point. Upload a plan with a north arrow, or 0° (plan up is north) will be assumed.' });
 
@@ -52,8 +52,10 @@ export function inventoryOf(c: RawImport & { errors?: string[] }): Inventory {
   const storeys = c.storeys || [];
   const modelHeights = c.floors.filter((f) => models.some((m) => m.file === f.file) && (f.floorToFloor || f.elevation !== undefined));
   if (storeys.length) sections.push({ status: 'available', text: `Storey levels from ${list([...new Set(storeys.map((s) => base(s.file)))])}: ${list(storeys.map((s) => `${s.family} ${s.elevation >= 0 ? '+' : ''}${s.elevation.toFixed(2)} m`), 5)}.` });
-  const marks = c.levelMarks.filter((m) => !isElev(m.ref.file) || isSect(m.ref.file));
-  if (marks.length && !storeys.length) sections.push({ status: 'available', text: `${plural(marks.length, 'level mark')} from ${list([...new Set(marks.map((m) => base(m.ref.file)))])} (for example ${marks[0].name} ${marks[0].elevation.toFixed(3)} m).` });
+  const secSet = new Set(secFiles.map((x) => x.file));
+  const marks = c.levelMarks.filter((m) => secSet.has(m.ref.file));
+  const lv = [...new Set(marks.map((m) => +m.elevation.toFixed(2)))].sort((a, b) => a - b);
+  if (marks.length && !storeys.length) sections.push({ status: 'available', text: `Levels from ${list([...new Set(marks.map((m) => base(m.ref.file)))])}: ${list(lv.map((v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)} m`), 6)}.` });
   if (secFiles.length && !storeys.length && !marks.length) sections.push({ status: 'partial', text: `${list(secFiles.map((s) => base(s.file)))}: no level marks read. Storey heights will be assumed unless the marks are readable text (FFL +3.500).` });
   if (modelHeights.length) sections.push({ status: 'available', text: `Storey heights from the model (${plural(modelHeights.length, 'storey')}).` });
   if (!storeys.length && !marks.length && !modelHeights.length) sections.push({ status: 'missing', text: `No section. Upload a section with level marks, or floor-to-floor ${FALLBACK.floorToFloor} m and ceiling ${FALLBACK.ceilingHeight} m will be assumed.` });
@@ -66,7 +68,9 @@ export function inventoryOf(c: RawImport & { errors?: string[] }): Inventory {
   if (sch.length) elevations.push({ status: 'available', text: `Window schedule: ${plural(sch.length, 'type')}${sch.some((w) => w.sill !== undefined) ? ', with sills' : ''}.` });
   if (sized.length) elevations.push(sized.length >= 0.8 * windows.length ? { status: 'available', text: `Window heights stated for ${sized.length} of ${windows.length} windows.` }
     : { status: 'partial', text: `Window heights stated for ${sized.length} of ${windows.length} windows; the others will be assumed ${S.windowHeight} m high, sill ${S.windowSill} m.` });
-  if (!elevFiles.length && !sch.length && !sized.length) elevations.push({ status: 'missing', text: `No elevation or window schedule. Upload one, or windows will be assumed ${S.windowHeight} m high with a ${S.windowSill} m sill.` });
+  if (!elevFiles.length && !sch.length && !sized.length) elevations.push(windows.length
+    ? { status: 'partial', text: `Window widths from the plans; heights assumed ${S.windowHeight} m with a ${S.windowSill} m sill. Upload elevations or a window schedule for the drawn heights.` }
+    : { status: 'missing', text: `No elevation or window schedule. Upload one, or windows will be assumed ${S.windowHeight} m high with a ${S.windowSill} m sill.` });
 
   for (const e of c.errors || []) if (/Scale unverified/i.test(e)) { layout.push({ status: 'partial', text: 'A PDF sheet needs its scale confirmed: you are asked for it when you generate the model.' }); break; }
   return { layout, sections, elevations, files };

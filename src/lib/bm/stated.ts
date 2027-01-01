@@ -40,9 +40,14 @@ export function applyStated(inv: Inventory, s: Stated): Inventory {
   }
   if (s.windowHeight !== undefined || s.windowSill !== undefined) {
     const t = [s.windowHeight !== undefined && `Window height ${s.windowHeight} m`, s.windowSill !== undefined && `sill ${s.windowSill} m`].filter(Boolean).join(', ');
-    out.elevations = out.elevations.filter((p) => !(p.status === 'missing' && /^No elevation/.test(p.text)));
+    const widths = out.elevations.some((p) => /^Window widths from the plans/.test(p.text));
+    out.elevations = out.elevations.filter((p) => !(p.status !== 'available' && /^(No elevation|Window widths from the plans)/.test(p.text)));
+    if (widths) { out.elevations.push(mine(`Window widths from the plans; ${t.charAt(0).toLowerCase() + t.slice(1)}`)); return finishNorth(out, s); }
     out.elevations.push(mine(t));
   }
-  if (s.north !== undefined) { out.layout = out.layout.filter((p) => !/^No north point/.test(p.text)); out.layout.push(mine(`North ${s.north}°`)); }
+  return finishNorth(out, s);
+}
+function finishNorth(out: Inventory, s: Stated): Inventory {
+  if (s.north !== undefined) { out.layout = out.layout.filter((p) => !/^No north point/.test(p.text)); out.layout.push({ status: 'available', text: `North ${s.north}° (from your message).` }); }
   return out;
 }

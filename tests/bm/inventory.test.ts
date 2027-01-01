@@ -19,7 +19,8 @@ describe('upload inventory', () => {
     expect(inv.layout[0].text).toMatch(/1 floor plan/);
     expect(inv.layout.some((p) => /12 rooms/.test(p.text))).toBe(true);
     expect(inv.sections).toEqual([{ status: 'missing', text: expect.stringMatching(/No section.*3\.6 m.*3 m will be assumed/) }]);
-    expect(inv.elevations).toEqual([{ status: 'missing', text: expect.stringMatching(/No elevation or window schedule.*1\.5 m high with a 0\.9 m sill/) }]);
+    expect(inv.layout.some((p) => /5 windows \(widths from the plan\)/.test(p.text))).toBe(true);
+    expect(inv.elevations).toEqual([{ status: 'partial', text: expect.stringMatching(/^Window widths from the plans; heights assumed 1\.5 m with a 0\.9 m sill/) }]);
   });
   it('nothing readable: the plan is reported missing', () => {
     const inv = inventoryOf({ floors: [], rooms: [], openings: [], levelMarks: [], findings: [], drawing: [], sources: [{ file: 'notes.dxf', kind: 'DXF', role: 'other', bytes: 10 }] });
@@ -30,7 +31,10 @@ describe('upload inventory', () => {
     c.sources = [...c.sources, { file: 'Section A-A.dxf', kind: 'DXF', role: 'section/elevation', bytes: 10 }];
     c.levelMarks = [{ name: 'FFL', elevation: 3.5, ref: { file: 'Section A-A.dxf', entity: '1' } }];
     const inv = inventoryOf(c);
-    expect(inv.sections[0]).toMatchObject({ status: 'available', text: expect.stringMatching(/1 level mark from Section A-A/) });
+    expect(inv.sections[0]).toMatchObject({ status: 'available', text: 'Levels from Section A-A: +3.50 m.' });
+    // a level note on the plan itself is not a section
+    const p2 = { ...plan() }; p2.levelMarks = [{ name: '9. THE F.F.L. LEVEL', elevation: 0, ref: { file: 'BFP-TP-03-clean.dxf', entity: '2' } }];
+    expect(inventoryOf(p2).sections[0].status).toBe('missing');
   });
   it('the AI check adds only missing or incomplete items, tagged, never a repeat', () => {
     const inv = inventoryOf(plan());
@@ -59,7 +63,7 @@ describe('upload inventory', () => {
     expect(statedList({ floorToFloor: 4 })).toEqual(['floor-to-floor 4 m']);
     const inv = applyStated(inventoryOf(plan()), st);
     expect(inv.sections).toEqual([{ status: 'available', text: 'Floor-to-floor 4.2 m, ceiling 2.7 m (from your message).' }]);
-    expect(inv.elevations).toEqual([{ status: 'available', text: 'Window height 1.8 m, sill 0.9 m (from your message).' }]);
+    expect(inv.elevations).toEqual([{ status: 'available', text: 'Window widths from the plans; window height 1.8 m, sill 0.9 m (from your message).' }]);
     expect(inv.layout.some((p) => /North 15°/.test(p.text))).toBe(true);
   });
 });
