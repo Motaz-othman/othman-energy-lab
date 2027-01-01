@@ -8,6 +8,7 @@ import { DEFAULT_SETTINGS } from '../../src/lib/bm/types';
 import { inventoryOf, inventoryPayload, mergeInventory } from '../../src/lib/bm/inventory';
 import { interpreterCall } from '../../src/lib/bm/ai/interpreter/server';
 import { MemoryLedger, type ModelAdapter } from '../../src/lib/bm/ai/controller';
+import { parseStated, applyStated, statedList } from '../../src/lib/bm/stated';
 
 const plan = () => { const f = 'tests/bm/real/BFP-TP-03-clean.dxf'; return coordinate([readDxf(new Uint8Array(fs.readFileSync(f)), 'BFP-TP-03-clean.dxf', 'BFP-TP-03-clean.dxf', { wallPref: DEFAULT_SETTINGS.wallPref, arcTol: DEFAULT_SETTINGS.arcTol, engine: 'v2' })]); };
 
@@ -42,12 +43,23 @@ describe('upload inventory', () => {
   });
   it('the inventory task runs on the light model, with a small output limit, and drops anything but missing or partial', async () => {
     let seen: any = null;
-    const adapter: ModelAdapter = { async call(x: any) { seen = x; return { text: '', toolCalls: [{ id: 't', name: 'record_missing', input: { layout: [{ text: 'Upper floor plan referred to but not uploaded: upload it.', status: 'available' }, { text: 'x', status: 'missing' }], sections: [], elevations: [] } }], usage: { input: 900, output: 80 }, stop: 'tool_use', raw: [] } as any; } };
+    const adapter: ModelAdapter = { async call(x: any) { seen = x; return { text: '', toolCalls: [{ id: 't', name: 'record_missing', input: { reply: 'The upper floor will be added when you upload its plan.', layout: [{ text: 'Upper floor plan referred to but not uploaded: upload it.', status: 'available' }, { text: 'x', status: 'missing' }], sections: [], elevations: [] } }], usage: { input: 900, output: 80 }, stop: 'tool_use', raw: [] } as any; } };
     const r = await interpreterCall({ user: { id: 'u:1', tier: 'registered' }, project: 'upload', requestId: 'iv-000001', model: 'claude-haiku-5-5', task: 'inventory', payload: { files: [], found: {}, titles: {}, instructions: '' } }, adapter, new MemoryLedger());
     expect(r.ok).toBe(true);
     expect(seen.model).toBe('claude-haiku-5-5');
     expect(seen.maxTokens).toBe(700);
     expect((r.result as any).layout).toEqual([{ text: 'Upper floor plan referred to but not uploaded: upload it.', status: 'missing' }]);
+    expect((r.result as any).reply).toBe('The upper floor will be added when you upload its plan.');
     expect(r.usd).toBeLessThan(0.01);
+  });
+  it('values stated in the chat are read by rules and settle the missing lines', () => {
+    const st = parseStated(['Floor height 4 m please', 'ceiling 2700 mm; sill 900mm', 'north is 15°', 'window height 1.8 m', 'floor-to-floor 4.2 m']);
+    expect(st).toEqual({ floorToFloor: 4.2, ceilingHeight: 2.7, windowSill: 0.9, north: 15, windowHeight: 1.8 });
+    expect(parseStated(['the building has 3 floors'])).toEqual({});
+    expect(statedList({ floorToFloor: 4 })).toEqual(['floor-to-floor 4 m']);
+    const inv = applyStated(inventoryOf(plan()), st);
+    expect(inv.sections).toEqual([{ status: 'available', text: 'Floor-to-floor 4.2 m, ceiling 2.7 m (from your message).' }]);
+    expect(inv.elevations).toEqual([{ status: 'available', text: 'Window height 1.8 m, sill 0.9 m (from your message).' }]);
+    expect(inv.layout.some((p) => /North 15°/.test(p.text))).toBe(true);
   });
 });

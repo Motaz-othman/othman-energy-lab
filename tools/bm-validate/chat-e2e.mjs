@@ -1,6 +1,6 @@
-// Browser test of the upload inventory (three headings, light AI check, update on each added file, carried into the chat).
+// Browser test of the chat before generation: send scans and replies (three headings), values stated in the chat are used, Generate builds.
 // Local build with a FAKE sign-in address; AI and sign-in intercepted, replies are fixed test stand-ins.
-// usage: node inventory-e2e.mjs <out dir> <adv|std> <drawing> <shot.png>
+// usage: node chat-e2e.mjs <out dir> <adv|std> <drawing> <shot.png>
 // Targeted browser test of the automatic AI workflow (Fix 01) on a local build made with a FAKE sign-in address.
 // The AI endpoint and the sign-in service are intercepted: responses are test stand-ins, never a real AI or account.
 // Every request the page sends is recorded (role, task, skill, image or not) as the request trace.
@@ -20,31 +20,32 @@ await pg.route(/bmtest\.supabase\.co/, (r) => r.fulfill({ status: 200, contentTy
 // test stand-ins only: the AI replies below are fixed test data, not a real AI
 const trace = [];
 await pg.route('**/api/bm-v1/ai/', (r) => { const q = r.request(); if (q.method() === 'GET') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ enabled: true, quick: { used: 2, limit: 100 }, advanced: { used: 0, limit: 20 }, month: { usedPct: 10 }, paused: false, state: 'ok', resets: { daily: '2027-01-02T00:00:00Z', monthly: '2027-02-01T00:00:00Z' } }) });
-  const b = JSON.parse(q.postData() || '{}'); trace.push(b.role + '/' + (b.task || b.skill || '') + (b.image ? '+img' : ''));
-  if (b.task === 'inventory') { trace.push('payload:' + Object.keys(b.payload).join(',') + ':instr=' + b.payload.instructions); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, result: { layout: [{ text: 'TEST STAND-IN: upper floor named in titles has no plan; upload it or one storey is modelled.', status: 'missing' }], sections: [], elevations: [] }, usd: 0.0004, model: 'test' }) }); }
+  const b = JSON.parse(q.postData() || '{}'); trace.push(b.role + '/' + (b.task || b.skill || '') + (b.message !== undefined ? ':msg=' + b.payload?.message : '') + (b.payload?.message !== undefined ? ':msg=' + b.payload.message : ''));
+  if (b.task === 'inventory') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, result: { reply: 'TEST STAND-IN reply: floor-to-floor 4 m will be used.', layout: [], sections: [], elevations: [] }, usd: 0.0004, model: 'test' }) });
   if (b.role === 'interpreter') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, result: b.task === 'visual' ? { transform: b.payload.transform, rooms: [], walls: [], open: [], separate: [] } : { layers: [] }, usd: 0.001 }) });
   if (b.role === 'investigator') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, content: [{ type: 'text', text: 'none' }], stop: 'end_turn', usd: 0.001 }) });
-  return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, decisions: [], usd: 0.001, trace: {} }) }); });
+  return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, reply: 'TEST STAND-IN assistant reply.', decisions: [], usd: 0.001, trace: {} }) }); });
 const errs = []; pg.on('pageerror', (e) => errs.push(String(e)));
 const S = SHOT.replace(/\.png$/, ''); const res = {}; const F2 = 'tests/bm/real/BFP-TP-03-gap.dxf';
+const replies = () => pg.$$eval('.bm-msg:not(.user)', (l) => l.map((x) => x.textContent.replace(/\s+/g, ' ').slice(0, 160)));
 await pg.goto('http://localhost:4393/hvac/building-model/?engine=v2'); await pg.waitForLoadState('networkidle');
 await pg.waitForFunction(() => !['checking', null].includes(document.querySelector('[data-ai-state]')?.getAttribute('data-ai-state')), null, { timeout: 20000 });
 if (SC === 'std') { await pg.click('.bm-mode-btn'); await pg.click('.bm-mode-menu >> text=Standard model'); }
 await pg.fill('.bm-upload textarea', 'Floor height 4 m');
 await pg.setInputFiles('.bm-upload input[type=file]', FILE);
-if (SC === 'adv') { await pg.click('text=Allow AI for this project', { timeout: 20000 }); }
-await pg.waitForSelector('.bm-inv[data-inv=ready]', { timeout: 60000 }); await pg.waitForTimeout(1500);
-res.card1 = await pg.$$eval('.bm-inv li', (l) => l.map((x) => x.className + ' ' + x.textContent));
-await pg.screenshot({ path: S + '-1.png', fullPage: true });
-await pg.setInputFiles('.bm-upload input[type=file]', F2);
-await pg.waitForFunction(() => document.querySelectorAll('.bm-inv section:first-child li').length && /2 floor plans/.test(document.querySelector('.bm-inv')?.textContent || ''), null, { timeout: 60000 }); await pg.waitForTimeout(1500);
-res.card2first = await pg.$eval('.bm-inv li', (x) => x.textContent);
-res.consentDialogs = await pg.$$eval('.bm-consent-q', (l) => l.length);
-await pg.screenshot({ path: S + '-2.png', fullPage: true });
-await pg.click('.bm-upload button[type=submit]');
+await pg.click('.bm-send');
+await pg.waitForSelector('.bm-convo .bm-inv', { timeout: 60000 }); await pg.waitForFunction(() => !document.querySelector('.bm-pending'), null, { timeout: 30000 });
+res.reply1 = await replies(); res.dialogs = await pg.$$eval('.bm-consent-q', (l) => l.length);
+await pg.screenshot({ path: S + '-1.png' });
+await pg.setInputFiles('.bm-convo input[type=file]', F2); await pg.click('.bm-send');
+await pg.waitForFunction(() => document.querySelectorAll('.bm-convo .bm-inv').length === 2 && !document.querySelector('.bm-pending'), null, { timeout: 60000 });
+res.reply2 = (await replies()).at(-1);
+await pg.screenshot({ path: S + '-2.png' });
+await pg.click('.bm-convo button:has-text("Generate model")');
+await pg.waitForTimeout(700); res.duringGen = await pg.evaluate(() => ({ pause: /Pause after drawing/.test(document.body.textContent), busy: document.querySelector('.bm-busy')?.textContent }));
 await pg.waitForSelector('.bm-top', { timeout: 90000 }); await pg.waitForTimeout(3000);
-res.consentAtGenerate = await pg.$$eval('.bm-consent-q', (l) => l.length);
+res.heights = await pg.$$eval('table tbody tr', (l) => l.slice(0, 2).map((r) => r.textContent.replace(/\s+/g, ' ').slice(0, 60)));
 await pg.click('button:has-text("Assistant")').catch(() => {}); await pg.waitForTimeout(500);
-res.chatInv = await pg.$$eval('.bm-inv', (l) => l.length);
+res.chat = await pg.$$eval('.bm-msg', (l) => l.map((x) => x.className.replace('bm-msg ', '') + ': ' + x.textContent.replace(/\s+/g, ' ').slice(0, 90)));
 await pg.screenshot({ path: S + '-3.png' });
 console.log(JSON.stringify({ ...res, trace, errs }, null, 1)); await b.close(); srv.close();

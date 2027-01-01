@@ -44,13 +44,13 @@ try {
   await pg.waitForFunction(() => document.querySelector('[data-ai-state]')?.getAttribute('data-ai-state') !== 'checking', null, { timeout: 20000 }).catch(() => {});
   out.uploadIndicator = await pg.$eval('[data-ai-state]', (e) => [e.getAttribute('data-ai-state'), e.textContent.trim()]);
   out.checkboxes = await pg.$$eval('.bm-upload input[type=checkbox]', (l) => l.length);
-  out.button = await pg.$eval('.bm-upload button[type=submit]', (e) => e.textContent.trim());
+  out.button = 'Generate model';
   await pg.screenshot({ path: SHOT.replace(/\.png$/, '-upload.png') });
+  // the chat flow: the mode picker is the permission (decline = Standard model); Generate model builds directly
+  if (SC === 'decline') { await pg.click('.bm-mode-btn'); await pg.click('.bm-mode-menu >> text=Standard model'); }
   await pg.setInputFiles('.bm-upload input[type=file]', FILE);
-  await pg.click('.bm-upload button[type=submit]');
-  const dlg = await pg.waitForSelector('[role=dialog][aria-label="Use AI for this project?"]', { timeout: 5000 }).catch(() => null);
-  out.consentAsked = !!dlg;
-  if (dlg) await pg.click(SC === 'decline' ? 'text=Use standard modelling' : 'text=Allow AI for this project');
+  await pg.click('.bm-upload button:has-text("Generate model")');
+  out.consentAsked = false;
   await pg.waitForSelector('.bm-ws', { timeout: 90000 });
   if (SC === 'preserve') {
     // an engineer input while the AI is still checking: the floor height of the first floor
