@@ -7,7 +7,8 @@ import type { Project, Space, Surface, Boundary, Status, Opening, Floor, Conditi
 import { CONDITIONING_LABEL, CONDITIONING_SHORT, isConditioned, derive, STATUS_LABEL } from './types';
 import { cardinal } from './geom';
 import * as G from './geom';
-import { categoryById, ALL_CATEGORIES } from './classify';
+import { typeDef } from './classify';
+import { SPACE_TYPES, typeById, typeLabel, standardLabel } from './spacetypes';
 import type { Answers } from './build';
 import { exportedSurfaces, surfaceType } from './gbxml';
 
@@ -138,7 +139,7 @@ export function roomQ(p: Project, s: Space) {
 export function roomHeader(p: Project, s: Space) {
   const fl = floorOf(p, s);
   return {
-    id: s.id, number: s.number, name: s.name, category: categoryById(s.category).label, conditioning: CONDITIONING_LABEL[s.conditioning],
+    id: s.id, number: s.number, name: s.name, category: typeLabel(s.spaceType), standard: standardLabel(typeById(s.spaceType)), conditioning: CONDITIONING_LABEL[s.conditioning],
     floor: fl.name, elevation: s.z0, ...roomQ(p, s),
     source: `${s.source.file} · ${s.source.entity}${s.source.layer ? ' · ' + s.source.layer : ''}`,
     labelSource: s.labelSource ? `${s.labelSource.file} · ${s.labelSource.entity}` : '',
@@ -205,11 +206,19 @@ export function buildingSummary(p: Project) {
 // One list of every input that is not extracted or confirmed: missing, in conflict, or a preliminary assumption. The
 // workspace, the questions and the Excel export all read it. Room values that come from their category default are
 // grouped per category; room-specific items (classification to review, height conflicts) are listed per room.
-export type Scope = 'Building' | 'Floor' | 'Category' | 'Room';
+export type Scope = 'Building' | 'Floor' | 'Space type' | 'Room';
 export interface RegItem { key: string; scope: Scope; target: string; item: string; value: string; st: Status; affects: string; confirmable: boolean; review?: string }
 export interface Outstanding { key: string; st: Status; item: string; affects: string }
 const BELOW_L: Record<string, string> = { ground: 'Ground contact', unconditioned: 'Unconditioned space', exterior: 'Outdoor air', adiabatic: 'Conditioned, not modelled' };
 const ABOVE_L: Record<string, string> = { exterior: 'Roof (outdoor air)', unconditioned: 'Unconditioned space', adiabatic: 'Conditioned, not modelled' };
+// the rooms of each space type of the project, in the order of the table (health care types first)
+const ORDER = new Map(SPACE_TYPES.map((t, i) => [t.id, i] as const));
+export function byType(spaces: Space[]): [string, Space[]][] {
+  const m = new Map<string, Space[]>(); for (const s of spaces) (m.get(s.spaceType) || m.set(s.spaceType, []).get(s.spaceType)!).push(s);
+  return [...m].sort((a, b) => (ORDER.get(a[0]) ?? 1e9) - (ORDER.get(b[0]) ?? 1e9));
+}
+const span = (v: number[]) => { const a = Math.min(...v), b = Math.max(...v); return b - a < 0.005 ? a.toFixed(2) : a.toFixed(2) + '–' + b.toFixed(2); };
+const defOf = (p: Project, id: string) => typeDef(id, p.building.spaces.find((s) => s.spaceType === id)?.category);
 export function register(p: Project): RegItem[] {
   const out: RegItem[] = [];
   const flagged = (st: Status) => st === 'assumed' || st === 'missing' || st === 'conflict';
@@ -238,20 +247,20 @@ export function register(p: Project): RegItem[] {
   const cu = S.filter((s) => s.st.conditioning === 'unresolved');
   if (cu.length) out.push({ key: 'condu', scope: 'Building', target: 'Project', item: 'Conditioning unresolved', value: `${cu.length} room${cu.length > 1 ? 's' : ''}, ${cu.reduce((t, s) => t + s.floorArea, 0).toFixed(1)} m², provisionally ${[...new Set(cu.map((s) => CONDITIONING_LABEL[s.conditioning].toLowerCase()))].join(' / ')}`, st: 'unresolved', affects: 'conditioned area, loads and zoning', confirmable: false, review: 'Name or classify these rooms, or set their conditioning' });
   const ai = S.filter((s) => s.st.category === 'ai-inferred' || s.st.conditioning === 'ai-inferred' || s.st.name === 'ai-inferred');
-  if (ai.length) out.push({ key: 'aiinf', scope: 'Building', target: 'Project', item: 'AI-inferred room values', value: `${ai.length} room${ai.length > 1 ? 's' : ''}, ${ai.reduce((t, s) => t + s.floorArea, 0).toFixed(1)} m²`, st: 'ai-inferred', affects: 'names, categories and conditioning of those rooms', confirmable: false, review: 'Accept or change them in the room schedule' });
-  for (const c of ALL_CATEGORIES) {
-    const l = S.filter((s) => s.category === c.id); if (!l.length) continue;
+  if (ai.length) out.push({ key: 'aiinf', scope: 'Building', target: 'Project', item: 'AI-inferred room values', value: `${ai.length} room${ai.length > 1 ? 's' : ''}, ${ai.reduce((t, s) => t + s.floorArea, 0).toFixed(1)} m²`, st: 'ai-inferred', affects: 'names, space types and conditioning of those rooms', confirmable: false, review: 'Accept or change them in the room schedule' });
+  for (const [id, l] of byType(S)) {
+    const c = typeDef(id, l[0].category);
     const ca = l.filter((s) => s.st.conditioning === 'assumed');
-    if (ca.length) { const v = [...new Set(ca.map((s) => s.conditioning))]; out.push({ key: 'catc:' + c.id, scope: 'Category', target: c.label, item: 'Conditioning', value: v.map((x) => CONDITIONING_LABEL[x]).join(' / ') + ` (${ca.length} room${ca.length > 1 ? 's' : ''})`, st: 'assumed', affects: 'conditioned area and volume', confirmable: !c.review, review: c.review }); }
-    const ha = l.filter(s => s.st.clearHeight === 'assumed' && s.clearBasis === `category ${c.label}`);
-    if (ha.length) out.push({ key: 'cath:' + c.id, scope: 'Category', target: c.label, item: 'Clear height', value: `${ha[0].clearHeight.toFixed(2)} m (${ha.length} rooms)`, st: 'assumed', affects: 'air volumes', confirmable: !c.review && ha.length === l.filter(s => s.st.clearHeight === 'assumed').length, review: c.review });
+    if (ca.length) { const v = [...new Set(ca.map((s) => s.conditioning))]; out.push({ key: 'catc:' + c.id, scope: 'Space type', target: c.label, item: 'Conditioning', value: v.map((x) => CONDITIONING_LABEL[x]).join(' / ') + ` (${ca.length} room${ca.length > 1 ? 's' : ''})`, st: 'assumed', affects: 'conditioned area and volume', confirmable: !c.review, review: c.review }); }
+    const ha = l.filter(s => s.st.clearHeight === 'assumed' && s.clearBasis === `space type ${c.label}`);
+    if (ha.length) out.push({ key: 'cath:' + c.id, scope: 'Space type', target: c.label, item: 'Clear height', value: `${span(ha.map((s) => s.clearHeight))} m (${ha.length} rooms)`, st: 'assumed', affects: 'air volumes', confirmable: !c.review && new Set(ha.map((s) => s.clearHeight)).size === 1 && ha.length === l.filter(s => s.st.clearHeight === 'assumed').length, review: c.review });
   }
   for (const s of S) {
     const nm = spaceLabel(s);
-    if (flagged(s.st.clearHeight) && s.clearBasis !== `category ${categoryById(s.category).label}`)
+    if (flagged(s.st.clearHeight) && s.clearBasis !== `space type ${typeLabel(s.spaceType)}`)
       out.push({ key: 'rch:' + s.id, scope: 'Room', target: nm, item: 'Clear height', value: `${s.clearHeight.toFixed(2)} m (${s.clearBasis})`, st: s.st.clearHeight, affects: 'air volume', confirmable: s.st.clearHeight === 'assumed' && !s.review?.length && s.ceiling !== 'not-applicable' });
     if (s.enclosedStatus === 'conflict') out.push({ key: 'underside:' + s.id, scope: 'Room', target: nm, item: 'Underside outside enclosure', value: s.enclosedVolume.toFixed(2) + ' m³', st: 'conflict', affects: 'enclosed air volume', confirmable: false });
-    if (s.review?.length) out.push({ key: 'rcat:' + s.id, scope: 'Room', target: nm, item: 'Space category review', value: categoryById(s.category).label, st: 'assumed', affects: 'category defaults and enclosure', confirmable: false, review: s.review.join('; ') });
+    if (s.review?.length) out.push({ key: 'rcat:' + s.id, scope: 'Room', target: nm, item: 'Space type review', value: typeLabel(s.spaceType), st: 'assumed', affects: 'defaults and enclosure', confirmable: false, review: s.review.join('; ') });
     const oc = s.surfaces.flatMap((x) => x.openings.filter((o) => o.conflict));
     if (oc.length) out.push({ key: 'rop:' + s.id, scope: 'Room', target: nm, item: `Opening height${oc.length > 1 ? 's' : ''}`, value: oc[0].conflict! + (oc.length > 1 ? ` (+${oc.length - 1})` : ''), st: 'conflict', affects: 'opening and net wall areas', confirmable: false });
   }
@@ -273,12 +282,12 @@ export function confirmItem(p: Project, a: Answers, key: string): void {
   if (k === 'door' && p.basis.doorHeight === 'assumed') a.openings = { ...(a.openings || {}), doorHeight: p.settings.doorHeight };
   if (k === 'ftf' && f?.st.floorToFloor === 'assumed') a.floors[f.id] = { ...(a.floors[f.id] || {}), floorToFloor: +f.floorToFloor.toFixed(3) };
   if (k === 'el' && f?.st.elevation === 'assumed' && f.index === 0) a.floors[f.id] = { ...(a.floors[f.id] || {}), elevation: +f.elevation.toFixed(3) };
-  if (k === 'catc' && !categoryById(id).review) { const l = p.building.spaces.filter((s) => s.category === id && s.st.conditioning === 'assumed'); if (l.length) a.categories[id] = l[0].conditioning; }
+  if (k === 'catc' && !defOf(p, id).review) { const l = p.building.spaces.filter((s) => s.spaceType === id && s.st.conditioning === 'assumed'); if (l.length) a.categories[id] = l[0].conditioning; }
   if (k === 'cath') {
-    const c = categoryById(id);
-    const rooms = p.building.spaces.filter(s => s.category === id && s.st.clearHeight === 'assumed');
-    if (!c.review && c.clearHeight !== 'floor' && rooms.length && rooms.every(s => s.clearBasis === `category ${c.label}`))
-      a.catHeight = { ...a.catHeight, [id]: c.clearHeight };
+    const c = defOf(p, id);
+    const rooms = p.building.spaces.filter(s => s.spaceType === id && s.st.clearHeight === 'assumed');
+    if (!c.review && c.clearHeight !== 'floor' && rooms.length && rooms.every(s => s.clearBasis === `space type ${c.label}` && s.clearHeight === rooms[0].clearHeight))
+      a.catHeight = { ...a.catHeight, [id]: rooms[0].clearHeight };
   }
   if (k === 'rch') {
     const s = p.building.spaces.find(x => x.id === id);
@@ -340,22 +349,22 @@ export function floorSummary(p: Project, f: Floor, exp = exportedSurfaces(p)) {
   };
 }
 export type FloorSummary = ReturnType<typeof floorSummary>;
-// one row per space category: rooms, area, conditioning (mixed when rooms differ), default height and overrides
-export interface CatRow { id: string; label: string; spaces: number; area: number; conditioning: Conditioning; mixed: boolean; condSt: Status; height: number | null; heightSt: Status; fullHeight: boolean; overrides: number; condOv: number; hOv: number; review: number; reviewText?: string }
+// one row per space type of the project: rooms, area, conditioning (mixed when rooms differ), default height and overrides
+export interface CatRow { id: string; label: string; standard: string; varies?: string; spaces: number; area: number; conditioning: Conditioning; mixed: boolean; condSt: Status; height: number | null; heightSt: Status; fullHeight: boolean; overrides: number; condOv: number; hOv: number; review: number; reviewText?: string }
 export function categorySummary(p: Project, a: Answers): CatRow[] {
-  return ALL_CATEGORIES.map((c): CatRow | null => {
-    const l = p.building.spaces.filter((s) => s.category === c.id);
-    if (!l.length) return null;
+  return byType(p.building.spaces).map(([id, l]): CatRow => {
+    const c = typeDef(id, l[0].category);
     const conds = [...new Set(l.map((s) => s.conditioning))];
-    const stated = a.categories[c.id], hStated = a.catHeight?.[c.id];
+    const stated = a.categories[c.id] ?? a.categories[c.cat], hStated = a.catHeight?.[c.id] ?? a.catHeight?.[c.cat];
+    const hs = [...new Set(l.map((s) => typeDef(id, s.category).clearHeight))], varies = hStated === undefined && hs.length > 1 && hs.every((h) => h !== 'floor');
     const condOv = l.filter((s) => a.spaces[s.id]?.conditioning !== undefined).length, hOv = l.filter((s) => a.spaces[s.id]?.clearHeight !== undefined).length;
     return {
-      id: c.id, label: c.label, spaces: l.length, area: l.reduce((t, s) => t + s.floorArea, 0),
+      id: c.id, label: c.label, standard: standardLabel(c), varies: varies ? span(hs as number[]) : undefined, spaces: l.length, area: l.reduce((t, s) => t + s.floorArea, 0),
       conditioning: stated || (conds.length === 1 ? conds[0] : c.conditioning), mixed: conds.length > 1, condSt: stated ? 'confirmed' : l.some((s) => s.st.conditioning === 'extracted') ? 'extracted' : 'assumed',
-      height: hStated ?? (c.clearHeight === 'floor' ? null : c.clearHeight), heightSt: hStated !== undefined ? 'confirmed' : 'assumed', fullHeight: c.clearHeight === 'floor' && hStated === undefined,
+      height: hStated ?? (varies || c.clearHeight === 'floor' ? null : c.clearHeight), heightSt: hStated !== undefined ? 'confirmed' : 'assumed', fullHeight: c.clearHeight === 'floor' && hStated === undefined,
       overrides: condOv + hOv, condOv, hOv, review: l.filter((s) => s.review?.length).length, reviewText: c.review,
     };
-  }).filter((x): x is CatRow => !!x);
+  });
 }
 
 // ---- what an operation needs ----

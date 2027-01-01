@@ -90,7 +90,8 @@ export interface Space {
   id: string;           // stable: derived from the source element id
   number: string;
   name: string;
-  category: string;     // category id (classify.ts)
+  category: string;     // internal category id (classify.ts): defaults and checks
+  spaceType: string;    // ASHRAE 170 or 62.1 space type id (spacetypes.ts): the classification shown to the engineer
   subtype?: { id: string; label: string; evidence: string };   // functional subtype read from the label (no values set by it)
   conditioning: Conditioning;
   floorId: string;
@@ -129,7 +130,7 @@ export interface Floor {
   missingAbove?: boolean;
 }
 
-export interface Building { id: string; name: string; floors: Floor[]; spaces: Space[] }
+export interface Building { id: string; name: string; floors: Floor[]; spaces: Space[]; use: import('./spacetypes').BuildingUse; useSt: Status }
 
 export type Severity = 'error' | 'warning' | 'info';
 export interface Finding {
@@ -225,7 +226,7 @@ export interface RawImport {
 // ------- architectural geometry (detected from drawings without room boundaries) -------
 export type LayerRole = 'wall' | 'glazing' | 'door' | 'column' | 'annotation' | 'furniture' | 'other';
 export interface ArchLayer { name: string; role: LayerRole; basis: 'name' | 'geometry' | 'ai' | 'none'; length: number; pairShare: number }
-export interface ArchBody { id: string; kind: 'wall' | 'column' | 'closure'; ring: P2[]; thickness?: number; layer: string; refs: string[] }
+export interface ArchBody { id: string; kind: 'wall' | 'column' | 'closure'; ring: P2[]; thickness?: number; layer: string; refs: string[]; weak?: boolean }   // weak: perhaps only the space between a wall face and another line
 export interface ArchOpening {
   id: string; type: 'window' | 'door' | 'opening'; a: P2; b: P2;   // a, b: centres of the two jambs
   width: number; thickness: number; closed: boolean; symbols: string[]; basis: string;

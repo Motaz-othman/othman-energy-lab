@@ -7,7 +7,9 @@ import {measurement,closest,nearestEdge} from '../../lib/bm/measure';
 import { anchorsFor, placeLabels } from '../../lib/bm/labels';
 import { VIEWER_RESIZE } from './ModelNavigation.jsx';
 const sourceKey=s=>s.source.file+'|'+s.source.entity;
-const COND_FILL = { ac: '#dbe9f6', cooling: '#d5eef0', ventilated: '#eef1d9', unconditioned: '#eceef1', excluded: '#f3e4e4' };
+const COND_FILL = { ac: '#dbe9f6', cooling: '#d5eef0', ventilated: '#eef1d9', heating: '#fbe3cf', special: '#e6dff3', unconditioned: '#eceef1', excluded: '#f3e4e4' };
+const COND_SHOW = [['ac', 'Conditioned'], ['cooling', 'Cooling only'], ['heating', 'Heating only'], ['special', 'Special'], ['ventilated', 'Ventilated'], ['unconditioned', 'Unconditioned'], ['excluded', 'Excluded']];
+const fillOf = (c) => COND_FILL[c] || COND_FILL.unconditioned;
 
 // North arrow: always shown; drag to turn it (0.5° steps) or click to type the angle. The plan itself never rotates;
 // orientations of walls and windows (schedules, Excel, gbXML) follow the arrow. Status: detected, assumed (plan up) or set.
@@ -125,7 +127,7 @@ export default function PlanView({ project, floorId, selSpace, selSurface, onPic
           {[['both', 'Both'], ['original', 'Original'], ['extracted', 'Extracted']].map(([v, l]) => <button key={v} type="button" aria-pressed={mode === v} onClick={() => setMode(v)}>{l}</button>)}
         </span>
         <span className="bm-legend">
-          <i style={{ background: COND_FILL.ac }} />Conditioned <i style={{ background: COND_FILL.ventilated }} />Ventilated <i style={{ background: COND_FILL.unconditioned }} />Unconditioned <i style={{ background: COND_FILL.excluded }} />Excluded
+          {COND_SHOW.filter(([c]) => c === 'ac' || c === 'unconditioned' || spaces.some((s) => s.conditioning === c)).map(([c, l]) => <span key={c}><i style={{ background: COND_FILL[c] }} />{l} </span>)}
         </span>
         <button type="button" className="bm-link" onClick={() => setVb(null)}>Fit</button>
       </div>
@@ -147,7 +149,7 @@ export default function PlanView({ project, floorId, selSpace, selSurface, onPic
         onMouseDown={(e) => { drag.current = { x: e.clientX, y: e.clientY, v: view, moved: false }; }}
         onMouseMove={(e) => { const d = drag.current; if (!d) return; const r = svg.current.getBoundingClientRect(); const dx = ((e.clientX - d.x) / r.width) * d.v[2], dy = ((e.clientY - d.y) / r.height) * d.v[3]; if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 3) d.moved = true; setVb([d.v[0] - dx, d.v[1] - dy, d.v[2], d.v[3]]); }}
         onMouseUp={() => { setTimeout(() => { drag.current = null; }, 0); }} onMouseLeave={() => { drag.current = null; }}>
-        {dense&&mode!=='original'&&groups.map(([cond,d])=><path key={cond} d={d} fill={COND_FILL[cond]} fillRule="evenodd" stroke="#7d8fa0" strokeWidth={0.8*k}
+        {dense&&mode!=='original'&&groups.map(([cond,d])=><path key={cond} d={d} fill={fillOf(cond)} fillRule="evenodd" stroke="#7d8fa0" strokeWidth={0.8*k}
           onClick={e=>{
             if(drag.current?.moved)return;
             const [x,y]=toLocal(e);
@@ -155,7 +157,7 @@ export default function PlanView({ project, floorId, selSpace, selSurface, onPic
             if(room)onPick(room.id);
           }}/>)}
         {mode !== 'original' && (dense?(selected?[selected]:[]):spaces).map((s) => (
-          <path key={s.id} d={s.rings.map(ring).join(' ')} fillRule="evenodd" fill={COND_FILL[s.conditioning]} stroke={s.id === selSpace ? '#0b5cad' : '#7d8fa0'} strokeWidth={(s.id === selSpace ? 2.2 : 0.8) * k}
+          <path key={s.id} d={s.rings.map(ring).join(' ')} fillRule="evenodd" fill={fillOf(s.conditioning)} stroke={s.id === selSpace ? '#0b5cad' : '#7d8fa0'} strokeWidth={(s.id === selSpace ? 2.2 : 0.8) * k}
             data-space={s.id} onClick={() => { if (!tool&&!drag.current?.moved) onPick(s.id); }} onMouseEnter={()=>setHover(s.id)} onMouseLeave={()=>setHover(h=>h===s.id?null:h)} style={{ cursor: 'pointer' }}>
             <title>{[s.number, s.name].filter(Boolean).join(' ')} · {s.floorArea.toFixed(2)} m²</title>
           </path>

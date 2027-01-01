@@ -862,7 +862,7 @@ function Home({ started, chat, busy, onSend, onGenerate, hasFiles, indicator, mo
       <button type="button" className="bm-attach" disabled={!!busy} onClick={() => (gated ? setNeed(true) : input.current.click())} aria-label="Attach drawings">＋ Attach</button>
       <input ref={input} type="file" multiple accept={ACCEPT} hidden onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
       <span className="bm-formats">DXF · DWG · IFC · gbXML · PDF <Tip text={`DXF: ASCII, one floor per file; rooms as closed polylines on a ROOM/SPACE/AREA layer, or walls the detector can close; windows and doors as blocks; sections with level marks (FFL +3.500) give heights. IFC 2x3/IFC4 with IfcSpace. gbXML 0.37 or later. DWG: AutoCAD 2018 format, converted in your browser with LibreDWG (GPL-3.0). Vector PDF only. A saved project (.oelbm) reopens here. ${IMPORT_HINT}`}/></span>
-      <ModePicker ind={indicator} mode={mode} onMode={setMode} />
+      <ModePicker ind={indicator} mode={mode} onMode={setMode} up={started} />
       <button type="submit" className="bm-send" disabled={!!busy || (!text.trim() && !draft.length)} aria-label="Send" title="Send (Enter)"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"/></svg></button>
     </div>
   </div>;
@@ -1103,9 +1103,9 @@ function Workspace({ menu, revise,sources,canUndo,canRedo,partial,onSave,user,ac
   const toggle = (k) => setOpen((s) => { const n = new Set(s); n.has(k) ? n.delete(k) : n.add(k); return n; });
   return (
     <div className={'bm-ws'+(assistant?' bm-assist-on':' bm-wide')} style={{'--tree':treeWidth+'%','--assist':assistW+'px'}}>
+      {menu}
       <section className="bm-right">
         <div className="bm-top">
-          {menu}
           <button aria-expanded={checks} onClick={()=>setChecks(!checks)}>Model Check ({issues.size+geoGroups.size})</button>
           {space && <button onClick={()=>openFloor(space.floorId)}>← Floor</button>}
           <button disabled={!canUndo||!!busy} onClick={()=>edit(null,'Undo','undo')}>Undo</button>

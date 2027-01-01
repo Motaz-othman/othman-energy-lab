@@ -38,9 +38,9 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
   // 3 bodies
   const bodies: ArchBody[] = [];
   let bid = 0;
-  const addBody = (kind: ArchBody['kind'], ring: P2[], layer: string, refs: string[], thickness?: number) => {
+  const addBody = (kind: ArchBody['kind'], ring: P2[], layer: string, refs: string[], thickness?: number, weak?: boolean) => {
     const r = G.cleanRing(ring, 1e-4);
-    if (r.length >= 3 && Math.abs(G.signedArea(r)) > 1e-5) bodies.push({ id: 'W' + ++bid, kind, ring: r, layer, refs, thickness });
+    if (r.length >= 3 && Math.abs(G.signedArea(r)) > 1e-5) bodies.push({ id: 'W' + ++bid, kind, ring: r, layer, refs, thickness, ...(weak ? { weak } : {}) });
   };
   // closed outlines on wall layers; nested outlines are rings of one wall (even-odd)
   const closedWall = P.polys.filter((p) => p.closed && role(p.layer) === 'wall' && p.pts.length >= 3).map((p) => ({ p, ring: G.cleanRing(p.pts, 1e-4), area: Math.abs(G.signedArea(p.pts)) })).filter((x) => x.ring.length >= 3).sort((a, b) => b.area - a.area);
@@ -66,7 +66,7 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
   });
   // paired lines (walls drawn with LINE / open polylines)
   const lineIdx = new Set(wallIdx.filter((i) => !outlineEdges.has(i)));
-  const quads: { ring: P2[]; d: number; refs: string[]; ends: [P2, P2][]; ax: P2 }[] = [];
+  const quads: { ring: P2[]; d: number; refs: string[]; ends: [P2, P2][]; ax: P2; weak?: boolean }[] = [];
   {
     // the nearest partner at each point along a line, not one partner for the whole line: an exported face line is split
     // at junctions, and a short stub or a column face beside part of a long wall must not take the whole wall's partner
@@ -133,6 +133,19 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
     for (const face of faces) if (!named.some((t) => G.pointInRing(t.at, face))) lineCols.push(face);
   }
   // corner closure for line walls: extend a quad end by its thickness only where the extension meets another wall
+  // a column face and the face of a wall beside it are two lines at a wall thickness, but the space between them is floor:
+  // a pair shorter than about its own thickness is a wall piece only when each of its ends is drawn closed or the wall goes
+  // on in line beyond it. Otherwise it is weak: the solver keeps it where it has rooms to separate, and gives it back to
+  // the floor where it has the same room on both sides
+  if (geomOn('fillFloor')) {
+    const wl = new Grid<number>(2), wsegs = P.segs.filter((s) => role(s.layer) === 'wall' || role(s.layer) === 'column' || role(s.layer) === 'door' || role(s.layer) === 'glazing'); wsegs.forEach((s, i) => wl.add(bbox([s.a, s.b]), i));
+    const qg = new Grid<number>(2); quads.forEach((q, i) => qg.add(bbox(q.ring), i));
+    const closedEnd = ([p, r]: [P2, P2]) => { const m: P2 = [(p[0] + r[0]) / 2, (p[1] + r[1]) / 2], u = G.unit(G.sub(r, p));
+      return [...wl.near([m[0] - 0.02, m[1] - 0.02, m[0] + 0.02, m[1] + 0.02])].some((i) => { const s = wsegs[i]; return segDist(m, s.a, s.b) < 0.02 && Math.abs(G.dot(u, G.unit(G.sub(s.b, s.a)))) > 0.98; }); };
+    const goesOn = (q: (typeof quads)[number], qi: number, k: number) => { const [p, r] = q.ends[k]; const d = G.mul(q.ax, k ? 0.03 : -0.03), a = G.add(p, d), b = G.add(r, d), c: P2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      return [...qg.near([c[0] - 0.01, c[1] - 0.01, c[0] + 0.01, c[1] + 0.01])].some((j) => j !== qi && Math.abs(quads[j].d - q.d) < 0.03 && Math.abs(G.dot(quads[j].ax, q.ax)) > 0.99 && inOrOn(c, quads[j].ring, 0.004)); };
+    quads.forEach((q, qi) => { q.weak = !( q.d < 0.2 || G.dist(q.ring[0], q.ring[1]) > 1.6 * q.d || q.ends.every((e, k) => closedEnd(e) || goesOn(q, qi, k))); });
+  }
   const solidsSoFar = () => bodies.map((b) => ({ ring: b.ring, box: bbox(b.ring) }));
   {
     // only a free pier counts (no wall piece lies over it); a face under other walls is part of a junction already handled
@@ -142,7 +155,7 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
     const others = [...solidsSoFar(), ...quads.map((q) => ({ ring: q.ring, box: bbox(q.ring) })), ...lineCols.filter(free).map((ring) => ({ ring, box: bbox(ring), face: true }))];
     for (const q of quads) {
       let ring = q.ring;
-      for (const [k, sgn] of [[0, -1], [1, 1]] as const) {
+      for (const [k, sgn] of q.weak ? [] : [[0, -1], [1, 1]] as const) {
         const [p, r] = q.ends[k];
         const ext = G.mul(q.ax, sgn * q.d * 1.05);
         const piece: P2[] = [p, r, G.add(r, ext), G.add(p, ext)];
@@ -165,7 +178,7 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
           if (reach > 1e-6) ring = G.mpRings(G.mpUnion([G.mpFromRings([ring]), G.mpFromRings([[p, r, G.add(r, e2), G.add(p, e2)]])]))[0]?.[0] || ring;
         }
       }
-      addBody('wall', ring, P.segs.find((s) => s.ref === q.refs[0])?.layer || 'wall', q.refs, q.d);
+      addBody('wall', ring, P.segs.find((s) => s.ref === q.refs[0])?.layer || 'wall', q.refs, q.d, q.weak);
     }
   }
   // columns: closed shapes on column layers (and circles there)
@@ -321,6 +334,10 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
     // jamb marks (short door-layer lines across the wall at both jambs): a cased opening the architect drew deliberately
     const tick = (j1: P2, j2: P2) => nearDoor.some((s) => G.dist(s.a, s.b) <= 1.5 * Math.max(G.dist(j1, j2), 0.05) && segDist(j1, s.a, s.b) + segDist(j2, s.a, s.b) <= 0.04 + Math.max(G.dist(j1, j2), 0.05) * 0.2 || segDist([(j1[0] + j2[0]) / 2, (j1[1] + j2[1]) / 2], s.a, s.b) <= 0.02 && G.dist(s.a, s.b) <= 1.5 * G.dist(j1, j2));
     if (tick(jambs[0], jambs[1]) && tick(jambs[2], jambs[3])) return { type: 'opening', symbols: [], basis: 'cased opening (jamb marks)' };
+    // a leaf drawn open as a plain line, without its swing: it starts at a jamb corner and is as long as the opening
+    if (geomOn('fillFloor')) { const leaf = nearDoor.find((s) => { const L = G.dist(s.a, s.b); if (L < 0.4 || L < 0.85 * g || L > 1.1 * g + 0.05 || Math.abs(G.dot(G.unit(G.sub(s.b, s.a)), axis)) > 0.95) return false;
+      return [[s.a, s.b], [s.b, s.a]].some(([h, e]) => jambs.some((j) => G.dist(h, j) <= 0.08) && !inQ(e)); });
+      if (leaf) return { type: 'door', symbols: [leaf.ref], basis: 'open door leaf' }; }
     return { type: 'opening', symbols: [], basis: 'no door or window symbol' };
   };
   const usedEnd = new Set<number>();
@@ -458,6 +475,13 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
     if (leaves.length !== 1) return;   // both or neither radius ends on a jamb: not a doorway the swing can tell
     leafClosure(w.a.c, leaves[0].e, w.hb, leaves[0].fb, [w.a.ref], w.a.r);
   });
+  // one door symbol closes one gap: a door block whose own swing closes another gap is not also the door of a gap further
+  // along its reach (the line of a wall continued across the room in front of the door). Gaps of the same width are the
+  // leaves of one wall and keep it
+  if (geomOn('fillFloor')) { const own = new Map<string, ArchOpening>();
+    for (const o of openings) if (o.type === 'door' && o.basis.startsWith('door swing')) for (const r of o.symbols) { const k = r.lastIndexOf('/'); if (k > 0) own.set(r.slice(0, k), o); }
+    for (const o of openings) { if (o.type !== 'door' || !o.basis.startsWith('door block') || o.symbols.length !== 1) continue; const q = own.get(o.symbols[0]);
+      if (q && Math.abs(q.width - o.width) > 0.1) { o.type = 'opening'; o.symbols = []; o.basis = 'no door or window symbol'; } } }
   const { isName } = lab;
   // 5 rooms. First with every gap closed; a wide gap without a symbol between two rooms is an open-plan link (unless both
   // rooms carry their own name) and is

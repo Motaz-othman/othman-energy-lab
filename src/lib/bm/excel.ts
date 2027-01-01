@@ -5,10 +5,10 @@
 // outstanding information and what depends on it.
 import type { Project, Status } from './types';
 import { CONDITIONING_LABEL, OPENING_LABEL, STATUS_LABEL } from './types';
-import { buildingSummary, roomHeader, surfaceRow, spaceLabel, BOUNDARY_LABEL, register, openingArea, floorSummary, categorySummary, type Q } from './schedule';
+import { buildingSummary, roomHeader, surfaceRow, spaceLabel, BOUNDARY_LABEL, register, openingArea, floorSummary, categorySummary, byType, type Q } from './schedule';
 import type { Answers } from './build';
 import { exportedSurfaces } from './gbxml';
-import { categoryById } from './classify';
+import { typeLabel } from './spacetypes';
 
 type Col = { h: string; w: number; f?: string };
 type Cell = string | number | null | Q;
@@ -107,17 +107,17 @@ export function buildWorkbook(ExcelJS: any, p: Project, extra?: { transfer?: { i
 
   // 2 Rooms
   sheet('Rooms', [
-    { h: 'Room ID', w: 12 }, { h: 'Floor', w: 16 }, { h: 'Number', w: 10 }, { h: 'Name', w: 26 }, { h: 'Category', w: 22 }, { h: 'Conditioning', w: 18 },
+    { h: 'Room ID', w: 12 }, { h: 'Floor', w: 16 }, { h: 'Number', w: 10 }, { h: 'Name', w: 26 }, { h: 'Space type', w: 30 }, { h: 'Conditioning', w: 18 },
     { h: 'Floor level (m)', w: 10, f: N3 }, { h: 'Floor area (m²)', w: 11, f: N2 }, { h: 'Clear height (m)', w: 10, f: N3 }, { h: 'Floor-to-floor (m)', w: 10, f: N3 },
     { h: 'Air volume (m³)', w: 11, f: N2 }, { h: 'Analytical volume (m³)', w: 12, f: N2 }, { h: 'Perimeter (m)', w: 10, f: N2 },
-    { h: 'External envelope gross (m²)', w: 12, f: N2 }, { h: 'External envelope net (m²)', w: 12, f: N2 }, { h: 'Shaft group', w: 9 }, { h: 'Conditioning status', w: 12 }, { h: 'Drawn name', w: 22 }, { h: 'Category status', w: 12 }, { h: 'Clear height basis', w: 30 }, { h: 'Review', w: 40 }, { h: 'Source', w: 34 }, { h: 'Open findings', w: 40 },
-    { h: 'Floor ID', w: 18 }, { h: 'Category ID', w: 18 }, { h: 'Enclosed air volume (m³)', w: 16, f: N2 },
+    { h: 'External envelope gross (m²)', w: 12, f: N2 }, { h: 'External envelope net (m²)', w: 12, f: N2 }, { h: 'Shaft group', w: 9 }, { h: 'Conditioning status', w: 12 }, { h: 'Drawn name', w: 22 }, { h: 'Space type status', w: 12 }, { h: 'Clear height basis', w: 30 }, { h: 'Review', w: 40 }, { h: 'Source', w: 34 }, { h: 'Open findings', w: 40 },
+    { h: 'Floor ID', w: 18 }, { h: 'Standard', w: 22 }, { h: 'Enclosed air volume (m³)', w: 16, f: N2 },
     { h: 'Enclosed volume status', w: 16 }, { h: 'Ceiling', w: 16 }, { h: 'ACH basis', w: 12 }, { h: 'ACH volume (m³)', w: 16, f: N2 }, { h: 'Engineering comment', w: 38 },
   ], B.spaces.map((s) => { const h = roomHeader(p, s); const fl = B.floors.find((f) => f.id === s.floorId)!;
     const lvl: Q = fl.st.elevation === 'missing' ? { v: null, st: 'missing', why: 'floor level' } : { v: s.z0, st: fl.st.elevation === 'assumed' ? 'assumed' : 'calculated', why: 'level datum 0.000' };
     const enclosed = h.enclosedVolume;
     return [s.id, h.floor, s.number, s.name, h.category, h.conditioning, lvl, h.area, h.clearHeight, h.shellHeight, h.airVolume, h.shellVolume, h.perimeter, h.envGross, h.envNet, s.shaftGroup || '', STATUS_LABEL[s.st.conditioning], s.rawName, STATUS_LABEL[s.st.category], s.clearBasis, (s.review || []).join('; '), h.source, h.findings.filter((f) => !f.resolved).map((f) => f.message).join(' | '),
-      s.floorId, s.category, enclosed, STATUS_LABEL[s.enclosedStatus], s.ceiling, s.achBasis, s.achBasis === 'enclosed' ? enclosed : h.airVolume, ans.comments?.[s.id] || '']; }));
+      s.floorId, h.standard, enclosed, STATUS_LABEL[s.enclosedStatus], s.ceiling, s.achBasis, s.achBasis === 'enclosed' ? enclosed : h.airVolume, ans.comments?.[s.id] || '']; }));
 
   const surfCols: Col[] = [
     { h: 'Room ID', w: 12 }, { h: 'Floor', w: 14 }, { h: 'Room', w: 24 }, { h: 'Surface ID', w: 22 }, { h: 'Surface', w: 9 }, { h: 'gbXML type', w: 15 }, { h: 'Boundary', w: 22 },
@@ -151,15 +151,15 @@ export function buildWorkbook(ExcelJS: any, p: Project, extra?: { transfer?: { i
     ...p.findings.map((f) => [f.severity === 'error' ? 'Error' : f.severity === 'warning' ? 'Warning' : 'Info', f.id, f.resolved === 'auto' ? 'Resolved automatically' : f.resolved === 'user' ? 'Resolved by user' : 'Open', f.message, (f.spaceIds || []).map((i) => spaceLabel(sp(i))).join(', ')]),
     ...(extra?.transfer || []).map((t) => ['gbXML transfer', '', '', `${t.item}: ${t.detail}`, '']),
     ...B.floors.map((f) => ['Floor heights', f.id, '', `${f.name}: level ${f.st.elevation === 'missing' ? 'missing' : f.elevation.toFixed(3) + ' m'} (${STATUS_LABEL[f.st.elevation].toLowerCase()}${f.heightSource.elevation && f.heightSource.elevation !== 'missing' ? ', ' + f.heightSource.elevation : ''}); floor to floor ${f.st.floorToFloor === 'missing' ? 'missing' : f.floorToFloor.toFixed(3) + ' m'} (${STATUS_LABEL[f.st.floorToFloor].toLowerCase()}); clear ceiling ${f.st.ceilingHeight === 'missing' ? 'missing' : f.ceilingHeight.toFixed(3) + ' m'} (${STATUS_LABEL[f.st.ceilingHeight].toLowerCase()})`, '']),
-    ...[...new Set(B.spaces.map((s) => s.category))].map((c) => { const l = B.spaces.filter((s) => s.category === c); return ['Conditioning', c, '', `${categoryById(c).label}: ${[...new Set(l.map((s) => CONDITIONING_LABEL[s.conditioning]))].join(' / ')} (${l.length} rooms)`, '']; }),
+    ...byType(B.spaces).map(([c, l]) => { return ['Conditioning', '', '', `${typeLabel(c)}: ${[...new Set(l.map((s) => CONDITIONING_LABEL[s.conditioning]))].join(' / ')} (${l.length} rooms)`, '']; }),
   ];
   sheet('Assumptions and findings', [{ h: 'Kind', w: 14 }, { h: 'ID', w: 10 }, { h: 'Status', w: 20 }, { h: 'Description', w: 100 }, { h: 'Rooms', w: 30 }], fr);
   // assumptions and outstanding information register
   const wsR = sheet('Assumptions register', [{ h: 'Scope', w: 10 }, { h: 'Applies to', w: 24 }, { h: 'Item', w: 26 }, { h: 'Value used', w: 34 }, { h: 'Status', w: 11 }, { h: 'Affects', w: 44 }, { h: 'Review note', w: 40 }, { h: 'Item key', w: 30 }],
     out.map((r) => [r.scope, r.target, r.item, r.value, STATUS_LABEL[r.st], r.affects, r.review || '', r.key]));
   out.forEach((r, i) => { const fl = FILL_OF(r.st); if (fl) wsR.getRow(i + 2).getCell(5).fill = fl; });
-  // space categories with their defaults
-  sheet('Space categories', [{ h: 'Category', w: 24 }, { h: 'Spaces', w: 8, f: N0 }, { h: 'Total area (m²)', w: 12, f: N2 }, { h: 'Conditioning', w: 20 }, { h: 'Conditioning status', w: 12 }, { h: 'Default clear height (m)', w: 12, f: N2 }, { h: 'Height status', w: 11 }, { h: 'Room overrides', w: 10, f: N0 }, { h: 'Rooms to review', w: 10, f: N0 }, { h: 'Review note', w: 36 }, { h: 'Category ID', w: 18 }],
-    categorySummary(p, ans).map((c) => [c.label, c.spaces, c.area, (c.mixed ? 'Mixed: ' : '') + CONDITIONING_LABEL[c.conditioning], STATUS_LABEL[c.condSt], c.fullHeight ? 'full floor height' : c.height, STATUS_LABEL[c.heightSt], c.overrides, c.review, c.reviewText || '', c.id]));
+  // space types with their defaults
+  sheet('Space types', [{ h: 'Space type', w: 34 }, { h: 'Spaces', w: 8, f: N0 }, { h: 'Total area (m²)', w: 12, f: N2 }, { h: 'Conditioning', w: 20 }, { h: 'Conditioning status', w: 12 }, { h: 'Default clear height (m)', w: 12, f: N2 }, { h: 'Height status', w: 11 }, { h: 'Room overrides', w: 10, f: N0 }, { h: 'Rooms to review', w: 10, f: N0 }, { h: 'Review note', w: 36 }, { h: 'Standard', w: 22 }],
+    categorySummary(p, ans).map((c) => [c.label, c.spaces, c.area, (c.mixed ? 'Mixed: ' : '') + CONDITIONING_LABEL[c.conditioning], STATUS_LABEL[c.condSt], c.fullHeight ? 'full floor height' : c.varies ?? c.height, STATUS_LABEL[c.heightSt], c.overrides, c.review, c.reviewText || '', c.standard]));
   return wb;
 }

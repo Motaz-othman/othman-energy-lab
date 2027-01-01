@@ -69,10 +69,12 @@ export function assembleRooms(ev: FloorEvidence, prob: BoundaryProblem, sol: Sol
     let named = named0.filter((t) => inRoom(t.at));
     if (!named.length && nameLayerExists) named = fallback0.filter((t) => inRoom(t.at));
     // an unlabelled sliver (wall cavity, small duct space between walls) is not a room
-    if (!named.length && h.area < 1.5) { slivers++; return; }
+    // switch fillFloor: a duct or niche wide enough to be a space (0.4 m) is kept; only cavities inside walls are left out
+    const fill = geomOn('fillFloor'), wd0 = (2 * h.area) / G.perimeter(h.ring);
+    if (!named.length && (fill ? h.area < 0.3 || wd0 < 0.2 || (wd0 < 0.5 && h.area > 3 * wd0) : h.area < 1.5)) { slivers++; return; }
     // an unnamed long strip between parallel lines (ramp edges, route lines, trenches) is not a room
     // and an unnamed enclosure narrower than any room (mean width 2A/P under 0.6 m: a cavity between wall leaves) is not one
-    { const per = G.perimeter(h.ring), wd = (2 * h.area) / per; if (!named.length && ((wd < 1.3 && per / 2 > 15) || wd < 0.6)) { slivers++; return; } }
+    { const per = G.perimeter(h.ring), wd = (2 * h.area) / per; if (!fill && !named.length && ((wd < 1.3 && per / 2 > 15) || wd < 0.6)) { slivers++; return; } }
     const labels: RoomLabel[] = [
       ...pairTags(named, tagList.filter((t) => inRoom(t.at))),
       ...sizes.filter((t) => inRoom(t.at)).map((t) => ({ text: t.text.trim(), at: t.at, ref: t.ref, kind: 'size' as const })),
@@ -132,6 +134,6 @@ export function assembleRooms(ev: FloorEvidence, prob: BoundaryProblem, sol: Sol
     if (ch.length) findings.push({ severity: 'info', code: 'topology-decisions', message: `${ch.length} boundary candidates were decided by the evidence around them against their own drawing evidence (${ch.slice(0, 6).map((d) => d.sep + (d.active ? ' kept as a boundary' : ' left open')).join(', ')}${ch.length > 6 ? ', …' : ''}).`, source: src('-'), resolved: 'auto' }); }
   // the architectural bodies of the selected interpretation (fixed solids and the separators chosen as boundaries)
   const bodies: ArchBody[] = prob.solids.map((s) => ({ id: s.id, kind: s.kind === 'column' ? 'column' : 'wall', ring: s.ring, layer: ev.walls.find((w) => w.id === s.id)?.layer || '(wall)', refs: ev.walls.find((w) => w.id === s.id)?.refs || [] }));
-  for (const s of sol.seps) if (active.get(s.id) && s.kind !== 'virtual') bodies.push({ id: s.id, kind: s.kind === 'wall' || s.kind === 'partition' ? 'wall' : 'closure', ring: s.ring, layer: s.kind === 'wall' || s.kind === 'partition' ? (ev.walls.find((w) => w.id === s.id)?.layer || '(boundary)') : '(opening)', refs: [] });
+  for (const s of sol.seps) if (active.get(s.id) && s.kind !== 'virtual') bodies.push({ id: s.id, kind: s.kind === 'wall' || s.kind === 'partition' || s.kind === 'weak-wall' ? 'wall' : 'closure', ring: s.ring, layer: s.kind === 'wall' || s.kind === 'partition' || s.kind === 'weak-wall' ? (ev.walls.find((w) => w.id === s.id)?.layer || '(boundary)') : '(opening)', refs: [] });
   return { rooms: rawRooms, openings: rawOpenings, findings, bodies, archOpenings, archRooms: rooms, outside, tags: tagList };
 }

@@ -22,7 +22,9 @@
 //  pdfFaces   vector PDF: a second reading of the rooms as the areas enclosed by the drawn wall faces, the line classes
 //             (weight and colour) chosen by how well they enclose the room names; kept only when clearly better
 //  virtualThin  a virtual boundary added by the engineer or an approved AI correction takes no floor area (2 mm band)
-export type GeomFlag = 'leafOwn' | 'flushEnd' | 'facade' | 'reveal' | 'altPair' | 'boundaryCheck' | 'cutSwap' | 'furnWalls' | 'fixtureLayer' | 'divisionCheck' | 'virtualThin' | 'earlySection' | 'pdfFaces';
+//  fillFloor  every enclosed part of the floor belongs to a room: closures and loose lines that separate nothing are given
+//             back to the floor, small unnamed enclosures are kept as spaces, a column face and a wall face beside it are no wall
+export type GeomFlag = 'fillFloor' | 'leafOwn' | 'flushEnd' | 'facade' | 'reveal' | 'altPair' | 'boundaryCheck' | 'cutSwap' | 'furnWalls' | 'fixtureLayer' | 'divisionCheck' | 'virtualThin' | 'earlySection' | 'pdfFaces';
 export function geomOn(f: GeomFlag): boolean {
   const off = (globalThis as { __BM_GEOM_OFF__?: string }).__BM_GEOM_OFF__ ?? (typeof process !== 'undefined' ? process.env?.BM_GEOM_OFF : undefined);
   if (!off) return true;

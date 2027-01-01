@@ -15,14 +15,15 @@ function plans(...rooms: RawRoom[]) {
 }
 
 describe('thermal space policies', () => {
-  it('retains vertical spaces and treats weak and ambiguous labels as unclassified', () => {
+  it('retains vertical spaces and gives every label a space type or leaves it to confirm', () => {
     const names = ['Lift shaft', 'Service riser', 'Stairs', 'Lift lobby', 'Atrium', 'Parking', 'Void', 'Staff', 'Office Kitchen', 'Lift machine room', ''];
     const p = buildProject(plans(...names.map((n, i) => room(0, n, 4, i * 4))), emptyAnswers());
     const S = p.building.spaces;
-    expect(S.map(s => s.conditioning)).toEqual(['unconditioned', 'unconditioned', 'unconditioned', 'ac', 'ac', 'ventilated', 'unconditioned', 'unconditioned', 'unconditioned', 'ventilated', 'unconditioned']);
-    expect(S.slice(7, 9).map(s => s.category)).toEqual(['other', 'other']);
+    expect(S.map(s => s.conditioning)).toEqual(['unconditioned', 'unconditioned', 'unconditioned', 'ac', 'ac', 'ventilated', 'unconditioned', 'ac', 'ac', 'ac', 'ac']);
+    expect(S.slice(7, 9).map(s => s.category)).toEqual(['office', 'kitchen']);
     expect(classifySpace('Office Kitchen').alternatives).toEqual(['office', 'kitchen']);
     expect(S[9].review?.length).toBeTruthy();
+    expect(S[10].spaceType).toBe('tbc');
     expect(S[10].name).toBe('Unidentified space ' + S[10].id);
     expect(S.every(s => s.surfaces.some(x => x.kind === 'floor'))).toBe(true);
     expect(p.basis.north).toBe('assumed');

@@ -5,6 +5,7 @@
 import type { P2, P3, Project, RawFloor, RawRoom, Space, Surface, Floor, Finding, Settings, Top, Boundary, Conditioning, Assumption, Opening } from './types';
 import { DEFAULT_SETTINGS, isConditioned, OPENING_LABEL, PROVISIONAL_FTF, FALLBACK, derive, type Status } from './types';
 import * as G from './geom';
+import { buildingUse, matchType, typeById, typeOfCategory, type BuildingUse, type SpaceType } from './spacetypes';
 import { classifySpace, categoryById, CATEGORIES, subtypeOf, multiFunction } from './classify';
 import { translateFloor, type Coordinated } from './coordinate';
 import { withOverrides } from './interpret/resolve';
@@ -21,8 +22,9 @@ export interface Answers {
   below?: 'ground' | 'unconditioned' | 'exterior' | 'adiabatic';
   above?: 'exterior' | 'unconditioned' | 'adiabatic';
   gaps?: 'conditioned' | 'unconditioned' | 'exterior';
-  categories: Record<string, Conditioning>;
-  spaces: Record<string, { name?: string; number?: string; category?: string; conditioning?: Conditioning; clearHeight?: number; suspendedCeiling?: boolean; undersideHeight?: number }>;
+  buildingUse?: BuildingUse;              // which space types apply (read from the room names unless stated)
+  categories: Record<string, Conditioning>;   // by space type id (older projects: by category id)
+  spaces: Record<string, { name?: string; number?: string; category?: string; type?: string; conditioning?: Conditioning; clearHeight?: number; suspendedCeiling?: boolean; undersideHeight?: number }>;
   openings?: { windowHeight?: number; windowSill?: number; doorHeight?: number };
   defaults?: { floorToFloor?: number; ceilingHeight?: number };   // project-wide heights stated by the engineer
   catHeight?: Record<string, number>;                             // clear height per space category stated by the engineer
@@ -175,7 +177,29 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
   const nameOf = (r: RawRoom) => (r.name || r.number || '');
   const cls = new Map(ed.rooms.map((r) => [r, classifySpace(nameOf(r))]));
   const SID = spaceIds(ed.rooms);
-  const catOf = (r: RawRoom) => { const id = SID.of(r); return ans.spaces[id]?.category || ans.ai?.[id]?.category || cls.get(r)!.cat.id; };
+  const use = ans.buildingUse ?? buildingUse(ed.rooms.map(nameOf));
+  // a small enclosure without any label and without a door is a shaft; any other unlabelled enclosure is a room to confirm
+  const ways = new Map<string, P2[]>();
+  for (const o of c.openings) if (o.type !== 'window') (ways.get(o.floorKey) || ways.set(o.floorKey, []).get(o.floorKey)!).push(o.at);
+  const shaftLike = (r: RawRoom) => { if (r.name || r.number || r.labels?.some((l) => l.kind === 'name') || r.virtual?.length || Math.abs(G.signedArea(r.ring)) > 8) return false;
+    if (Math.abs(G.signedArea(r.ring)) < 1) return true;   // too small to enter: a duct or pipe space
+    const w = ways.get(r.floorKey); return !!w && !w.some((p) => r.ring.some((a, i) => G.distToSeg(p, a, r.ring[(i + 1) % r.ring.length]) < 0.35)); };
+  // the space type (ASHRAE 170 or 62.1) and the internal category that carries its defaults: the engineer's type, a stated
+  // or AI category, the name matched against the table, a certain category of the name, otherwise to confirm
+  const typed = new Map<RawRoom, { type: SpaceType; category: string; near: SpaceType[] }>();
+  const typeOf = (r: RawRoom) => { const had = typed.get(r); if (had) return had;
+    const id = SID.of(r), ov = ans.spaces[id], cat = ov?.category || ans.ai?.[id]?.category, own = ov?.type ? typeById(ov.type) : undefined, nm = nameOf(r), m = matchType(nm, use), k = cls.get(r)!;
+    let type: SpaceType;
+    if (own && (!ov!.category || own.cats.includes(ov!.category))) type = own;
+    else if (cat) type = typeOfCategory(cat, nm, use);
+    // a cubicle alone is a toilet, shower or changing cubicle when it is no larger than one
+    else if (/^cubic(le|al)s?$/i.test(nm.replace(/[^a-z]/gi, '')) && Math.abs(G.signedArea(r.ring)) < 3) type = typeById('62-wc-public');
+    else if (m.sure) type = m.type;
+    else if (k.cat.id !== 'other' && !k.review) type = typeOfCategory(k.cat.id, nm, use);
+    else type = typeById(shaftLike(r) ? 'none-shaft' : 'tbc');
+    const category = cat && (!own || own.cats.includes(cat)) ? cat : type.cats.includes(k.cat.id) ? k.cat.id : type.cats[0];
+    const v = { type, category, near: [m.type, ...m.alternatives].filter((t) => t.id !== 'tbc').slice(0, 3) }; typed.set(r, v); return v; };
+  const catOf = (r: RawRoom) => typeOf(r).category;
   const hint: FloorHint = {};
   for (const fk of new Set(ed.rooms.map((r) => r.floorKey))) {
     const L = ed.rooms.filter((r) => r.floorKey === fk), tot = L.reduce((q, r) => q + Math.abs(G.signedArea(r.ring)), 0);
@@ -232,14 +256,15 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
       const id = SID.of(r);
       const ov = ans.spaces[id] || {}, ai = ans.ai?.[id] || {};
       // provenance per field: engineer (confirmed) > drawing (extracted) > AI (ai-inferred) > rule or default (assumed)
-      const category = ov.category || ai.category || cl.cat.id, cat = categoryById(category);
-      const stCat: Status = ov.category ? 'confirmed' : ai.category ? 'ai-inferred' : 'assumed';
+      const { type, category, near } = typeOf(r), cat = categoryById(category);
+      const byType = <T,>(m: Record<string, T> | undefined): T | undefined => m?.[type.id] ?? m?.[category];
+      const stCat: Status = ov.category || ov.type ? 'confirmed' : ai.category ? 'ai-inferred' : 'assumed';
       const fileCond = r.conditioning ?? (c as Coordinated & { conditions?: Record<string, Conditioning> }).conditions?.[r.ref.entity];
       // conditioning is resolved on its own, not taken blindly from the category: engineer, drawing, the engineer's rule for
-      // the category, an AI inference, a reused assumption, then the category default; a space whose category is unknown
-      // has no default: its provisional value (unconditioned) is reported as unresolved
-      const cond: Conditioning = ov.conditioning ?? fileCond ?? ans.categories[category] ?? ai.conditioning ?? ans.reused?.categories?.[category] ?? cat.conditioning;
-      const stCond: Status = ov.conditioning ? 'confirmed' : fileCond ? 'extracted' : ans.categories[category] ? 'confirmed' : ai.conditioning ? 'ai-inferred' : ans.reused?.categories?.[category] ? 'assumed' : category === 'other' ? 'unresolved' : 'assumed';
+      // the space type, an AI inference, a reused assumption, then the default (every enclosed space is air-conditioned
+      // except stairs, lifts, shafts, voids, tanks, parking and outdoor areas)
+      const cond: Conditioning = ov.conditioning ?? fileCond ?? byType(ans.categories) ?? ai.conditioning ?? byType(ans.reused?.categories) ?? cat.conditioning;
+      const stCond: Status = ov.conditioning ? 'confirmed' : fileCond ? 'extracted' : byType(ans.categories) ? 'confirmed' : ai.conditioning ? 'ai-inferred' : 'assumed';
       const stTop: Status = r.top ? 'extracted' : derive(fl.st.floorToFloor);   // height of the space: the level datum does not change it
       const z0 = r.z0 ?? fl.elevation;
       const top: Top = r.top ?? { kind: 'flat', z: fl.elevation + fl.floorToFloor };
@@ -253,7 +278,7 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
       const enclosedStatus: Status = (underside !== undefined && enclosedHeight > minHeight + 1e-6) || enclosedHeight <= 0 ? 'conflict'
         : ov.undersideHeight !== undefined ? 'confirmed' : underside !== undefined ? 'extracted' : 'assumed';
       const suspended = ov.suspendedCeiling ?? (ov.clearHeight !== undefined || ans.floors[fl.id]?.ceilingHeight !== undefined ? true : r.suspendedCeiling);
-      const reused = ans.reused?.catHeight?.[category] ?? ans.reused?.ceilingHeight;
+      const reused = byType(ans.reused?.catHeight) ?? ans.reused?.ceilingHeight;
       const floorOverride = ans.floors[fl.id]?.ceilingHeight;
       let clear: number, stClear: Status, basis: string;
       if (suspended === false) { clear = enclosedHeight; stClear = enclosedStatus; basis = 'no suspended ceiling, slab or roof underside'; }
@@ -261,11 +286,11 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
       else if (floorOverride !== undefined) { clear = floorOverride; stClear = 'confirmed'; basis = 'floor (stated)'; }
       else if (r.clearHeight !== undefined) { clear = r.clearHeight; stClear = 'extracted'; basis = 'drawing'; }
       else if (c.floors[fl.index].ceilingHeight !== undefined) { clear = fl.ceilingHeight; stClear = 'extracted'; basis = 'floor drawing'; }
-      else if (ans.catHeight?.[category] !== undefined) { clear = ans.catHeight[category]; stClear = 'confirmed'; basis = `category ${cat.label} (stated)`; }
+      else if (byType(ans.catHeight) !== undefined) { clear = byType(ans.catHeight)!; stClear = 'confirmed'; basis = `space type ${type.label} (stated)`; }
       else if (ans.defaults?.ceilingHeight !== undefined) { clear = ans.defaults.ceilingHeight; stClear = 'confirmed'; basis = 'project default (stated)'; }
       else if (reused !== undefined) { clear = reused; stClear = 'assumed'; basis = 'reused assumption'; }
       else if (cat.clearHeight === 'floor' || (top.kind === 'plane' && suspended !== true)) { clear = enclosedHeight; stClear = 'assumed'; basis = 'full enclosure height'; }
-      else { clear = cat.clearHeight; stClear = 'assumed'; basis = `category ${cat.label}`; }
+      else { clear = cat.clearHeight; stClear = 'assumed'; basis = `space type ${type.label}`; }
       const followsRoof = underside === undefined && (suspended === false || basis === 'full enclosure height');
       const limit = Math.min(enclosedHeight, followsRoof ? topH : minHeight);
       if (clear > limit + 1e-6 || clear <= 0) {
@@ -273,11 +298,11 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
         else stClear = 'conflict';
       }
       const review: string[] = [];
-      if (!ov.category && cl.review) review.push(`classification: ${cl.review}`);
-      if (cat.review && (stCond === 'assumed' || stCond === 'unresolved' || ['void', 'atrium', 'outdoor', 'kitchen', 'cold', 'storage', 'server', 'mechanical'].includes(category))) review.push(cat.review);
+      if (type.id === 'tbc' && !ov.type && !ov.category) review.push('no space type from the name' + (near.length ? '; nearest: ' + near.map((t) => t.label).join(', ') : ''));
+      if (cat.review && (stCond === 'assumed' || ['void', 'atrium', 'outdoor', 'kitchen', 'cold', 'storage', 'server', 'mechanical'].includes(category))) review.push(cat.review);
       if (cat.exceptional && stClear === 'assumed') review.push(`${cat.exceptional}: ordinary room heights not applied`);
       const sp: Space = {
-        id, number: ov.number || r.number || '', name: ov.name || r.name?.trim() || ai.name || (r.number || ov.number ? '' : `Unidentified space ${id}`), category, conditioning: cond, floorId: fl.id,
+        id, number: ov.number || r.number || '', name: ov.name || r.name?.trim() || ai.name || (r.number || ov.number ? '' : `Unidentified space ${id}`), category, spaceType: type.id, conditioning: cond, floorId: fl.id,
         rings: rr, z0, top, clearHeight: clear, floorArea: area, shellVolume: shell,
         airVolume: area * clear, enclosedVolume: area * enclosedHeight, enclosedStatus,
         ceiling: suspended === false ? 'not-applicable' : suspended ? 'suspended' : 'unknown',
@@ -881,7 +906,7 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
   const project: Project = {
     schema: 'oel-building-model/1', id: 'P' + hashId(c.sources.map((s) => s.file + s.bytes).join('|')), name, createdAt: c.createdAt ?? new Date().toISOString(), units: 'm',
     north: { deg: north, source: ans.north !== undefined ? 'user' : c.north ? 'drawing' : 'unset', ref: c.north?.ref },
-    building: { id: 'B01', name, floors, spaces }, findings, assumptions, sources: c.sources, drawing: c.drawing, settings: S,
+    building: { id: 'B01', name, floors, spaces, use, useSt: ans.buildingUse ? 'confirmed' : 'assumed' }, findings, assumptions, sources: c.sources, drawing: c.drawing, settings: S,
     basis: {
       north: ans.north !== undefined ? 'confirmed' : findings.some(f => f.code === 'north-conflict') ? 'conflict' : c.north ? 'extracted' : 'assumed',   // no evidence: plan up assumed (0°), editable
       below: ans.below ? 'confirmed' : elevatedStart ? 'missing' : 'assumed', above: ans.above ? 'confirmed' : 'assumed',

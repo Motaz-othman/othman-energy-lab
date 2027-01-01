@@ -77,12 +77,11 @@ describe('AI never overwrites engineer or drawing values (section 10)', () => {
 });
 
 describe('conditioning is resolved separately from the category (section 11)', () => {
-  it('an unclassified space without evidence is unresolved (provisional value), and its area is reported', () => {
+  it('an unclassified space without evidence is air-conditioned by the rule of the engineer, assumed and to confirm', () => {
     const p = buildProject(coordinate([imp()]), emptyAnswers()), s = zx(p);
     expect(s.category).toBe('other');
-    expect(s.st.conditioning).toBe('unresolved');
-    const r = register(p).find((x) => x.key === 'condu');
-    expect(r).toMatchObject({ st: 'unresolved' }); expect(r!.value).toMatch(/1 room, 25\.0 m², provisionally unconditioned/);
+    expect(s).toMatchObject({ conditioning: 'ac', spaceType: 'tbc', st: { conditioning: 'assumed' } });
+    expect(register(p).some((x) => x.key === 'rcat:' + s.id)).toBe(true);
   });
   it('drawing data and engineer rules resolve it; a classified space keeps its category default as assumed', () => {
     expect(zx(buildProject(coordinate([imp('ac')]), emptyAnswers())).st.conditioning).toBe('extracted');

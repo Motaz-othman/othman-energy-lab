@@ -45,6 +45,7 @@ export function fuseEvidence(x: FuseInput): FloorEvidence {
   for (const b of vec.bodies) {
     if (b.kind === 'closure') continue;
     if (b.kind === 'column') { walls.push({ id: b.id, kind: 'column', ring: rr(b.ring), layer: b.layer, refs: b.refs, ev: [{ source: 'vector', note: 'column', weight: 6 }], status: 'candidate' }); continue; }
+    if (b.weak) continue;   // a separator, below
     walls.push({ id: b.id, kind: 'wall', ring: rr(b.ring), layer: b.layer, refs: b.refs, thickness: b.thickness, ev: bodyEvidence(layerOf.get(b.layer), b.thickness, conv), status: 'candidate' });
   }
   walls.push(...x.lines.map((c) => ({ ...c, ring: rr(c.ring) })));
@@ -74,6 +75,7 @@ export function fuseEvidence(x: FuseInput): FloorEvidence {
   for (const b of vec.bodies) if (b.kind === 'closure' && !/^C\d/.test(b.id))
     seps.push({ id: b.id, kind: b.layer === '(glazed partition)' ? 'glazed' : b.layer === '(door across)' ? 'leaf' : b.layer === '(wall continued to glazing)' ? 'continuation' : 'door', ring: rr(b.ring), ev: [{ source: 'vector', note: b.layer, weight: b.layer === '(wall continued to glazing)' ? 1 : 2, ref: b.refs[0] }], why: b.layer });
 
+  for (const b of vec.bodies) if (b.weak && b.kind === 'wall') seps.push({ id: b.id, kind: 'weak-wall', ring: rr(b.ring), ev: [{ source: 'vector', note: 'two lines at a wall thickness, shorter than they are apart and not closed at their ends', weight: 3, ref: b.refs[0] }], why: 'short wall piece' });
   // ---- labels: one identity per room ----
   const ext = (t: PText): P2[] => { const ls = t.text.trim().split(/\r?\n/), h = t.h > 0 ? t.h : 0.25, w = 0.6 * h * Math.max(...ls.map((l) => l.length)), y0 = t.at[1] - (ls.length - 1) * 1.5 * h - 0.2 * h;
     return [[t.at[0] - 0.5 * w, y0], [t.at[0] + w, y0], [t.at[0] + w, t.at[1] + h], [t.at[0] - 0.5 * w, t.at[1] + h]]; };

@@ -6,6 +6,7 @@
 // the previous ones; every other space is kept as it was. Anything that can change the whole building (storey heights,
 // project-wide answers, settings, a new import, a large edit) is a full build. Findings of the rebuilt spaces are
 // replaced; building-wide findings are refreshed by the next full build (marked in the result).
+import { buildingUse } from '../spacetypes';
 import type { Project, Floor, Settings, Space } from '../types';
 import { DEFAULT_SETTINGS } from '../types';
 import type { Coordinated } from '../coordinate';
@@ -50,6 +51,8 @@ export function rebuild(st: ThermalState, c: Coordinated, ans: Answers, settings
   // a part of the rooms built alone would give colliding identities differently from the whole (spaceIds)
   if (now.sid.collisions) return full('room identity collision');
   const sidOf = now.sid.of;
+  const use = ans.buildingUse ?? buildingUse(now.rooms.map((r) => r.name || r.number || ''));
+  if (use !== st.project.building.use) return full('building use changed');
   const changed = new Set<string>();
   for (const [id, s] of now.sig) if (st.sig.get(id) !== s) changed.add(id);
   for (const id of st.sig.keys()) if (!now.sig.has(id)) changed.add(id);
@@ -58,7 +61,8 @@ export function rebuild(st: ThermalState, c: Coordinated, ans: Answers, settings
   // a storey's height can depend on the share of its rooms in a category (floor-to-floor hint): a changed category is a full build
   const prevById = new Map(st.project.building.spaces.map((s) => [s.id, s] as const));
   for (const id of changed) { const r = now.room.get(id), p = prevById.get(id);
-    if (!r || !p) continue; if ((ans.spaces[id]?.category ?? ans.ai?.[id]?.category) !== (st.ans.spaces[id]?.category ?? st.ans.ai?.[id]?.category)) return full('category changed (storey height hints)'); }
+    if (!r || !p) continue; const k = (a: Answers) => (a.spaces[id]?.type ?? '') + '|' + (a.spaces[id]?.category ?? a.ai?.[id]?.category ?? '');
+    if (k(ans) !== k(st.ans)) return full('category changed (storey height hints)'); }
 
   // neighbourhoods: plan distance within the partition reach, storeys overlapping or next to each other
   const fl = new Map(st.floors.map((f) => [f.id, f] as const));
@@ -77,7 +81,7 @@ export function rebuild(st: ThermalState, c: Coordinated, ans: Answers, settings
   for (const g of geoPrev) around(g, K, 2 * R);
   // the local part: the rebuilt spaces and their own neighbours
   const U = new Set<string>(K); for (const id of K) around(byIdNow.get(id)!, U);
-  const ansSub: Answers = { ...ans, edits: [] };
+  const ansSub: Answers = { ...ans, edits: [], buildingUse: use };
   const local = () => { const R2 = R + st.maxWall; const sub = now.rooms.filter((r) => U.has(sidOf(r)));
     const openings = c.openings.filter((o) => { for (const id of K) { const g = byIdNow.get(id)!; if (o.at[0] >= g.box[0] - R2 && o.at[0] <= g.box[2] + R2 && o.at[1] >= g.box[1] - R2 && o.at[1] <= g.box[3] + R2) return true; } return false; });
     return { ...c, rooms: sub, openings, findings: [], notes: [] } as Coordinated; };

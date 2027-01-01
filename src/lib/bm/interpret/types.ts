@@ -13,7 +13,7 @@ export interface EvItem { source: EvSource; note: string; weight: number; ref?: 
 export type CandKind = 'wall' | 'column' | 'partition-line' | 'paired-lines';
 export interface WallCand {
   id: string; kind: CandKind; ring: P2[]; layer: string; refs: string[]; thickness?: number;
-  ev: EvItem[];
+  ev: EvItem[]; tryOn?: boolean;   // tryOn: tried as a boundary from the start of the search
   status: 'candidate' | 'rejected'; why?: string;   // rejected: kept for review and investigation, never given to the solver
 }
 export type SepKind = 'door' | 'window' | 'cased' | 'opening' | 'leaf' | 'glazed' | 'continuation' | 'virtual' | 'weak-wall' | 'wall' | 'partition';

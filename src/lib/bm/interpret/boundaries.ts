@@ -31,12 +31,12 @@ export function boundaryProblem(ev: FloorEvidence, overrides: Override[] = [], o
     const f = forced.get(c.id), items = f ? [...c.ev, f] : c.ev, score = evScore(items);
     if (c.kind === 'column') { if (!f || f.weight > 0) solids.push({ id: c.id, ring: c.ring, kind: 'column' }); continue; }
     if (!f && score >= LOCK && c.ev.every((e) => e.weight >= 0)) { solids.push({ id: c.id, ring: c.ring, kind: 'wall' }); locked.push(c.id); continue; }
-    seps.push({ id: c.id, ring: c.ring, kind: c.kind === 'wall' ? 'wall' : 'partition', cost: -score, why: items.map((e) => e.note).join('; ') });
+    seps.push({ id: c.id, ring: c.ring, kind: c.kind === 'wall' ? 'wall' : 'partition', cost: -score, ...(c.tryOn ? { tryOn: true } : {}), why: items.map((e) => e.note).join('; ') });
   }
   for (const s of ev.seps) { const f = forced.get(s.id), items = f ? [...s.ev, f] : s.ev; seps.push({ id: s.id, ring: s.ring, kind: s.kind, cost: -evScore(items), why: items.map((e) => e.note).join('; ') }); }
   // a boundary the engineer or an approved investigation drew along drawn lines (exact geometry from the drawing)
   // a virtual one (a thermal-zone division where nothing is drawn) bounds the rooms as an inferred division, not a wall
   for (const x of mine) if ('add' in x) seps.push({ id: overrideId(x.add.a, x.add.b), ring: x.virtual && geomOn('virtualThin') ? bandOf(x.add.a, x.add.b, 0.001) : bandOf(x.add.a, x.add.b), kind: x.virtual ? 'virtual' : 'partition', cost: -FORCE, why: (x.by === 'ai' ? 'added by the AI investigation' : 'added by the engineer') + (x.virtual ? ' as a virtual thermal boundary' : '') + (x.reason ? `: ${x.reason}` : ''), line: [x.add.a, x.add.b] });
   const areas: Record<string, number> = {}; for (const a of ev.areas) areas[a.identity] = a.area;
-  return { solids, seps, labels: ev.labels, locked, opts: { cuts: o.cuts ?? true, areas, pairs: ev.pairs.map((p) => ({ a: p.a, b: p.b, separate: p.separate, w: p.w })), alternatives: o.alternatives ?? 12 } };
+  return { solids, seps, labels: ev.labels, locked, opts: { cuts: o.cuts ?? true, areas, pairs: ev.pairs.map((p) => ({ a: p.a, b: p.b, separate: p.separate, w: p.w })), alternatives: o.alternatives ?? 12, fill: geomOn('fillFloor') } };
 }

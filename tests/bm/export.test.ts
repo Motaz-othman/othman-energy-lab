@@ -62,7 +62,7 @@ describe('Excel workbook', () => {
     const wb = buildWorkbook(ExcelJS, p, { transfer: exportGbxml(p).notes });
     const buf = await wb.xlsx.writeBuffer();
     const back = new ExcelJS.Workbook(); await back.xlsx.load(buf);
-    expect(back.worksheets.map((w: any) => w.name)).toEqual(['Summary', 'Rooms', 'External walls', 'Partitions', 'Openings', 'Roofs, floors, ceilings', 'Envelope (all surfaces)', 'Assumptions and findings', 'Assumptions register', 'Space categories']);
+    expect(back.worksheets.map((w: any) => w.name)).toEqual(['Summary', 'Rooms', 'External walls', 'Partitions', 'Openings', 'Roofs, floors, ceilings', 'Envelope (all surfaces)', 'Assumptions and findings', 'Assumptions register', 'Space types']);
     const rooms = back.getWorksheet('Rooms')!;
     expect(rooms.rowCount - 1).toBe(p.building.spaces.length);
     const env = back.getWorksheet('Envelope (all surfaces)')!;

@@ -35,7 +35,7 @@ describe('window in the outer leaf of a two-leaf external wall', () => {
     expect(area(r)).toBeGreaterThan(12.2);   // 12.0 m2 inside the inner leaf, plus the reveal
   });
   it('v2 with the correction switched off: the room stops at the inner leaf (the frozen behaviour)', () => {
-    (globalThis as any).__BM_GEOM_OFF__ = 'reveal';
+    (globalThis as any).__BM_GEOM_OFF__ = 'reveal,fillFloor';
     const r = room('v2'); expect(r).toBeTruthy();
     expect(area(r)).toBeLessThan(12.1);
   });

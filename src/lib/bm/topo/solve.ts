@@ -20,13 +20,13 @@ import { geomOn } from '../arch/geomflags';
 
 export interface Solid { id: string; ring: P2[]; kind: EdgeKind }
 export type SepKind = 'door' | 'window' | 'cased' | 'opening' | 'leaf' | 'glazed' | 'continuation' | 'virtual' | 'weak-wall' | 'wall' | 'partition';
-export interface Separator { id: string; ring: P2[]; kind: SepKind; cost: number; why?: string; line?: [P2, P2] }   // line: the inferred boundary of a virtual separator   // cost < 0: evidence for a boundary
+export interface Separator { id: string; ring: P2[]; kind: SepKind; cost: number; why?: string; line?: [P2, P2]; tryOn?: boolean }   // line: the inferred boundary of a virtual separator   // cost < 0: evidence for a boundary; tryOn: starts active whatever its cost (several are needed together to close a room), the search drops it where it is not worth it
 export interface Label { id: string; at: P2; text: string; box?: P2[]; room: boolean }               // room: a room name or number (not a size or note)
 // areas: stated area per room identity (schedule, size tag); a region holding exactly that identity is weighed by how
 // well its area agrees (areaW). pairs: evidence that two identities are, or are not, separated (AI reading of the sheet).
 // alternatives: how many of the weakest decisions are reported with the solution they would give instead.
 export interface SolveOpts { minRoom?: number; unnamedCost?: number; unnamedDoorCost?: number; mergeCost?: number; lostCost?: number; sliverCost?: number; maxPasses?: number; cuts?: boolean; maxCut?: number;
-  areas?: Record<string, number>; areaW?: number; pairs?: { a: string; b: string; separate: boolean; w: number }[]; alternatives?: number; altMargin?: number }
+  areas?: Record<string, number>; areaW?: number; pairs?: { a: string; b: string; separate: boolean; w: number }[]; alternatives?: number; altMargin?: number; fill?: boolean }   // fill: separators that divide nothing are given back to the floor (below)
 // one competing interpretation: the decision flipped, its extra cost, and the room identities grouped before and after
 // active: the decision taken (the alternative is the other one); delta: what flipping it costs; before/after: the room groupings
 export interface Alternative { sep: string; kind: SepKind; active: boolean; delta: number; before: string[][]; after: string[][] }
@@ -45,7 +45,7 @@ export interface Solution {
 // unnamedCost stays below a doorway's evidence (1): unnamed enclosed spaces (stores, shafts, voids) are legitimate rooms;
 // it only tips wide doorless gaps (alcoves of a named room)
 // sliverCost: a named room thinner than a corridor's proportions (isoperimetric ratio < 0.12) is implausible
-const DEF: Required<SolveOpts> = { minRoom: 1.5, unnamedCost: 0.75, unnamedDoorCost: 0.1, mergeCost: 1.5, lostCost: 4, sliverCost: 1, maxPasses: 6, cuts: false, maxCut: 6, areas: {}, areaW: 1.5, pairs: [], alternatives: 0, altMargin: 4 };
+const DEF: Required<SolveOpts> = { minRoom: 1.5, unnamedCost: 0.75, unnamedDoorCost: 0.1, mergeCost: 1.5, lostCost: 4, sliverCost: 1, maxPasses: 6, cuts: false, maxCut: 6, areas: {}, areaW: 1.5, pairs: [], alternatives: 0, altMargin: 4, fill: false };
 
 // Two stages: the separators given, then — for every region still holding several room identities — the boundaries the
 // drawing implies (straight continuations of wall faces at concave corners and islands, partition.ts) as further
@@ -135,7 +135,7 @@ function solveOnce(solids: Solid[], seps: Separator[], labels: Label[], opt: Req
   });
 
   const active = new Uint8Array(seps.length);
-  seps.forEach((s, i) => (active[i] = init?.has(s.id) ? (init.get(s.id) ? 1 : 0) : s.cost < 0 ? 1 : 0));
+  seps.forEach((s, i) => (active[i] = init?.has(s.id) ? (init.get(s.id) ? 1 : 0) : s.cost < 0 || s.tryOn ? 1 : 0));
   // boundary length per region (for the sliver check): edges with a solid, or a different region, on the other side
   const elen = A.edges.map((E) => { const a = A.verts[E.u], b = A.verts[E.v]; return Math.hypot(b.x - a.x, b.y - a.y) * A.q; });
   const isSolid = (f: number) => faceKind[f] === 1 || (faceKind[f] === 2 && faceSeps[f].some((i) => active[i]));
@@ -227,6 +227,36 @@ function solveOnce(solids: Solid[], seps: Separator[], labels: Label[], opt: Req
     return (active[i] ? -seps[i].cost : seps[i].cost) + after - before;
   };
 
+  // ---- floor filling: every enclosed part of the floor belongs to a room. A separator that is neither a door, a window
+  // nor a drawn wall (a gap closed between two wall ends, a loose line, an implied cut) is kept only where it has rooms to
+  // separate: with one room on both of its sides it takes floor for nothing; a loose line or separation line divides only
+  // spaces that each carry a name of their own; a small unnamed recess beyond a gap without a door is part of the room it
+  // opens to. Separators the engineer or an approved investigation set (cost -20) stay. Regions only join here, so one
+  // union-find follows every change.
+  const fillFloor = () => {
+    const par = new Int32Array(F).map((_, i) => i);
+    const find = (x: number): number => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
+    const area = A.faces.map((f) => (f.bounded ? f.area : 0)), names = faceNames.map((l) => new Set(l));
+    const join = (a: number, b: number) => { const x = find(a), y = find(b); if (x === y) return; par[x] = y; area[y] += area[x]; names[x].forEach((t) => names[y].add(t)); };
+    for (const [a, b] of adj) if (!isSolid(a) && !isSolid(b)) join(a, b);
+    const RECESS = 4, loose = new Set<SepKind>(['opening', 'cased', 'continuation', 'virtual', 'partition', 'weak-wall']);
+    for (let pass = 0, changed = true; changed && pass < 20; pass++) {
+      changed = false;
+      for (let i = 0; i < seps.length; i++) {
+        const s = seps[i]; if (!active[i] || !loose.has(s.kind) || s.cost <= -15) continue;
+        const N = new Set<number>(); for (const f of sepFaces[i]) for (const g of nbr[f]) if (!isSolid(g)) N.add(find(g));
+        if (!N.size) continue;
+        if (N.size > 1) {
+          if (N.has(find(0))) continue;
+          const un = [...N].filter((r) => !names[r].size); if (N.size - un.length > 1) continue;
+          if (s.kind !== 'partition' && un.filter((r) => area[r] >= RECESS).length > (N.size === un.length ? 1 : 0)) continue;
+        } else if (N.has(find(0))) continue;
+        active[i] = 0; changed = true;
+        for (const f of sepFaces[i]) if (!isSolid(f)) for (const g of nbr[f]) if (!isSolid(g)) join(f, g);
+      }
+    }
+  };
+
   // ---- local search: flip a separator whenever that lowers the cost, until no flip does ----
   let cur = evaluate().cost;
   for (let pass = 0; pass < opt.maxPasses; pass++) {
@@ -273,6 +303,7 @@ function solveOnce(solids: Solid[], seps: Separator[], labels: Label[], opt: Req
           const after = regionCostsAround([i, j]); active[i] = 1; active[j] = 0;
           const d = after - before - seps[i].cost + seps[j].cost; if (d < m || (d === m && swapAlt.has(i) && seps[j].id < seps[swapAlt.get(i)!].id)) { m = d; swapAlt.set(i, j); } }
         if (Number.isFinite(m)) swapMargin.set(i, m); } } }
+  if (opt.fill) fillFloor();
   cur = evaluate().cost;
   const decisions: Decision[] = seps.map((s, i) => ({ sep: s.id, active: !!active[i], margin: flipDelta(i) }));
 

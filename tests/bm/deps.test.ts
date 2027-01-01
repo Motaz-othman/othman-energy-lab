@@ -52,7 +52,7 @@ describe('nothing answered: a usable model at once', () => {
     for (const s of p.building.spaces) {
       expect(s.st.clearHeight).toBe('assumed');
       expect(s.clearHeight).toBeLessThanOrEqual(f.floorToFloor);
-      expect(s.clearBasis).toMatch(/category/);
+      expect(s.clearBasis).toMatch(/space type/);
       expect(s.rawName).toBe(s.name);
     }
   });
@@ -91,7 +91,7 @@ describe('nothing answered: a usable model at once', () => {
     expect(typeof cell.value).toBe('number'); expect((cell.fill as any).fgColor.argb).toBe('FFFFF6CC');
     const reg = back.getWorksheet('Assumptions register')!;
     expect(reg.rowCount).toBe(register(p).length + 1);
-    expect(back.getWorksheet('Space categories')!.rowCount).toBe(categorySummary(p, emptyAnswers()).length + 1);
+    expect(back.getWorksheet('Space types')!.rowCount).toBe(categorySummary(p, emptyAnswers()).length + 1);
   });
   it('gross floor area (outline) exceeds the summed room areas', () => {
     const f = p.building.floors[0], g = grossFloorArea(p, f), fsm = floorSummary(p, f);
@@ -147,7 +147,7 @@ describe('confirming assumptions', () => {
     for (const r of register(p).filter((x) => x.confirmable)) confirmItem(p, a, r.key);
     const p2 = buildProject(c, a);
     const manual = register(p).filter(x=>!x.confirmable).map(x=>x.key);
-    expect(manual).toEqual(expect.arrayContaining(['north','underside','catc:kitchen']));
+    expect(manual).toEqual(expect.arrayContaining(['north','underside','catc:62-kitchen']));
     expect(register(p2).map(x=>x.key)).toEqual(manual);
     expect(requirements(p2, 'gbxml').ready).toBe(true);
     // the values did not change, only their status

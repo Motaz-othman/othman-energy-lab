@@ -197,3 +197,5 @@ export function fitPlane(pts: P3[]): { a: number; b: number; c: number; maxRes: 
   const a = det(col(0)) / D, b = det(col(1)) / D, c = det(col(2)) / D;
   return { a, b, c, maxRes: Math.max(0, ...pts.map(([x, y, z]) => Math.abs(z - (a + b * x + c * y)))) };
 }
+// distance from a point to a segment
+export const distToSeg = (p: P2, a: P2, b: P2): number => { const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l)) : 0; return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); };

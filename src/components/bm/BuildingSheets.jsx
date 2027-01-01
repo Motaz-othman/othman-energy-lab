@@ -8,17 +8,18 @@ import { CONDITIONING_LABEL, STATUS_LABEL, OPENING_LABEL } from '../../lib/bm/ty
 import { roomHeader, surfaceRow, notApplicable, openingArea, floorSummary, categorySummary, register, confirmItem } from '../../lib/bm/schedule';
 import { exportedSurfaces } from '../../lib/bm/gbxml';
 import { heightRange } from '../../lib/bm/range';
-import { categoryById, ALL_CATEGORIES } from '../../lib/bm/classify';
+import { typeDef } from '../../lib/bm/classify';
+import { typeLabel, USE_LABEL } from '../../lib/bm/spacetypes';
+import { TypePick, projectTypes, typePatch } from './TypePick.jsx';
 import { V, St, Tip, Field, NumIn, TextIn, CellNum, CellSel, ColMenu, Th, useStored, FloatWin, Cell, sumL, ratioQ, plural, condOptions, BELOW_OPTS, ABOVE_OPTS, GAPS_OPTS } from './bm-ui.jsx';
 
-const catOptions = ALL_CATEGORIES.map((c) => [c.id, c.label]);
 const issuesOf = (p, ids) => p.findings.filter((f) => f.severity !== 'info' && (f.spaceIds?.some((i) => ids.includes(i))));
 
 // ======================= building =======================
 export function BuildingPanel({ p, answers, settings, edit, tab, setTab, openFloor, pickFloor, openSpace, win, setWin }) {
   const reg = useMemo(() => register(p), [p]);
   const nOut = reg.filter((r) => r.st !== 'assumed').length, nAsm = reg.length - nOut;
-  const tabs = [['floors', 'Floors'], ['categories', 'Space categories'], ['assumptions', `Assumptions${reg.length ? ` (${reg.length})` : ''}`], ['basis', 'Model basis'], ['findings', 'Findings']];
+  const tabs = [['floors', 'Floors'], ['categories', 'Space types'], ['assumptions', `Assumptions${reg.length ? ` (${reg.length})` : ''}`], ['basis', 'Model basis'], ['findings', 'Findings']];
   void nAsm;
   const sp = p.building.spaces;
   const tot = (k) => ({ v: sp.reduce((t, x) => t + (x[k] || 0), 0), st: 'calculated' });
@@ -98,16 +99,16 @@ function CategoriesSheet({ p, answers, edit }) {
     if(!Number.isFinite(h)||h<=0)return window.alert('Enter a positive clear height in metres.');
     if(!plan?.targets.length)return;
     const name=id=>floors.find(f=>f.id===id).name;
-    const summary=categoryById(range.category).label+' · '+name(range.first)+' to '+name(range.last);
+    const summary=typeLabel(range.category)+' · '+name(range.first)+' to '+name(range.last);
     if(!window.confirm(summary+'\nSet '+plan.targets.length+' rooms to '+h+' m? '+plan.kept+' protected.'))return;
     edit(a=>{for(const id of plan.targets)a.spaces[id]={...a.spaces[id],clearHeight:h};},summary+' · '+plan.targets.length+' heights updated.');
     setRange(null);
   };
-  const resetOv = (c) => edit((a) => { for (const s of p.building.spaces.filter((x) => x.category === c.id)) if (a.spaces[s.id]) { const o = { ...a.spaces[s.id] }; delete o.conditioning; delete o.clearHeight; a.spaces[s.id] = o; } }, `${c.label}: room overrides removed; rooms follow the category defaults.`);
+  const resetOv = (c) => edit((a) => { for (const s of p.building.spaces.filter((x) => x.spaceType === c.id)) if (a.spaces[s.id]) { const o = { ...a.spaces[s.id] }; delete o.conditioning; delete o.clearHeight; a.spaces[s.id] = o; } }, `${c.label}: room overrides removed; rooms follow the defaults of the space type.`);
   return (
     <div className="bm-sbody">
       {range && <div className="bm-bar bulk">
-        <b>{categoryById(range.category).label}</b>
+        <b>{typeLabel(range.category)}</b>
         {['first','last'].map(k=><label key={k}>{k==='first'?'From ':'To '}
           <select className="bm-fsel" value={range[k]} onChange={e=>setRange({...range,[k]:e.target.value})}>
             {floors.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}
@@ -118,16 +119,16 @@ function CategoriesSheet({ p, answers, edit }) {
         <button className="bm-link" onClick={()=>setRange(null)}>Cancel</button>
       </div>}
       <table className="bm-sheet">
-        <thead><tr><th>Category</th><th className="n">Spaces</th><th className="n">Total area m²</th><th>Conditioning</th><th className="n">Default clear height m</th><th className="n" title="Rooms with their own conditioning or clear height: kept when the category changes">Room overrides</th><th className="n">To review</th></tr></thead>
+        <thead><tr><th>Space type</th><th>Standard</th><th className="n">Spaces</th><th className="n">Total area m²</th><th>Conditioning</th><th className="n">Default clear height m</th><th className="n" title="Rooms with their own conditioning or clear height: kept when the default changes">Room overrides</th><th className="n">To review</th></tr></thead>
         <tbody>{rows.map((c) => (
           <tr key={c.id}>
-            <td>{c.label} {floors.length>1 && <button className="bm-link" aria-label={c.label+' height by floor range'} onClick={()=>setRange({category:c.id,first:floors[0].id,last:floors.at(-1).id,height:''})}>By floor</button>}{c.reviewText && <> <Tip text={`Review: ${c.reviewText}`} /></>}</td><td className="n">{c.spaces}</td><td className="n">{c.area.toFixed(2)}</td>
+            <td>{c.label} {floors.length>1 && <button className="bm-link" aria-label={c.label+' height by floor range'} onClick={()=>setRange({category:c.id,first:floors[0].id,last:floors.at(-1).id,height:''})}>By floor</button>}{c.reviewText && <> <Tip text={`Review: ${c.reviewText}`} /></>}</td><td>{c.standard}</td><td className="n">{c.spaces}</td><td className="n">{c.area.toFixed(2)}</td>
             <td><CellSel value={c.conditioning} st={c.condSt} options={condOptions} label={`${c.label} conditioning`} title={(c.mixed ? 'Rooms differ (individual overrides). ' : '') + STATUS_LABEL[c.condSt]} onChange={(v) => edit((a) => { a.categories[c.id] = v; }, `${c.label}: ${CONDITIONING_LABEL[v].toLowerCase()} (rooms with their own value keep it).`)} />{c.mixed && <span className="bm-mixed" title="Some rooms have their own conditioning">mixed</span>}</td>
-            <td className="n">{c.fullHeight && <span className="bm-full" title="No suspended ceiling: clear height = floor-to-floor">full height</span>}<CellNum q={{ v: c.height, st: c.height === null ? 'calculated' : c.heightSt, why: 'category default' }} onCommit={(v) => edit((a) => { a.catHeight = { ...(a.catHeight || {}), [c.id]: v }; }, `${c.label}: default clear height ${v} m (rooms with their own value keep it).`)} /></td>
+            <td className="n">{c.fullHeight && <span className="bm-full" title="No suspended ceiling: clear height = floor-to-floor">full height</span>}{c.varies && <span className="bm-full">{c.varies}</span>}<CellNum q={{ v: c.height, st: c.height === null ? 'calculated' : c.heightSt, why: 'default of the space type' }} onCommit={(v) => edit((a) => { a.catHeight = { ...(a.catHeight || {}), [c.id]: v }; }, `${c.label}: default clear height ${v} m (rooms with their own value keep it).`)} /></td>
             <td className="n">{c.overrides ? <>{c.overrides} <button type="button" className="bm-link" onClick={() => resetOv(c)} title="Remove the rooms' own conditioning and clear height">reset</button></> : ''}</td>
             <td className="n">{c.review || ''}</td>
           </tr>))}</tbody>
-        <tfoot><tr className="tot"><td>All categories</td><td className="n">{rows.reduce((t, c) => t + c.spaces, 0)}</td><td className="n">{rows.reduce((t, c) => t + c.area, 0).toFixed(2)}</td><td colSpan={4} /></tr></tfoot>
+        <tfoot><tr className="tot"><td>All space types</td><td /><td className="n">{rows.reduce((t, c) => t + c.spaces, 0)}</td><td className="n">{rows.reduce((t, c) => t + c.area, 0).toFixed(2)}</td><td colSpan={4} /></tr></tfoot>
       </table>
     </div>
   );
@@ -178,9 +179,9 @@ function RegEditor({ p, r, edit, openSpace, openFloor }) {
   if (k === 'gaps') return sel(GAPS_OPTS, 'gaps', 'Undrawn enclosed areas', 'unconditioned');
   if (k === 'win') return <><NumIn className="bm-cin n" value={p.settings.windowHeight} title="Window height" onCommit={(v) => edit((a) => { a.openings = { ...(a.openings || {}), windowHeight: v }; }, `Window height ${v} m.`)} /><NumIn className="bm-cin n" value={p.settings.windowSill} title="Sill" onCommit={(v) => edit((a) => { a.openings = { ...(a.openings || {}), windowSill: v }; }, `Window sill ${v} m.`)} /></>;
   if (k === 'door') return <NumIn className="bm-cin n" value={p.settings.doorHeight} onCommit={(v) => edit((a) => { a.openings = { ...(a.openings || {}), doorHeight: v }; }, `Door and passage height ${v} m.`)} />;
-  if (k === 'catc') { const l = p.building.spaces.filter((x) => x.category === id); return <CellSel value={l[0]?.conditioning || 'ac'} st="assumed" options={condOptions} label="Conditioning" onChange={(v) => edit((a) => { a.categories[id] = v; }, `${categoryById(id).label}: ${CONDITIONING_LABEL[v].toLowerCase()}.`)} />; }
-  if (k === 'cath') { const c = categoryById(id); return c.clearHeight === 'floor' ? null : <NumIn className="bm-cin n" value={c.clearHeight} onCommit={(v) => edit((a) => { a.catHeight = { ...(a.catHeight || {}), [id]: v }; }, `${c.label}: default clear height ${v} m.`)} />; }
-  if (k === 'rcat' && s) return <CellSel value={s.category} st="assumed" options={catOptions} label="Category" onChange={(v) => edit((a) => { a.spaces[id] = { ...(a.spaces[id] || {}), category: v }; }, `${s.number}: category ${categoryById(v).label.toLowerCase()}.`)} />;
+  if (k === 'catc') { const l = p.building.spaces.filter((x) => x.spaceType === id); return <CellSel value={l[0]?.conditioning || 'ac'} st="assumed" options={condOptions} label="Conditioning" onChange={(v) => edit((a) => { a.categories[id] = v; }, `${typeLabel(id)}: ${CONDITIONING_LABEL[v].toLowerCase()}.`)} />; }
+  if (k === 'cath') { const c = typeDef(id, p.building.spaces.find((x) => x.spaceType === id)?.category); return c.clearHeight === 'floor' ? null : <NumIn className="bm-cin n" value={c.clearHeight} onCommit={(v) => edit((a) => { a.catHeight = { ...(a.catHeight || {}), [id]: v }; }, `${c.label}: default clear height ${v} m.`)} />; }
+  if (k === 'rcat' && s) return <TypePick p={p} value={s.spaceType} name={s.rawName || s.name} label="Space type" onChange={(v) => edit((a) => { a.spaces[id] = { ...(a.spaces[id] || {}), ...typePatch(v) }; }, `${s.number}: ${typeLabel(v)}.`)} />;
   if ((k === 'rch' || k === 'rop') && s) return <button type="button" className="bm-link" onClick={() => openSpace(id)}>Open room</button>;
   if (k === 'ch' && f) return <button type="button" className="bm-link" onClick={() => openFloor(id)}>Open floor</button>;
   return null;
@@ -191,12 +192,13 @@ function BasisPanel({ p, answers, settings, edit }) {
   return (
     <div className="bm-sbody bm-pad">
       <div className="bm-fields">
+        <Field label="Building use" st={p.building.useSt} tip="Read from the room names. It decides which ASHRAE space types apply."><select value={p.building.use} onChange={(e) => edit((a) => { a.buildingUse = e.target.value; }, `Building use: ${USE_LABEL[e.target.value]}.`)}>{Object.entries(USE_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
         <Field label="True north (°)" st={b.north} tip="Clockwise from plan up. Needed for compass orientation and gbXML; areas do not depend on it."><NumIn value={b.north === 'missing' ? undefined : p.north.deg} onCommit={(v) => edit((a) => { a.north = ((v % 360) + 360) % 360; }, `True north ${v}°.`)} /></Field>
         <Field label="Below lowest floor" st={b.below}><select value={answers.below || 'ground'} onChange={(e) => edit((a) => { a.below = e.target.value; }, `Below the lowest floor: ${BELOW_OPTS.find((o) => o[0] === e.target.value)?.[1].toLowerCase()}.`)}>{BELOW_OPTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
         <Field label="Above top floor" st={b.above}><select value={answers.above || 'exterior'} onChange={(e) => edit((a) => { a.above = e.target.value; }, `Above the top floor: ${ABOVE_OPTS.find((o) => o[0] === e.target.value)?.[1].toLowerCase()}.`)}>{ABOVE_OPTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
         {b.gaps && <Field label="Undrawn enclosed areas" st={b.gaps}><select value={answers.gaps || 'unconditioned'} onChange={(e) => edit((a) => { a.gaps = e.target.value; }, `Undrawn enclosed areas: ${e.target.value}.`)}>{GAPS_OPTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>}
         <Field label="Project floor-to-floor (m)" st={D.floorToFloor !== undefined ? 'confirmed' : 'assumed'} tip="Applies to floors without their own or an extracted height. Fallback 3.6 m."><NumIn value={D.floorToFloor ?? 3.6} onCommit={(v) => edit((a) => { a.defaults = { ...(a.defaults || {}), floorToFloor: v }; }, `Project floor-to-floor ${v} m (floors with their own height keep it).`)} /></Field>
-        <Field label="Project clear height (m)" st={D.ceilingHeight !== undefined ? 'confirmed' : 'assumed'} tip="Applies to rooms without a room, category or floor value. Without it, rooms use their category height (fallback 3.0 m)."><NumIn value={D.ceilingHeight ?? 3.0} onCommit={(v) => edit((a) => { a.defaults = { ...(a.defaults || {}), ceilingHeight: v }; }, `Project clear height ${v} m (rooms, categories and floors with their own value keep it).`)} /></Field>
+        <Field label="Project clear height (m)" st={D.ceilingHeight !== undefined ? 'confirmed' : 'assumed'} tip="Applies to rooms without a room, space type or floor value. Without it, rooms use the height of their space type (fallback 3.0 m)."><NumIn value={D.ceilingHeight ?? 3.0} onCommit={(v) => edit((a) => { a.defaults = { ...(a.defaults || {}), ceilingHeight: v }; }, `Project clear height ${v} m (rooms, space types and floors with their own value keep it).`)} /></Field>
         <Field label="Window height (m)" st={b.windowHeight}><NumIn value={answers.openings?.windowHeight ?? settings.windowHeight} onCommit={(v) => edit((a) => { a.openings = { ...(a.openings || {}), windowHeight: v }; }, `Window height ${v} m.`)} /></Field>
         <Field label="Window sill (m)" st={b.windowHeight}><NumIn value={answers.openings?.windowSill ?? settings.windowSill} onCommit={(v) => edit((a) => { a.openings = { ...(a.openings || {}), windowSill: v }; }, `Window sill ${v} m.`)} /></Field>
         <Field label="Door height (m)" st={b.doorHeight}><NumIn value={answers.openings?.doorHeight ?? settings.doorHeight} onCommit={(v) => edit((a) => { a.openings = { ...(a.openings || {}), doorHeight: v }; }, `Door and passage height ${v} m.`)} /></Field>
@@ -219,7 +221,7 @@ function FindingsPanel({ p }) {
 }
 
 // ======================= floor =======================
-const FLOOR_OPT = [['perimeter', 'Perimeter m'], ['shell', 'Analytical volume m³'], ['envNet', 'Envelope net m²'], ['drawn', 'Drawn name'], ['basis', 'Clear height basis'], ['status', 'Category status']];
+const FLOOR_OPT = [['perimeter', 'Perimeter m'], ['shell', 'Analytical volume m³'], ['envNet', 'Envelope net m²'], ['drawn', 'Drawn name'], ['basis', 'Clear height basis'], ['std', 'Standard'], ['status', 'Space type status']];
 export function FloorPanel({ p, answers, floorId, edit, onPick, onOpen, hi, win, setWin }) {
   const f = p.building.floors.find((x) => x.id === floorId);
   const [sort, setSort] = useState({ k: 'number', dir: 1 });
@@ -235,10 +237,10 @@ export function FloorPanel({ p, answers, floorId, edit, onPick, onOpen, hi, win,
   useEffect(() => { if (hi) wrap.current?.querySelector(`tr[data-id="${hi}"]`)?.scrollIntoView({ block: "nearest" }); }, [hi]);
   const rooms = useMemo(() => p.building.spaces.filter((s) => s.floorId === floorId).map((s) => {
     const h = roomHeader(p, s);
-    return { s, h, cat: categoryById(s.category).label, issues: issuesOf(p, [s.id]).length, flagged: [s.st.category, s.st.conditioning, s.st.clearHeight].some((x) => x === 'assumed') };
+    return { s, h, cat: typeLabel(s.spaceType), issues: issuesOf(p, [s.id]).length, flagged: [s.st.category, s.st.conditioning, s.st.clearHeight].some((x) => x === 'assumed') };
   }), [p, floorId]);
 
-  const match = (r) => (!flt.q || (r.s.number + ' ' + r.s.name + ' ' + r.s.rawName).toLowerCase().includes(flt.q.toLowerCase())) && (!flt.cat || r.s.category === flt.cat) && (!flt.cond || r.s.conditioning === flt.cond)
+  const match = (r) => (!flt.q || (r.s.number + ' ' + r.s.name + ' ' + r.s.rawName).toLowerCase().includes(flt.q.toLowerCase())) && (!flt.cat || r.s.spaceType === flt.cat) && (!flt.cond || r.s.conditioning === flt.cond)
     && (!flt.st || (flt.st === 'assumed' ? r.flagged : flt.st === 'review' ? !!r.s.review?.length : flt.st === 'conflict' ? [r.s.st.clearHeight].includes('conflict') || r.s.surfaces.some((x) => x.openings.some((o) => o.conflict)) : flt.st === 'missing' ? r.h.airVolume.v === null || r.h.extWall.v === null : flt.st === 'findings' ? r.issues > 0 : true));
   const key = { number: (r) => r.s.number, name: (r) => r.s.name, cat: (r) => r.cat, cond: (r) => CONDITIONING_LABEL[r.s.conditioning], area: (r) => r.h.area.v, clear: (r) => r.h.clearHeight.v, vol: (r) => r.h.airVolume.v, ext: (r) => r.h.extWall.v, glz: (r) => r.h.windows.v, fnd: (r) => r.issues };
   const cmp = (a, b) => { const x = key[sort.k](a), y = key[sort.k](b); return (typeof x === 'number' || typeof y === 'number' ? (x ?? -1) - (y ?? -1) : String(x).localeCompare(String(y), undefined, { numeric: true })) * sort.dir; };
@@ -275,10 +277,10 @@ export function FloorPanel({ p, answers, floorId, edit, onPick, onOpen, hi, win,
     for(const {s} of selRows){
       const patch={};
       const prior=answers.spaces[s.id]||{};
-      for(const [field,val] of Object.entries({category:bulk.cat,conditioning:bulk.cond,clearHeight:h})){
+      for(const [field,val] of Object.entries({type:bulk.cat,conditioning:bulk.cond,clearHeight:h})){
         if(!val)continue;
-        if(!replace && (prior[field]!=null || ['confirmed','extracted','conflict'].includes(s.st[field])))continue;
-        patch[field]=val;
+        if(!replace && (prior[field]!=null || ['confirmed','extracted','conflict'].includes(s.st[field==='type'?'category':field])))continue;
+        if(field==='type')Object.assign(patch,typePatch(val)); else patch[field]=val;
       }
       if(Object.keys(patch).length) changes.push([s.id,patch]);
     }
@@ -288,9 +290,9 @@ export function FloorPanel({ p, answers, floorId, edit, onPick, onOpen, hi, win,
     setReplace(false);
     setBulk({ cat: '', cond: '', h: '' });
   };
-  const resetSel = () => edit((a) => { for (const r of selRows) { const o = { ...(a.spaces[r.s.id] || {}) }; delete o.category; delete o.conditioning; delete o.clearHeight; a.spaces[r.s.id] = o; } }, `${plural(selRows.length, 'room')}: own values removed; they follow the category and floor defaults.`);
+  const resetSel = () => edit((a) => { for (const r of selRows) { const o = { ...(a.spaces[r.s.id] || {}) }; delete o.category; delete o.type; delete o.conditioning; delete o.clearHeight; a.spaces[r.s.id] = o; } }, `${plural(selRows.length, 'room')}: own values removed; they follow the space type and floor defaults.`);
   const copy = () => {
-    const head = ['Room ID', 'Room name', 'Category', 'Conditioning', 'Area m²', 'Clear height m', 'Volume m³', 'External wall m²', 'Glazing m²', 'Findings'];
+    const head = ['Room ID', 'Room name', 'Space type', 'Conditioning', 'Area m²', 'Clear height m', 'Volume m³', 'External wall m²', 'Glazing m²', 'Findings'];
     const val = (q) => (q.v === null ? 'missing' : q.v.toFixed(2));
     const lines = (selRows.length ? selRows : list).map((r) => [r.s.number, r.s.name, r.cat, CONDITIONING_LABEL[r.s.conditioning], val(r.h.area), val(r.h.clearHeight), val(r.h.airVolume), val(r.h.extWall), val(r.h.windows), r.issues].join('\t'));
     navigator.clipboard?.writeText([head.join('\t'), ...lines].join('\n'));
@@ -316,7 +318,7 @@ export function FloorPanel({ p, answers, floorId, edit, onPick, onOpen, hi, win,
         <td className="ck"><input type="checkbox" aria-label={`Select ${s.number}`} checked={sel.has(s.id)} onClick={(e) => e.stopPropagation()} onChange={(e) => { setSel((s0) => { const x = new Set(s0); e.target.checked ? x.add(s.id) : x.delete(s.id); return x; }); anchor.current = i; }} /></td>
         <td className="id"><button className="bm-link" onClick={e=>{e.stopPropagation();onOpen(s.id);}}>{s.number}</button></td>
         <td><TextIn className={'bm-cin st-' + s.st.name} value={s.name} onCommit={(v) => setRoom(s.id, 'name', v, `${s.number}: name ${v}.`)} onPasteMany={(vals) => pasteDown(s.id, 'name', vals, (x) => x)} /></td>
-        <td><CellSel value={s.category} st={s.st.category} options={catOptions} label={`${s.number} category`} title={(s.review?.length ? 'Review: ' + s.review.join('; ') + '. ' : '') + STATUS_LABEL[s.st.category]} onChange={(v) => setRoom(s.id, 'category', v, `${s.number}: category ${categoryById(v).label.toLowerCase()}.`)} />{s.review?.length ? <span className="bm-rv" title={'Review: ' + s.review.join('; ')}>?</span> : null}</td>
+        <td><TypePick p={p} value={s.spaceType} st={s.st.category} name={s.rawName || s.name} label={`${s.number} space type`} onChange={(v) => edit((a) => { a.spaces[s.id] = { ...(a.spaces[s.id] || {}), ...typePatch(v) }; }, `${s.number}: ${typeLabel(v)}.`)} />{s.review?.length ? <span className="bm-rv" title={'Review: ' + s.review.join('; ')}>?</span> : null}</td>
         <td><CellSel value={s.conditioning} st={s.st.conditioning} options={condOptions} label={`${s.number} conditioning`} onChange={(v) => setRoom(s.id, 'conditioning', v, `${s.number}: ${CONDITIONING_LABEL[v].toLowerCase()}.`)} /></td>
         <td className="n"><V q={h.area} /></td>
         <td className="n"><CellNum q={h.clearHeight} onCommit={(v) => setRoom(s.id, 'clearHeight', v, `${s.number}: clear height ${v} m.`)} onPasteMany={(vals) => pasteDown(s.id, 'clearHeight', vals, (x) => { const v = parseFloat(String(x).replace(',', '.')); return Number.isFinite(v) ? v : undefined; })} /></td>
@@ -327,6 +329,7 @@ export function FloorPanel({ p, answers, floorId, edit, onPick, onOpen, hi, win,
         {show('envNet') && <td className="n"><V q={h.envNet} /></td>}
         {show('drawn') && <td>{s.rawName}</td>}
         {show('basis') && <td>{s.clearBasis}</td>}
+        {show('std') && <td>{h.standard}</td>}
         {show('status') && <td><St st={s.st.category} /></td>}
       </tr>);
     if (group && (i === list.length - 1 || list[i + 1].cat !== r.cat)) { const g = list.filter((x) => x.cat === r.cat); body.push(totRow(g, `${r.cat} subtotal`, 'sub')); }
@@ -337,7 +340,7 @@ export function FloorPanel({ p, answers, floorId, edit, onPick, onOpen, hi, win,
         <Cell label="Floor" w={200} className="name" title={f.name}><b>{f.name}</b></Cell>
         <Cell label="Level m" w={66}><CellNum q={{ v: f.elevation, st: f.st.elevation, why: f.heightSource.elevation }} d={3} onCommit={(v) => edit((a) => { a.floors[f.id] = { ...(a.floors[f.id] || {}), elevation: v }; }, `${f.name}: level ${v} m.`)} /></Cell>
         <Cell label="Floor height m" w={88}><CellNum q={{ v: f.floorToFloor, st: f.st.floorToFloor, why: f.heightSource.floorToFloor }} onCommit={(v) => edit((a) => { a.floors[f.id] = { ...(a.floors[f.id] || {}), floorToFloor: v }; }, `${f.name}: floor-to-floor ${v} m.`)} /></Cell>
-        <Cell label="Clear ceiling m" w={92} title="Floor default for rooms without their own or a category height stated by you. Changing it keeps room overrides."><CellNum q={{ v: f.ceilingHeight, st: f.st.ceilingHeight, why: f.heightSource.ceilingHeight }} onCommit={(v) => edit((a) => { a.floors[f.id] = { ...(a.floors[f.id] || {}), ceilingHeight: v }; }, `${f.name}: clear ceiling ${v} m (rooms with a category or own value keep it).`)} /></Cell>
+        <Cell label="Clear ceiling m" w={92} title="Floor default for rooms without their own or a space type height stated by you. Changing it keeps room overrides."><CellNum q={{ v: f.ceilingHeight, st: f.st.ceilingHeight, why: f.heightSource.ceilingHeight }} onCommit={(v) => edit((a) => { a.floors[f.id] = { ...(a.floors[f.id] || {}), ceilingHeight: v }; }, `${f.name}: clear ceiling ${v} m (rooms with a space type or own value keep it).`)} /></Cell>
         <Cell label="Below grade" w={72}><label className="bm-cell-ck"><input type="checkbox" checked={f.belowGrade} onChange={(e) => edit((a) => { a.floors[f.id] = { ...(a.floors[f.id] || {}), belowGrade: e.target.checked }; }, `${f.name}: ${e.target.checked ? 'below grade' : 'above grade'}.`)} /></label></Cell>
         <Cell label="Rooms" w={52}>{rooms.length}</Cell>
         <Cell label="Area m²" w={76}><V q={sumL(rooms.map((r) => r.h.area))} /></Cell>
@@ -349,11 +352,11 @@ export function FloorPanel({ p, answers, floorId, edit, onPick, onOpen, hi, win,
       <div className="bm-rhead">
         <div className="bm-rrow">
           <label className="bm-rf">Find <input className="bm-filter" type="search" aria-label="Filter rooms by number or name" value={flt.q} onChange={(e) => setFlt({ ...flt, q: e.target.value })} /></label>
-          <select className="bm-fsel" aria-label="Category filter" value={flt.cat} onChange={(e) => setFlt({ ...flt, cat: e.target.value })}><option value="">All categories</option>{ALL_CATEGORIES.filter((c) => rooms.some((r) => r.s.category === c.id)).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
+          <select className="bm-fsel" aria-label="Space type filter" value={flt.cat} onChange={(e) => setFlt({ ...flt, cat: e.target.value })}><option value="">All space types</option>{projectTypes(p).filter((c) => rooms.some((r) => r.s.spaceType === c.id)).concat(rooms.some((r) => r.s.spaceType === 'tbc') ? [{ id: 'tbc', label: 'To confirm' }] : []).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
           <select className="bm-fsel" aria-label="Conditioning filter" value={flt.cond} onChange={(e) => setFlt({ ...flt, cond: e.target.value })}><option value="">All conditioning</option>{condOptions.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
           <select className="bm-fsel" aria-label="Status filter" value={flt.st} onChange={(e) => setFlt({ ...flt, st: e.target.value })}><option value="">All values</option><option value="assumed">With assumed values</option><option value="review">To review</option><option value="conflict">Conflicts</option><option value="missing">Missing quantities</option><option value="findings">With findings</option></select>
           <span className="bm-sp" />
-          <button type="button" className={'bm-tool' + (group ? ' on' : '')} onClick={() => setGroup(!group)} title="Subtotals by category">Group</button>
+          <button type="button" className={'bm-tool' + (group ? ' on' : '')} onClick={() => setGroup(!group)} title="Subtotals by space type">Group</button>
           <button type="button" className="bm-tool" onClick={copy} title="Copy selected rows (or all shown) for Excel. Ctrl+C">Copy</button>
           <ColMenu cols={cols} setCols={setCols} options={FLOOR_OPT} />
         </div>
@@ -362,11 +365,11 @@ export function FloorPanel({ p, answers, floorId, edit, onPick, onOpen, hi, win,
         <div className="bm-bar bulk">
           <b>{selRows.length} selected</b>
           <label><input type="checkbox" checked={replace} onChange={e=>setReplace(e.target.checked)}/> Include overrides</label>
-          <select className="bm-fsel" aria-label="Set category" value={bulk.cat} onChange={(e) => setBulk({ ...bulk, cat: e.target.value })}><option value="">Category…</option>{catOptions.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+          <TypePick p={p} bulk value={bulk.cat} label="Set space type" onChange={(v) => setBulk({ ...bulk, cat: v })} />
           <select className="bm-fsel" aria-label="Set conditioning" value={bulk.cond} onChange={(e) => setBulk({ ...bulk, cond: e.target.value })}><option value="">Conditioning…</option>{condOptions.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
           <label className="bm-rf">Clear h <input className="bm-cin n" inputMode="decimal" aria-label="Set clear height" value={bulk.h} onChange={(e) => setBulk({ ...bulk, h: e.target.value })} /> m</label>
           <button type="button" className="bm-tool on" disabled={!bulk.cat && !bulk.cond && !Number.isFinite(parseFloat(bulk.h))} onClick={applyBulk}>Apply</button>
-          <button type="button" className="bm-tool" onClick={resetSel} title="Remove the rooms' own category, conditioning and clear height">Use defaults</button>
+          <button type="button" className="bm-tool" onClick={resetSel} title="Remove the rooms' own space type, conditioning and clear height">Use defaults</button>
           <button type="button" className="bm-link" onClick={() => setSel(new Set())}>Clear selection</button>
         </div>
       )}
@@ -374,7 +377,7 @@ export function FloorPanel({ p, answers, floorId, edit, onPick, onOpen, hi, win,
         <table className={'bm-sheet'+(virtual?' bm-windowed':'')}>
           <thead><tr>
             <th className="ck"><input type="checkbox" aria-label="Select all shown" checked={list.length > 0 && list.every((r) => sel.has(r.s.id))} onChange={(e) => setSel(e.target.checked ? new Set(list.map((r) => r.s.id)) : new Set())} /></th>
-            <Th k="number" sort={sort} setSort={setSort} className="id">Room ID</Th><Th k="name" sort={sort} setSort={setSort}>Room name</Th><Th k="cat" sort={sort} setSort={setSort}>Category</Th><Th k="cond" sort={sort} setSort={setSort}>Conditioning</Th>
+            <Th k="number" sort={sort} setSort={setSort} className="id">Room ID</Th><Th k="name" sort={sort} setSort={setSort}>Room name</Th><Th k="cat" sort={sort} setSort={setSort}>Space type</Th><Th k="cond" sort={sort} setSort={setSort}>Conditioning</Th>
             <Th k="area" sort={sort} setSort={setSort} className="n">Area m²</Th><Th k="clear" sort={sort} setSort={setSort} className="n">Clear h m</Th><Th k="vol" sort={sort} setSort={setSort} className="n" title="Air volume (clear height)">Volume m³</Th>
             <Th k="ext" sort={sort} setSort={setSort} className="n">Ext. wall m²</Th><Th k="glz" sort={sort} setSort={setSort} className="n">Glazing m²</Th><Th k="fnd" sort={sort} setSort={setSort} className="n">Findings</Th>
             {FLOOR_OPT.filter(([k]) => show(k)).map(([k, l]) => <th key={k} className={['perimeter', 'shell', 'envNet'].includes(k) ? 'n' : ''}>{l}</th>)}
@@ -402,12 +405,12 @@ function Qv({ q, unit, d = 2 }) {
 }
 export function SpacePanel({ p, s, answers, edit, surf, setSurf, win: props, setWin: setProps }) {
   const h = roomHeader(p, s);
-  const setSp = (k, label) => (v) => edit((a) => { a.spaces[s.id] = { ...(a.spaces[s.id] || {}), [k]: v }; }, `${s.number}: ${label} ${k === 'conditioning' ? CONDITIONING_LABEL[v].toLowerCase() : k === 'category' ? categoryById(v).label.toLowerCase() : v}${k === 'clearHeight' ? ' m' : ''}.`);
+  const setSp = (k, label) => (v) => edit((a) => { a.spaces[s.id] = { ...(a.spaces[s.id] || {}), [k]: v }; }, `${s.number}: ${label} ${k === 'conditioning' ? CONDITIONING_LABEL[v].toLowerCase() : v}${k === 'clearHeight' ? ' m' : ''}.`);
   return (
     <div className="bm-room">
       <div className="bm-strip">
         <Cell label="Room" w={200} className="name" title={s.number + ' ' + s.name}><b>{s.number}</b> {s.name}</Cell>
-        <Cell label="Category" w={150}><CellSel value={s.category} st={s.st.category} options={catOptions} label="Category" title={(s.review?.length ? 'Review: ' + s.review.join('; ') + '. ' : '') + STATUS_LABEL[s.st.category]} onChange={setSp('category', 'category')} />{s.review?.length ? <span className="bm-rv" title={'Review: ' + s.review.join('; ')}>?</span> : null}</Cell>
+        <Cell label="Space type" w={210}><TypePick p={p} value={s.spaceType} st={s.st.category} name={s.rawName || s.name} label="Space type" onChange={(v) => edit((a) => { a.spaces[s.id] = { ...(a.spaces[s.id] || {}), ...typePatch(v) }; }, `${s.number}: ${typeLabel(v)}.`)} />{s.review?.length ? <span className="bm-rv" title={'Review: ' + s.review.join('; ')}>?</span> : null}</Cell>
         <Cell label="Conditioning" w={132}><CellSel value={s.conditioning} st={s.st.conditioning} options={condOptions} label="Conditioning" onChange={setSp('conditioning', 'conditioning')} /></Cell>
         <Cell label="Area m²" w={72}><V q={h.area} /></Cell>
         <Cell label="Volume m³" w={80}><V q={h.airVolume} /></Cell>

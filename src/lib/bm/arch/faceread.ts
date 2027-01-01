@@ -273,8 +273,9 @@ export function readFaces(segs: ClassSeg[], names: FaceName[], other: FaceName[]
     const ring = G.cleanRing(rings[0], 2e-3), area = Math.abs(G.signedArea(ring)), inner = rings.slice(1);
     const inRoom = (p: P2) => G.pointInRing(p, ring) && !inner.some((x) => G.pointInRing(p, x));
     const k = names.filter((n) => inRoom(n.at)).length, k2 = k + other.filter((n) => inRoom(n.at)).length;
-    // without a name: the inside of a wall, a column or a casing, unless it is as wide as a room
-    if (!k2 && (area < 2 || (2 * area) / G.perimeter(ring) < 0.7)) continue;
+    // without a name: the inside of a wall, a column or a casing, unless it is as wide as a room or a door opens into it
+    const wd = (2 * area) / G.perimeter(ring), door = () => doors.some((d) => { const m: P2 = [(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2]; return ring.some((v, i) => segDist(m, v, ring[(i + 1) % ring.length]) < 0.08); });
+    if (!k2 && (area < 2 || wd < 0.7) && !(area >= 0.8 && wd >= 0.45 && door())) continue;
     if (area < 0.5) continue;
     rooms.push({ ring, holes: inner.filter((x) => Math.abs(G.signedArea(x)) >= 2).map((x) => G.cleanRing(x, 2e-3, false)), columns: inner.filter((x) => Math.abs(G.signedArea(x)) < 2), names: k });
   }
