@@ -36,6 +36,7 @@ const ld = {"@context":"https://schema.org","@graph":[
 <link rel="stylesheet" href="../../shared/css/theme-eng.css?v=9">
 <meta name="author" content="Mutaz Othman">
 <script is:inline type="application/ld+json" set:html={JSON.stringify(ld)}></script>
+<script is:inline>if(new URLSearchParams(location.search).get('engine')==='v2')document.documentElement.classList.add('bm-v2')</script>
 <style is:inline>body.bm-page{margin:0;background:#f3f5f8}body.bm-page .sitefoot,body.bm-page .oel-foot{display:none}</style>
 </head>
 <body class="wide bm-page">

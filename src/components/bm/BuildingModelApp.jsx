@@ -7,6 +7,8 @@
 // (api/bm-v1/ai) receives room numbers, names, categories, areas, heights, label texts (recognition) and the user's message,
 // after explicit consent, only when the server enables it; AI proposals change nothing until the engineer approves them, except the background check's confident names and categories (one undoable step).
 import { useMemo, useEffect, useRef, useState, lazy, Suspense } from 'react';
+import CoolingWorkflow from './CoolingWorkflow.jsx';
+import ProductHeader, { Icon } from './ProductHeader.jsx';
 import { emptyAnswers } from '../../lib/bm/build';
 import { DEFAULT_SETTINGS } from '../../lib/bm/types';
 import { INV_HEADINGS, mergeInventory } from '../../lib/bm/inventory';
@@ -108,7 +110,15 @@ function useWorker() {
   return call;
 }
 
+// The V2 page is the cooling load calculator: application header and calculation steps above the building model. The engine
+// is chosen in the address, which is known only in the browser, so the frame appears after hydration. V1 is unchanged.
 export default function BuildingModelApp() {
+  const [v2, setV2] = useState(false);
+  useEffect(() => { setV2(ENGINE === 'v2'); }, []);
+  return <>{v2 && <CoolingWorkflow />}<BuildingModelContent v2={v2} /></>;
+}
+
+function BuildingModelContent({ v2 }) {
   const call = useWorker();
   const [phase, setPhase] = useState('upload');      // upload | reading | workspace
   const [files, setFiles] = useState([]);
@@ -128,6 +138,8 @@ export default function BuildingModelApp() {
   const [scales, setScales] = useState({});
   const [mode, setMode] = useState('advanced');          // upload page choice: 'advanced' (AI) or 'standard' (no AI)
   const setConsent = (v) => setAi((a) => ({ ...a, consent: v }));
+  // the state last confirmed in the cloud; "Saved" is shown only while the open project is exactly that state
+  const [savedAs, setSavedAs] = useState(null); const snap = useRef(null);
   const wf = useRef(null);   // the trace of the current generation's automatic AI workflow
   const [analysing, setAnalysing] = useState(false);
   const [nav, setNav] = useState(null);              // navigation request from the assistant panel (e.g. open the register)
@@ -436,7 +448,7 @@ export default function BuildingModelApp() {
       wf.current = null; setAi((x) => ({ ...x, consent: typeof f.answers?.aiConsent?.granted === 'boolean' ? f.answers.aiConsent.granted : null, down: false, out: false }));
       const r = await rebuild(f.coordinated, f.answers, f.settings);
       say({ role: 'checker', text: `Project opened (saved ${new Date(f.savedAt).toLocaleString()}): ${plural(r.project.building.spaces.length, 'room')} from ${f.sources.map((x) => x.file).join(', ') || 'no source list'}. The original drawings are not part of the project file; schedules, edits and exports work without them.${reconcileNote(f.coordinated.reconciliation)}${extra ? ' Only the project file was opened; to add drawings, start a new import.' : ''}` });
-      setPhase('workspace'); setCloudRow(row); history.current = { past: [], future: [] };
+      setPhase('workspace'); setCloudRow(row); setSavedAs(row ? { raw: f.coordinated, answers: f.answers, settings: f.settings, consent: typeof f.answers?.aiConsent?.granted === 'boolean' ? f.answers.aiConsent.granted : null } : null); history.current = { past: [], future: [] };
       remember(row ? { id: row.id, name: row.name, kind: 'Cloud project' } : { name, kind: 'Project file' });
     } catch (err) { say({ role: 'checker', text: err.message, error: true }); if (!raw) setPhase('upload'); }
     setBusy('');
@@ -780,7 +792,7 @@ export default function BuildingModelApp() {
     const id = new URLSearchParams(location.search).get('project');
     if (!id || !user || linked.current || phase !== 'upload') return;
     linked.current = true;
-    history.replaceState(null, '', location.pathname);
+    { const u = new URL(location.href); u.searchParams.delete('project'); window.history.replaceState(null, '', u.pathname + u.search); }   // the engine choice stays in the address
     cloudApi.openProject(id).then((o) => openProjectText(o.text, o.row.name + PROJECT_EXT, false, o.row)).catch((e) => say({ role: 'checker', text: e.message, error: true }));
   }, [user?.id]);
   // personal sidebar: projects, recent work, usage and account; overlays the page so the workspace keeps its space
@@ -798,18 +810,23 @@ export default function BuildingModelApp() {
   const indicator = aiIndicator({ enabled: ai.enabled, allow: ai.allow, consent: phase === 'upload' ? true : ai.consent ?? false, analysing: analysing || /^AI /.test(busy), unavailable: ai.down, exhausted: ai.out, signedIn: !!user?.token });
   // withdrawing stops what is pending (the next AI call is not made) and nothing further is sent for the project
   const toggleConsent = () => { const v = ai.consent !== true; setConsent(v); if (!v) { wf.current?.halt('declined'); runSeq.current++; setAnalysing(false); say({ role: 'checker', text: 'AI turned off for this project. Nothing more is sent; results already applied stay (Undo reverses them). Standard modelling continues.' }); } else { if (wf.current?.stop === 'declined') wf.current.stop = null; say({ role: 'checker', text: 'AI allowed for this project. It is used for your questions and the next Generate model or check.' }); } };
-  if(sheet) return <Calibration sheet={sheet} finish={v=>{call.signal('scale',v);setSheet(null);}}/>;
+  const open = phase === 'workspace' && project;
+  const isSaved = open && cloudRow && savedAs && savedAs.raw === raw && savedAs.answers === answers && savedAs.settings === settings && savedAs.consent === ai.consent;
+  const head = { project: open ? cloudRow?.name || project.building.name : '', saved: isSaved ? 'Saved' : open && cloudRow ? 'Unsaved changes' : '', onProjects: cloudApi.cloudConfigured() ? () => setMe(true) : null, user, signIn: cloudApi.cloudConfigured() ? <SignIn /> : null };
+  const header = v2 && <ProductHeader {...head} />;
+  if(sheet) return <>{header}{meDrawer}<Calibration sheet={sheet} finish={v=>{call.signal('scale',v);setSheet(null);}}/></>;
   const chat = (
     <Chat onCta={phase !== 'workspace' ? () => generate('', []) : null} msgs={msgs} busy={busy} rooms={project ? new Map(project.building.spaces.map((x) => [x.id, x])) : new Map()} onApply={applyAi} onUndo={undoAi} onResume={resumeAi} onGeometry={applyGeometry} onReconcile={decideRegion} onGeometryAgain={() => { if (project && raw) void checkGeometry(project, answers, raw, projectIdOf(raw, cloudRow)).catch(() => say({ role: 'checker', text: 'The geometry check could not run. The model is unchanged.' })); }} stopping={stopping} onStop={busy.startsWith('Reading drawing') ? () => { if (stopping) call.stopNow(); else { setStopping(true); call.cancel(); } } : null}>
       {phase === 'workspace' && project && <OpenItems questions={questions} edit={edit} setUnits={setUnits} disabled={!!busy} onReview={() => setNav({ t: Date.now(), tab: 'assumptions' })} />}
     </Chat>
   );
   // before the model exists: the chat (upload page); sending answers with what the drawings provide, Generate builds
-  if (phase !== 'workspace' || !project) return <>{meDrawer}{shell(<Home started={msgs.length > 0} chat={chat} busy={busy} onSend={sendChat} onGenerate={generate} hasFiles={files.length > 0}
-    indicator={indicator} mode={mode} setMode={setMode} user={user} account={user ? null : <SignIn />}
-    sample={async (name) => { try { const r = await fetch('/hvac/building-model/samples/' + name); if (!r.ok) throw Error('Sample unavailable'); await sendChat('', [new File([await r.blob()], name)]); } catch (e) { window.alert(e.message); } }} />)}</>;
-  if(proposal)return <Revision proposal={proposal} finish={finishRevision}/>;
-  return <>{meDrawer}{shell(<Workspace revise={revise} sources={bufs.current.filter(f=>/\.(dxf|dwg|ifc|gbxml|xml)$/i.test(f.name)&&!bufs.current.some(g=>/\.pdf$/i.test(g.name)))} canUndo={!!history.current.past.length} canRedo={!!history.current.future.length} partial={raw.errors||[]} onSave={saveProject} user={user} account={user ? <CloudProjects user={user} current={cloudRow} getText={projectText} originals={bufs.current} onSaved={(row) => { setCloudRow(row); remember({ id: row.id, name: row.name, kind: 'Cloud project' }); }} onOpen={(t, row) => openProjectText(t, row.name + PROJECT_EXT, false, row)} busy={busy} say={say} /> : <SignIn compact />} project={project} chat={chat} msgCount={msgs.length} ai={ai} indicator={indicator} toggleConsent={toggleConsent} onSend={workspaceMessage} edit={edit} answers={answers} settings={settings} say={say} busy={busy} nav={nav} excelInWorker={() => call({ type: 'excel', coordinated: raw, answers, settings, name: project.building.name })} menu={rail} />, false)}</>;
+  if (phase !== 'workspace' || !project) return <>{header}{meDrawer}{shell(<Home started={msgs.length > 0} chat={chat} busy={busy} onSend={sendChat} onGenerate={generate} hasFiles={files.length > 0}
+    indicator={indicator} mode={mode} setMode={setMode} user={user} account={user || v2 ? null : <SignIn />}
+    sample={async (name) => { try { const r = await fetch('/hvac/building-model/samples/' + name); if (!r.ok) throw Error('Sample unavailable'); await sendChat('', [new File([await r.blob()], name)]); } catch (e) { window.alert(e.message); } }} />, !v2)}</>;
+  if(proposal)return <>{header}{meDrawer}<Revision proposal={proposal} finish={finishRevision}/></>;
+  const cloudProjects = (more) => <CloudProjects user={user} current={cloudRow} getText={() => { snap.current = { raw, answers, settings, consent: ai.consent }; return projectText(); }} originals={bufs.current} onSaved={(row) => { setCloudRow(row); setSavedAs(row ? snap.current : null); if (row) remember({ id: row.id, name: row.name, kind: 'Cloud project' }); }} onOpen={(t, row) => openProjectText(t, row.name + PROJECT_EXT, false, row)} busy={busy} say={say} {...more} />;
+  return <>{meDrawer}{shell(<Workspace revise={revise} sources={bufs.current.filter(f=>/\.(dxf|dwg|ifc|gbxml|xml)$/i.test(f.name)&&!bufs.current.some(g=>/\.pdf$/i.test(g.name)))} canUndo={!!history.current.past.length} canRedo={!!history.current.future.length} partial={raw.errors||[]} onSave={saveProject} user={user} head={v2 ? head : null} account={v2 ? (user ? cloudProjects({ trigger: <><Icon n="save" /><span>Save</span></>, toDevice: saveProject }) : null) : user ? cloudProjects() : <SignIn compact />} project={project} chat={chat} msgCount={msgs.length} ai={ai} indicator={indicator} toggleConsent={toggleConsent} onSend={workspaceMessage} edit={edit} answers={answers} settings={settings} say={say} busy={busy} nav={nav} excelInWorker={() => call({ type: 'excel', coordinated: raw, answers, settings, name: project.building.name })} menu={v2 ? null : rail} />, false)}</>;
 }
 
 function interpretation(c, p) {
@@ -993,7 +1010,7 @@ export function Allowance({ a, signedIn }) {
 }
 
 // ---------------- workspace ----------------
-function Workspace({ menu, revise,sources,canUndo,canRedo,partial,onSave,user,account, project, chat, msgCount = 0, ai, indicator, toggleConsent, onSend, edit, answers, settings, say, busy, nav, excelInWorker }) {
+function Workspace({ menu, head, revise,sources,canUndo,canRedo,partial,onSave,user,account, project, chat, msgCount = 0, ai, indicator, toggleConsent, onSend, edit, answers, settings, say, busy, nav, excelInWorker }) {
   const p = project;
   const [sel, setSel] = useState({ type: 'building' });
   const [visited,setVisited]=useState(null);
@@ -1101,31 +1118,41 @@ function Workspace({ menu, revise,sources,canUndo,canRedo,partial,onSave,user,ac
     say({ role: 'checker', text: `gbXML 0.37 exported: ${plural(g.surfaces, 'surface')}, ${plural(g.openings, 'opening')}. Read-back check passed (rooms, areas, volumes, envelope, openings).${schemaNote}${nA ? ` Includes ${plural(nA, 'unconfirmed assumption')} (Building › Assumptions).` : ''} Import into HAP, IES VE or TRACE 3D Plus and confirm there; not transferred or interpreted differently:`, table: g.notes.map((n) => [n.item, n.detail]) });
   }
   const toggle = (k) => setOpen((s) => { const n = new Set(s); n.has(k) ? n.delete(k) : n.add(k); return n; });
+  const pickReplacement = (name) => { replaceName.current = name; replaceInput.current.click(); };
+  // what needs the engineer's attention: in the toolbar (V1) or at the end of the selection strip (V2)
+  const review = <>
+    <button aria-expanded={checks} onClick={()=>setChecks(!checks)}>Model Check ({issues.size+geoGroups.size})</button>
+    {partial.length>0&&<button className="bm-issues" onClick={()=>setAssistant(true)}>Partial import</button>}</>;
+  const openItems = out.length > 0 && <button type="button" className={'bm-outst' + (cnt('missing') || cnt('conflict') ? ' warn' : '')} onClick={() => { setSel({ type: 'building' }); setBTab('assumptions'); setWin('building')(true); }} title="Open the assumptions register">
+            {[cnt('missing') && `${cnt('missing')} missing`, cnt('conflict') && `${cnt('conflict')} conflict${cnt('conflict') > 1 ? 's' : ''}`, cnt('assumed') && `${cnt('assumed')} assumed`].filter(Boolean).join(' · ')}</button>;
+  const replaceFile = <input hidden ref={replaceInput} type="file" onChange={e=>{const file=e.target.files[0];e.target.value='';revise(replaceName.current,file);}}/>;
+  const gbTitle = gb.ready ? '' : 'Needs: ' + gb.blockers.join(' ');
   return (
     <div className={'bm-ws'+(assistant?' bm-assist-on':' bm-wide')} style={{'--tree':treeWidth+'%','--assist':assistW+'px'}}>
       {menu}
+      {head && <ProductHeader {...head} save={account || <button type="button" className="bm-ph-btn" aria-label="Save" disabled={!!busy} onClick={onSave} title="Save the project to your device"><Icon n="save" /><span>Save</span></button>}
+        actions={{ undo: () => edit(null,'Undo','undo'), redo: () => edit(null,'Redo','redo'), canUndo, canRedo, busy: !!busy, excel: exportExcel, xml: exportXml, xmlTitle: gbTitle, replace: sources.map((f) => [f.name, () => pickReplacement(f.name)]) }} />}
+      {head && replaceFile}
       <section className="bm-right">
-        <div className="bm-top">
-          <button aria-expanded={checks} onClick={()=>setChecks(!checks)}>Model Check ({issues.size+geoGroups.size})</button>
+        {!head && <div className="bm-top">
+          {review}
           {space && <button onClick={()=>openFloor(space.floorId)}>← Floor</button>}
           <button disabled={!canUndo||!!busy} onClick={()=>edit(null,'Undo','undo')}>Undo</button>
           <button disabled={!canRedo||!!busy} onClick={()=>edit(null,'Redo','redo')}>Redo</button>
-          {partial.length>0&&<button className="bm-issues" onClick={()=>setAssistant(true)}>Partial import</button>}
           <span className="bm-sp" />
           {account}
-          {out.length > 0 && <button type="button" className={'bm-outst' + (cnt('missing') || cnt('conflict') ? ' warn' : '')} onClick={() => { setSel({ type: 'building' }); setBTab('assumptions'); setWin('building')(true); }} title="Open the assumptions register">
-            {[cnt('missing') && `${cnt('missing')} missing`, cnt('conflict') && `${cnt('conflict')} conflict${cnt('conflict') > 1 ? 's' : ''}`, cnt('assumed') && `${cnt('assumed')} assumed`].filter(Boolean).join(' · ')}</button>}
+          {openItems}
           {!!sources.length&&<>
-            <select aria-label="Replace drawing" disabled={!!busy} value="" onChange={e=>{replaceName.current=e.target.value;replaceInput.current.click();}}>
+            <select aria-label="Replace drawing" disabled={!!busy} value="" onChange={e=>pickReplacement(e.target.value)}>
               <option value="" disabled>Replace drawing…</option>
               {sources.map(f=><option key={f.name} value={f.name}>{f.name}</option>)}
             </select>
-            <input hidden ref={replaceInput} type="file" onChange={e=>{const file=e.target.files[0];e.target.value='';revise(replaceName.current,file);}}/>
+            {replaceFile}
           </>}
           <button type="button" disabled={!!busy} onClick={onSave} title="Save the project to your device (extracted geometry, edits, settings; not the drawings). Open it later with ＋ Attach.">Save project</button>
           <button type="button" className="bm-primary" disabled={!!busy} onClick={exportExcel}>Export Building Excel</button>
-          <button type="button" className={'bm-primary' + (gb.ready ? '' : ' wait')} disabled={!!busy} onClick={exportXml} title={gb.ready ? '' : 'Needs: ' + gb.blockers.join(' ')}>Export gbXML</button>
-        </div>
+          <button type="button" className={'bm-primary' + (gb.ready ? '' : ' wait')} disabled={!!busy} onClick={exportXml} title={gbTitle}>Export gbXML</button>
+        </div>}
         {checks&&<div className="bm-findings">
           {issues.size===0 && geoGroups.size===0 && <span>No open findings</span>}
           {[...issues].map(([code,list])=><details key={code} open={code==='plans-aligned-by-cores'}><summary>{code==='plans-aligned-by-cores'?'Storeys moved onto a shared origin':code.replaceAll('-',' ')} ({list.length})</summary>
@@ -1137,10 +1164,14 @@ function Workspace({ menu, revise,sources,canUndo,canRedo,partial,onSave,user,ac
           {!assistant&&<ModelNavigation {...{p,space,open,toggle,pickSpace,openFloor,sel}} home={()=>setSel({type:'building'})}/>}
           {!assistant&&<input className="bm-tree-size" title="Navigation width" aria-label="Navigation width" type="range" min="14" max="35" value={treeWidth} onChange={e=>setTreeWidth(+e.target.value)}/>}
           <div className="bm-main" ref={main}>
+            <div className={head?'bm-headrow':'bm-headrow plain'}>
+            {head && space && <button type="button" className="bm-back" aria-label="Back to the floor" title="Back to the floor" onClick={()=>openFloor(space.floorId)}>←</button>}
             <div className="bm-sched room head">
               {sel.type === 'building' && <BuildingPanel p={p} answers={answers} settings={settings} edit={edit} tab={bTab} setTab={setBTab} openFloor={openFloor} pickFloor={setPlanFloor} openSpace={pickSpace} win={!!wins.building} setWin={setWin('building')} />}
               {(sel.type === 'floor'||(space&&visited===floorId)) && <div style={{display:space?'none':'contents'}}><FloorPanel p={p} answers={answers} floorId={floorId} edit={edit} onPick={setHi} onOpen={pickSpace} hi={hi} win={!!wins.floor} setWin={setWin('floor')} /></div>}
               {space && <SpacePanel key={space.id} p={p} answers={answers} s={space} edit={edit} surf={surf} setSurf={setSurf} win={!!wins.room} setWin={setWin('room')} />}
+            </div>
+            {head && <div className="bm-review">{review}{openItems}</div>}
             </div>
                         <Viewer>{(controls) => <>
               <div className="bm-tabs" role="tablist">

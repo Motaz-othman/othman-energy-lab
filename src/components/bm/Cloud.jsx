@@ -1,10 +1,23 @@
 // Account and cloud projects (OEnergy Studio sign-in), and the review card for AI proposals. Shown only when the site is
 // configured for it: no sign-in button appears on a deployment without the Supabase settings.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Tip } from './bm-ui.jsx';
 import * as cloud from '../../lib/bm/cloud';
 
 const mb = (b) => (b / 1e6).toFixed(b < 1e7 ? 1 : 0) + ' MB';
+
+// in the application header these panels close like the menus beside them: an outside press, or Escape with the focus returned
+function useDismiss(open, setOpen) {
+  const root = useRef(null);
+  useEffect(() => {
+    if (!open || !root.current?.closest('.bm-ph')) return;
+    const press = (e) => { if (!root.current?.contains(e.target)) setOpen(false); };
+    const key = (e) => { if (e.key === 'Escape') { setOpen(false); root.current?.querySelector('button')?.focus(); } };
+    document.addEventListener('pointerdown', press); document.addEventListener('keydown', key);
+    return () => { document.removeEventListener('pointerdown', press); document.removeEventListener('keydown', key); };
+  }, [open]);
+  return root;
+}
 
 export function useAccount() {
   const [user, setUser] = useState(null);
@@ -20,9 +33,10 @@ export function useAccount() {
 
 export function SignIn({ compact }) {
   const [open, setOpen] = useState(false), [email, setEmail] = useState(''), [sent, setSent] = useState(''), [err, setErr] = useState('');
+  const root = useDismiss(open, setOpen);
   if (!cloud.cloudConfigured()) return null;
   return (
-    <span className="bm-acct">
+    <span className="bm-acct" ref={root}>
       <button type="button" className={compact ? 'bm-tool' : ''} aria-expanded={open} onClick={() => setOpen(!open)}>Sign in</button>
       {open && <div className="bm-pop" role="dialog" aria-label="Sign in">
         <p>Sign in with your OEnergy Studio account to save up to {cloud.LIMITS.projects} projects (250 MB) in the cloud and use AI recognition. <Tip text="Same account as OEnergy Studio. Projects are private to your account. Drawings stay in your browser unless you choose to include them when saving." /></p>
@@ -39,10 +53,11 @@ export function SignIn({ compact }) {
 }
 
 // signed in: the project list (open / delete) and, in the workspace, save with the originals option (unticked)
-export function CloudProjects({ user, current, onOpen, getText, originals, onSaved, busy, say }) {
+export function CloudProjects({ user, current, onOpen, getText, originals, onSaved, busy, say, trigger, toDevice }) {
   const [open, setOpen] = useState(false), [rows, setRows] = useState(null), [inc, setInc] = useState(false), [working, setWorking] = useState('');
   const refresh = () => cloud.listProjects().then(setRows).catch((e) => say?.({ role: 'checker', text: e.message, error: true }));
   useEffect(() => { if (open) refresh(); }, [open, user?.id]);
+  const root = useDismiss(open, setOpen);
   if (!user) return null;
   const used = (rows || []).reduce((s, r) => s + r.model_bytes + r.originals_bytes, 0);
   async function save(asNew) {
@@ -56,15 +71,17 @@ export function CloudProjects({ user, current, onOpen, getText, originals, onSav
     setWorking('');
   }
   return (
-    <span className="bm-acct">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} title={user.email}>Cloud{current ? ' · ' + current.name : ''}</button>
+    <span className="bm-acct" ref={root}>
+      {trigger ? <button type="button" className="bm-ph-btn" aria-label="Save" aria-expanded={open} onClick={() => setOpen(!open)}>{trigger}</button>
+        : <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} title={user.email}>Cloud{current ? ' · ' + current.name : ''}</button>}
       {open && <div className="bm-pop" role="dialog" aria-label="Cloud projects">
-        <p className="bm-acct-who">{user.email} <button type="button" className="bm-link" onClick={() => cloud.signOut()}>Sign out</button></p>
+        {!trigger && <p className="bm-acct-who">{user.email} <button type="button" className="bm-link" onClick={() => cloud.signOut()}>Sign out</button></p>}
         {getText && <div className="bm-acct-save">
           <label className="bm-consent"><input type="checkbox" checked={inc} onChange={(e) => setInc(e.target.checked)} disabled={!originals?.length} /> Include original drawings in cloud storage <Tip text={originals?.length ? `Uploads ${originals.length} drawing file(s), ${mb(originals.reduce((s, f) => s + f.size, 0))}, to your private storage. Unchecked saves only model changes and keeps previously stored drawings.` : 'No local drawings. Saving preserves any originals already stored in this project.'} /></label>
           {current?.include_originals && !inc && <small>Save keeps stored drawings. Save as new copies only the model.</small>}
           <button type="button" className="bm-primary" disabled={!!busy || !!working} onClick={() => save(false)}>{current ? 'Save' : 'Save to cloud'}</button>
           {current && <button type="button" className="bm-tool" disabled={!!busy || !!working} onClick={() => save(true)}>Save as new</button>}
+          {toDevice && <button type="button" className="bm-tool" disabled={!!busy} onClick={() => { setOpen(false); toDevice(); }}>Save to this device</button>}
         </div>}
         {working && <p>{working}</p>}
         {rows === null ? <p>Loading…</p> : <>

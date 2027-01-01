@@ -52,7 +52,7 @@ export default function AccountPanel({ compact = false, onOpen, current }) {
   const tabs = [['projects', 'My projects'], ['recent', 'Recent'], ['usage', 'Usage'], ['settings', 'Account']];
   const panels = {
     projects: <div role="tabpanel">
-      {rows === null ? <p className="acc-note">Loading…</p> : !rows.length ? <p className="acc-note">No cloud projects yet. Open a drawing in the <a href={BM}>Building Model</a> and choose Cloud › Save.</p> :
+      {rows === null ? <p className="acc-note">Loading…</p> : !rows.length ? <p className="acc-note">No cloud projects yet. Open a drawing in the <a href={BM}>Building Model</a> and save it to the cloud.</p> :
         <ul className="acc-list">{list.map((r) => <li key={r.id} className={current?.id === r.id ? 'on' : ''}>
           <button type="button" className={'acc-star' + (favs.includes(r.id) ? ' on' : '')} aria-pressed={favs.includes(r.id)} aria-label={(favs.includes(r.id) ? 'Remove ' : 'Add ') + r.name + (favs.includes(r.id) ? ' from' : ' to') + ' favourites'} onClick={() => fav(r.id)}>★</button>
           <button type="button" className="acc-open" onClick={() => open(r)} title={'Open ' + r.name}><b>{r.name}</b><small>v{r.version} · {when(r.updated_at)} · {mb(r.model_bytes + r.originals_bytes)}{r.include_originals ? ' · with drawings' : ''}</small></button>

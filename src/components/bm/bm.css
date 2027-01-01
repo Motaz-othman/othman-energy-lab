@@ -618,3 +618,96 @@ html.eng .bm-app .bm-mode-menu{border-radius:12px!important}
 .bm-tp-none{display:block;padding:8px 6px;color:var(--mut)}
 .bm-app .bm-sheet td .bm-tp{display:inline-block;vertical-align:middle;width:calc(100% - 24px)}
 .bm-sheet td .bm-tp+.bm-rv{vertical-align:middle;margin-left:4px}
+
+/* ---- application header of the V2 page (ProductHeader), inside the site header ---- */
+html.bm-v2{--bm-bar:56px;--bm-head:57px}
+html.bm-v2 .oel-tool .oel-row{height:var(--bm-bar);padding:0 20px;gap:0}
+html.bm-v2 .oel-head .oel-crumbs,html.bm-v2 .oel-head .oel-nav,html.bm-v2 .oel-head .oel-row>.oel-search,html.bm-v2 .oel-head .oel-row>.oel-acct,html.bm-v2 .oel-head .oel-row>.oel-menu{display:none}
+html.bm-v2 .oel-tool .oel-brand{font-size:18px}
+html.bm-v2 .oel-tool .oel-brand img{width:30px;height:30px}
+.bm-ph{flex:1;min-width:0;display:flex;align-items:center;gap:16px;margin-left:18px;padding-left:18px;border-left:1px solid #ffffff33;font-size:14.5px;height:28px}
+.bm-ph-id{flex:1;min-width:0;display:flex;align-items:center;gap:10px;white-space:nowrap}
+.bm-ph-prod{color:#c5d4df}
+.bm-ph-sep{color:#ffffff73;font-size:18px;line-height:1}
+.bm-ph button,.bm-ph a{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;min-height:0}
+.bm-ph svg{flex:none;display:block}
+.bm-ph .bm-ph-name{display:inline-flex;align-items:center;gap:7px;min-width:0;height:34px}
+.bm-ph-name b{font-weight:700;font-size:15.5px;overflow:hidden;text-overflow:ellipsis;max-width:280px}
+.bm-ph-saved{display:inline-flex;align-items:center;gap:6px;color:#b5c9d6;font-size:13.5px;margin-left:8px}
+.bm-ph-acts{display:flex;align-items:center;gap:8px;flex:none}
+.bm-ph .bm-ph-ic{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px}
+.bm-ph .bm-ph-btn{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 12px;border:1px solid #ffffff47;white-space:nowrap;text-decoration:none}
+.bm-ph .bm-ph-ic:hover:not(:disabled),.bm-ph .bm-ph-btn:hover:not(:disabled),.bm-ph .bm-ph-name:is(button):hover{background:#ffffff14;text-decoration:none}
+.bm-ph button:disabled{opacity:.42;cursor:default}
+.bm-ph-rule{width:1px;height:22px;background:#ffffff2e;margin:0 6px}
+.bm-ph .bm-ph-av{width:32px;height:32px;display:inline-grid;place-items:center;background:#dbe8fb;color:#1947b4;font-weight:700;font-size:12.5px;margin-left:4px}
+html.eng .bm-ph .bm-ph-av{border-radius:50%!important}
+html.eng .bm-ph .bm-acct>button,html.eng .bm-ph .bm-ph-btn,html.eng .bm-ph .bm-ph-ic,html.eng .bm-ph .bm-ph-name,html.eng .bm-ph .bm-ph-pop,html.eng .bm-ph .bm-pop{border-radius:6px!important}
+.bm-ph-menu{position:relative;display:inline-flex}
+.bm-ph-pop{position:absolute;right:0;top:calc(100% + 7px);z-index:90;min-width:200px;max-width:min(320px,calc(100vw - 24px));max-height:calc(100dvh - 80px);overflow:auto;padding:6px;background:#fff;color:#0f1b2d;border:1px solid #d5ddea;font-size:13.5px}
+html.eng .bm-ph .bm-ph-pop,html.eng .bm-ph .bm-pop{box-shadow:0 8px 24px rgba(15,27,45,.18)!important}
+.bm-ph .bm-ph-pop button,.bm-ph .bm-ph-pop a{display:block;width:100%;text-align:left;padding:8px 10px;color:#0f1b2d;overflow-wrap:anywhere;text-decoration:none}
+.bm-ph .bm-ph-pop button:hover:not(:disabled),.bm-ph .bm-ph-pop a:hover{background:#eef3fa;text-decoration:none}
+.bm-ph-pop small{display:block;padding:6px 10px 2px;color:#56667d;font-size:12px;overflow-wrap:anywhere}
+.bm-ph-pop hr{border:0;border-top:1px solid #e1e7ef;margin:5px 0}
+/* save and sign-in panels keep the look they have in the workspace */
+.bm-ph .bm-acct{--ink:#0f1b2d;--ink2:#3b4a5e;--mut:#687588;--rule:#d6dce4;--rule2:#e7ebf0;--acc:#0b5cad;--bad:#b42318;font-family:"Barlow",system-ui,sans-serif}
+.bm-ph .bm-acct>button{font-family:Manrope,"Segoe UI",Arial,sans-serif;font-size:14.5px;display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 12px;border:1px solid #ffffff47}
+.bm-ph .bm-pop{top:calc(100% + 7px);color:var(--ink);z-index:90;max-height:calc(100dvh - 80px);overflow:auto;white-space:normal}
+.bm-ph .bm-pop button{min-height:30px;padding:3px 10px;border:1px solid var(--rule);font-size:13px}
+.bm-ph .bm-pop .bm-primary{background:var(--acc);border-color:var(--acc);color:#fff}
+.bm-ph .bm-pop .bm-link{border:0;padding:0 4px;color:var(--acc);min-height:0}
+.bm-ph .bm-pop input[type=email]{height:30px;border:1px solid #c3ccd8;padding:0 8px;font:inherit;background:#fff;color:inherit}
+.bm-ph .bm-tip{color:var(--acc)}
+/* selection strip and review buttons share one row: no toolbar above the drawing */
+.bm-headrow.plain{display:contents}
+.bm-headrow:not(.plain){display:flex;align-items:stretch;flex:0 0 auto;background:#e4edf6;border-bottom:2px solid #2f6db5;box-shadow:inset 4px 0 0 #2f6db5}
+.bm-headrow:not(.plain)>.bm-sched.room.head{flex:1 1 0;min-width:0}
+.bm-headrow:not(.plain) .bm-strip{border-bottom:0;border-top:0}
+.bm-review{display:flex;align-items:center;gap:6px;padding:0 10px 0 6px;flex:none}
+.bm-app .bm-review button{min-height:26px;height:26px;padding:0 8px;font-size:12px;white-space:nowrap;background:#fff;border:1px solid #b9c8d8;color:var(--ink);cursor:pointer}
+.bm-app .bm-review .bm-issues{color:var(--bad);border-color:#e7b4ae}
+.bm-app .bm-review .bm-outst{color:#7a4300;border-color:#f0b35c}.bm-app .bm-review .bm-outst.warn{color:var(--bad);border-color:#e7a29b}
+.bm-app .bm-back{width:32px;min-height:0;border:0;border-right:1px solid #c8d6e4;background:none;font-size:16px;color:var(--acc);cursor:pointer;margin-left:4px}
+html.bm-v2 .bm-ws.bm-wide{padding-left:0;background:none}
+html.bm-v2 .bm-ws.bm-assist-on .bm-assist-head{padding-left:12px}
+@media(max-width:1439px),(max-height:820px){html.bm-v2{--bm-bar:48px;--bm-head:49px}}
+@media(max-width:1250px){.bm-ph{margin-left:12px;padding-left:12px}}
+/* small laptops and tablets on their side: the review buttons use the free end of the tab row, so the room strip keeps its width */
+@media(min-width:851px) and (max-width:1199px){
+  .bm-headrow:not(.plain){position:relative}
+  .bm-headrow:not(.plain) .bm-review{position:absolute;top:calc(100% + 2px);right:0;height:31px;z-index:3;padding:0 8px 0 0}
+  html.bm-v2 .bm-view:not(.bm-view-max) .bm-tabs{padding-right:214px}
+  html.bm-v2 .bm-floorname{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  html.bm-v2 .bm-tabs>button,html.bm-v2 .bm-tabs .bm-viewctl{white-space:nowrap;flex:none}
+}
+@media(max-width:850px){html.bm-v2 .bm-ws.bm-assist-on,html.bm-v2 .bm-ws.bm-wide{padding:0}}
+@media(max-width:900px){html.bm-v2 .bm-app{min-height:calc(100dvh - var(--bm-head))}}
+@media(max-width:860px){
+  html.bm-v2 .oel-tool .oel-row{padding:0 12px}
+  .bm-ph{gap:8px;margin-left:10px;padding-left:0;border-left:0;height:auto}
+  .bm-ph-id{flex-direction:column;align-items:flex-start;gap:0;line-height:1.25}
+  .bm-ph-prod{font-size:12px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+  .bm-ph-sep,.bm-ph .bm-ph-saved{display:none}
+  .bm-ph .bm-ph-name{height:22px;max-width:100%}.bm-ph-name b{font-size:14px}
+  .bm-ph-acts{gap:2px}.bm-ph .bm-ph-ic{width:40px;height:40px}
+  .bm-ph .bm-ph-acts .bm-ph-btn[aria-label=Save]{width:40px;height:40px;padding:0;justify-content:center;border:0}.bm-ph .bm-ph-btn[aria-label=Save] span{display:none}
+  .bm-ph .bm-ph-acts .bm-pop{position:fixed;left:12px;right:12px;top:calc(var(--bm-bar) + 4px);width:auto}
+}
+/* tablets and phones: the page scrolls, the drawing keeps a usable height and the assistant follows it */
+@media(max-width:850px){
+  html.bm-v2 .bm-right{flex:0 0 auto}
+  html.bm-v2 .bm-view:not(.bm-view-max){flex:0 0 auto;height:max(380px,62dvh)}
+  html.bm-v2 .bm-assist{max-height:none;height:70dvh;border-bottom:0}
+}
+@media(max-width:600px){
+  .bm-headrow:not(.plain){flex-wrap:wrap}.bm-headrow:not(.plain)>.bm-sched.room.head{flex:1 1 60%}.bm-review{height:36px;margin-left:auto}
+  html.bm-v2 .bm-boxbar{flex-wrap:wrap;gap:8px 4px}
+  html.bm-v2 .bm-boxbar .bm-attach{white-space:nowrap}html.bm-v2 .bm-boxbar .bm-send{flex:none;margin-left:auto}
+  html.bm-v2 .bm-boxbar .bm-formats{order:9;flex:1 0 100%}
+  html.bm-v2 .bm-headrow .bm-strip{overflow-x:auto}
+  html.bm-v2 .bm-headrow .bm-strip>*{flex-shrink:0}
+  html.bm-v2 .bm-tabs>button{white-space:nowrap}
+  html.bm-v2 .bm-tabs .bm-floorname{display:none}
+}
+@media print{.bm-ph{display:none}}
