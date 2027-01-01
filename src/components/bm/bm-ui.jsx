@@ -91,7 +91,7 @@ export function FloatWin({ id, title, sub, onClose, w = 440, h = 560, children }
   const key = 'bm-win-' + id;
   const [r, setR] = useState(() => {
     let s = null; try { s = JSON.parse(localStorage.getItem(key)); } catch { /* private mode */ }
-    return clampWin(s && s.w ? s : { w, h, x: window.innerWidth - w - 24, y: 190 });
+    return (s && s.w ? clampWin(s) : clampWin({ w, h: Math.min(h, window.innerHeight - 140 - 12), x: window.innerWidth - w - 24, y: 140 }));
   });
   const box = useRef(null), cur = useRef(r);
   cur.current = r;
@@ -107,7 +107,7 @@ export function FloatWin({ id, title, sub, onClose, w = 440, h = 560, children }
   };
   const drag = (e) => { if (e.target.closest('button')) return; track(e, (r0, dx, dy) => ({ ...r0, x: r0.x + dx, y: r0.y + dy })); };
   const size = (e) => track(e, (r0, dx, dy) => ({ ...r0, w: r0.w + dx, h: r0.h + dy }));
-  const reset = () => { const n = clampWin({ w, h, x: window.innerWidth - w - 24, y: 190 }); setR(n); save(n); };
+  const reset = () => { const n = clampWin({ w, h: Math.min(h, window.innerHeight - 140 - 12), x: window.innerWidth - w - 24, y: 140 }); setR(n); save(n); };
   return (
     <div className="bm-fw" role="dialog" aria-label={title + (sub ? ' ' + sub : '')} ref={box} style={{ left: r.x, top: r.y, width: r.w, height: r.h }}
       onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) onClose(); }}>
@@ -122,5 +122,5 @@ export function FloatWin({ id, title, sub, onClose, w = 440, h = 560, children }
 }
 // fixed-column strip above the drawing: label over value, same place for every room / floor
 export function Cell({ label, w, children, title, className = '' }) {
-  return <div className={'bm-cell ' + className} style={w ? { width: w } : undefined} title={title}><span className="bm-cell-l">{label}</span><span className="bm-cell-v">{children}</span></div>;
+  return <div className={'bm-cell ' + className} style={w ? { flexBasis: w, width: w } : undefined} title={title}><span className="bm-cell-l">{label}</span><span className="bm-cell-v">{children}</span></div>;
 }

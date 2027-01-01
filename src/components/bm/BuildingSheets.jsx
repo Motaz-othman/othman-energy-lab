@@ -25,12 +25,12 @@ export function BuildingPanel({ p, answers, settings, edit, tab, setTab, openFlo
   return (
     <div className="bm-room">
       <div className="bm-strip">
-        <Cell label="Building" w={230} className="name" title={p.building.name}><b>{p.building.name}</b></Cell>
-        <Cell label="Floors" w={60}>{p.building.floors.length}</Cell>
-        <Cell label="Rooms" w={60}>{sp.length}</Cell>
-        <Cell label="Room area m²" w={100}><V q={tot('floorArea')} /></Cell>
-        <Cell label="Volume m³" w={100}><V q={tot('airVolume')} /></Cell>
-        <Cell label="Open items" w={84}>{reg.length ? <button type="button" className="bm-link" onClick={() => { setTab('assumptions'); setWin(true); }}>{reg.length}</button> : '–'}</Cell>
+        <Cell label="Building" w={200} className="name" title={p.building.name}><b>{p.building.name}</b></Cell>
+        <Cell label="Floors" w={52}>{p.building.floors.length}</Cell>
+        <Cell label="Rooms" w={52}>{sp.length}</Cell>
+        <Cell label="Room area m²" w={88}><V q={tot('floorArea')} /></Cell>
+        <Cell label="Volume m³" w={84}><V q={tot('airVolume')} /></Cell>
+        <Cell label="Open items" w={72}>{reg.length ? <button type="button" className="bm-link" onClick={() => { setTab('assumptions'); setWin(true); }}>{reg.length}</button> : '–'}</Cell>
         <span className="bm-sp" />
         <button type="button" className={'bm-tool bm-strip-btn' + (win ? ' on' : '')} aria-expanded={win} aria-haspopup="dialog" onClick={() => setWin(!win)}>Properties</button>
       </div>
@@ -335,15 +335,14 @@ export function FloorPanel({ p, answers, floorId, edit, onPick, onOpen, hi, win,
   return (
     <div className="bm-room" ref={wrap}>
       <div className="bm-strip">
-        <Cell label="Floor" w={230} className="name" title={f.name}><b>{f.name}</b></Cell>
-        <Cell label="Level m" w={84}><CellNum q={{ v: f.elevation, st: f.st.elevation, why: f.heightSource.elevation }} d={3} onCommit={(v) => edit((a) => { a.floors[f.id] = { ...(a.floors[f.id] || {}), elevation: v }; }, `${f.name}: level ${v} m.`)} /></Cell>
-        <Cell label="Floor height m" w={100}><CellNum q={{ v: f.floorToFloor, st: f.st.floorToFloor, why: f.heightSource.floorToFloor }} onCommit={(v) => edit((a) => { a.floors[f.id] = { ...(a.floors[f.id] || {}), floorToFloor: v }; }, `${f.name}: floor-to-floor ${v} m.`)} /></Cell>
-        <Cell label="Clear ceiling m" w={104} title="Floor default for rooms without their own or a category height stated by you. Changing it keeps room overrides."><CellNum q={{ v: f.ceilingHeight, st: f.st.ceilingHeight, why: f.heightSource.ceilingHeight }} onCommit={(v) => edit((a) => { a.floors[f.id] = { ...(a.floors[f.id] || {}), ceilingHeight: v }; }, `${f.name}: clear ceiling ${v} m (rooms with a category or own value keep it).`)} /></Cell>
-        <Cell label="Below grade" w={78}><label className="bm-cell-ck"><input type="checkbox" checked={f.belowGrade} onChange={(e) => edit((a) => { a.floors[f.id] = { ...(a.floors[f.id] || {}), belowGrade: e.target.checked }; }, `${f.name}: ${e.target.checked ? 'below grade' : 'above grade'}.`)} /></label></Cell>
-        <Cell label="Rooms" w={60}>{rooms.length}</Cell>
-        <Cell label="Area m²" w={90}><V q={sumL(rooms.map((r) => r.h.area))} /></Cell>
-        <Cell label="Volume m³" w={96}><V q={sumL(rooms.map((r) => r.h.airVolume))} /></Cell>
-        <Cell label="Findings" w={64}>{rooms.reduce((t, r) => t + r.issues, 0) || '–'}</Cell>
+        <Cell label="Floor" w={200} className="name" title={f.name}><b>{f.name}</b></Cell>
+        <Cell label="Level m" w={66}><CellNum q={{ v: f.elevation, st: f.st.elevation, why: f.heightSource.elevation }} d={3} onCommit={(v) => edit((a) => { a.floors[f.id] = { ...(a.floors[f.id] || {}), elevation: v }; }, `${f.name}: level ${v} m.`)} /></Cell>
+        <Cell label="Floor height m" w={88}><CellNum q={{ v: f.floorToFloor, st: f.st.floorToFloor, why: f.heightSource.floorToFloor }} onCommit={(v) => edit((a) => { a.floors[f.id] = { ...(a.floors[f.id] || {}), floorToFloor: v }; }, `${f.name}: floor-to-floor ${v} m.`)} /></Cell>
+        <Cell label="Clear ceiling m" w={92} title="Floor default for rooms without their own or a category height stated by you. Changing it keeps room overrides."><CellNum q={{ v: f.ceilingHeight, st: f.st.ceilingHeight, why: f.heightSource.ceilingHeight }} onCommit={(v) => edit((a) => { a.floors[f.id] = { ...(a.floors[f.id] || {}), ceilingHeight: v }; }, `${f.name}: clear ceiling ${v} m (rooms with a category or own value keep it).`)} /></Cell>
+        <Cell label="Below grade" w={72}><label className="bm-cell-ck"><input type="checkbox" checked={f.belowGrade} onChange={(e) => edit((a) => { a.floors[f.id] = { ...(a.floors[f.id] || {}), belowGrade: e.target.checked }; }, `${f.name}: ${e.target.checked ? 'below grade' : 'above grade'}.`)} /></label></Cell>
+        <Cell label="Rooms" w={52}>{rooms.length}</Cell>
+        <Cell label="Area m²" w={76}><V q={sumL(rooms.map((r) => r.h.area))} /></Cell>
+        <Cell label="Volume m³" w={84}><V q={sumL(rooms.map((r) => r.h.airVolume))} /></Cell>
         <span className="bm-sp" />
         <button type="button" className={'bm-tool bm-strip-btn' + (win ? ' on' : '')} aria-expanded={win} aria-haspopup="dialog" onClick={() => setWin(!win)}>Properties</button>
       </div>
@@ -406,17 +405,15 @@ function Qv({ q, unit, d = 2 }) {
 export function SpacePanel({ p, s, answers, edit, surf, setSurf, win: props, setWin: setProps }) {
   const h = roomHeader(p, s);
   const setSp = (k, label) => (v) => edit((a) => { a.spaces[s.id] = { ...(a.spaces[s.id] || {}), [k]: v }; }, `${s.number}: ${label} ${k === 'conditioning' ? CONDITIONING_LABEL[v].toLowerCase() : k === 'category' ? categoryById(v).label.toLowerCase() : v}${k === 'clearHeight' ? ' m' : ''}.`);
-  const issues = h.findings.filter((f) => f.severity !== 'info');
   return (
     <div className="bm-room">
       <div className="bm-strip">
-        <Cell label="Room" w={230} className="name" title={s.number + ' ' + s.name}><b>{s.number}</b> {s.name}</Cell>
-        <Cell label="Category" w={176}><CellSel value={s.category} st={s.st.category} options={catOptions} label="Category" title={(s.review?.length ? 'Review: ' + s.review.join('; ') + '. ' : '') + STATUS_LABEL[s.st.category]} onChange={setSp('category', 'category')} />{s.review?.length ? <span className="bm-rv" title={'Review: ' + s.review.join('; ')}>?</span> : null}</Cell>
-        <Cell label="Conditioning" w={150}><CellSel value={s.conditioning} st={s.st.conditioning} options={condOptions} label="Conditioning" onChange={setSp('conditioning', 'conditioning')} /></Cell>
-        <Cell label="Area m²" w={84}><V q={h.area} /></Cell>
-        <Cell label="Volume m³" w={92}><V q={h.airVolume} /></Cell>
-        <Cell label="Clear h m" w={72}><CellNum q={h.clearHeight} onCommit={setSp('clearHeight', 'clear height')} /></Cell>
-        <Cell label="Findings" w={64}>{issues.length ? <button type="button" className="bm-link" onClick={() => setProps(true)}>{issues.length}</button> : '–'}</Cell>
+        <Cell label="Room" w={200} className="name" title={s.number + ' ' + s.name}><b>{s.number}</b> {s.name}</Cell>
+        <Cell label="Category" w={150}><CellSel value={s.category} st={s.st.category} options={catOptions} label="Category" title={(s.review?.length ? 'Review: ' + s.review.join('; ') + '. ' : '') + STATUS_LABEL[s.st.category]} onChange={setSp('category', 'category')} />{s.review?.length ? <span className="bm-rv" title={'Review: ' + s.review.join('; ')}>?</span> : null}</Cell>
+        <Cell label="Conditioning" w={132}><CellSel value={s.conditioning} st={s.st.conditioning} options={condOptions} label="Conditioning" onChange={setSp('conditioning', 'conditioning')} /></Cell>
+        <Cell label="Area m²" w={72}><V q={h.area} /></Cell>
+        <Cell label="Volume m³" w={80}><V q={h.airVolume} /></Cell>
+        <Cell label="Clear h m" w={62}><CellNum q={h.clearHeight} onCommit={setSp('clearHeight', 'clear height')} /></Cell>
         <span className="bm-sp" />
         <button type="button" className={'bm-tool bm-strip-btn' + (props ? ' on' : '')} aria-expanded={props} aria-haspopup="dialog" onClick={() => setProps(!props)}>Properties</button>
       </div>
@@ -500,10 +497,7 @@ function RoomProperties({ p, s, h, answers, edit, setSp, surf, setSurf }) {
           <Row label="Underside height (m)"><TextIn value={String(answers.spaces[s.id]?.undersideHeight ?? '')} onCommit={(v) => { if (v.trim() && !(Number.isFinite(+v) && +v > 0)) return window.alert('Enter a positive height or clear it.'); edit((a) => { const room = (a.spaces[s.id] ||= {}); if (v.trim()) room.undersideHeight = +v; else delete room.undersideHeight; }, 'Underside updated'); }} /></Row>
           <Row label="Total volume" tip="Floor to the analytical top."><Qv q={h.shellVolume} unit="m³" /></Row>
           {h.shaft ? <Row label="Vertical shaft">{h.shaft}</Row> : null}
-          {s.review?.length ? <Row label="Review">{s.review.join('; ')}</Row> : null}
           <Row label="Comment"><TextIn value={answers.comments?.[s.id] || ''} onCommit={(v) => edit((a) => { (a.comments ||= {})[s.id] = v; }, 'Room comment updated')} /></Row>
-          {h.findings.map((f) => <div key={f.id} className={'bm-pp-f ' + f.severity}><b>{f.severity === 'error' ? 'Error' : f.severity === 'warning' ? 'Warning' : 'Note'}</b> {f.message}</div>)}
-          <div className="bm-pp-src">{h.source}{h.labelSource && ` · label ${h.labelSource}`}</div>
         </Sec>
         <Sec k="walls" title="Walls" sum={<>{dirs.map(([d]) => d === 'Plan' ? 'plan' : d[0]).join(' · ')} · <V q={sumL(walls.map((r) => r.gross))} unit="m²" /></>}>
           {plan && <p className="bm-pp-note">True north {plan === 'conflict' ? 'conflicts between drawings' : 'is not on the drawings'}: directions assume plan up is north.</p>}

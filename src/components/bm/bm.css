@@ -571,3 +571,19 @@ html.eng .bm-app .bm-mode-menu{border-radius:12px!important}
 .bm-fw-body>.bm-room{flex:1;min-height:0}
 .bm-fw-body .bm-sbody{flex:1;min-height:0;overflow:auto}
 .bm-fw-grip{position:absolute;right:0;bottom:0;width:14px;height:14px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 50%,#9aa8b6 50%,#9aa8b6 60%,transparent 60%,transparent 70%,#9aa8b6 70%,#9aa8b6 80%,transparent 80%)}
+/* compact strip: fits a 14-inch screen with the left panel open; Properties always visible */
+.bm-strip{height:38px;font-size:12px;padding-right:6px}
+.bm-cell{flex:0 1 auto;min-width:44px;padding:0 6px}
+.bm-cell.name{flex-shrink:3;min-width:90px}
+.bm-cell-l{font-size:9.5px}
+.bm-cell-v{height:20px}
+.bm-cell.name .bm-cell-v{line-height:20px}
+.bm-app .bm-cell .bm-csel,.bm-app .bm-cell .bm-cin{height:20px;font-size:12px}
+.bm-app .bm-strip-btn{flex:0 0 auto;height:26px;padding:0 10px;font-size:12px}
+.bm-pp-r{min-height:24px;padding-top:2px;padding-bottom:2px}
+.bm-pp-v input,.bm-pp-v select{height:22px;padding:0 5px}
+/* compact toolbar: one row on a 14-inch screen */
+.bm-app .bm-top{gap:4px;padding:4px 8px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+.bm-app .bm-top>button,.bm-app .bm-top>select,.bm-app .bm-top .bm-primary{flex:0 0 auto;min-height:26px;height:26px;padding:0 8px;font-size:12px;white-space:nowrap}
+.bm-app .bm-top>select{max-width:150px}
+.bm-app .bm-top .bm-burger{height:26px}
