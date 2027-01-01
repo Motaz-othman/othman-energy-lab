@@ -1036,6 +1036,9 @@ function Workspace({ menu, revise,sources,canUndo,canRedo,partial,onSave,user,ac
   const views=useRef(new Map());
   const camera=useRef(null);   // 3D camera kept across tab switches and when the viewer moves between windows
   const [bTab, setBTab] = useState('floors');
+  // building / floor / room details open in floating windows; which are open is kept
+  const [wins, setWins] = useState(() => { try { return JSON.parse(localStorage.getItem('bm-wins')) || {}; } catch { return {}; } });
+  const setWin = (k) => (v) => setWins((o) => { const n = { ...o, [k]: v }; try { localStorage.setItem('bm-wins', JSON.stringify(n)); } catch { /* private mode */ } return n; });
   const [surf, setSurf] = useState(null);
   const [hi, setHi] = useState(null);
   const [geoMark, setGeoMark] = useState(null);       // geometry finding outlined on the plan (Model Check → Show)                 // room highlighted from the floor schedule
@@ -1051,16 +1054,11 @@ function Workspace({ menu, revise,sources,canUndo,canRedo,partial,onSave,user,ac
   useEffect(() => { if (sel.type === 'space' && !space) setSel({ type: 'building' }); }, [p]);
   // fetch the 3D viewer and three.js while the engineer reviews the plan, so the model view opens without waiting
   useEffect(() => { if (!p) return; const go = () => loadModelView().then((m) => m.preloadThree?.()).catch(() => {}); const id = window.requestIdleCallback ? requestIdleCallback(go, { timeout: 4000 }) : setTimeout(go, 1500); return () => (window.cancelIdleCallback ? cancelIdleCallback(id) : clearTimeout(id)); }, [!!p]);
-  useEffect(() => { if (nav) { setSel({ type: 'building' }); setBTab(nav.tab); } }, [nav]);
+  useEffect(() => { if (nav) { setSel({ type: 'building' }); setBTab(nav.tab); setWin('building')(true); } }, [nav]);
   const pickSpace = (id) => { const f=p.building.spaces.find(r=>r.id===id)?.floorId;setOpen(o=>new Set([...o,'B',f]));setPlanFloor(f);setSel({ type: 'space', id }); setSurf(null); };
   const openFloor = (id) => { setVisited(id);setSurf(null);setPlanFloor(id);setSel({ type: 'floor', id }); setHi(null); setOpen((s) => new Set([...s, id])); };
-  // schedule / drawing divider: share of the right-hand workspace given to the schedule (default 55 %)
+  // the details open in floating windows; the strip above the drawing keeps a fixed height
   const main = useRef(null);
-  const [split, setSplit] = useState(() => { const x = parseFloat(localStorage.getItem('bm-split')); return x > 0.1 && x < 0.9 ? x : 0.55; });
-  const setSplitS = (x) => { const v = Math.min(0.85, Math.max(0.15, x)); setSplit(v); try { localStorage.setItem('bm-split', String(v)); } catch { /* private mode */ } };
-  const drag = (e) => { e.preventDefault(); const el = e.currentTarget; el.setPointerCapture(e.pointerId); const r = main.current.getBoundingClientRect();
-    const mv = (ev) => setSplitS((ev.clientY - r.top) / r.height); const up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); };
-    el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); };
   const pickSurface = (spaceId, sid) => { setSel({ type: 'space', id: spaceId }); setSurf(sid); };
   // the AI gets what is selected (floor name, room, surface kind and size): never coordinates
   const focus = () => {
@@ -1115,7 +1113,7 @@ function Workspace({ menu, revise,sources,canUndo,canRedo,partial,onSave,user,ac
           {partial.length>0&&<button className="bm-issues" onClick={()=>setAssistant(true)}>Partial import</button>}
           <span className="bm-sp" />
           {account}
-          {out.length > 0 && <button type="button" className={'bm-outst' + (cnt('missing') || cnt('conflict') ? ' warn' : '')} onClick={() => { setSel({ type: 'building' }); setBTab('assumptions'); }} title="Open the assumptions register">
+          {out.length > 0 && <button type="button" className={'bm-outst' + (cnt('missing') || cnt('conflict') ? ' warn' : '')} onClick={() => { setSel({ type: 'building' }); setBTab('assumptions'); setWin('building')(true); }} title="Open the assumptions register">
             {[cnt('missing') && `${cnt('missing')} missing`, cnt('conflict') && `${cnt('conflict')} conflict${cnt('conflict') > 1 ? 's' : ''}`, cnt('assumed') && `${cnt('assumed')} assumed`].filter(Boolean).join(' · ')}</button>}
           {!!sources.length&&<>
             <select aria-label="Replace drawing" disabled={!!busy} value="" onChange={e=>{replaceName.current=e.target.value;replaceInput.current.click();}}>
@@ -1139,15 +1137,14 @@ function Workspace({ menu, revise,sources,canUndo,canRedo,partial,onSave,user,ac
           {!assistant&&<ModelNavigation {...{p,space,open,toggle,pickSpace,openFloor,sel}} home={()=>setSel({type:'building'})}/>}
           {!assistant&&<input className="bm-tree-size" title="Navigation width" aria-label="Navigation width" type="range" min="14" max="35" value={treeWidth} onChange={e=>setTreeWidth(+e.target.value)}/>}
           <div className="bm-main" ref={main}>
-            <div className={'bm-sched room'+(space?' head':'')} style={space ? undefined : view === 'hide' ? undefined : { flex: '0 0 ' + (split * 100).toFixed(1) + '%' }}>
-              {sel.type === 'building' && <BuildingPanel p={p} answers={answers} settings={settings} edit={edit} tab={bTab} setTab={setBTab} openFloor={openFloor} pickFloor={setPlanFloor} openSpace={pickSpace} />}
-              {(sel.type === 'floor'||(space&&visited===floorId)) && <div style={{display:space?'none':'contents'}}><FloorPanel p={p} answers={answers} floorId={floorId} edit={edit} onPick={setHi} onOpen={pickSpace} hi={hi} /></div>}
-              {space && <SpacePanel key={space.id} p={p} answers={answers} s={space} edit={edit} surf={surf} setSurf={setSurf} />}
+            <div className="bm-sched room head">
+              {sel.type === 'building' && <BuildingPanel p={p} answers={answers} settings={settings} edit={edit} tab={bTab} setTab={setBTab} openFloor={openFloor} pickFloor={setPlanFloor} openSpace={pickSpace} win={!!wins.building} setWin={setWin('building')} />}
+              {(sel.type === 'floor'||(space&&visited===floorId)) && <div style={{display:space?'none':'contents'}}><FloorPanel p={p} answers={answers} floorId={floorId} edit={edit} onPick={setHi} onOpen={pickSpace} hi={hi} win={!!wins.floor} setWin={setWin('floor')} /></div>}
+              {space && <SpacePanel key={space.id} p={p} answers={answers} s={space} edit={edit} surf={surf} setSurf={setSurf} win={!!wins.room} setWin={setWin('room')} />}
             </div>
-            {view !== 'hide' && !space && <div className="bm-split" role="separator" aria-orientation="horizontal" aria-label="Resize schedule and drawing" aria-valuenow={Math.round(split * 100)} aria-valuemin={15} aria-valuemax={85} tabIndex={0} onPointerDown={drag} onDoubleClick={() => setSplitS(0.55)} onKeyDown={(e) => { if (e.key === 'ArrowUp') setSplitS(split - 0.03); if (e.key === 'ArrowDown') setSplitS(split + 0.03); }} />}
-            <Viewer>{(controls) => <>
+                        <Viewer>{(controls) => <>
               <div className="bm-tabs" role="tablist">
-                {[['drawing', 'Drawing'], ['model', '3D model'], ['hide', 'Hide']].map(([v, l]) => <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}>{l}</button>)}
+                {[['drawing', 'Drawing'], ['model', '3D model']].map(([v, l]) => <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}>{l}</button>)}
                 <span className="bm-floorname">{p.building.floors.find((f) => f.id === floorId)?.name}</span>
                 {controls}
               </div>

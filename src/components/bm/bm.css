@@ -503,7 +503,7 @@ html.eng .bm-app .bm-mode-menu{border-radius:12px!important}
 .bm-ltree .bm-tree{flex:1;border-right:0}
 .bm-sched.room.head{flex:0 0 auto;min-height:0}
 /* room properties palette */
-.bm-pp{position:fixed;right:16px;top:206px;width:440px;max-width:calc(100vw - 32px);max-height:calc(100vh - 222px);z-index:70;display:flex;flex-direction:column;background:#fff;border:1px solid var(--rule);box-shadow:0 10px 30px rgba(15,27,45,.18);font-size:12.5px}
+.bm-pp{display:flex;flex-direction:column;flex:1;min-height:0;font-size:12.5px}
 .bm-pp-top{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--rule);background:#f4f6f8}
 .bm-pp-top span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink2)}
 .bm-app .bm-pp-x{border:0;background:none;font-size:18px;line-height:1;padding:0 4px;cursor:pointer;color:var(--ink2)}
@@ -546,4 +546,28 @@ html.eng .bm-app .bm-mode-menu{border-radius:12px!important}
 .bm-pp-op{display:grid;grid-template-columns:40px 110px 1fr 70px;gap:6px;align-items:center;padding:3px 6px 3px 28px;background:#fbfcfd;border-top:1px dashed var(--rule2);font-size:11.5px}
 .bm-pp-op select{font-size:11.5px;padding:1px 3px}
 .bm-pp-op .n{text-align:right}
-@media(max-width:850px){.bm-pp{top:auto;bottom:12px;right:8px;left:8px;width:auto;max-height:60vh}.bm-assist{order:0}}
+@media(max-width:850px){.bm-assist{order:0}}
+/* fixed strip above the drawing: label over value in fixed columns, identical for every room and floor */
+.bm-sched.room.head{flex:0 0 auto;overflow:visible}
+.bm-strip{display:flex;align-items:stretch;height:46px;border-bottom:1px solid var(--rule);background:#f7f9fb;padding:0 8px 0 0;overflow:hidden;font-size:12.5px}
+.bm-cell{flex:0 0 auto;display:flex;flex-direction:column;justify-content:center;gap:1px;padding:0 8px;border-right:1px solid var(--rule2);min-width:0;overflow:hidden}
+.bm-cell-l{font-size:10px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);white-space:nowrap;line-height:1.2}
+.bm-cell-v{display:flex;align-items:center;gap:4px;min-width:0;height:22px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.bm-cell.name .bm-cell-v{display:block;overflow:hidden;text-overflow:ellipsis;line-height:22px}
+.bm-cell.name b{font-weight:700;margin-right:3px}
+.bm-app .bm-cell .bm-csel{width:100%;min-width:0;height:22px;padding:0 4px;font-size:12.5px}
+.bm-app .bm-cell .bm-cin{width:100%;min-width:0;height:22px;padding:0 4px;font-size:12.5px;text-align:right}
+.bm-cell .bm-rv{flex:0 0 auto}
+.bm-cell-ck{display:flex;align-items:center;height:22px}
+.bm-app .bm-strip .bm-link{padding:0;font-size:12.5px}
+.bm-app .bm-strip-btn{align-self:center;height:28px;padding:0 12px}
+/* floating window */
+.bm-fw{position:fixed;z-index:70;display:flex;flex-direction:column;background:#fff;border:1px solid #b9c4cf;box-shadow:0 12px 32px rgba(15,27,45,.22);min-width:300px;min-height:160px}
+.bm-fw-bar{display:flex;align-items:center;gap:8px;height:32px;flex:0 0 auto;padding:0 4px 0 10px;background:#24313f;color:#fff;cursor:move;user-select:none;touch-action:none;font-size:12.5px}
+.bm-fw-bar span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#c9d4df}
+.bm-app .bm-fw-x{margin-left:auto;border:0;background:none;color:#fff;font-size:18px;line-height:1;width:28px;height:26px;cursor:pointer}
+.bm-app .bm-fw-x:hover{background:#c0392b}
+.bm-fw-body{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.bm-fw-body>.bm-room{flex:1;min-height:0}
+.bm-fw-body .bm-sbody{flex:1;min-height:0;overflow:auto}
+.bm-fw-grip{position:absolute;right:0;bottom:0;width:14px;height:14px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 50%,#9aa8b6 50%,#9aa8b6 60%,transparent 60%,transparent 70%,#9aa8b6 70%,#9aa8b6 80%,transparent 80%)}

@@ -9,21 +9,34 @@ import { roomHeader, surfaceRow, notApplicable, openingArea, floorSummary, categ
 import { exportedSurfaces } from '../../lib/bm/gbxml';
 import { heightRange } from '../../lib/bm/range';
 import { categoryById, ALL_CATEGORIES } from '../../lib/bm/classify';
-import { V, St, Tip, Field, NumIn, TextIn, CellNum, CellSel, ColMenu, Th, useStored, sumL, ratioQ, plural, condOptions, BELOW_OPTS, ABOVE_OPTS, GAPS_OPTS } from './bm-ui.jsx';
+import { V, St, Tip, Field, NumIn, TextIn, CellNum, CellSel, ColMenu, Th, useStored, FloatWin, Cell, sumL, ratioQ, plural, condOptions, BELOW_OPTS, ABOVE_OPTS, GAPS_OPTS } from './bm-ui.jsx';
 
 const catOptions = ALL_CATEGORIES.map((c) => [c.id, c.label]);
 const issuesOf = (p, ids) => p.findings.filter((f) => f.severity !== 'info' && (f.spaceIds?.some((i) => ids.includes(i))));
 
 // ======================= building =======================
-export function BuildingPanel({ p, answers, settings, edit, tab, setTab, openFloor, pickFloor, openSpace }) {
+export function BuildingPanel({ p, answers, settings, edit, tab, setTab, openFloor, pickFloor, openSpace, win, setWin }) {
   const reg = useMemo(() => register(p), [p]);
   const nOut = reg.filter((r) => r.st !== 'assumed').length, nAsm = reg.length - nOut;
   const tabs = [['floors', 'Floors'], ['categories', 'Space categories'], ['assumptions', `Assumptions${reg.length ? ` (${reg.length})` : ''}`], ['basis', 'Model basis'], ['findings', 'Findings']];
   void nAsm;
+  const sp = p.building.spaces;
+  const tot = (k) => ({ v: sp.reduce((t, x) => t + (x[k] || 0), 0), st: 'calculated' });
   return (
     <div className="bm-room">
+      <div className="bm-strip">
+        <Cell label="Building" w={230} className="name" title={p.building.name}><b>{p.building.name}</b></Cell>
+        <Cell label="Floors" w={60}>{p.building.floors.length}</Cell>
+        <Cell label="Rooms" w={60}>{sp.length}</Cell>
+        <Cell label="Room area m²" w={100}><V q={tot('floorArea')} /></Cell>
+        <Cell label="Volume m³" w={100}><V q={tot('airVolume')} /></Cell>
+        <Cell label="Open items" w={84}>{reg.length ? <button type="button" className="bm-link" onClick={() => { setTab('assumptions'); setWin(true); }}>{reg.length}</button> : '–'}</Cell>
+        <span className="bm-sp" />
+        <button type="button" className={'bm-tool bm-strip-btn' + (win ? ' on' : '')} aria-expanded={win} aria-haspopup="dialog" onClick={() => setWin(!win)}>Properties</button>
+      </div>
+      {win && <FloatWin id="building" title="Building properties" sub={p.building.name} w={Math.min(980, window.innerWidth - 60)} h={Math.min(560, window.innerHeight - 220)} onClose={() => setWin(false)}>
+      <div className="bm-room">
       <div className="bm-rhead bm-tabbar">
-        <b className="bm-rname">{p.building.name}</b>
         <span className="bm-tabs2" role="tablist">{tabs.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}</span>
       </div>
       {tab === 'floors' && <FloorsSheet p={p} edit={edit} openFloor={openFloor} pickFloor={pickFloor} />}
@@ -31,6 +44,8 @@ export function BuildingPanel({ p, answers, settings, edit, tab, setTab, openFlo
       {tab === 'assumptions' && <RegisterSheet p={p} reg={reg} edit={edit} openSpace={openSpace} openFloor={openFloor} />}
       {tab === 'basis' && <BasisPanel p={p} answers={answers} settings={settings} edit={edit} />}
       {tab === 'findings' && <FindingsPanel p={p} />}
+      </div>
+      </FloatWin>}
     </div>
   );
 }
@@ -206,7 +221,7 @@ function FindingsPanel({ p }) {
 
 // ======================= floor =======================
 const FLOOR_OPT = [['perimeter', 'Perimeter m'], ['shell', 'Analytical volume m³'], ['envNet', 'Envelope net m²'], ['drawn', 'Drawn name'], ['basis', 'Clear height basis'], ['status', 'Category status']];
-export function FloorPanel({ p, answers, floorId, edit, onPick, onOpen, hi }) {
+export function FloorPanel({ p, answers, floorId, edit, onPick, onOpen, hi, win, setWin }) {
   const f = p.building.floors.find((x) => x.id === floorId);
   const [sort, setSort] = useState({ k: 'number', dir: 1 });
   const [flt, setFlt] = useState({ q: '', cat: '', cond: '', st: '' });
@@ -284,7 +299,7 @@ export function FloorPanel({ p, answers, floorId, edit, onPick, onOpen, hi }) {
   const onKey = (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'a' && e.target.tagName !== 'INPUT') { e.preventDefault(); setSel(new Set(list.map((r) => r.s.id))); }
     if ((e.ctrlKey || e.metaKey) && e.key === 'c' && e.target.tagName !== 'INPUT') { e.preventDefault(); copy(); }
-    if (e.key === 'Escape') setSel(new Set());
+    if (e.key === 'Escape' && sel.size) { e.preventDefault(); setSel(new Set()); }
   };
   const nOpt = FLOOR_OPT.filter(([k]) => show(k)).length;
   const totRow = (l, label, cls) => (
@@ -318,15 +333,23 @@ export function FloorPanel({ p, answers, floorId, edit, onPick, onOpen, hi }) {
     if (group && (i === list.length - 1 || list[i + 1].cat !== r.cat)) { const g = list.filter((x) => x.cat === r.cat); body.push(totRow(g, `${r.cat} subtotal`, 'sub')); }
   });
   return (
-    <div className="bm-room" onKeyDown={onKey} tabIndex={-1} ref={wrap}>
+    <div className="bm-room" ref={wrap}>
+      <div className="bm-strip">
+        <Cell label="Floor" w={230} className="name" title={f.name}><b>{f.name}</b></Cell>
+        <Cell label="Level m" w={84}><CellNum q={{ v: f.elevation, st: f.st.elevation, why: f.heightSource.elevation }} d={3} onCommit={(v) => edit((a) => { a.floors[f.id] = { ...(a.floors[f.id] || {}), elevation: v }; }, `${f.name}: level ${v} m.`)} /></Cell>
+        <Cell label="Floor height m" w={100}><CellNum q={{ v: f.floorToFloor, st: f.st.floorToFloor, why: f.heightSource.floorToFloor }} onCommit={(v) => edit((a) => { a.floors[f.id] = { ...(a.floors[f.id] || {}), floorToFloor: v }; }, `${f.name}: floor-to-floor ${v} m.`)} /></Cell>
+        <Cell label="Clear ceiling m" w={104} title="Floor default for rooms without their own or a category height stated by you. Changing it keeps room overrides."><CellNum q={{ v: f.ceilingHeight, st: f.st.ceilingHeight, why: f.heightSource.ceilingHeight }} onCommit={(v) => edit((a) => { a.floors[f.id] = { ...(a.floors[f.id] || {}), ceilingHeight: v }; }, `${f.name}: clear ceiling ${v} m (rooms with a category or own value keep it).`)} /></Cell>
+        <Cell label="Below grade" w={78}><label className="bm-cell-ck"><input type="checkbox" checked={f.belowGrade} onChange={(e) => edit((a) => { a.floors[f.id] = { ...(a.floors[f.id] || {}), belowGrade: e.target.checked }; }, `${f.name}: ${e.target.checked ? 'below grade' : 'above grade'}.`)} /></label></Cell>
+        <Cell label="Rooms" w={60}>{rooms.length}</Cell>
+        <Cell label="Area m²" w={90}><V q={sumL(rooms.map((r) => r.h.area))} /></Cell>
+        <Cell label="Volume m³" w={96}><V q={sumL(rooms.map((r) => r.h.airVolume))} /></Cell>
+        <Cell label="Findings" w={64}>{rooms.reduce((t, r) => t + r.issues, 0) || '–'}</Cell>
+        <span className="bm-sp" />
+        <button type="button" className={'bm-tool bm-strip-btn' + (win ? ' on' : '')} aria-expanded={win} aria-haspopup="dialog" onClick={() => setWin(!win)}>Properties</button>
+      </div>
+      {win && <FloatWin id="floor" title="Floor properties" sub={f.name} w={Math.min(1040, window.innerWidth - 60)} h={Math.min(560, window.innerHeight - 220)} onClose={() => setWin(false)}>
+      <div className="bm-room" onKeyDown={onKey} tabIndex={-1}>
       <div className="bm-rhead">
-        <div className="bm-rrow">
-          <b className="bm-rname">{f.name}</b>
-          <label className="bm-rf">Level <CellNum q={{ v: f.elevation, st: f.st.elevation, why: f.heightSource.elevation }} d={3} onCommit={(v) => edit((a) => { a.floors[f.id] = { ...(a.floors[f.id] || {}), elevation: v }; }, `${f.name}: level ${v} m.`)} /> m</label>
-          <label className="bm-rf">Floor height <CellNum q={{ v: f.floorToFloor, st: f.st.floorToFloor, why: f.heightSource.floorToFloor }} onCommit={(v) => edit((a) => { a.floors[f.id] = { ...(a.floors[f.id] || {}), floorToFloor: v }; }, `${f.name}: floor-to-floor ${v} m.`)} /> m</label>
-          <label className="bm-rf">Clear ceiling <CellNum q={{ v: f.ceilingHeight, st: f.st.ceilingHeight, why: f.heightSource.ceilingHeight }} onCommit={(v) => edit((a) => { a.floors[f.id] = { ...(a.floors[f.id] || {}), ceilingHeight: v }; }, `${f.name}: clear ceiling ${v} m (rooms with a category or own value keep it).`)} /> m <Tip text="Floor default for rooms without their own or a category height stated by you. Changing it keeps room overrides." /></label>
-          <label className="bm-rf"><input type="checkbox" checked={f.belowGrade} onChange={(e) => edit((a) => { a.floors[f.id] = { ...(a.floors[f.id] || {}), belowGrade: e.target.checked }; }, `${f.name}: ${e.target.checked ? 'below grade' : 'above grade'}.`)} /> Below grade</label>
-        </div>
         <div className="bm-rrow">
           <label className="bm-rf">Find <input className="bm-filter" type="search" aria-label="Filter rooms by number or name" value={flt.q} onChange={(e) => setFlt({ ...flt, q: e.target.value })} /></label>
           <select className="bm-fsel" aria-label="Category filter" value={flt.cat} onChange={(e) => setFlt({ ...flt, cat: e.target.value })}><option value="">All categories</option>{ALL_CATEGORIES.filter((c) => rooms.some((r) => r.s.category === c.id)).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
@@ -363,6 +386,8 @@ export function FloorPanel({ p, answers, floorId, edit, onPick, onOpen, hi }) {
           <tfoot>{totRow(list, list.length === rooms.length ? `${f.name} total` : `Shown (${list.length} of ${rooms.length})`, 'tot')}</tfoot>
         </table>
       </div>
+      </div>
+      </FloatWin>}
     </div>
   );
 }
@@ -378,35 +403,29 @@ function Qv({ q, unit, d = 2 }) {
   if (!q) return null;
   return <><V q={q} unit={unit} d={d} />{q.st === 'assumed' && <em className="bm-asm" title={q.why ? 'Assumed: ' + q.why : 'Assumed'}>assumed</em>}</>;
 }
-export function SpacePanel({ p, s, answers, edit, surf, setSurf }) {
+export function SpacePanel({ p, s, answers, edit, surf, setSurf, win: props, setWin: setProps }) {
   const h = roomHeader(p, s);
-  const [props, setProps] = useStored('bm-room-props', false);
   const setSp = (k, label) => (v) => edit((a) => { a.spaces[s.id] = { ...(a.spaces[s.id] || {}), [k]: v }; }, `${s.number}: ${label} ${k === 'conditioning' ? CONDITIONING_LABEL[v].toLowerCase() : k === 'category' ? categoryById(v).label.toLowerCase() : v}${k === 'clearHeight' ? ' m' : ''}.`);
   const issues = h.findings.filter((f) => f.severity !== 'info');
   return (
     <div className="bm-room">
-      <div className="bm-rhead">
-        <div className="bm-rrow">
-          <b className="bm-rid">{s.number}</b><span className="bm-rname">{s.name}</span>
-          <label className="bm-rf">Category <CellSel value={s.category} st={s.st.category} options={catOptions} label="Category" title={(s.review?.length ? 'Review: ' + s.review.join('; ') + '. ' : '') + STATUS_LABEL[s.st.category]} onChange={setSp('category', 'category')} />{s.review?.length ? <span className="bm-rv" title={'Review: ' + s.review.join('; ')}>?</span> : null}</label>
-          <label className="bm-rf">Conditioning <CellSel value={s.conditioning} st={s.st.conditioning} options={condOptions} label="Conditioning" onChange={setSp('conditioning', 'conditioning')} /></label>
-          <label className="bm-rf">Clear h <CellNum q={h.clearHeight} onCommit={setSp('clearHeight', 'clear height')} /> m</label>
-        </div>
-        <div className="bm-rrow">
-          <span className="bm-rf">Area <V q={h.area} unit="m²" /></span>
-          <span className="bm-rf">Volume <V q={h.airVolume} unit="m³" /></span>
-          <span className="bm-rf">Perimeter <V q={h.perimeter} unit="m" /></span>
-          {issues.length > 0 && <button type="button" className="bm-rissue" onClick={() => setProps(true)}>{plural(issues.length, 'finding')}</button>}
-          <span className="bm-sp" />
-          <button type="button" className={'bm-tool' + (props ? ' on' : '')} aria-expanded={props} aria-haspopup="dialog" onClick={() => setProps(!props)}>Properties</button>
-        </div>
+      <div className="bm-strip">
+        <Cell label="Room" w={230} className="name" title={s.number + ' ' + s.name}><b>{s.number}</b> {s.name}</Cell>
+        <Cell label="Category" w={176}><CellSel value={s.category} st={s.st.category} options={catOptions} label="Category" title={(s.review?.length ? 'Review: ' + s.review.join('; ') + '. ' : '') + STATUS_LABEL[s.st.category]} onChange={setSp('category', 'category')} />{s.review?.length ? <span className="bm-rv" title={'Review: ' + s.review.join('; ')}>?</span> : null}</Cell>
+        <Cell label="Conditioning" w={150}><CellSel value={s.conditioning} st={s.st.conditioning} options={condOptions} label="Conditioning" onChange={setSp('conditioning', 'conditioning')} /></Cell>
+        <Cell label="Area m²" w={84}><V q={h.area} /></Cell>
+        <Cell label="Volume m³" w={92}><V q={h.airVolume} /></Cell>
+        <Cell label="Clear h m" w={72}><CellNum q={h.clearHeight} onCommit={setSp('clearHeight', 'clear height')} /></Cell>
+        <Cell label="Findings" w={64}>{issues.length ? <button type="button" className="bm-link" onClick={() => setProps(true)}>{issues.length}</button> : '–'}</Cell>
+        <span className="bm-sp" />
+        <button type="button" className={'bm-tool bm-strip-btn' + (props ? ' on' : '')} aria-expanded={props} aria-haspopup="dialog" onClick={() => setProps(!props)}>Properties</button>
       </div>
-      {props && <RoomProperties {...{ p, s, h, answers, edit, setSp, surf, setSurf }} onClose={() => setProps(false)} />}
+      {props && <FloatWin id="room" title="Room properties" sub={s.number + ' ' + s.name} onClose={() => setProps(false)}><RoomProperties {...{ p, s, h, answers, edit, setSp, surf, setSurf }} /></FloatWin>}
     </div>
   );
 }
 
-function RoomProperties({ p, s, h, answers, edit, setSp, surf, setSurf, onClose }) {
+function RoomProperties({ p, s, h, answers, edit, setSp, surf, setSurf }) {
   const fl = p.building.floors.find((f) => f.id === s.floorId);
   const [open, setOpen] = useStored('bm-props-open', ['geometry']);
   const [openDir, setOpenDir] = useState(() => new Set());
@@ -420,7 +439,6 @@ function RoomProperties({ p, s, h, answers, edit, setSp, surf, setSurf, onClose 
       return { ...r, g, sid: pre + ++n[g], surface: x };
     }));
   }, [p, s]);
-  useEffect(() => { const k = (e) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onClose]);
   // a surface picked in the drawing or the 3D view opens its group and direction
   useEffect(() => {
     const r = surf && rows.find((x) => x.id === surf); if (!r) return;
@@ -466,8 +484,7 @@ function RoomProperties({ p, s, h, answers, edit, setSp, surf, setSurf, onClose 
   const List = ({ l }) => <div className="bm-pp-list"><div className="bm-pp-s hd"><span className="bm-exp" /><span className="bm-pp-id">ID</span><span className="bm-pp-nm">Surface · facing</span><span className="n">Area</span><span className="n g">Glass</span></div>{l.map((r) => <Surf key={r.id} r={r} />)}</div>;
   const Tot = ({ l }) => <><Row label="Area"><V q={sumL(l.map((r) => r.gross))} unit="m²" /></Row>{glass(l).v > 0 && <Row label="Glass / rooflights"><V q={glass(l)} unit="m²" /></Row>}<Row label="Net area"><V q={sumL(l.map((r) => r.net))} unit="m²" /></Row></>;
   return (
-    <div className="bm-pp" role="dialog" aria-label={`Properties of room ${s.number}`} ref={box}>
-      <div className="bm-pp-top"><b>Properties</b><span>{s.number} {s.name}</span><button type="button" className="bm-pp-x" aria-label="Close properties" onClick={onClose}>×</button></div>
+    <div className="bm-pp" ref={box}>
       <div className="bm-pp-scroll">
         <Sec k="geometry" title="Geometry" sum={<><V q={h.area} unit="m²" /> · <V q={h.airVolume} unit="m³" /></>}>
           <Row label="Number"><TextIn value={s.number} onCommit={setSp('number', 'number')} /></Row>

@@ -1,6 +1,6 @@
 // Shared spreadsheet cells and controls of the Building Model workspace. Every value shows its status: missing is the
 // word "missing" (never a number); assumed, conflict and confirmed values are marked by a subtle cell tint with a tooltip.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { STATUS_LABEL, CONDITIONING_LABEL } from '../../lib/bm/types';
 
 export const COND_OPTS = ['ac', 'cooling', 'special', 'ventilated', 'unconditioned', 'excluded'];
@@ -79,4 +79,48 @@ export function Th({ k, sort, setSort, className, children, title }) {
   const on = sort?.k === k;
   return <th className={className} title={title} aria-sort={on ? (sort.dir > 0 ? 'ascending' : 'descending') : undefined}>
     {setSort ? <button type="button" className="bm-sort" onClick={() => setSort({ k, dir: on ? -sort.dir : 1 })}>{children}{on ? (sort.dir > 0 ? ' ▲' : ' ▼') : ''}</button> : children}</th>;
+}
+
+// floating window: drag by the title bar, resize from the corner; position and size are kept per window
+const clampWin = (r) => {
+  const W = window.innerWidth, H = window.innerHeight;
+  const w = Math.max(300, Math.min(r.w, W - 16)), h = Math.max(160, Math.min(r.h, H - 16));
+  return { w, h, x: Math.max(8, Math.min(r.x, W - w - 8)), y: Math.max(8, Math.min(r.y, H - h - 8)) };
+};
+export function FloatWin({ id, title, sub, onClose, w = 440, h = 560, children }) {
+  const key = 'bm-win-' + id;
+  const [r, setR] = useState(() => {
+    let s = null; try { s = JSON.parse(localStorage.getItem(key)); } catch { /* private mode */ }
+    return clampWin(s && s.w ? s : { w, h, x: window.innerWidth - w - 24, y: 190 });
+  });
+  const box = useRef(null), cur = useRef(r);
+  cur.current = r;
+  const save = (n) => { try { localStorage.setItem(key, JSON.stringify(n)); } catch { /* private mode */ } };
+  useEffect(() => { const f = () => setR((x) => clampWin(x)); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f); }, []);
+  const track = (e, fn) => {
+    if (e.button !== 0) return;
+    e.preventDefault(); const el = e.currentTarget, x0 = e.clientX, y0 = e.clientY, r0 = cur.current;
+    el.setPointerCapture?.(e.pointerId);
+    const mv = (ev) => setR(clampWin(fn(r0, ev.clientX - x0, ev.clientY - y0)));
+    const up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); save(cur.current); };
+    el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up);
+  };
+  const drag = (e) => { if (e.target.closest('button')) return; track(e, (r0, dx, dy) => ({ ...r0, x: r0.x + dx, y: r0.y + dy })); };
+  const size = (e) => track(e, (r0, dx, dy) => ({ ...r0, w: r0.w + dx, h: r0.h + dy }));
+  const reset = () => { const n = clampWin({ w, h, x: window.innerWidth - w - 24, y: 190 }); setR(n); save(n); };
+  return (
+    <div className="bm-fw" role="dialog" aria-label={title + (sub ? ' ' + sub : '')} ref={box} style={{ left: r.x, top: r.y, width: r.w, height: r.h }}
+      onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) onClose(); }}>
+      <div className="bm-fw-bar" onPointerDown={drag} onDoubleClick={reset} title="Drag to move · double-click to reset">
+        <b>{title}</b>{sub && <span>{sub}</span>}
+        <button type="button" className="bm-fw-x" aria-label={'Close ' + title} onClick={onClose}>×</button>
+      </div>
+      <div className="bm-fw-body">{children}</div>
+      <span className="bm-fw-grip" aria-hidden="true" onPointerDown={size} />
+    </div>
+  );
+}
+// fixed-column strip above the drawing: label over value, same place for every room / floor
+export function Cell({ label, w, children, title, className = '' }) {
+  return <div className={'bm-cell ' + className} style={w ? { width: w } : undefined} title={title}><span className="bm-cell-l">{label}</span><span className="bm-cell-v">{children}</span></div>;
 }
