@@ -62,19 +62,23 @@ export function doorSwings(segs: ClassSeg[]): { c: P2; s: P2; e: P2; r: number; 
     let j = i, turn = 0, sign = 0;
     while (j + 1 < segs.length && j - i < 200) {
       const p = segs[j], q = segs[j + 1];
-      if (q.cls !== p.cls || G.dist(p.b, q.a) > 0.15) break;
+      if (q.cls !== p.cls || G.dist(p.b, q.a) > 0.3) break;
+      // a dashed swing: the next dash carries on along the same curve
+      if (G.dist(p.b, q.a) > 0.03) { const g = G.unit(G.sub(q.a, p.b)); if (G.dot(g, G.unit(G.sub(p.b, p.a))) < 0.85 || G.dot(g, G.unit(G.sub(q.b, q.a))) < 0.85) break; }
       const u = G.unit(G.sub(p.b, p.a)), v = G.unit(G.sub(q.b, q.a)), t = Math.atan2(G.cross(u, v), G.dot(u, v));
-      if (G.dist(q.a, q.b) > 0.4 || G.dist(p.a, p.b) > 0.4 || Math.abs(t) > 0.45 || (sign && Math.abs(t) > 1e-3 && Math.sign(t) !== sign)) break;
-      if (Math.abs(t) > 1e-3) sign = Math.sign(t);
+      if (G.dist(q.a, q.b) > 0.4 || G.dist(p.a, p.b) > 0.4 || Math.abs(t) > 0.45 || (sign && Math.abs(t) > 0.15 && Math.sign(t) !== sign)) break;
+      // short strokes carry the rounding of the file's coordinates: a small turn the other way is no change of direction
+      if (!sign && Math.abs(t) > 1e-3) sign = Math.sign(t);
       turn += t; j++;
     }
     const n = j - i + 1;
+    if (Math.abs(turn) > 0.5) sign = Math.sign(turn);
     if (n >= 4) {
       const th = Math.abs(turn) * n / (n - 1), s = segs[i].a, e = segs[j].b, ch = G.dist(s, e), r = ch / (2 * Math.sin(Math.min(Math.PI, th) / 2));
-      if (th > 1.2 && th < 1.9 && r >= 0.5 && r <= 1.5) {
+      if (th > 1.2 && th < 1.9 && r >= 0.3 && r <= 1.5) {
         const mid: P2 = [(s[0] + e[0]) / 2, (s[1] + e[1]) / 2], d = G.unit(G.sub(e, s)), h = Math.sqrt(Math.max(0, r * r - ch * ch / 4));
         const c: P2 = [mid[0] - d[1] * h * sign, mid[1] + d[0] * h * sign];
-        out.push({ c, s, e, r, cls: segs[i].cls });
+        if (segs.slice(i, j + 1).every((q) => Math.abs(G.dist(q.a, c) - r) < 0.06 * r)) out.push({ c, s, e, r, cls: segs[i].cls });
       }
     }
     i = Math.max(j, i + 1);
@@ -130,19 +134,71 @@ export function doorwayGaps(segs: ClassSeg[]): { a: P2; b: P2 }[] {
     for (let k = 0; k <= Math.ceil(max / 0.5); k++) for (const q of grid.get(key(p[0] + d[0] * Math.min(max, k * 0.5), p[1] + d[1] * Math.min(max, k * 0.5))) || []) { if (seen.has(q)) continue; seen.add(q);
       const e = G.sub(q.b, q.a), cr = G.cross(d, e); if (Math.abs(cr) < 0.7 * G.len(e)) continue; const w = G.sub(q.a, p), x = G.cross(w, e) / cr, v = G.cross(w, d) / cr; if (x > 0.02 && v >= -0.01 && v <= 1.01 && x < t) t = x; }
     return t; };
+  // a corner from which a wall face runs on away from the gap
+  const back0 = (p: P2, n: P2) => Number.isFinite(p[0]) && Number.isFinite(p[1]) && from(p).some((d) => G.dot(d, n) > 0.95);
   const out: { a: P2; b: P2 }[] = [];
-  for (const s of segs) { const L = G.dist(s.a, s.b); if (L < 0.05 || L > 0.7) continue;
+  for (const s of segs) { const L = G.dist(s.a, s.b); if (L < 0.05 || L > 1.0) continue;
     const u = G.unit(G.sub(s.b, s.a));
     for (const n of [[-u[1], u[0]], [u[1], -u[0]]] as P2[]) {
       const back = (p: P2) => { const f = from(p); return f.some((d) => G.dot(d, n) < -0.95) && !f.some((d) => G.dot(d, n) > 0.5); };
       if (!back(s.a) || !back(s.b)) continue;
-      const pa = G.add(s.a, G.mul(u, 0.02)), pb = G.sub(s.b, G.mul(u, 0.02)), ta = ray(pa, n, 1.3), tb = ray(pb, n, 1.3);
-      if (ta < 0.55 || ta > 1.25 || Math.abs(ta - tb) > 0.05) continue;
+      const pa = G.add(s.a, G.mul(u, 0.02)), pb = G.sub(s.b, G.mul(u, 0.02)), ta = ray(pa, n, 2.25), tb = ray(pb, n, 2.25);
+      // up to 1.6 m between two wall ends (a lift door), 2.2 m in a thick structural wall (a service lift, a fire door);
+      // up to 1.25 m onto the face of another wall, 1.6 m from a thick one
+      const facing = back0(G.add(s.a, G.mul(n, ta)), n) && back0(G.add(s.b, G.mul(n, tb)), n);
+      if (ta < 0.55 || ta > (facing ? (L >= 0.4 ? 2.2 : 1.6) : L >= 0.4 ? 1.6 : 1.25) || ta < 0.6 * L || Math.abs(ta - tb) > 0.05) continue;
       out.push({ a: pa, b: G.add(pa, G.mul(n, ta)) }, { a: pb, b: G.add(pb, G.mul(n, tb)) }); } }
+  // a wall face that stops and carries on in the same line within a wall thickness: the face behind a wall joining it
+  for (const s of segs) { if (G.dist(s.a, s.b) < 0.5) continue;
+    for (const [p, q] of [[s.a, s.b], [s.b, s.a]] as [P2, P2][]) { const d = G.unit(G.sub(q, p)), f = from(q); if (f.some((e) => G.dot(e, d) > 0.95)) continue;
+      let best: P2 | null = null, bt = 0.75;
+      const l = new Set<ClassSeg>(); for (const t of [0, 0.4, 0.75]) for (const c of grid.get(key(q[0] + d[0] * t, q[1] + d[1] * t)) || []) l.add(c);
+      for (const c of l) { if (G.dist(c.a, c.b) < 0.5) continue; for (const [u, v] of [[c.a, c.b], [c.b, c.a]] as [P2, P2][]) { const w = G.sub(u, q), t = G.dot(w, d); if (t > 0.05 && t < bt && Math.abs(G.cross(d, w)) < 0.03 && G.dot(G.unit(G.sub(v, u)), d) > 0.99) { bt = t; best = u; } } }
+      if (best && ray(q, d, bt) > bt - 0.03) out.push({ a: q, b: best }); } }
   return out;
 }
 
 const MAX_CLASSES = 16;
+/** A cross from corner to corner marks a shaft, a lift or a void: the sides of its rectangle, where walls are drawn along at
+ * least half of them. They close the lift doors, which are often drawn without a wall end to read. */
+export function crossedShafts(segs: ClassSeg[], walls: ClassSeg[]): { a: P2; b: P2 }[] {
+  const diag = new Map<number, ClassSeg[]>(), key = (p: P2) => Math.round(p[0] / 0.05) * 16777216 + Math.round(p[1] / 0.05), mid = (s: ClassSeg): P2 => [(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2];
+  for (const s of segs) { const L = G.dist(s.a, s.b); if (L < 1.3 || L > 12) continue; const k = key(mid(s)), l = diag.get(k); if (l) l.push(s); else diag.set(k, [s]); }
+  const out: { a: P2; b: P2 }[] = [], seen = new Set<number>();
+  for (const [k, l] of diag) for (const s of l) { if (seen.has(k)) break;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const t of diag.get(k + i * 16777216 + j) || []) { if (t === s || seen.has(k) || Math.abs(G.dist(t.a, t.b) - G.dist(s.a, s.b)) > 0.05 || G.dist(mid(s), mid(t)) > 0.05) continue;
+      const c = [s.a, t.a, s.b, t.b], side = [G.dist(c[0], c[1]), G.dist(c[1], c[2])]; if (Math.min(...side) < 0.9) continue;
+      let hit = 0, n = 0; const bb = bbox(c), by = walls.filter((w) => Math.max(w.a[0], w.b[0]) > bb[0] - 0.1 && Math.min(w.a[0], w.b[0]) < bb[2] + 0.1 && Math.max(w.a[1], w.b[1]) > bb[1] - 0.1 && Math.min(w.a[1], w.b[1]) < bb[3] + 0.1);
+      c.forEach((p, q) => { const r = c[(q + 1) % 4], d = G.unit(G.sub(r, p)), m = Math.ceil(G.dist(p, r) / 0.1); for (let x = 0.5; x < m; x++) { const at: P2 = [p[0] + ((r[0] - p[0]) * x) / m, p[1] + ((r[1] - p[1]) * x) / m]; n++; if (by.some((w) => segDist(at, w.a, w.b) < 0.1 && Math.abs(G.dot(G.unit(G.sub(w.b, w.a)), d)) > 0.98)) hit++; } });
+      if (hit < n / 2) continue; for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) seen.add(k + x * 16777216 + y);
+      c.forEach((p, q) => out.push({ a: p, b: c[(q + 1) % 4] })); } }
+  return out;
+}
+
+/** Walls drawn in a line class that is otherwise clutter (hatching, furniture, dimensions): its straight lines of 0.5 m or
+ * more, in the directions of the chosen walls, that run from corner to corner and join the chosen walls at two corners at
+ * least. A dimension line, a stair tread or a shaft cross meets a wall between its corners or at an angle, and stays out. */
+export function wallsInClutter(walls: ClassSeg[], rest: ClassSeg[]): ClassSeg[] {
+  const T = 0.03, k = (p: P2) => Math.round(p[0] / T) * 16777216 + Math.round(p[1] / T), ang = (s: ClassSeg) => { const a = (Math.atan2(s.b[1] - s.a[1], s.b[0] - s.a[0]) * 180) / Math.PI; return ((a % 180) + 180) % 180; };
+  const dirs = new Float64Array(180); let all = 0;
+  for (const s of walls) { const L = G.dist(s.a, s.b); dirs[Math.round(ang(s)) % 180] += L; all += L; }
+  const wallEnds = new Map<number, P2[]>(); for (const s of walls) for (const p of [s.a, s.b]) { const l = wallEnds.get(k(p)); if (l) l.push(p); else wallEnds.set(k(p), [p]); }
+  const meet = (p: P2): number => { const c = k(p); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const q = (wallEnds.get(c + i * 16777216 + j) || []).find((q) => G.dist(p, q) < T); if (q) return k(q); } return NaN; };
+  const seen = new Set<string>(), cand: ClassSeg[] = [];
+  for (const s of rest) { if (G.dist(s.a, s.b) < 0.5) continue; const a = ang(s), n = Math.round(a) % 180; if (Math.abs(a - Math.round(a)) > 0.5 || dirs[n] < 0.05 * all) continue;
+    const x = k(s.a), y = k(s.b), id = x < y ? x + ' ' + y : y + ' ' + x; if (seen.has(id)) continue; seen.add(id); cand.push(s); }
+  const at = new Map<number, number[]>(); cand.forEach((s, i) => { for (const p of [s.a, s.b]) { const l = at.get(k(p)); if (l) l.push(i); else at.set(k(p), [i]); } });
+  const near = (i: number, p: P2) => { const c = k(p), o: number[] = []; for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (const j of at.get(c + x * 16777216 + y) || []) if (j !== i && on[j] && (G.dist(cand[j].a, p) < T || G.dist(cand[j].b, p) < T)) o.push(j); return o; };
+  const on = cand.map(() => true), todo = cand.map((_, i) => i);
+  while (todo.length) { const i = todo.pop()!; if (!on[i]) continue; const s = cand[i], A = near(i, s.a), B = near(i, s.b);
+    if ((A.length || !Number.isNaN(meet(s.a))) && (B.length || !Number.isNaN(meet(s.b)))) continue; on[i] = false; todo.push(...A, ...B); }
+  const out: ClassSeg[] = [], done = new Set<number>();
+  cand.forEach((_, i0) => { if (!on[i0] || done.has(i0)) return; const comp = [i0], touch = new Set<number>(); done.add(i0);
+    for (let q = 0; q < comp.length; q++) { const s = cand[comp[q]]; for (const p of [s.a, s.b]) { const m = meet(p); if (!Number.isNaN(m)) { touch.add(m); continue; } for (const j of near(comp[q], p)) if (!done.has(j)) { done.add(j); comp.push(j); } } }
+    if (touch.size >= 2) out.push(...comp.map((i) => cand[i])); });
+  return out;
+}
+
 export function readFaces(segs: ClassSeg[], names: FaceName[], other: FaceName[] = []): FaceReading | null {
   if (names.length < 3) return null;
   // the plan: the extent of the room names, with a margin for the rooms around the outermost names
@@ -196,7 +252,9 @@ export function readFaces(segs: ClassSeg[], names: FaceName[], other: FaceName[]
   // between them, grown back by the half width: the drawn faces again; free ends (an open door leaf) close up
   const w = 0.025, used = new Set(classes);
   const band = (s: { a: P2; b: P2 }): P2[] | null => { const L = G.dist(s.a, s.b); if (L < 1e-4) return null; const d = G.mul(G.unit(G.sub(s.b, s.a)), w), n: P2 = [-d[1], d[0]], a = G.sub(s.a, d), b = G.add(s.b, d); return [G.add(a, n), G.sub(a, n), G.sub(b, n), G.add(b, n)]; };
-  const walls = local.filter((s) => used.has(s.cls)), gaps = doorwayGaps(walls), bands = [...walls, ...doors, ...gaps].map(band).filter((x): x is P2[] => !!x);
+  const chosen = local.filter((s) => used.has(s.cls)), shafts = crossedShafts(local, chosen);
+  const enclose = (extra: ClassSeg[]) => {
+  const walls = [...chosen, ...extra], gaps = doorwayGaps(walls), bands = [...walls, ...doors, ...gaps, ...shafts].map(band).filter((x): x is P2[] => !!x);
   const polys = G.mpRings(G.mpUnion(bands.map((b) => G.mpFromRings([G.cleanRing(b, 1e-6)]))));
   const holes: { ring: P2[]; area: number; poly: number; box: number[]; isl: number[] }[] = [];
   polys.forEach((rs, pi) => rs.slice(1).forEach((h) => { const area = Math.abs(G.signedArea(h)); if (area >= 0.3) holes.push({ ring: h, area, poly: pi, box: bbox(h), isl: [] }); }));
@@ -214,6 +272,19 @@ export function readFaces(segs: ClassSeg[], names: FaceName[], other: FaceName[]
     if (area < 0.5) continue;
     rooms.push({ ring, holes: inner.filter((x) => Math.abs(G.signedArea(x)) >= 2).map((x) => G.cleanRing(x, 2e-3, false)), columns: inner.filter((x) => Math.abs(G.signedArea(x)) < 2), names: k });
   }
+  return { rooms, gaps };
+  };
+  let got = enclose([]);
+  // walls drawn in a clutter class count where they part rooms with names of their own, or enclose what stood open; inside a
+  // room that is whole without them they are its worktops and shower screens
+  const extra = wallsInClutter(chosen, local.filter((s) => !used.has(s.cls)));
+  if (extra.length) {
+    const inR = (p: P2, x: FaceReading['rooms'][number]) => G.pointInRing(p, x.ring) && !x.holes.some((h) => G.pointInRing(p, h)), two = enclose(extra), labels = [...names, ...other];
+    const whole = got.rooms.filter((x) => { const own = labels.filter((n) => inR(n.at, x)); return own.length < 2 || two.rooms.filter((y) => own.some((n) => inR(n.at, y))).length < 2; });
+    const keep = extra.filter((s) => { const m: P2 = [(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2]; return !whole.some((x) => inR(m, x)); });
+    if (keep.length) got = keep.length === extra.length ? two : enclose(keep);
+  }
+  const { rooms, gaps } = got;
   // an enclosed area without a name standing on its own, away from every named room, is a column, planter or plinth
   { const near = (a: FaceReading['rooms'][number], b: FaceReading['rooms'][number]) => { const p = bbox(a.ring), q = bbox(b.ring), m = 0.6; return p[0] - m <= q[2] && q[0] - m <= p[2] && p[1] - m <= q[3] && q[1] - m <= p[3] && (a.ring.some((v) => b.ring.some((c, k) => segDist(v, c, b.ring[(k + 1) % b.ring.length]) <= m)) || b.ring.some((v) => a.ring.some((c, k) => segDist(v, c, a.ring[(k + 1) % a.ring.length]) <= m))); };
     const keep = new Set(rooms.filter((x) => x.names)), todo = [...keep];

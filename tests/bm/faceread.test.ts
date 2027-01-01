@@ -1,6 +1,6 @@
 // Second reading of vector PDFs: rooms as the areas enclosed by the drawn wall faces (arch/faceread.ts). Synthetic plans only.
 import { describe, it, expect } from 'vitest';
-import { readFaces, faceNames, doorSwings, textureClasses, encloseScore, type ClassSeg, type FaceName } from '../../src/lib/bm/arch/faceread';
+import { readFaces, faceNames, doorSwings, textureClasses, encloseScore, doorwayGaps, crossedShafts, wallsInClutter, type ClassSeg, type FaceName } from '../../src/lib/bm/arch/faceread';
 import * as G from '../../src/lib/bm/geom';
 import type { P2 } from '../../src/lib/bm/types';
 
@@ -57,6 +57,27 @@ describe('helpers', () => {
     const s: ClassSeg[] = []; for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI / 2, b = ((k + 1) / 12) * Math.PI / 2; s.push({ a: [0.9 * Math.cos(a), 0.9 * Math.sin(a)], b: [0.9 * Math.cos(b), 0.9 * Math.sin(b)], cls: DIM }); }
     const [d, ...rest] = doorSwings(s);
     expect(rest).toEqual([]); expect(d.r).toBeCloseTo(0.9, 2); expect(Math.hypot(...d.c)).toBeLessThan(0.02);
+  });
+  it('reads a dashed swing with coordinates rounded to the centimetre', () => {
+    const s: ClassSeg[] = [], at = (t: number): P2 => [+(1.05 * Math.cos(t)).toFixed(2), +(1.05 * Math.sin(t)).toFixed(2)];
+    for (let k = 0; k < 7; k++) { const t = 0.03 + k * 0.22; s.push({ a: at(t), b: at(t + 0.06), cls: DIM }, { a: at(t + 0.06), b: at(t + 0.13), cls: DIM }); }
+    const d = doorSwings(s); expect(d).toHaveLength(1); expect(d[0].r).toBeCloseTo(1.05, 1);
+  });
+  const wallEnds = (gap: number, t: number): ClassSeg[] => [[0, -3], [gap, gap + 3]].flatMap(([e, o]) => [{ a: [o, 0], b: [e, 0], cls: WALL }, { a: [e, 0], b: [e, t], cls: WALL }, { a: [e, t], b: [o, t], cls: WALL }] as ClassSeg[]);
+  it('closes a 1.3 m lift door, and a 1.9 m opening only in a thick wall', () => {
+    expect(doorwayGaps(wallEnds(1.3, 0.2)).length).toBeGreaterThan(0);
+    expect(doorwayGaps(wallEnds(1.9, 0.2))).toEqual([]);
+    expect(doorwayGaps(wallEnds(1.9, 0.6)).length).toBeGreaterThan(0);
+  });
+  it('a cross from corner to corner is a shaft where walls run around it', () => {
+    const x: ClassSeg[] = [{ a: [0, 0], b: [2.6, 5.4], cls: DIM }, { a: [2.6, 0], b: [0, 5.4], cls: DIM }];
+    expect(crossedShafts(x, [])).toEqual([]);
+    expect(crossedShafts(x, rect(0, 0, 2.6, 5.4, WALL).slice(0, 3))).toHaveLength(4);
+  });
+  it('finds the wall drawn in the dimension class, not the dimension line beside it', () => {
+    const w = rect(0, 0, 8, 4, WALL); w.splice(0, 1, { a: [0, 0], b: [4, 0], cls: WALL }, { a: [4, 0], b: [8, 0], cls: WALL }); w.push({ a: [4, 4], b: [4, 3.8], cls: WALL });
+    const wall: ClassSeg = { a: [4, 0], b: [4, 3.8], cls: DIM }, dim: ClassSeg = { a: [0, 2], b: [8, 2], cls: DIM };
+    expect(wallsInClutter(w, [wall, dim])).toEqual([wall]);
   });
   it('joins the lines of one label, keeps two rooms apart and ignores dimensions and notes', () => {
     const t = (text: string, x: number, y: number) => ({ text, at: [x, y] as P2, h: 0.2, w: 0.12 * text.length, ref: text });
