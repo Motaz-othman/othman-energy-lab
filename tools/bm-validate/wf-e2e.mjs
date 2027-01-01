@@ -45,6 +45,7 @@ try {
   out.uploadIndicator = await pg.$eval('[data-ai-state]', (e) => [e.getAttribute('data-ai-state'), e.textContent.trim()]);
   out.checkboxes = await pg.$$eval('.bm-upload input[type=checkbox]', (l) => l.length);
   out.button = await pg.$eval('.bm-upload button[type=submit]', (e) => e.textContent.trim());
+  await pg.screenshot({ path: SHOT.replace(/\.png$/, '-upload.png') });
   await pg.setInputFiles('.bm-upload input[type=file]', FILE);
   await pg.click('.bm-upload button[type=submit]');
   const dlg = await pg.waitForSelector('[role=dialog][aria-label="Use AI for this project?"]', { timeout: 5000 }).catch(() => null);

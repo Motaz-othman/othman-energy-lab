@@ -722,20 +722,22 @@ export default function BuildingModelApp() {
       <AccountPanel compact current={cloudRow} onOpen={async (row) => { setMe(false); try { const o = await cloudApi.openProject(row.id); openProjectText(o.text, o.row.name + PROJECT_EXT, false, o.row); } catch (e) { say({ role: 'checker', text: e.message, error: true }); } }} />
       <a className="bm-me-full" href="/account/">Open the account page</a>
     </aside></div>;
-  const meButton = cloudApi.cloudConfigured() && <button type="button" className="bm-me-btn" aria-expanded={me} onClick={() => setMe(!me)} title="Your projects, recent work, AI allowance and account">☰ My projects</button>;
+  // left sidebar rail (as in the Claude apps): the projects drawer opens from it, on the upload page and in the workspace
+  const rail = cloudApi.cloudConfigured() && <nav className="bm-rail" aria-label="Projects"><button type="button" className="bm-rail-btn" aria-expanded={me} onClick={() => setMe(!me)} title="Your projects, recent work, AI allowance and account"><span aria-hidden="true">☰</span><small>Projects</small></button></nav>;
+  const shell = (x) => <div className={'bm-shell' + (rail ? ' has-rail' : '')}>{rail}<div className="bm-shell-main">{x}</div></div>;
   const indicator = aiIndicator({ enabled: ai.enabled, allow: ai.allow, consent: phase === 'upload' ? true : ai.consent ?? false, analysing: analysing || /^AI /.test(busy), unavailable: ai.down, exhausted: ai.out, signedIn: !!user?.token });
   const consentQ = askConsent && <ConsentDialog onAnswer={(v) => { const q = askConsent; setAskConsent(null); q.res(v); }} />;
   // withdrawing stops what is pending (the next AI call is not made) and nothing further is sent for the project
   const toggleConsent = () => { const v = ai.consent !== true; setConsent(v); if (!v) { wf.current?.halt('declined'); runSeq.current++; setAnalysing(false); say({ role: 'checker', text: 'AI turned off for this project. Nothing more is sent; results already applied stay (Undo reverses them). Standard modelling continues.' }); } else { if (wf.current?.stop === 'declined') wf.current.stop = null; say({ role: 'checker', text: 'AI allowed for this project. It is used for your questions and the next Generate model or check.' }); } };
   if(sheet) return <Calibration sheet={sheet} finish={v=>{call.signal('scale',v);setSheet(null);}}/>;
-  if (phase === 'upload') return <>{meDrawer}<Upload me={meButton} indicator={indicator} consent={consentQ} pref={pref} setPref={setPref} sample={async name=>{
+  if (phase === 'upload') return <>{meDrawer}{shell(<Upload indicator={indicator} consent={consentQ} sample={async name=>{
     try {
       const r=await fetch('/hvac/building-model/samples/'+name);
       if(!r.ok) throw Error('Sample unavailable');
       await submit(null,[new File([await r.blob()],name)]);
     }catch(e){window.alert(e.message);}
   }} files={files} setFiles={setFiles} note={note} setNote={setNote} onSubmit={submit} ai={ai} user={user}
-    account={user ? <CloudProjects user={user} onOpen={(t, row) => openProjectText(t, row.name + PROJECT_EXT, false, row)} busy={busy} say={say} /> : <SignIn />} /></>;
+    account={user ? null : <SignIn />} />)}</>;
   const chat = (
     <Chat msgs={msgs} busy={busy} rooms={project ? new Map(project.building.spaces.map((x) => [x.id, x])) : new Map()} onApply={applyAi} onUndo={undoAi} onResume={resumeAi} onGeometry={applyGeometry} onReconcile={decideRegion} onGeometryAgain={() => { if (project && raw) void checkGeometry(project, answers, raw, projectIdOf(raw, cloudRow)).catch(() => say({ role: 'checker', text: 'The geometry check could not run. The model is unchanged.' })); }} stopping={stopping} onStop={busy.startsWith('Reading drawing') ? () => { if (stopping) call.stopNow(); else { setStopping(true); call.cancel(); } } : null}>
       {phase === 'workspace' && project && <OpenItems questions={questions} edit={edit} setUnits={setUnits} disabled={!!busy} onReview={() => setNav({ t: Date.now(), tab: 'assumptions' })} />}
@@ -745,7 +747,7 @@ export default function BuildingModelApp() {
     {!busy?<button className="bm-primary" onClick={()=>setPhase('upload')}>Back to drawings</button>:
     busy.startsWith('Reading drawing') && !stopping && <button onClick={()=>{call.signal(paused?'resume':'pause');setPaused(!paused);}}>{paused?'Resume':'Pause after drawing'}</button>}</div>;
   if(proposal)return <Revision proposal={proposal} finish={finishRevision}/>;
-  return <>{meDrawer}<Workspace me={meButton} revise={revise} sources={bufs.current.filter(f=>/\.(dxf|dwg|ifc|gbxml|xml)$/i.test(f.name)&&!bufs.current.some(g=>/\.pdf$/i.test(g.name)))} canUndo={!!history.current.past.length} canRedo={!!history.current.future.length} partial={raw.errors||[]} onSave={saveProject} user={user} account={user ? <CloudProjects user={user} current={cloudRow} getText={projectText} originals={bufs.current} onSaved={(row) => { setCloudRow(row); remember({ id: row.id, name: row.name, kind: 'Cloud project' }); }} onOpen={(t, row) => openProjectText(t, row.name + PROJECT_EXT, false, row)} busy={busy} say={say} /> : <SignIn compact />} project={project} chat={chat} msgCount={msgs.length} ai={ai} indicator={indicator} toggleConsent={toggleConsent} onSend={workspaceMessage} edit={edit} answers={answers} settings={settings} say={say} busy={busy} nav={nav} excelInWorker={() => call({ type: 'excel', coordinated: raw, answers, settings, name: project.building.name })} /></>;
+  return <>{meDrawer}{shell(<Workspace revise={revise} sources={bufs.current.filter(f=>/\.(dxf|dwg|ifc|gbxml|xml)$/i.test(f.name)&&!bufs.current.some(g=>/\.pdf$/i.test(g.name)))} canUndo={!!history.current.past.length} canRedo={!!history.current.future.length} partial={raw.errors||[]} onSave={saveProject} user={user} account={user ? <CloudProjects user={user} current={cloudRow} getText={projectText} originals={bufs.current} onSaved={(row) => { setCloudRow(row); remember({ id: row.id, name: row.name, kind: 'Cloud project' }); }} onOpen={(t, row) => openProjectText(t, row.name + PROJECT_EXT, false, row)} busy={busy} say={say} /> : <SignIn compact />} project={project} chat={chat} msgCount={msgs.length} ai={ai} indicator={indicator} toggleConsent={toggleConsent} onSend={workspaceMessage} edit={edit} answers={answers} settings={settings} say={say} busy={busy} nav={nav} excelInWorker={() => call({ type: 'excel', coordinated: raw, answers, settings, name: project.building.name })} />)}</>;
 }
 
 function interpretation(c, p) {
@@ -781,7 +783,7 @@ function recalcText(before, after, p) {
 }
 
 // ---------------- step 1 ----------------
-function Upload({ pref,setPref,sample,files, setFiles, note, setNote, onSubmit, ai, indicator, consent, account, user, me }) {
+function Upload({ sample,files, setFiles, note, setNote, onSubmit, ai, indicator, consent, account, user }) {
   const input = useRef(null);
   const [over, setOver] = useState(false), [need, setNeed] = useState(false);
   // your own drawings and projects need a free account (samples do not); they are still processed in this browser
@@ -790,28 +792,24 @@ function Upload({ pref,setPref,sample,files, setFiles, note, setNote, onSubmit, 
   return (
     <form className={'bm-upload' + (over ? ' over' : '')} onSubmit={onSubmit}
       onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); add(e.dataTransfer.files); }}>
-      <div className="bm-uphead"><h1>Upload your architectural drawings.</h1>{user && me}{account}</div>
+      <div className="bm-uphead"><h1>Upload your architectural drawings.</h1>{account}</div>
       <div className="bm-box">
         <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={4} placeholder={ai.enabled!==false?"Instructions (optional)":"Optional project note · AI is off"} aria-label="Instructions (optional)" />
         {!!files.length && <ul className="bm-chips">{files.map((f) => <li key={f.name + f.size}>{f.name}<button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles((l) => l.filter((x) => x !== f))}>×</button></li>)}</ul>}
         <div className="bm-boxbar">
           <button type="button" className="bm-attach" onClick={() => (gated ? setNeed(true) : input.current.click())} aria-label="Attach drawings">＋ Attach</button>
           <input ref={input} type="file" multiple accept={ACCEPT} hidden onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
-          <span className="bm-formats">DXF · DWG · IFC · gbXML · PDF <Tip text={`DXF: ASCII, one floor per file; rooms as closed polylines on a ROOM/SPACE/AREA layer, or walls the detector can close; windows and doors as blocks; sections with level marks (FFL +3.500) give heights. IFC 2x3/IFC4 with IfcSpace. gbXML 0.37 or later. Revit (RVT is not read): File → Export → gbXML with Use Room/Space Volumes and export category Rooms; or File → Export → IFC, IFC4 Reference View or IFC2x3 Coordination View 2.0, Space boundaries 1st Level, rooms exported. Rooms must be placed and bounded. DWG: AutoCAD 2018 format only (written by AutoCAD 2018 and later), converted to DXF in your browser with LibreDWG; older DWG files are refused, save them as 2018 DWG or DXF. A saved project (.oelbm) reopens here without the drawings. ${IMPORT_HINT} Vector PDF only. Check the scale on each page.`}/></span>
+          <span className="bm-formats">DXF · DWG · IFC · gbXML · PDF <Tip text={`DXF: ASCII, one floor per file; rooms as closed polylines on a ROOM/SPACE/AREA layer, or walls the detector can close; windows and doors as blocks; sections with level marks (FFL +3.500) give heights. IFC 2x3/IFC4 with IfcSpace. gbXML 0.37 or later. Revit (RVT is not read): File → Export → gbXML with Use Room/Space Volumes and export category Rooms; or File → Export → IFC, IFC4 Reference View or IFC2x3 Coordination View 2.0, Space boundaries 1st Level, rooms exported. Rooms must be placed and bounded. DWG: AutoCAD 2018 format only (written by AutoCAD 2018 and later), converted to DXF in your browser with LibreDWG (libredwg-web 0.10.1, GPL-3.0, github.com/mlightcad/libredwg-web, loaded only when a DWG is attached); older DWG files are refused, save them as 2018 DWG or DXF. A saved project (.oelbm) reopens here without the drawings. ${IMPORT_HINT} Vector PDF only. Check the scale on each page.`}/></span>
           <AiStatus ind={indicator} />
           <button type="submit" className="bm-primary" disabled={!files.length}>Generate model</button>
         </div>
       </div>
       {consent}
       {gated && need && <div className="bm-gate" role="dialog" aria-label="Sign in to upload"><SignInBox intro="Sign in or create a free account to upload your own drawings and save projects. The samples below work without an account. Your drawings are still read in your browser, not uploaded." /><button type="button" className="bm-link" onClick={() => setNeed(false)}>Not now</button></div>}
-      <details className="bm-options"><summary>Import settings</summary>
-        <label>Preferred wall thickness (mm) <input type="number" min="1" value={pref} onChange={e=>setPref(e.target.value)} placeholder="Automatic"/></label>
-      </details>
       <div className="bm-samples">Try a sample
         {[['Café · DXF','BFP-TP-03-clean.dxf'],['Office · IFC','Office.ifc'],['Suite · PDF','Suite.pdf']].map(([label,name])=><button key={name} type="button" onClick={()=>sample(name)}>{label}</button>)}
         <a href="/hvac/building-model/samples/ATTRIBUTION.txt" target="_blank" rel="noopener">Credits</a>
       </div>
-      <p className="bm-privacy">Files are processed in your browser and are not uploaded. <span className="bm-lic">DWG reading: <a href="https://github.com/mlightcad/libredwg-web/tree/v0.10.1" target="_blank" rel="noopener">LibreDWG (libredwg-web 0.10.1)</a>, <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener">GPL-3.0</a>, loaded as a separate module only when a DWG is attached.</span></p>
     </form>
   );
 }
@@ -819,7 +817,7 @@ function Upload({ pref,setPref,sample,files, setFiles, note, setNote, onSubmit, 
 // ---------------- AI status and consent ----------------
 const AI_DOT = { active: 'ok', analysing: 'busy', low: 'low', exhausted: 'off', unavailable: 'off', declined: 'off', signin: 'idle', checking: 'idle' };
 function AiStatus({ ind, action }) {
-  return <span className={'bm-aistat ' + ind.state} role="status" data-ai-state={ind.state}><span className={'bm-dot ' + AI_DOT[ind.state]} aria-hidden="true" />{ind.label} <Tip text={ind.tip + ' ' + AI_TIP} />{action}</span>;
+  return <span className={'bm-aistat ' + ind.state} role="status" data-ai-state={ind.state} title={ind.tip}><span className={'bm-dot ' + AI_DOT[ind.state]} aria-hidden="true" />{ind.label}{action}</span>;
 }
 // one question per project, before anything is sent to the AI provider
 function ConsentDialog({ onAnswer }) {
@@ -898,7 +896,7 @@ export function Allowance({ a, signedIn }) {
 }
 
 // ---------------- workspace ----------------
-function Workspace({ me, revise,sources,canUndo,canRedo,partial,onSave,user,account, project, chat, msgCount = 0, ai, indicator, toggleConsent, onSend, edit, answers, settings, say, busy, nav, excelInWorker }) {
+function Workspace({ revise,sources,canUndo,canRedo,partial,onSave,user,account, project, chat, msgCount = 0, ai, indicator, toggleConsent, onSend, edit, answers, settings, say, busy, nav, excelInWorker }) {
   const p = project;
   const [sel, setSel] = useState({ type: 'building' });
   const [visited,setVisited]=useState(null);
@@ -1011,7 +1009,6 @@ function Workspace({ me, revise,sources,canUndo,canRedo,partial,onSave,user,acco
     <div className={'bm-ws'+(assistant?' bm-assist-on':' bm-wide')} style={{'--tree':treeWidth+'%','--assist':assistW+'px'}}>
       <section className="bm-right">
         <div className="bm-top">
-          {me}
           <button aria-expanded={checks} onClick={()=>setChecks(!checks)}>Model Check ({issues.size+geoGroups.size})</button>
           {space && <button onClick={()=>openFloor(space.floorId)}>← Floor</button>}
           <button disabled={!canUndo||!!busy} onClick={()=>edit(null,'Undo','undo')}>Undo</button>
