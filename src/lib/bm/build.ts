@@ -959,8 +959,12 @@ function dedupe3(v: P3[]): P3[] {
 
 // polygons with holes → simple polygons (vertical cuts through each hole); exact area preserved
 export function splitHoles(rings: P2[][]): P2[][] {
+  // a hole thinner than a millimetre (a rounding sliver of a model's mesh) cannot be cut through: it is no hole
+  const wide = (r: P2[]) => { const X = r.map((p) => p[0]), Y = r.map((p) => p[1]); return Math.max(...X) - Math.min(...X) > 1e-3 && Math.max(...Y) - Math.min(...Y) > 1e-3 && Math.abs(G.signedArea(r)) > 1e-6; };
+  rings = [rings[0], ...rings.slice(1).filter(wide)];
   if (rings.length === 1) return [rings[0]];
-  const h = rings[1], x = G.centroid(h)[0];
+  // the cut runs through the hole even where its centroid falls outside its own width
+  const h = rings[1], hx = h.map((p) => p[0]), lo = Math.min(...hx), hi = Math.max(...hx), cx = G.centroid(h)[0], x = cx > lo + 2e-4 && cx < hi - 2e-4 ? cx : (lo + hi) / 2;
   const all = rings.flat(), y0 = Math.min(...all.map((p) => p[1])) - 1, y1 = Math.max(...all.map((p) => p[1])) + 1;
   const x0 = Math.min(...all.map((p) => p[0])) - 1, x1 = Math.max(...all.map((p) => p[0])) + 1;
   const L = G.mpIntersect(G.mpFromRings(rings), G.mpFromRings([[[x0, y0], [x, y0], [x, y1], [x0, y1]]]));

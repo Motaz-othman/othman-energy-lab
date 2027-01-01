@@ -4,6 +4,7 @@
 import type { P2, P3, RawImport, RawRoom, RawOpening, RawFloor, Top } from './types';
 import * as G from './geom';
 import { parseLabel } from './classify';
+import { dropZones } from './zonespaces';
 // loops, not Math.min(...list): large meshes exceed the engine's argument limit (stack overflow)
 const lo = (a: number[]) => { let m = Infinity; for (const x of a) if (x < m) m = x; return m; };
 const hi = (a: number[]) => { let m = -Infinity; for (const x of a) if (x > m) m = x; return m; };
@@ -217,7 +218,8 @@ export function readIfc(W: IfcLib, api: any, data: Uint8Array, file: string): Ra
       }
       return { floorKey: f.key, file, segs, texts: [] };
     });
-    return { floors, rooms, openings, north, levelMarks: [], findings, drawing, sources: [{ file, kind: 'IFC', role: 'model', bytes: data.length }] };
+    const zones = dropZones(rooms, (k) => floors.find((f) => f.key === k)?.name || k); findings.push(...zones.findings);
+    return { floors, rooms: zones.rooms, openings, north, levelMarks: [], findings, drawing, sources: [{ file, kind: 'IFC', role: 'model', bytes: data.length }] };
   } finally {
     api.CloseModel(model);
   }
