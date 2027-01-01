@@ -31,7 +31,6 @@ export function BuildingPanel({ p, answers, settings, edit, tab, setTab, openFlo
         <Cell label="Room area m²" w={88}><V q={tot('floorArea')} /></Cell>
         <Cell label="Volume m³" w={84}><V q={tot('airVolume')} /></Cell>
         <Cell label="Open items" w={72}>{reg.length ? <button type="button" className="bm-link" onClick={() => { setTab('assumptions'); setWin(true); }}>{reg.length}</button> : '–'}</Cell>
-        <span className="bm-sp" />
         <button type="button" className={'bm-tool bm-strip-btn' + (win ? ' on' : '')} aria-expanded={win} aria-haspopup="dialog" onClick={() => setWin(!win)}>Properties</button>
       </div>
       {win && <FloatWin id="building" title="Building properties" sub={p.building.name} w={Math.min(980, window.innerWidth - 60)} h={Math.min(560, window.innerHeight - 220)} onClose={() => setWin(false)}>
@@ -343,7 +342,6 @@ export function FloorPanel({ p, answers, floorId, edit, onPick, onOpen, hi, win,
         <Cell label="Rooms" w={52}>{rooms.length}</Cell>
         <Cell label="Area m²" w={76}><V q={sumL(rooms.map((r) => r.h.area))} /></Cell>
         <Cell label="Volume m³" w={84}><V q={sumL(rooms.map((r) => r.h.airVolume))} /></Cell>
-        <span className="bm-sp" />
         <button type="button" className={'bm-tool bm-strip-btn' + (win ? ' on' : '')} aria-expanded={win} aria-haspopup="dialog" onClick={() => setWin(!win)}>Properties</button>
       </div>
       {win && <FloatWin id="floor" title="Floor properties" sub={f.name} w={Math.min(1040, window.innerWidth - 60)} h={Math.min(560, window.innerHeight - 220)} onClose={() => setWin(false)}>
@@ -414,7 +412,6 @@ export function SpacePanel({ p, s, answers, edit, surf, setSurf, win: props, set
         <Cell label="Area m²" w={72}><V q={h.area} /></Cell>
         <Cell label="Volume m³" w={80}><V q={h.airVolume} /></Cell>
         <Cell label="Clear h m" w={62}><CellNum q={h.clearHeight} onCommit={setSp('clearHeight', 'clear height')} /></Cell>
-        <span className="bm-sp" />
         <button type="button" className={'bm-tool bm-strip-btn' + (props ? ' on' : '')} aria-expanded={props} aria-haspopup="dialog" onClick={() => setProps(!props)}>Properties</button>
       </div>
       {props && <FloatWin id="room" title="Room properties" sub={s.number + ' ' + s.name} onClose={() => setProps(false)}><RoomProperties {...{ p, s, h, answers, edit, setSp, surf, setSurf }} /></FloatWin>}
@@ -497,7 +494,6 @@ function RoomProperties({ p, s, h, answers, edit, setSp, surf, setSurf }) {
           <Row label="Underside height (m)"><TextIn value={String(answers.spaces[s.id]?.undersideHeight ?? '')} onCommit={(v) => { if (v.trim() && !(Number.isFinite(+v) && +v > 0)) return window.alert('Enter a positive height or clear it.'); edit((a) => { const room = (a.spaces[s.id] ||= {}); if (v.trim()) room.undersideHeight = +v; else delete room.undersideHeight; }, 'Underside updated'); }} /></Row>
           <Row label="Total volume" tip="Floor to the analytical top."><Qv q={h.shellVolume} unit="m³" /></Row>
           {h.shaft ? <Row label="Vertical shaft">{h.shaft}</Row> : null}
-          <Row label="Comment"><TextIn value={answers.comments?.[s.id] || ''} onCommit={(v) => edit((a) => { (a.comments ||= {})[s.id] = v; }, 'Room comment updated')} /></Row>
         </Sec>
         <Sec k="walls" title="Walls" sum={<>{dirs.map(([d]) => d === 'Plan' ? 'plan' : d[0]).join(' · ')} · <V q={sumL(walls.map((r) => r.gross))} unit="m²" /></>}>
           {plan && <p className="bm-pp-note">True north {plan === 'conflict' ? 'conflicts between drawings' : 'is not on the drawings'}: directions assume plan up is north.</p>}

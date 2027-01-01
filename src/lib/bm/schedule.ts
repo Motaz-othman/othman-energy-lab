@@ -93,7 +93,15 @@ export function isConditionedInterior(p: Project, s: Surface): boolean {
   const adj = spaceOf(p,s.adjacentSpaceId!);
   return !!adj && COMFORT(spaceOf(p, s.spaceId).conditioning) && COMFORT(adj.conditioning);
 }
-export const notApplicable = (p: Project, s: Surface) => s.boundary === 'adiabatic' || isConditionedInterior(p, s);
+// a partition between two unconditioned (or ventilation-only) rooms carries no load either
+const FREE = (c: Conditioning) => c === 'unconditioned' || c === 'ventilated';
+export function isUnconditionedInterior(p: Project, s: Surface): boolean {
+  if (s.boundary !== 'interior' || !s.adjacentSpaceId) return false;
+  const adj = spaceOf(p, s.adjacentSpaceId!);
+  return !!adj && FREE(spaceOf(p, s.spaceId).conditioning) && FREE(adj.conditioning);
+}
+// surfaces without thermal load: adiabatic, or partitions between rooms at the same kind of condition
+export const notApplicable = (p: Project, s: Surface) => s.boundary === 'adiabatic' || isConditionedInterior(p, s) || isUnconditionedInterior(p, s);
 export function surfaceRow(p: Project, s: Surface) {
   const adj = s.adjacentSpaceId ? spaceOf(p,s.adjacentSpaceId!) : undefined;
   const sp = spaceOf(p, s.spaceId), fl = floorOf(p, sp);

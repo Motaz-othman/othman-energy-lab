@@ -162,7 +162,7 @@ describe('confirming assumptions', () => {
 });
 
 describe('internal surfaces between conditioned rooms', () => {
-  it('are flagged only when both sides are air-conditioned or cooled', () => {
+  it('are flagged only when both sides are air-conditioned or cooled, or both unconditioned', () => {
     // Isolate the partition rule from changes to the default category of a mixed-use room.
     const conditioned=emptyAnswers();
     for(const room of buildProject(c,conditioned).building.spaces) conditioned.spaces[room.id]={ conditioning:'ac' };
@@ -183,5 +183,12 @@ describe('internal surfaces between conditioned rooms', () => {
     a.spaces[w.adjacentSpaceId!] = { conditioning: 'special' } as any;
     const p2 = buildProject(c, a);
     expect(notApplicable(p2, p2.building.spaces.find((s) => s.id === t.id)!.surfaces.find((x) => x.id === w.id)!)).toBe(false);
+    // both sides unconditioned or ventilation only: no load either; one side conditioned keeps it
+    const b = clone(conditioned); b.spaces[t.id] = { conditioning: 'unconditioned' } as any; b.spaces[w.adjacentSpaceId!] = { conditioning: 'ventilated' } as any;
+    const p3 = buildProject(c, b), w3 = p3.building.spaces.find((s) => s.id === t.id)!.surfaces.find((x) => x.id === w.id)!;
+    expect(w3.boundary).toBe('interior'); expect(notApplicable(p3, w3)).toBe(true);
+    const d = clone(b); d.spaces[w.adjacentSpaceId!] = { conditioning: 'ac' } as any;
+    const p4 = buildProject(c, d);
+    expect(notApplicable(p4, p4.building.spaces.find((s) => s.id === t.id)!.surfaces.find((x) => x.id === w.id)!)).toBe(false);
   });
 });

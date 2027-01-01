@@ -587,3 +587,12 @@ html.eng .bm-app .bm-mode-menu{border-radius:12px!important}
 .bm-app .bm-top>button,.bm-app .bm-top>select,.bm-app .bm-top .bm-primary{flex:0 0 auto;min-height:26px;height:26px;padding:0 8px;font-size:12px;white-space:nowrap}
 .bm-app .bm-top>select{max-width:150px}
 .bm-app .bm-top .bm-burger{height:26px}
+/* strip: distinct tinted band with an accent edge; Properties right after the last value */
+.bm-strip{background:#e4edf6;border-top:1px solid #c3d2e1;border-bottom:2px solid #2f6db5;box-shadow:inset 4px 0 0 #2f6db5}
+.bm-cell{border-right-color:#c8d6e4}
+.bm-cell-l{color:#4a6078;font-weight:600}
+.bm-cell-v{color:#0f1b2d;font-weight:500}
+.bm-cell.name{padding-left:12px}
+.bm-app .bm-strip-btn{margin-left:10px;background:#2f6db5;color:#fff;border-color:#2f6db5}
+.bm-app .bm-strip-btn:hover{background:#245a97}
+.bm-app .bm-strip-btn.on{background:#1d4a7d;border-color:#1d4a7d;color:#fff}
