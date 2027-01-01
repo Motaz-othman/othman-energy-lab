@@ -425,3 +425,16 @@
 .bm-mode-menu b{display:block;font-size:13.5px;font-weight:600}
 .bm-mode-menu small{display:block;font-size:12px;color:var(--ink2);margin-top:2px;line-height:1.35}
 .bm-mode-tick{margin-left:auto;color:var(--acc);font-weight:700}
+
+.bm-inv{margin-top:12px;background:#fff;border:1px solid var(--rule);border-radius:8px;padding:10px 14px;font-size:13px;color:var(--ink)}
+.bm-inv section+section{margin-top:8px}
+.bm-inv h4{margin:0 0 3px;font-size:13.5px;font-weight:600}
+.bm-inv ul{list-style:none;margin:0;padding:0}
+.bm-inv li{display:flex;gap:7px;padding:2px 0;line-height:1.4}
+.bm-inv-mark{flex:0 0 14px;font-weight:700;text-align:center}
+.bm-inv .st-available .bm-inv-mark{color:#2b8a3e}
+.bm-inv .st-partial .bm-inv-mark{color:#e67700}
+.bm-inv .st-missing .bm-inv-mark{color:#c92a2a}
+.bm-inv-ai{font-size:10.5px;color:var(--acc);font-weight:600}
+.bm-inv-foot{margin:8px 0 0;font-size:12px;color:var(--ink2)}
+.bm-chat .bm-inv{margin-top:4px}

@@ -2,7 +2,7 @@
 // geometry is reconstructed. Reserved at its worst case in the durable ledger before dispatch and settled after, under the
 // same caps, kill switch and sign-in rule as every other role. The reading is validated here and again on the device.
 import { PRICES, DEFAULT_CAPS, worstCaseUsd, actualUsd, type Ledger, type ModelAdapter, type Caps, type Usage } from '../controller.js';
-import { INTERPRET_TOOLS, INTERPRET_SYSTEM, INTERPRET_LIMITS, parseConventions, parseSchedule, parseVisual, type InterpretTask } from './spec.js';
+import { INTERPRET_TOOLS, INTERPRET_SYSTEM, INTERPRET_LIMITS, INVENTORY_LIMITS, parseConventions, parseSchedule, parseVisual, parseInventory, type InterpretTask } from './spec.js';
 
 export interface InterpretInput {
   user: { id: string; tier: 'guest' | 'registered' }; project: string; requestId: string; model: string; task: InterpretTask;
@@ -17,12 +17,13 @@ export async function interpreterCall(inp: InterpretInput, adapter: ModelAdapter
   if (!Object.hasOwn(PRICES, inp.model)) return fail('model-price-unknown');
   if (!/^[A-Za-z0-9:._-]{6,100}$/.test(inp.requestId) || !INTERPRET_TOOLS[inp.task]) return fail('invalid-request');
   const text = JSON.stringify(inp.payload ?? null);
-  if (text.length > INTERPRET_LIMITS.payloadChars) return fail('request-too-large');
+  const inv = inp.task === 'inventory', maxTokens = inv ? INVENTORY_LIMITS.maxTokens : INTERPRET_LIMITS.maxTokens;
+  if (text.length > (inv ? INVENTORY_LIMITS.payloadChars : INTERPRET_LIMITS.payloadChars)) return fail('request-too-large');
   if (inp.task === 'visual' && !inp.image) return fail('invalid-request');
   if (inp.image && (inp.task !== 'visual' || inp.image.data.length > INTERPRET_LIMITS.imageChars || !/^[A-Za-z0-9+/=]+$/.test(inp.image.data))) return fail('invalid-request');
   if (await ledger.killed().catch(() => true)) return fail('ai-switched-off');
   // an image costs at most about (w × h) / 750 tokens; the sheet is rendered at most 1568 px on its long side
-  const max = worstCaseUsd(inp.model, INTERPRET_SYSTEM[inp.task].length + text.length + JSON.stringify(INTERPRET_TOOLS[inp.task]).length + (inp.image ? INTERPRET_LIMITS.imageTokens : 0), INTERPRET_LIMITS.maxTokens);
+  const max = worstCaseUsd(inp.model, INTERPRET_SYSTEM[inp.task].length + text.length + JSON.stringify(INTERPRET_TOOLS[inp.task]).length + (inp.image ? INTERPRET_LIMITS.imageTokens : 0), maxTokens);
   if (max === null) return fail('cost-cannot-be-bounded');
   if (max > caps.requestUsd) return fail('request-cost-limit');
   const key = `int:${inp.requestId}#0`;   // the ledger admits keys "<id>#<step>" (one step: #0)
@@ -34,7 +35,7 @@ export async function interpreterCall(inp: InterpretInput, adapter: ModelAdapter
   if (inp.image) content.push({ type: 'image', source: { type: 'base64', media_type: inp.image.mediaType, data: inp.image.data } });
   content.push({ type: 'text', text: `<document id="drawing">${text}</document>\nRecord your reading with ${INTERPRET_TOOLS[inp.task].name}.` });
   let turn;
-  try { turn = await adapter.call({ model: inp.model, system: INTERPRET_SYSTEM[inp.task], messages: [{ role: 'user', content }], tools: [INTERPRET_TOOLS[inp.task]], maxTokens: INTERPRET_LIMITS.maxTokens, signal: AbortSignal.timeout(90000) }); }
+  try { turn = await adapter.call({ model: inp.model, system: INTERPRET_SYSTEM[inp.task], messages: [{ role: 'user', content }], tools: [INTERPRET_TOOLS[inp.task]], maxTokens, signal: AbortSignal.timeout(inv ? 30000 : 90000) }); }
   catch { return fail('provider-error'); }   // the reservation stays open at its worst case for reconciliation
   const u = turn.usage, ok = [u?.input, u?.output, u?.cacheRead ?? 0, u?.cacheWrite ?? 0].every((x) => Number.isSafeInteger(x) && x >= 0);
   if (!ok) return fail('invalid-usage');
@@ -47,6 +48,7 @@ export async function interpreterCall(inp: InterpretInput, adapter: ModelAdapter
   // validated against what was sent (layer names, label texts, image size); anything else is dropped
   const p = inp.payload || {};
   const result = inp.task === 'conventions' ? parseConventions(call.input, new Set((p.layers || []).map((l: any) => String(l?.name))))
+    : inv ? parseInventory(call.input)
     : inp.task === 'visual' ? parseVisual(call.input, p.transform, new Set((p.labels || []).map((l: any) => String(l?.text))))
     : parseSchedule(call.input, 'ai-schedule:' + inp.requestId);
   if (!result) return { ok: false, error: 'invalid-reading', usd, usage: u };

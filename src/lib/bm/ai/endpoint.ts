@@ -68,10 +68,11 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
     if (!uid) return json({ error: 'Sign in to use AI interpretation.' }, 401);
     if (!idOk(b.project) || !idOk(b.requestId) || !INTERPRET_TASKS.includes(b.task)) return json({ error: 'Invalid request.' }, 400);
     const image = b.task === 'visual' && b.image && (b.image.mediaType === 'image/png' || b.image.mediaType === 'image/jpeg') && typeof b.image.data === 'string' ? { mediaType: b.image.mediaType, data: b.image.data } : undefined;
-    const r = await interpreterCall({ user: { id: 'u:' + uid, tier: 'registered' }, project: 'u:' + b.project, requestId: b.requestId, model: MODELS.architect, task: b.task, payload: b.payload, image }, d.adapter('architect'), d.ledger);
+    const model = b.task === 'inventory' ? MODELS.assistant : MODELS.architect;   // the first read of the upload: light model
+    const r = await interpreterCall({ user: { id: 'u:' + uid, tier: 'registered' }, project: 'u:' + b.project, requestId: b.requestId, model, task: b.task, payload: b.payload, image }, d.adapter('architect'), d.ledger);
     d.log?.({ bm_ai: { role: 'interpreter', task: b.task, ok: r.ok, error: r.error, usd: +r.usd.toFixed(6), in: r.usage?.input, out: r.usage?.output, image: !!image } });
     if (!r.ok) return json({ error: r.error === 'ai-switched-off' ? 'AI is switched off at the moment.' : 'AI interpretation failed. The drawing was read without it.', code: r.error }, r.error === 'sign-in-required' ? 401 : r.error === 'invalid-request' || r.error === 'request-too-large' ? 400 : 429);
-    return json({ ok: true, result: r.result, usd: r.usd, model: MODELS.architect });
+    return json({ ok: true, result: r.result, usd: r.usd, model });
   }
   const role: Role = b.role === 'architect' ? 'architect' : b.role === 'verifier' ? 'verifier' : 'assistant';
   const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');

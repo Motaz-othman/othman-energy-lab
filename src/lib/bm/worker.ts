@@ -82,6 +82,8 @@ async function importAll(id: number, data: any): Promise<Coordinated & { conditi
       else if (ext === 'pdf') {
         const {readPdf}=await import('./pdf');
         const result=await readPdf(f.buf,f.name,sheet=>new Promise(resolve=>{
+          // the quick read before Generate never asks: the detected scale, or the sheet waits for Generate
+          if (data.noAsk) return resolve(sheet?.suggested || null);
           calibration.set(id,resolve); self.postMessage({id,progress:{sheet}});
         }),()=>cancelled.has(id),data.pref);
         parts.push(...result.parts); errors.push(...result.errors);
@@ -120,6 +122,12 @@ self.onmessage = async (ev: MessageEvent) => {
     if (type === 'import') {
       const c = await importAll(id, ev.data);
       (self as any).postMessage({ id, ok: true, coordinated: c });
+    } else if (type === 'inventory') {
+      // what the attached drawings provide (upload page), read on the device; no AI preparation, no images
+      const c = await importAll(id, { ...ev.data, noAsk: true, prep: false, images: false });
+      const { inventoryOf, inventoryPayload } = await import('./inventory');
+      const inv = inventoryOf(c);
+      (self as any).postMessage({ id, ok: true, inventory: inv, payload: inventoryPayload(c, inv, String(ev.data.note || '')) });
     } else if (type === 'interpret') {
       // the AI-assisted reading, reconciled with the drawing-only baseline the app kept (interpret/reconcile.ts)
       const files = ev.data.files, ai = Object.fromEntries(Object.entries(ev.data.ai || {}).map(([k, v]) => [k, stampAi(v as any)!]));

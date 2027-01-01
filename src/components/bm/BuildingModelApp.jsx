@@ -9,6 +9,7 @@
 import { useMemo, useEffect, useRef, useState, lazy, Suspense } from 'react';
 import { emptyAnswers } from '../../lib/bm/build';
 import { DEFAULT_SETTINGS } from '../../lib/bm/types';
+import { INV_HEADINGS, mergeInventory } from '../../lib/bm/inventory';
 import { buildingSummary, requirements, outstanding } from '../../lib/bm/schedule';
 import { exportGbxml, verifyRoundTrip } from '../../lib/bm/gbxml';
 import { checkGbxml } from '../../lib/bm/gbxml-check';
@@ -127,6 +128,25 @@ export default function BuildingModelApp() {
   const [mode, setMode] = useState('advanced');          // upload page choice: 'advanced' (AI) or 'standard' (no AI)
   const [askConsent, setAskConsent] = useState(null);   // the open consent question (resolves to true / false)
   const consentFor = () => new Promise((res) => setAskConsent({ res }));
+  // what the attached drawings provide (upload page): read on the device as files are added; with Advanced AI model a
+  // light AI check adds missing main items. One message, updated with each added file, carried into the chat on Generate.
+  const [inv, setInv] = useState(null);                 // { key, inventory, reading, ai: null|'pending'|'done'|'failed', aiKey }
+  const invSeq = useRef(0), invConsent = useRef(null), invPayload = useRef(null);
+  useEffect(() => {
+    if (phase !== 'upload') return;
+    const list = files.filter((f) => !f.name.toLowerCase().endsWith(PROJECT_EXT));
+    if (!list.length) { setInv(null); invConsent.current = null; return; }
+    const key = list.map((f) => f.name + ':' + f.size).join('|'), seq = ++invSeq.current;
+    setInv((v) => ({ ...(v || {}), key, reading: true }));
+    const t = setTimeout(async () => {
+      let r; try { r = await call({ type: 'inventory', files: list.map((f) => ({ name: f.name, file: f })), engine: ENGINE, pref: settings.wallPref }); }
+      catch { if (seq === invSeq.current) setInv((v) => ({ ...(v || {}), key, reading: false })); return; }
+      if (seq !== invSeq.current) return;
+      invPayload.current = r.payload;
+      setInv({ key, inventory: r.inventory, reading: false, ai: null });
+    }, 400);
+    return () => clearTimeout(t);
+  }, [files, phase]);
   const setConsent = (v) => setAi((a) => ({ ...a, consent: v }));
   const wf = useRef(null);   // the trace of the current generation's automatic AI workflow
   const [analysing, setAnalysing] = useState(false);
@@ -143,6 +163,24 @@ export default function BuildingModelApp() {
   // AI status and this user's own allowance (read only; refreshed on sign-in and after each AI request)
   const loadAi = () => fetch('/api/bm-v1/ai/', { cache: 'no-store', headers: user?.token ? { authorization: 'Bearer ' + user.token } : {} }).then((r) => (r.ok ? r.json() : { enabled: false })).then((d) => setAi((a) => ({ ...a, enabled: !!d.enabled, allow: d.quick ? d : null }))).catch(() => setAi((a) => ({ ...a, enabled: false, allow: null })));
   useEffect(() => { loadAi(); }, [user?.token]);
+  useEffect(() => {
+    if (phase !== 'upload' || !inv?.inventory || inv.reading || inv.aiKey === inv.key || mode !== 'advanced') return;
+    if (!(ai.enabled && user?.token && ai.allow && ai.allow.state !== 'exhausted')) return;
+    const key = inv.key, seq = invSeq.current;
+    setInv((v) => ({ ...v, aiKey: key, ai: 'pending' }));
+    (async () => {
+      if (invConsent.current === null) invConsent.current = await consentFor();
+      if (seq !== invSeq.current) return;
+      if (!invConsent.current) { setInv((v) => (v?.key === key ? { ...v, ai: null } : v)); return; }
+      const payload = { ...invPayload.current, instructions: note.trim().slice(0, 600) };
+      let res, d = {};
+      try { res = await fetch('/api/bm-v1/ai/', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + user.token }, body: JSON.stringify({ consent: true, role: 'interpreter', task: 'inventory', project: 'upload', requestId: 'iv' + Date.now().toString(36), payload }) }); d = await res.json().catch(() => ({})); } catch { res = { ok: false, status: 0 }; }
+      if (seq !== invSeq.current) return;
+      if (res.ok && d.ok) setInv((v) => (v?.key === key ? { ...v, inventory: mergeInventory(v.inventory, d.result), ai: 'done' } : v));
+      else { setInv((v) => (v?.key === key ? { ...v, ai: 'failed', aiWhy: classifyAiFailure(res.status, d.code) } : v)); }
+      loadAi();
+    })();
+  }, [inv?.key, inv?.reading, mode, ai.enabled, ai.allow?.state, user?.token, phase]);
 
   async function importFiles(list, sc = scales, x = {}) {
     // checked before anything is read; the File objects are kept (read again from disk when units change), not copies
@@ -293,10 +331,13 @@ export default function BuildingModelApp() {
     // available, credits left); otherwise standard modelling runs without asking
     const usable = !!(ai.enabled && user?.token && ai.allow?.state !== 'exhausted');
     // Standard model: nothing is sent and nothing is asked; Advanced AI model: the one-time consent for the project
-    const consent = usable ? (mode === 'advanced' ? await consentFor() : false) : null;
+    const consent = usable ? (mode === 'advanced' ? (invConsent.current ?? await consentFor()) : false) : null;
+    const invDone = inv?.inventory && inv.key === filesToUse.filter((f) => !f.name.toLowerCase().endsWith(PROJECT_EXT)).map((f) => f.name + ':' + f.size).join('|') ? inv.inventory : null;
+    invSeq.current++; invConsent.current = null;
     setAi((a) => ({ ...a, consent, down: false, out: false }));
     setPhase('reading');
     say({ role: 'user', text: note.trim() || '', files: filesToUse.map((f) => f.name) });
+    if (invDone) say({ role: 'checker', text: '', inventory: invDone });
     setBusy('Reading drawings…'); setStopping(false);
     // the trace of this run's automatic workflow, shown as one updating message (and read by the browser tests)
     const wid = 'wf' + Date.now().toString(36);
@@ -733,7 +774,7 @@ export default function BuildingModelApp() {
   // withdrawing stops what is pending (the next AI call is not made) and nothing further is sent for the project
   const toggleConsent = () => { const v = ai.consent !== true; setConsent(v); if (!v) { wf.current?.halt('declined'); runSeq.current++; setAnalysing(false); say({ role: 'checker', text: 'AI turned off for this project. Nothing more is sent; results already applied stay (Undo reverses them). Standard modelling continues.' }); } else { if (wf.current?.stop === 'declined') wf.current.stop = null; say({ role: 'checker', text: 'AI allowed for this project. It is used for your questions and the next Generate model or check.' }); } };
   if(sheet) return <Calibration sheet={sheet} finish={v=>{call.signal('scale',v);setSheet(null);}}/>;
-  if (phase === 'upload') return <>{meDrawer}{shell(<Upload indicator={indicator} mode={mode} setMode={setMode} consent={consentQ} sample={async name=>{
+  if (phase === 'upload') return <>{meDrawer}{shell(<Upload indicator={indicator} mode={mode} setMode={setMode} inv={inv} consent={consentQ} sample={async name=>{
     try {
       const r=await fetch('/hvac/building-model/samples/'+name);
       if(!r.ok) throw Error('Sample unavailable');
@@ -786,7 +827,7 @@ function recalcText(before, after, p) {
 }
 
 // ---------------- step 1 ----------------
-function Upload({ mode, setMode, sample,files, setFiles, note, setNote, onSubmit, ai, indicator, consent, account, user }) {
+function Upload({ mode, setMode, inv, sample,files, setFiles, note, setNote, onSubmit, ai, indicator, consent, account, user }) {
   const input = useRef(null);
   const [over, setOver] = useState(false), [need, setNeed] = useState(false);
   // your own drawings and projects need a free account (samples do not); they are still processed in this browser
@@ -807,6 +848,7 @@ function Upload({ mode, setMode, sample,files, setFiles, note, setNote, onSubmit
           <button type="submit" className="bm-primary" disabled={!files.length}>Generate model</button>
         </div>
       </div>
+      {inv && (inv.inventory || inv.reading) && <InventoryView inv={inv.inventory} state={inv.reading ? 'Reading the drawings…' : inv.ai === 'pending' ? 'AI checking for missing items…' : inv.ai === 'failed' ? (inv.aiWhy === 'exhausted' ? 'AI check skipped: credits exhausted.' : 'AI check not available; the list above is from the drawings.') : ''} />}
       {consent}
       {gated && need && <div className="bm-gate" role="dialog" aria-label="Sign in to upload"><SignInBox intro="Sign in or create a free account to upload your own drawings and save projects. The samples below work without an account. Your drawings are still read in your browser, not uploaded." /><button type="button" className="bm-link" onClick={() => setNeed(false)}>Not now</button></div>}
       <div className="bm-samples">Try a sample
@@ -821,6 +863,14 @@ const AI_DOT = { active: 'ok', analysing: 'busy', low: 'low', exhausted: 'off', 
 // the modelling mode, chosen like a model in a chat app: Advanced AI model (AI reads and checks the drawings within the
 // allowance) or Standard model (geometry rules only, nothing sent). When AI cannot be used, Advanced is shown disabled
 // with the reason, and the dot and hover text keep showing the AI state (analysing, credits low, exhausted, unavailable)
+// what the attached drawings provide, under three headings; AI-added points carry an AI tag
+const INV_MARK = { available: '✓', partial: '◐', missing: '✗' };
+function InventoryView({ inv, state }) {
+  return <div className="bm-inv" data-inv={inv ? 'ready' : 'reading'}>
+    {inv && INV_HEADINGS.map(([h, title]) => <section key={h}><h4>{title}</h4><ul>{inv[h].map((p, i) => <li key={i} className={'st-' + p.status}><span className="bm-inv-mark" aria-label={p.status}>{INV_MARK[p.status]}</span><span>{p.text}{p.by === 'ai' && <small className="bm-inv-ai" title="Added by the light AI check"> AI</small>}</span></li>)}</ul></section>)}
+    {state && <p className="bm-inv-foot">{state}</p>}
+  </div>;
+}
 const CAN_ADVANCED = ['active', 'low', 'analysing', 'declined'];
 function ModePicker({ ind, mode, onMode, up }) {
   const [open, setOpen] = useState(false); const ref = useRef(null);
@@ -870,6 +920,7 @@ function Chat({ msgs, busy, onStop, stopping, children, rooms, onApply, onUndo, 
           {m.geometry && <ul className="bm-geo">{m.geometry.map((g, k) => <li key={k}><span>{g.label}</span> <Tip text={`${g.message} Measured effect: ${g.summary}.${g.by === 'ai' ? ` AI: ${g.reason} (confidence ${Math.round(g.confidence * 100)}%).` : g.by === 'rule' ? ' Code: the only alternative that resolves it without side effects.' : ''}`} /> {m.applied?.[k] ? <em>applied</em> : m.stale ? <em>not current</em> : <button type="button" className="bm-link" disabled={!!busy || !onGeometry} onClick={() => onGeometry(m, k)}>Apply</button>}</li>)}</ul>}
           {m.geometry && m.stale && onGeometryAgain && m.geometry.some((_, k) => !m.applied?.[k]) && <p className="bm-prop-done"><button type="button" className="bm-link" disabled={!!busy} onClick={onGeometryAgain}>Check geometry again</button></p>}
           {m.rejected > 0 && <p className="bm-prop-done">{m.rejected} suggestion(s) failed the code checks and were dropped.</p>}
+          {m.inventory && <InventoryView inv={m.inventory} />}
           {m.table && <table className="bm-mini"><tbody>{m.table.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody></table>}
         </div>
       ))}
