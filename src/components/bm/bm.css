@@ -620,21 +620,22 @@ html.eng .bm-app .bm-mode-menu{border-radius:12px!important}
 .bm-sheet td .bm-tp+.bm-rv{vertical-align:middle;margin-left:4px}
 
 /* ---- application header of the V2 page (ProductHeader), inside the site header ---- */
-html.bm-v2{--bm-bar:56px;--bm-head:57px}
+html.bm-v2{--bm-bar:58px;--bm-head:59px}
 html.bm-v2 .oel-tool .oel-row{height:var(--bm-bar);padding:0 20px;gap:0}
+html.bm-v2 .oel-tool .oel-brand{gap:11px}
 html.bm-v2 .oel-head .oel-crumbs,html.bm-v2 .oel-head .oel-nav,html.bm-v2 .oel-head .oel-row>.oel-search,html.bm-v2 .oel-head .oel-row>.oel-acct,html.bm-v2 .oel-head .oel-row>.oel-menu{display:none}
 html.bm-v2 .oel-tool .oel-brand{font-size:18px}
 html.bm-v2 .oel-tool .oel-brand img{width:30px;height:30px}
-.bm-ph{flex:1;min-width:0;display:flex;align-items:center;gap:16px;margin-left:18px;padding-left:18px;border-left:1px solid #ffffff33;font-size:14.5px;height:28px}
-.bm-ph-id{flex:1;min-width:0;display:flex;align-items:center;gap:10px;white-space:nowrap}
+.bm-ph{flex:1;min-width:0;display:flex;align-items:center;gap:16px;margin-left:20px;padding-left:20px;border-left:1px solid #ffffff33;font-size:13.5px;height:28px}
+.bm-ph-id{flex:1;min-width:0;display:flex;align-items:center;gap:16px;white-space:nowrap}
 .bm-ph-prod{color:#c5d4df}
-.bm-ph-sep{color:#ffffff73;font-size:18px;line-height:1}
+.bm-ph-sep{color:#ffffff8c;font-size:22px;margin-top:-4px;line-height:1}
 .bm-ph button,.bm-ph a{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;min-height:0}
 .bm-ph svg{flex:none;display:block}
-.bm-ph .bm-ph-name{display:inline-flex;align-items:center;gap:7px;min-width:0;height:34px}
-.bm-ph-name b{font-weight:700;font-size:15.5px;overflow:hidden;text-overflow:ellipsis;max-width:280px}
-.bm-ph-saved{display:inline-flex;align-items:center;gap:6px;color:#b5c9d6;font-size:13.5px;margin-left:8px}
-.bm-ph-acts{display:flex;align-items:center;gap:8px;flex:none}
+.bm-ph .bm-ph-name{display:inline-flex;align-items:center;gap:10px;min-width:0;height:34px}
+.bm-ph-name b{font-weight:700;font-size:15px;overflow:hidden;text-overflow:ellipsis;max-width:280px}
+.bm-ph-saved{display:inline-flex;align-items:center;gap:6px;color:#b5c9d6;font-size:13px;margin-left:4px}
+.bm-ph-acts{display:flex;align-items:center;gap:10px;flex:none}
 .bm-ph .bm-ph-ic{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px}
 .bm-ph .bm-ph-btn{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 12px;border:1px solid #ffffff47;white-space:nowrap;text-decoration:none}
 .bm-ph .bm-ph-ic:hover:not(:disabled),.bm-ph .bm-ph-btn:hover:not(:disabled),.bm-ph .bm-ph-name:is(button):hover{background:#ffffff14;text-decoration:none}
@@ -652,7 +653,7 @@ html.eng .bm-ph .bm-ph-pop,html.eng .bm-ph .bm-pop{box-shadow:0 8px 24px rgba(15
 .bm-ph-pop hr{border:0;border-top:1px solid #e1e7ef;margin:5px 0}
 /* save and sign-in panels keep the look they have in the workspace */
 .bm-ph .bm-acct{--ink:#0f1b2d;--ink2:#3b4a5e;--mut:#687588;--rule:#d6dce4;--rule2:#e7ebf0;--acc:#0b5cad;--bad:#b42318;font-family:"Barlow",system-ui,sans-serif}
-.bm-ph .bm-acct>button{font-family:Manrope,"Segoe UI",Arial,sans-serif;font-size:14.5px;display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 12px;border:1px solid #ffffff47}
+.bm-ph .bm-acct>button{font-family:Manrope,"Segoe UI",Arial,sans-serif;font-size:13.5px;display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 12px;border:1px solid #ffffff47}
 .bm-ph .bm-pop{top:calc(100% + 7px);color:var(--ink);z-index:90;max-height:calc(100dvh - 80px);overflow:auto;white-space:normal}
 .bm-ph .bm-pop button{min-height:30px;padding:3px 10px;border:1px solid var(--rule);font-size:13px}
 .bm-ph .bm-pop .bm-primary{background:var(--acc);border-color:var(--acc);color:#fff}
