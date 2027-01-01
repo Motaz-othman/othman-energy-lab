@@ -998,7 +998,8 @@ function Workspace({ menu, revise,sources,canUndo,canRedo,partial,onSave,user,ac
   const [sel, setSel] = useState({ type: 'building' });
   const [visited,setVisited]=useState(null);
   const replaceInput=useRef(null), replaceName=useRef('');
-  const [assistant,setAssistant]=useState(()=>localStorage.getItem('bm-assist-open')==='1');
+  const [assistant,setAssistant]=useState(()=>localStorage.getItem('bm-assist-open')!=='0');
+  const [leftTab,setLeftTab]=useState('chat');
   const [assistW,setAssistW]=useState(()=>{const w=+localStorage.getItem('bm-assist-w');return w>=260&&w<=900?w:360;});
   const seen=useRef(msgCount);
   if(assistant) seen.current=msgCount;
@@ -1006,7 +1007,7 @@ function Workspace({ menu, revise,sources,canUndo,canRedo,partial,onSave,user,ac
   useEffect(()=>{localStorage.setItem('bm-assist-open',assistant?'1':'0');},[assistant]);
   const gripAssist=(e)=>{
     e.preventDefault(); const x0=e.clientX,w0=assistW,el=e.currentTarget; el.setPointerCapture?.(e.pointerId);
-    const mv=(ev)=>setAssistW(Math.round(Math.max(260,Math.min(Math.min(900,window.innerWidth*0.6),w0+(x0-ev.clientX)))));
+    const mv=(ev)=>setAssistW(Math.round(Math.max(260,Math.min(Math.min(900,window.innerWidth*0.6),w0+(ev.clientX-x0)))));
     const up=()=>{el.removeEventListener('pointermove',mv);el.removeEventListener('pointerup',up);setAssistW((w)=>{localStorage.setItem('bm-assist-w',String(w));return w;});window.dispatchEvent(new Event(VIEWER_RESIZE));};
     el.addEventListener('pointermove',mv);el.addEventListener('pointerup',up);
   };
@@ -1134,16 +1135,16 @@ function Workspace({ menu, revise,sources,canUndo,canRedo,partial,onSave,user,ac
           {[...geoGroups].map(([code,list])=><details key={'g-'+code}><summary>{GEO_TITLE[code]||code} ({list.length}) <Tip text="Independent geometry check, separate from how rooms were classified. Nothing is changed until you act."/></summary>
           {list.slice(0,40).map((g,i)=><div key={i}>{g.text} {g.ring&&g.floorId?<span className="bm-geo-act"><button className="bm-link" onClick={()=>showGeo(g)}>Show</button><button className="bm-link" disabled={!!busy} onClick={()=>addUncovered(g)}>Add as room</button><Tip text="Show outlines the area on the plan. Add as room makes it a room (unnamed, to be identified); Undo removes it again. If the area is a wall, void or courtyard, leave it."/></span>:g.spaceIds?.length?g.spaceIds.slice(0,4).map(id=><button className="bm-link" key={id} onClick={()=>{pickSpace(id);setView('drawing');setChecks(false);}}>Locate {p.building.spaces.find(s=>s.id===id)?.number||'room'}</button>):g.floor&&floorIdOf(g.floor)&&<button className="bm-link" onClick={()=>{openFloor(floorIdOf(g.floor));setView('drawing');setChecks(false);}}>Show floor</button>}</div>)}</details>)}
         </div>}
-        <div className="bm-body">
-          <ModelNavigation {...{p,space,open,toggle,pickSpace,openFloor,sel}} home={()=>setSel({type:'building'})}/>
-          <input className="bm-tree-size" title="Navigation width" aria-label="Navigation width" type="range" min="14" max="35" value={treeWidth} onChange={e=>setTreeWidth(+e.target.value)}/>
+        <div className={'bm-body'+(assistant?' notree':'')}>
+          {!assistant&&<ModelNavigation {...{p,space,open,toggle,pickSpace,openFloor,sel}} home={()=>setSel({type:'building'})}/>}
+          {!assistant&&<input className="bm-tree-size" title="Navigation width" aria-label="Navigation width" type="range" min="14" max="35" value={treeWidth} onChange={e=>setTreeWidth(+e.target.value)}/>}
           <div className="bm-main" ref={main}>
-            <div className="bm-sched room" style={view === 'hide' ? undefined : { flex: '0 0 ' + (split * 100).toFixed(1) + '%' }}>
+            <div className={'bm-sched room'+(space?' head':'')} style={space ? undefined : view === 'hide' ? undefined : { flex: '0 0 ' + (split * 100).toFixed(1) + '%' }}>
               {sel.type === 'building' && <BuildingPanel p={p} answers={answers} settings={settings} edit={edit} tab={bTab} setTab={setBTab} openFloor={openFloor} pickFloor={setPlanFloor} openSpace={pickSpace} />}
               {(sel.type === 'floor'||(space&&visited===floorId)) && <div style={{display:space?'none':'contents'}}><FloorPanel p={p} answers={answers} floorId={floorId} edit={edit} onPick={setHi} onOpen={pickSpace} hi={hi} /></div>}
               {space && <SpacePanel key={space.id} p={p} answers={answers} s={space} edit={edit} surf={surf} setSurf={setSurf} />}
             </div>
-            {view !== 'hide' && <div className="bm-split" role="separator" aria-orientation="horizontal" aria-label="Resize schedule and drawing" aria-valuenow={Math.round(split * 100)} aria-valuemin={15} aria-valuemax={85} tabIndex={0} onPointerDown={drag} onDoubleClick={() => setSplitS(0.55)} onKeyDown={(e) => { if (e.key === 'ArrowUp') setSplitS(split - 0.03); if (e.key === 'ArrowDown') setSplitS(split + 0.03); }} />}
+            {view !== 'hide' && !space && <div className="bm-split" role="separator" aria-orientation="horizontal" aria-label="Resize schedule and drawing" aria-valuenow={Math.round(split * 100)} aria-valuemin={15} aria-valuemax={85} tabIndex={0} onPointerDown={drag} onDoubleClick={() => setSplitS(0.55)} onKeyDown={(e) => { if (e.key === 'ArrowUp') setSplitS(split - 0.03); if (e.key === 'ArrowDown') setSplitS(split + 0.03); }} />}
             <Viewer>{(controls) => <>
               <div className="bm-tabs" role="tablist">
                 {[['drawing', 'Drawing'], ['model', '3D model'], ['hide', 'Hide']].map(([v, l]) => <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}>{l}</button>)}
@@ -1157,8 +1158,16 @@ function Workspace({ menu, revise,sources,canUndo,canRedo,partial,onSave,user,ac
         </div>
       </section>
       <aside className="bm-left bm-assist" hidden={!assistant} aria-label="Assistant">
-        <div className="bm-assist-grip" role="separator" aria-orientation="vertical" aria-label="Resize the assistant" tabIndex={0} onPointerDown={gripAssist} onKeyDown={(e)=>{if(e.key==='ArrowLeft')setAssistW((w)=>Math.min(900,w+20));if(e.key==='ArrowRight')setAssistW((w)=>Math.max(260,w-20));}}/>
-        <div className="bm-assist-head"><span className={'bm-dot '+aiState[0]} aria-hidden="true"/><b>Assistant</b><span className="bm-assist-st">{aiState[1]}</span><button type="button" className="bm-link" onClick={()=>setAssistant(false)} title="Hide the assistant; the conversation is kept">Hide</button></div>
+        <div className="bm-assist-grip" role="separator" aria-orientation="vertical" aria-label="Resize the assistant" tabIndex={0} onPointerDown={gripAssist} onKeyDown={(e)=>{if(e.key==='ArrowRight')setAssistW((w)=>Math.min(900,w+20));if(e.key==='ArrowLeft')setAssistW((w)=>Math.max(260,w-20));}}/>
+        <div className="bm-assist-head">
+          <div className="bm-ltabs" role="tablist" aria-label="Left panel">
+            <button type="button" role="tab" aria-selected={leftTab==='chat'} onClick={()=>setLeftTab('chat')}><span className={'bm-dot '+aiState[0]} aria-hidden="true"/>Assistant</button>
+            <button type="button" role="tab" aria-selected={leftTab==='rooms'} onClick={()=>setLeftTab('rooms')}>Rooms</button>
+          </div>
+          <span className="bm-assist-st">{leftTab==='chat'?aiState[1]:''}</span>
+          <button type="button" className="bm-link" onClick={()=>setAssistant(false)} title="Hide the panel; the conversation is kept">Hide</button></div>
+        {leftTab==='rooms'&&<div className="bm-ltree"><ModelNavigation {...{p,space,open,toggle,pickSpace,openFloor,sel}} home={()=>setSel({type:'building'})}/></div>}
+        <div className="bm-lchat" hidden={leftTab!=='chat'}>
         {ai.enabled && ai.allow && <Allowance a={ai.allow} signedIn={!!user} />}
         {chat}
         {canAsk && !busy && <div className="bm-chips-ctx" aria-label="Suggested questions">
@@ -1171,8 +1180,9 @@ function Workspace({ menu, revise,sources,canUndo,canRedo,partial,onSave,user,ac
             <button type="button" className="bm-tool" disabled={!canAsk || !!busy || !user} title={user ? 'The recognition agent checks room labels and categories against the label texts in each room' : 'Sign in to use AI recognition'} onClick={() => send(text.trim() || 'Check room labels and categories.', 'architect')}>Check labels</button>
           </> : ai.enabled === false && <p className="bm-aioff">AI conversation is off. Edit values in the schedules; the model recalculates. <Tip text="The AI service needs the site owner's approval for its running cost. Geometry, classification, schedules, calculations and exports do not depend on it." /></p>}
         </form>
+        </div>
       </aside>
-      {!assistant && <button type="button" className="bm-fab" onClick={()=>setAssistant(true)} aria-label={'Open the assistant'+(unread?`, ${unread} new`:'')} title={aiState[1]}><span className={'bm-dot '+aiState[0]} aria-hidden="true"/>Assistant{unread>0&&<span className="bm-badge">{unread}</span>}</button>}
+      {!assistant && <button type="button" className="bm-fab" onClick={()=>setAssistant(true)} aria-label={'Open the assistant'+(unread?`, ${unread} new`:'')} title={aiState[1]}><span className={'bm-dot '+aiState[0]} aria-hidden="true"/>Assistant · Rooms{unread>0&&<span className="bm-badge">{unread}</span>}</button>}
     </div>
   );
 }
