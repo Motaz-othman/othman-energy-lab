@@ -45,7 +45,8 @@ export function inventoryOf(c: RawImport & { errors?: string[] }): Inventory {
     layout.push(un <= 0.2 * c.rooms.length ? { status: 'available', text: `${plural(c.rooms.length, 'room')}${un ? `, ${un} without a name` : ', all named'}.` }
       : { status: 'partial', text: `${plural(c.rooms.length, 'room')}, ${un} without a name or number: their space category will be assumed. Name them in the drawing or in the schedule after Generate.` });
   }
-  if (c.rooms.length || models.length) layout.push(windows.length || doors.length ? { status: 'available', text: `${plural(windows.length, 'window')}${windows.length && !(models.length && !plans.length) ? ' (widths from the plan)' : ''} and ${plural(doors.length, 'door')} on the ${models.length && !plans.length ? 'model' : 'plans'}.` }
+  if (c.rooms.length || models.length) layout.push(!windows.length && doors.length ? { status: 'partial', text: `No windows found; ${plural(doors.length, 'door')} on the ${models.length && !plans.length ? 'model' : 'plans'}. Glazing is missing from the model until you add the windows.` }
+    : windows.length || doors.length ? { status: 'available', text: `${plural(windows.length, 'window')}${windows.length && !(models.length && !plans.length) ? ' (widths from the plan)' : ''} and ${plural(doors.length, 'door')} on the ${models.length && !plans.length ? 'model' : 'plans'}.` }
     : { status: 'missing', text: 'No windows or doors found. Upload a plan with window and door blocks, or glazing will be missing from the model.' });
   if (c.rooms.length || models.length) layout.push(c.north ? { status: 'available', text: `North point: ${c.north.deg.toFixed(0)}°.` } : { status: 'missing', text: 'No north point. Upload a plan with a north arrow, or 0° (plan up is north) will be assumed.' });
 

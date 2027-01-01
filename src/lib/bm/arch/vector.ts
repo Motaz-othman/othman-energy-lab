@@ -252,6 +252,13 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
   const glazSegs = P.segs.filter((s) => role(s.layer) === 'glazing');
   const doorArcs = P.arcs.filter((a) => role(a.layer) === 'door' || /door/i.test(a.ref));
   const doorSegs = P.segs.filter((s) => role(s.layer) === 'door');
+  // the glazing and door lines near a gap, in drawing order (a large floor has tens of thousands, and every gap asks)
+  const nearSegs = (list: PSeg[]) => { const gr = new Grid<number>(2); list.forEach((s, i) => gr.add(bbox([s.a, s.b]), i));
+    return (b: number[], m: number) => [...gr.near([b[0] - m, b[1] - m, b[2] + m, b[3] + m])].sort((x, y) => x - y).map((i) => list[i]); };
+  const glazNear = nearSegs(glazSegs), doorNear = nearSegs(doorSegs);
+  // a door line lying on a swing's circle is a piece of that swing, whichever gap asks: decided once per line
+  const swingOf = new Map<PSeg, boolean>();
+  const onSwing = (s: PSeg) => { let v = swingOf.get(s); if (v === undefined) swingOf.set(s, (v = doorArcs.some((a) => Math.abs(G.dist(s.a, a.c) - a.r) < 0.03 && Math.abs(G.dist(s.b, a.c) - a.r) < 0.03))); return v; };
   const doorIns = P.inserts.filter((i) => (role(i.layer) === 'door' || /door|^dr/i.test(i.name)) && i.box);
   const winIns = P.inserts.filter((i) => (role(i.layer) === 'glazing' || /win|wdw|glaz/i.test(i.name)) && i.box);
   const openings: ArchOpening[] = [];
@@ -269,7 +276,8 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
   const classify = (quad: P2[], jambs: P2[], g: number): { type: ArchOpening['type']; symbols: string[]; basis: string } => {
     const qb = bbox(quad), grow = 0.03;
     const inQ = (p: P2) => p[0] >= qb[0] - grow && p[0] <= qb[2] + grow && p[1] >= qb[1] - grow && p[1] <= qb[3] + grow && inOrOn(p, quad, grow);
-    const gl = glazSegs.filter((s) => inQ(s.a) && inQ(s.b));
+    const nearDoor = doorNear(qb, 0.7);
+    const gl = glazNear(qb, 0.1).filter((s) => inQ(s.a) && inQ(s.b));
     const m0: P2 = [(jambs[0][0] + jambs[1][0]) / 2, (jambs[0][1] + jambs[1][1]) / 2], m1: P2 = [(jambs[2][0] + jambs[3][0]) / 2, (jambs[2][1] + jambs[3][1]) / 2];
     // glazing across the gap: the union of the glass lines' spans along it (a window cut from a model or drawn with
     // mullions arrives as many short pieces; no single piece need span the gap)
@@ -300,19 +308,18 @@ export function interpretVector(P: Prims, conv: Conventions, lab: LabelReader, o
     if (di.length) return { type: 'door', symbols: di.map((i) => i.ref), basis: `door block ${di[0].name}` };
     // sliding / folding leaves: door-layer lines along the wall inside the opening
     const axis = G.unit(G.sub(jambs[2], jambs[0]));
-    const along = doorSegs.filter((s) => inQ(s.a) && inQ(s.b) && Math.abs(G.dot(G.unit(G.sub(s.b, s.a)), axis)) > 0.95);
+    const along = nearDoor.filter((s) => inQ(s.a) && inQ(s.b) && Math.abs(G.dot(G.unit(G.sub(s.b, s.a)), axis)) > 0.95);
     const alongLen = along.reduce((m, s) => m + G.dist(s.a, s.b), 0);
     if (alongLen >= 0.6 * g) return { type: 'door', symbols: along.slice(0, 4).map((s) => s.ref), basis: 'sliding door leaves' };
     // folding leaves: door-layer lines zigzagging beside the opening (within half a leaf of its line) whose spans along it
     // cover most of the width. Pieces of a door swing (both ends on a swing's circle) are not leaves
     { const d = G.sub(m1, m0), L = G.len(d) || 1, lat = Math.min(0.6, 0.5 * g), iv: [number, number][] = [];
-      const onSwing = (s: { a: P2; b: P2 }) => doorArcs.some((a) => Math.abs(G.dist(s.a, a.c) - a.r) < 0.03 && Math.abs(G.dist(s.b, a.c) - a.r) < 0.03);
-      for (const s of doorSegs) { if (onSwing(s)) continue; const ta = G.dot(G.sub(s.a, m0), d) / L, tb = G.dot(G.sub(s.b, m0), d) / L, la = Math.abs(G.cross(d, G.sub(s.a, m0))) / L, lb = Math.abs(G.cross(d, G.sub(s.b, m0))) / L;
-        if (la <= lat && lb <= lat && Math.min(ta, tb) >= -0.05 && Math.max(ta, tb) <= L + 0.05 && !ownedElsewhere(s, quad)) iv.push([Math.max(0, Math.min(ta, tb)), Math.min(L, Math.max(ta, tb))]); }
+      for (const s of nearDoor) { const ta = G.dot(G.sub(s.a, m0), d) / L, tb = G.dot(G.sub(s.b, m0), d) / L, la = Math.abs(G.cross(d, G.sub(s.a, m0))) / L, lb = Math.abs(G.cross(d, G.sub(s.b, m0))) / L;
+        if (la <= lat && lb <= lat && Math.min(ta, tb) >= -0.05 && Math.max(ta, tb) <= L + 0.05 && !onSwing(s) && !ownedElsewhere(s, quad)) iv.push([Math.max(0, Math.min(ta, tb)), Math.min(L, Math.max(ta, tb))]); }
       iv.sort((p, q) => p[0] - q[0]); let cov = 0, e = -Infinity; for (const [x, y] of iv) { if (y > e) { cov += y - Math.max(x, e); e = y; } }
       if (g > 1.2 && cov >= 0.6 * L) return { type: 'door', symbols: [], basis: 'folding door leaves' }; }
     // jamb marks (short door-layer lines across the wall at both jambs): a cased opening the architect drew deliberately
-    const tick = (j1: P2, j2: P2) => doorSegs.some((s) => G.dist(s.a, s.b) <= 1.5 * Math.max(G.dist(j1, j2), 0.05) && segDist(j1, s.a, s.b) + segDist(j2, s.a, s.b) <= 0.04 + Math.max(G.dist(j1, j2), 0.05) * 0.2 || segDist([(j1[0] + j2[0]) / 2, (j1[1] + j2[1]) / 2], s.a, s.b) <= 0.02 && G.dist(s.a, s.b) <= 1.5 * G.dist(j1, j2));
+    const tick = (j1: P2, j2: P2) => nearDoor.some((s) => G.dist(s.a, s.b) <= 1.5 * Math.max(G.dist(j1, j2), 0.05) && segDist(j1, s.a, s.b) + segDist(j2, s.a, s.b) <= 0.04 + Math.max(G.dist(j1, j2), 0.05) * 0.2 || segDist([(j1[0] + j2[0]) / 2, (j1[1] + j2[1]) / 2], s.a, s.b) <= 0.02 && G.dist(s.a, s.b) <= 1.5 * G.dist(j1, j2));
     if (tick(jambs[0], jambs[1]) && tick(jambs[2], jambs[3])) return { type: 'opening', symbols: [], basis: 'cased opening (jamb marks)' };
     return { type: 'opening', symbols: [], basis: 'no door or window symbol' };
   };

@@ -1,8 +1,12 @@
 // Parse in the existing import worker. PDF instructions are data only. No embedded
 // scripts, remote resources, attachments, image tracing or guessed scale.
 import { detectRooms, parseLength, type Prims } from './arch/detect';
-import { DEFAULT_SETTINGS, type P2, type RawImport, type RawRoom } from './types';
+import { DEFAULT_SETTINGS, type ArchFloor, type P2, type RawImport, type RawRoom } from './types';
 import { classifySpace } from './classify';
+import { readFaces, faceNames, encloseScore, textureClasses, type ClassSeg, type FaceName } from './arch/faceread';
+import { nameRoom, roomFindings } from './arch/naming';
+import { pointInRing, centroid } from './geom';
+import { geomOn } from './arch/geomflags';
 
 export function sheetScale(labels:string[], userUnit:number) {
   const ratios = new Set(Array.from(labels.join(' ').matchAll(/\b1\s*:\s*(\d+(?:\.\d+)?)\b/g),m=>Number(m[1])));
@@ -49,32 +53,41 @@ export function dimensionScale(lines: [P2, P2][], labels: { str: string; transfo
   return { scale: top[Math.floor(top.length / 2)], n: top.length };
 }
 
-export function extractLines(ops:any, O:any, bounds:number[]) {
+// max: the most lines kept. The classic reading stops at 150,000; with the second reading (v2) textures are dropped after
+// extraction, so a rendered plan of several hundred thousand strokes is read
+const DENSE=10000, MAX_LINES=150000, MAX_RAW=1500000;
+export function extractLines(ops:any, O:any, bounds:number[], max=MAX_LINES) {
   let m = new DOMMatrix(), lw = 1;
   const stack:DOMMatrix[] = [], widths:number[] = [], segments: [P2,P2][] = [];
   // paint style per segment: -1 = edge of a filled area (wall poché, solid symbol), otherwise the stroke width in sheet units
-  const style:number[] = [];
-  let paint = 0;
+  const style:number[] = [], cls:string[] = [];
+  let paint = 0, sc='#000000', fc='#000000', name='';
+  const colour=(a:any)=>String(Array.isArray(a)||ArrayBuffer.isView(a)?(typeof (a as any)[0]==='string'?(a as any)[0]:Array.from(a as any).join()):a);
+  const paints:[string,string][]=[];
   const map = (x:number,y:number):P2 => [m.a*x+m.c*y+m.e,m.b*x+m.d*y+m.f];
   for(let i=0;i<ops.fnArray.length;i++){
     const fn=ops.fnArray[i], a=ops.argsArray[i];
     if(fn===O.save || fn===O.paintFormXObjectBegin) {
-      stack.push(m); widths.push(lw);
+      stack.push(m); widths.push(lw); paints.push([sc,fc]);
       if(fn===O.paintFormXObjectBegin && a[0]) m=m.multiply(new DOMMatrix(a[0]));
-    } else if(fn===O.restore || fn===O.paintFormXObjectEnd) { m=stack.pop() || new DOMMatrix(); lw=widths.pop() ?? 1; }
+    } else if(fn===O.restore || fn===O.paintFormXObjectEnd) { m=stack.pop() || new DOMMatrix(); lw=widths.pop() ?? 1; [sc,fc]=paints.pop() || [sc,fc]; }
     else if(fn===O.setLineWidth) lw=a[0];
+    else if(fn===O.setStrokeRGBColor) sc=colour(a);
+    else if(fn===O.setFillRGBColor) fc=colour(a);
     else if(fn===O.transform) m=m.multiply(new DOMMatrix(a));
     else if(fn===O.constructPath && a[0]!==O.endPath){
       const data=a[1]?.[0]; if(!data) continue;
       const stroked=a[0]===O.stroke||a[0]===O.closeStroke;
       paint=stroked?(lw||1)*Math.sqrt(Math.abs(m.a*m.d-m.b*m.c)):-1;
+      // line class: weight and colour, the nearest a PDF has to a layer
+      name=stroked?paint.toFixed(2)+' pt '+sc:'fill '+fc;
       let p:P2|undefined, first:P2|undefined, j=0;
       const point=()=>map(data[j++],data[j++]);
       const line=(b:P2)=>{
         if(!b.every(Number.isFinite)) throw Error('Invalid vector coordinate');
         if(p && Math.hypot(b[0]-p[0],b[1]-p[1])>1e-5 &&
-          [p,b].every(([x,y])=>x>=bounds[0] && x<=bounds[2] && y>=bounds[1] && y<=bounds[3])) { segments.push([p,b]); style.push(paint); }
-        if(segments.length>150000) throw Error('Too many vectors. Crop to one floor and retry.');
+          [p,b].every(([x,y])=>x>=bounds[0] && x<=bounds[2] && y>=bounds[1] && y<=bounds[3])) { segments.push([p,b]); style.push(paint); cls.push(name); }
+        if(segments.length>max) throw Error('Too many vectors. Crop to one floor and retry.');
         p=b;
       };
       while(j<data.length){
@@ -92,7 +105,7 @@ export function extractLines(ops:any, O:any, bounds:number[]) {
       }
     }
   }
-  (segments as any).style = style;
+  (segments as any).style = style; (segments as any).cls = cls;
   return segments;
 }
 
@@ -117,11 +130,14 @@ export function splitViews(lines: Seg[], textAt: P2[], bounds: number[]): SheetV
   const find = (i: number): number => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
   const cell = gap * 4, grid = new Map<string, number[]>();
   const box = (i: number) => { const [a, b] = lines[i]; return [Math.min(a[0], b[0]) - gap, Math.min(a[1], b[1]) - gap, Math.max(a[0], b[0]) + gap, Math.max(a[1], b[1]) + gap]; };
+  // dense sheets: a short stroke starting within a small part of the gap of another joins it directly, without the search
+  const near = keep.length > 30000 ? new Map<string, number>() : null, bit = gap / 4;
   for (const i of keep) {
     const [x0, y0, x1, y1] = box(i);
+    if (near && Math.max(x1 - x0, y1 - y0) < 2.5 * gap) { const k = Math.floor(x0 / bit) + ',' + Math.floor(y0 / bit) + ',' + Math.floor(x1 / bit) + ',' + Math.floor(y1 / bit), r = near.get(k); if (r !== undefined) { const a = find(i), b = find(r); if (a !== b) parent[a] = b; continue; } near.set(k, i); }
     for (let gx = Math.floor(x0 / cell); gx <= Math.floor(x1 / cell); gx++) for (let gy = Math.floor(y0 / cell); gy <= Math.floor(y1 / cell); gy++) {
       const k = gx + ',' + gy, l = grid.get(k);
-      if (l) { for (const j of l) { const b = box(j); if (b[0] <= x1 && b[2] >= x0 && b[1] <= y1 && b[3] >= y0) { const ri = find(i), rj = find(j); if (ri !== rj) parent[ri] = rj; } } l.push(i); }
+      if (l) { for (const j of l) { if (find(i) === find(j)) continue; const b = box(j); if (b[0] <= x1 && b[2] >= x0 && b[1] <= y1 && b[3] >= y0) { const ri = find(i), rj = find(j); if (ri !== rj) parent[ri] = rj; } } l.push(i); }
       else grid.set(k, [i]);
     }
   }
@@ -142,6 +158,11 @@ export function splitViews(lines: Seg[], textAt: P2[], bounds: number[]): SheetV
     if (best && bd <= 3 * gap) best.texts.push(k);
   });
   return views;
+}
+function withoutTextures(lines:Seg[],metres:number):Seg[]{
+  const st=(lines as any).style as number[], cl=(lines as any).cls as string[], len=(l:Seg)=>Math.hypot(l[0][0]-l[1][0],l[0][1]-l[1][1]);
+  const tex=textureClasses(lines.map((l,i)=>({len:len(l),cls:cl[i]})),metres), keep=lines.map((_,i)=>i).filter((i)=>!tex.has(cl[i])), out=keep.map((i)=>lines[i]);
+  (out as any).style=keep.map((i)=>st[i]); (out as any).cls=keep.map((i)=>cl[i]); return out;
 }
 const isRoomName = (name?: string) => !!name && classifySpace(name).cat.id !== 'other';
 // linework readings of one view: as drawn; without the lightest stroke class; filled wall outlines (poché) only
@@ -171,7 +192,36 @@ export function nameFit(rooms: RawRoom[]) {
 }
 export function planViewScore(rooms: RawRoom[]) { const named = rooms.filter((r) => isRoomName(r.name)).length; return { rooms: rooms.length, named, plan: rooms.length >= 2 && (named >= 3 || named / rooms.length >= 0.4) }; }
 
-export async function readPdf(buf:ArrayBuffer, filename:string, calibrate:(x:any)=>Promise<number|null>, cancelled:()=>boolean,pref=DEFAULT_SETTINGS.wallPref){
+// a sheet stored turned (page rotation) is brought to its reading direction, so its texts run left to right
+function upright(lines:Seg[],labels:any[],view:number[],rotate:number):number[]{
+  const q=((rotate%360)+360)%360; if(!q) return view;
+  const R=q===90?(x:number,y:number):P2=>[y,-x]:q===180?(x:number,y:number):P2=>[-x,-y]:(x:number,y:number):P2=>[-y,x];
+  const c=[R(view[0],view[1]),R(view[2],view[3])], x0=Math.min(c[0][0],c[1][0]), y0=Math.min(c[0][1],c[1][1]);
+  const at=(p:P2):P2=>{const r=R(p[0],p[1]);return [r[0]-x0,r[1]-y0];};
+  for(const l of lines){l[0]=at(l[0]);l[1]=at(l[1]);}
+  for(const t of labels){const [a,b,cc,d,e,f]=t.transform,u=R(a,b),v=R(cc,d),w=at([e,f]);t.transform=[u[0],u[1],v[0],v[1],w[0],w[1]];}
+  return [0,0,Math.abs(c[0][0]-c[1][0]),Math.abs(c[0][1]-c[1][1])];
+}
+// the second reading of a view (arch/faceread.ts) as a detection result. Doors come from the drawn swings and doorway
+// gaps; glazing is not told apart from other lines in a PDF, so no windows are read and the floor says so
+const NO_ROOMS=(key:string):ReturnType<typeof detectRooms>=>({rooms:[],openings:[],findings:[],maxWall:0,arch:{floorKey:key,file:key,units:'m',layers:[],thicknesses:[],bodies:[],openings:[],rooms:[],outside:[]}});
+function faceResult(segs:ClassSeg[],names:FaceName[],key:string){
+  const known=names.filter((n)=>n.known), f=readFaces(segs,known,names.filter((n)=>!n.known)); if(!f||f.rooms.length<3) return null;
+  const inside=(p:P2,x:{ring:P2[];holes:P2[][]})=>pointInRing(p,x.ring)&&!x.holes.some((h)=>pointInRing(p,h)), taken=new Set<string>();
+  const rooms=f.rooms.map((x)=>{ const here=names.filter((n)=>inside(n.at,x)), k=here.some((n)=>n.known)?here.filter((n)=>n.known):here; k.forEach((n)=>taken.add(n.ref));
+    const c=centroid(x.ring); return {id:'F'+Math.round(c[0]*100).toString(36)+'_'+Math.round(c[1]*100).toString(36),ring:x.ring,holes:x.holes,columns:x.columns,labels:k.map((n)=>({text:n.text,at:n.at,ref:n.ref,kind:'name' as const}))}; });
+  const raw:RawRoom[]=rooms.map((x)=>{const q:RawRoom={ref:{file:key,entity:'arch:'+x.id,layer:'(detected)'},floorKey:key,ring:x.ring,holes:x.holes,labels:x.labels};nameRoom(q);return q;});
+  const findings:RawImport['findings']=[{severity:'warning',code:'pdf-windows',message:`${key}: windows are not read from this drawing (its glazing is drawn like its other lines). Set the window sizes or the glazing ratio of the external walls.`,source:{file:key,entity:'openings'}} as any];
+  for(const q of raw) roomFindings(q,findings,key);
+  for(const n of known) if(!taken.has(n.ref)) findings.push({severity:'warning',code:'label-outside',message:`"${n.text}" is not inside an enclosed room: an outdoor area, or a room whose walls do not close.`,source:{file:key,entity:n.ref}});
+  const outside=known.filter((n)=>!taken.has(n.ref)).map((n)=>({text:n.text,at:n.at,ref:n.ref,kind:'name' as const}));
+  const doors=f.doors.map((d,i)=>({id:'D'+(i+1),type:'door' as const,a:d.a,b:d.b,width:Math.hypot(d.a[0]-d.b[0],d.a[1]-d.b[1]),thickness:0.1,closed:true,symbols:[],basis:'door swing or doorway gap'}));
+  const openings:RawImport['openings']=doors.map((d)=>({ref:{file:key,entity:d.id,layer:'(detected)',note:d.basis},floorKey:key,type:'door',at:[(d.a[0]+d.b[0])/2,(d.a[1]+d.b[1])/2],dir:[(d.b[0]-d.a[0])/d.width,(d.b[1]-d.a[1])/d.width],width:d.width}));
+  const arch:ArchFloor={floorKey:key,file:key,units:'m',layers:[],thicknesses:[],bodies:[],openings:doors,rooms,outside};
+  return {r:{rooms:raw,openings,findings,arch,maxWall:0.3} as ReturnType<typeof detectRooms>,classes:f.classes};
+}
+export async function readPdf(buf:ArrayBuffer, filename:string, calibrate:(x:any)=>Promise<number|null>, cancelled:()=>boolean,pref=DEFAULT_SETTINGS.wallPref,engine:'v1'|'v2'='v1'){
+  const faces=engine==='v2'&&geomOn('pdfFaces');
   // legacy build: includes the compatibility code, so older Safari/Chrome (no Uint8Array.toHex, Promise.try) can read PDFs
   const pdf:any=await import('pdfjs-dist/legacy/build/pdf.mjs');
   // PDF.js uses an in-process port when hosted inside our dedicated worker.
@@ -191,10 +241,13 @@ export async function readPdf(buf:ArrayBuffer, filename:string, calibrate:(x:any
       let page;
       try{
         page=await doc.getPage(n);
-        const lines=extractLines(await page.getOperatorList(),pdf.OPS,page.view) as Seg[];
+        let lines=extractLines(await page.getOperatorList(),pdf.OPS,page.view,faces?MAX_RAW:MAX_LINES) as Seg[];
         if(lines.length<12){ if(lines.length===0 && !(await page.getTextContent()).items.length) errors.push(pageKey+' — No vector paths. Scans require tracing.'); else textOnly.push(n); continue; }
         const labels=(await page.getTextContent()).items.filter((a:any)=>a.str?.trim()) as any[];
-        const views=splitViews(lines,labels.map((x)=>[x.transform[4],x.transform[5]] as P2),page.view);
+        const view=faces?upright(lines,labels,page.view,page.rotate||0):page.view;
+        if(faces && lines.length>3*DENSE){ lines=withoutTextures(lines,sheetScale(labels.map(x=>x.str),page.userUnit)??100*.0254/72); notes.push(`page ${n}: textures (stone, paving, planting strokes) were left out of the reading`); }
+        if(lines.length>(faces?2:1)*MAX_LINES) throw Error('Too many vectors. Crop to one floor and retry.');
+        const views=splitViews(lines,labels.map((x)=>[x.transform[4],x.transform[5]] as P2),view);
         if(!views.length){ textOnly.push(n); continue; }
         // scale evidence: the drawing's dimension strings first, then a single stated ratio (1:100) on the sheet
         const ratio=sheetScale(labels.map(x=>x.str),page.userUnit);
@@ -202,18 +255,30 @@ export async function readPdf(buf:ArrayBuffer, filename:string, calibrate:(x:any
         const suggested=dims?.scale ?? ratio;
         const scaleBasis=dims?`${dims.n} dimension strings agree${ratio&&Math.abs(ratio/dims.scale-1)>0.02?' (the stated sheet ratio disagrees and was not used)':''}`:ratio?'stated sheet ratio':'';
         const detectAll=(scale:number)=>views.map((v,k)=>{
-          const xy=([x,y]:number[]):P2=>[(x-page.view[0])*scale,(y-page.view[1])*scale];
+          const xy=([x,y]:number[]):P2=>[(x-view[0])*scale,(y-view[1])*scale];
           const texts=v.texts.map((i)=>({text:labels[i].str,at:xy(labels[i].transform.slice(4)),h:labels[i].height*scale,layer:'TEXT',ref:'T'+i}));
           const prims=(ids:number[]):Prims=>({segs:ids.map((i)=>({a:xy(lines[i][0]),b:xy(lines[i][1]),ref:'L'+i,layer:'0'})),texts,polys:[],inserts:[],arcs:[]});
           // a PDF has no layers: the linework is read as drawn, and again without the light strokes (furniture, dimensions,
           // notes, hatching) where the walls are drawn heavier or filled. The reading whose rooms agree best with the
           // drawing's own room names is kept (each name in one room, no names merged, few unnamed areas).
           let best:{r:ReturnType<typeof detectRooms>;set:LineworkSet;fit:number}|null=null;
-          for(const set of lineworkSets(v.segs,(lines as any).style)){
+          let face:{r:ReturnType<typeof detectRooms>;set:LineworkSet;fit:number}|null=null, faceScore=0, better=(_:RawRoom[])=>0;
+          // the rooms enclosed by the drawn wall faces, kept when they enclose the room names clearly
+          // better. On a dense plan (rendered, tens of thousands of lines) the pairing readings are slow and are not needed
+          // once this one has found the rooms
+          if(faces){
+            const cls=(lines as any).cls as string[], cs=v.segs.map((i)=>({a:xy(lines[i][0]),b:xy(lines[i][1]),cls:cls[i]})), tex=textureClasses(cs.map((s)=>({len:Math.hypot(s.a[0]-s.b[0],s.a[1]-s.b[1]),cls:s.cls})),1);
+            const names=faceNames(v.texts.filter((i)=>Math.abs(labels[i].transform[1])<1e-6).map((i)=>({text:labels[i].str,at:xy(labels[i].transform.slice(4)),h:labels[i].height*scale,w:labels[i].width*scale,ref:'T'+i})));
+            const at=names.filter((n)=>n.known).map((n)=>n.at), f=at.length>=3?faceResult(cs.filter((s)=>!tex.has(s.cls)),names,pageKey+'#v'+k):null;
+            if(at.length<3 && views.some((x)=>x.segs.length>DENSE && x.segs.length>5*v.segs.length)) return {v,k,primitives:prims(v.segs),r:NO_ROOMS(pageKey),score:planViewScore([]),fit:0};   // a title block or legend beside a rendered plan
+            if(f) { faceScore=encloseScore(f.r.rooms,at); better=(x)=>encloseScore(x,at); face={r:f.r,set:{ids:[],basis:`rooms read as the areas enclosed by the drawn wall faces (line classes ${f.classes.slice(0,6).join(', ')}); dimensions, furniture and textures ignored`},fit:nameFit(f.r.rooms)}; }
+          }
+          if(!(face && v.segs.length>DENSE && face.r.rooms.length>=10)) for(const set of lineworkSets(v.segs,(lines as any).style)){
             const r=detectRooms(prims(set.ids),pageKey+'#v'+k,pageKey+'#v'+k,{pref,arcTol:DEFAULT_SETTINGS.arcTol,units:'m'});
             const fit=nameFit(r.rooms);
             if(!best||fit>best.fit+1e-9) best={r,set,fit};
           }
+          if(face && (!best || faceScore>1.1*better(best.r.rooms))) best=face;
           const {r,set}=best!;
           if(set.basis) r.findings.push({severity:'info',code:'pdf-linework',message:`${pageKey}: ${set.basis}`,source:{file:pageKey,entity:'linework'}} as any);
           return {v,k,primitives:prims(v.segs),r,score:planViewScore(r.rooms),fit:best!.fit};
@@ -222,7 +287,7 @@ export async function readPdf(buf:ArrayBuffer, filename:string, calibrate:(x:any
         let found=suggested?detectAll(suggested):null;
         if(found && !found.some((f)=>f.score.plan) && !found.some((f)=>f.r.rooms.length>=2)){ notes.push(`page ${n}: ${views.length} view${views.length>1?'s':''} without rooms (elevation, section, detail or schedule)`); continue; }
         const planLines=(found?found.filter((f)=>f.score.plan||f.r.rooms.length>=2).flatMap((f)=>f.v.segs):views.flatMap((v)=>v.segs)).map((i)=>lines[i]);
-        const scale=await calibrate({key:pageKey,lines:planLines.length?planLines:lines,bounds:page.view,suggested,basis:scaleBasis});
+        const scale=await calibrate({key:pageKey,lines:planLines.length?planLines:lines,bounds:view,suggested,basis:scaleBasis});
         if(!scale || scale<=0 || !Number.isFinite(scale)) throw Error('Scale unverified. Sheet skipped.');
         if(!found || scale!==suggested) found=detectAll(scale);
         const plans=found.filter((f)=>f.score.plan);

@@ -95,7 +95,7 @@ async function importAll(id: number, data: any): Promise<Coordinated & { conditi
           // the quick read before Generate never asks: the detected scale, or the sheet waits for Generate
           if (data.noAsk) return resolve(sheet?.suggested || null);
           calibration.set(id,resolve); self.postMessage({id,progress:{sheet}});
-        }),()=>cancelled.has(id),data.pref);
+        }),()=>cancelled.has(id),data.pref,data.engine==='v2'?'v2':'v1');
         parts.push(...result.parts); errors.push(...result.errors);
         if (!result.parts.length) continue;
       }

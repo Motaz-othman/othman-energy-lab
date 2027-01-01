@@ -127,18 +127,22 @@ function node(segs: S[]): S[] {
   // sub-millimetre gap between a wall end and another wall's face leaves a component that cannot be nested reliably)
   {
     const vcell = new Map<number, number[]>(), V: number[] = [];
-    const addV = (x: number, y: number) => { const c = Math.floor(x / cell) * 1048576 + Math.floor(y / cell); let l = vcell.get(c); if (!l) vcell.set(c, (l = [])); l.push(V.length / 2); V.push(x, y); };
+    // a vertex met many times (end points of several segments, repeated crossings) is listed once
+    const addV = (x: number, y: number) => { const l0 = vcell.get(Math.floor(x / cell) * 1048576 + Math.floor(y / cell)); if (l0) for (const i of l0) if (V[2 * i] === x && V[2 * i + 1] === y) return;
+      const c = Math.floor(x / cell) * 1048576 + Math.floor(y / cell); let l = vcell.get(c); if (!l) vcell.set(c, (l = [])); l.push(V.length / 2); V.push(x, y); };
     segs.forEach((s, k) => { addV(s.ax, s.ay); addV(s.bx, s.by); const c = cuts[k]; for (let i = 0; i < c.length; i += 2) addV(c[i], c[i + 1]); });
     segs.forEach((s, k) => {
       const dx = s.bx - s.ax, dy = s.by - s.ay, L2 = dx * dx + dy * dy;
       const x0 = Math.floor((Math.min(s.ax, s.bx) - 1) / cell), x1 = Math.floor((Math.max(s.ax, s.bx) + 1) / cell), y0 = Math.floor((Math.min(s.ay, s.by) - 1) / cell), y1 = Math.floor((Math.max(s.ay, s.by) + 1) / cell);
-      for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) for (const vi of vcell.get(cx * 1048576 + cy) || []) {
+      // cells of the segment's box that its line does not reach hold no vertex of it (a long oblique line)
+      const far = (0.7072 * cell + 2) * Math.sqrt(L2);
+      for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) { if (x1 > x0 && y1 > y0 && Math.abs(((cx + 0.5) * cell - s.ax) * dy - ((cy + 0.5) * cell - s.ay) * dx) > far) continue; for (const vi of vcell.get(cx * 1048576 + cy) || []) {
         const x = V[2 * vi], y = V[2 * vi + 1];
         if ((x === s.ax && y === s.ay) || (x === s.bx && y === s.by)) continue;
         const t = ((x - s.ax) * dx + (y - s.ay) * dy) / L2; if (t <= 0 || t >= 1) continue;
         const cr = (x - s.ax) * dy - (y - s.ay) * dx; if (cr * cr > 0.5625 * L2) continue;   // within 0.75 grid units
         cuts[k].push(x, y);
-      }
+      } }
     });
   }
   const outS: S[] = [];
