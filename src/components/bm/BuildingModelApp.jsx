@@ -1043,7 +1043,7 @@ function Workspace({ talk, menu, head, revise,sources,canUndo,canRedo,partial,on
   const replaceInput=useRef(null), replaceName=useRef('');
   const [assistant,setAssistant]=useState(()=>localStorage.getItem('bm-assist-open')!=='0');
   const [leftTab,setLeftTab]=useState('chat');
-  const [assistW,setAssistW]=useState(()=>{const w=+localStorage.getItem('bm-assist-w');return w>=260&&w<=900?w:head?300:360;});
+  const [assistW,setAssistW]=useState(()=>{const w=+localStorage.getItem('bm-assist-w');return w>=260&&w<=900?w:head?272:360;});
   const seen=useRef(msgCount);
   if(assistant) seen.current=msgCount;
   const unread=Math.max(0,msgCount-seen.current);

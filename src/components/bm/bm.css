@@ -627,12 +627,12 @@ html.bm-v2 .oel-head .oel-crumbs,html.bm-v2 .oel-head .oel-nav,html.bm-v2 .oel-h
 html.bm-v2 .oel-tool .oel-brand{font-size:16px}
 html.bm-v2 .oel-tool .oel-brand img{width:28px;height:28px}
 .bm-ph{flex:1;min-width:0;display:flex;align-items:center;gap:16px;margin-left:20px;padding-left:20px;border-left:1px solid #ffffff33;font-size:13px;height:28px}
-/* projects, recent work and account: first in the header, outside the project */
-.bm-ph-burger{order:-1;flex:none;display:inline-grid;place-items:center;width:36px;height:36px;margin:0 10px 0 -8px;padding:0;border:0;background:#ffffff14;color:#8fc1ff;cursor:pointer}
-.bm-ph-burger:hover{background:#ffffff26;color:#fff}.bm-ph-burger[aria-expanded=true]{background:#2563eb;color:#fff}
-.bm-ph-burger:focus-visible{outline:2px solid #8fc1ff;outline-offset:2px}
-html.eng .bm-ph-burger{border-radius:6px!important}
-html.bm-v2 .bm-me-wrap{top:var(--bm-head)}html.bm-v2 .bm-me{font-size:13.5px;padding:14px 16px}
+/* projects, recent work and account: before step 1, outside the project */
+html.bm-v2{--bm-steps:45px}
+.oe-cw .bm-ph-burger{flex:none;display:inline-grid;place-items:center;width:40px;height:40px;margin-left:-6px;padding:0;color:#1f56cf}
+.oe-cw .bm-ph-burger:hover{background:#e3ebfb}.oe-cw .bm-ph-burger[aria-expanded=true]{background:#215bd5;color:#fff}
+html.eng .bm-ph-burger{border-radius:5px!important}
+html.bm-v2 .bm-me-wrap{top:calc(var(--bm-head) + var(--bm-steps) + 1px)}html.bm-v2 .bm-me{font-size:13px;padding:12px 14px}
 .bm-ph-id{flex:1;min-width:0;display:flex;align-items:center;gap:16px;white-space:nowrap}
 .bm-ph-prod{color:#c5d4df}
 .bm-ph-sep{color:#ffffff8c;font-size:22px;margin-top:-4px;line-height:1}
@@ -680,6 +680,20 @@ html.bm-v2 .bm-ws.bm-wide{padding-left:0;background:none}
 html.bm-v2 .bm-ws.bm-assist-on .bm-assist-head{padding-left:12px}
 @media(max-width:1439px),(max-height:820px){html.bm-v2{--bm-bar:48px;--bm-head:49px}}
 @media(max-width:1250px){.bm-ph{margin-left:12px;padding-left:12px}}
+/* computers: one compact density for every screen size */
+@media(min-width:851px){
+  html.bm-v2{--bm-bar:40px;--bm-head:41px;--bm-steps:34px}
+  html.bm-v2 .oel-tool .oel-row{padding:0 12px}
+  html.bm-v2 .oel-tool .oel-brand{font-size:14px;gap:8px;min-height:0}html.bm-v2 .oel-tool .oel-brand img{width:22px;height:22px}
+  .bm-ph{font-size:12px;margin-left:12px;padding-left:12px;height:22px}.bm-ph-id{gap:10px}.bm-ph-sep{font-size:17px;margin-top:-3px}
+  .bm-ph-name b{font-size:12.5px}.bm-ph .bm-ph-name{height:26px;gap:6px}.bm-ph-saved{font-size:11.5px}
+  .bm-ph-acts{gap:6px}.bm-ph .bm-ph-ic{width:28px;height:28px}.bm-ph .bm-ph-btn{height:26px;padding:0 9px;gap:6px}
+  .bm-ph .bm-acct>button{font-size:12px;height:26px;padding:0 9px;gap:6px}
+  .bm-ph :is(.bm-ph-ic,.bm-ph-btn,.bm-acct>button) svg{width:15px;height:15px}.bm-ph-rule{height:16px;margin:0 3px}
+  .bm-ph .bm-ph-av{width:25px;height:25px;font-size:10.5px}
+  .bm-ph-pop{font-size:12.5px}.bm-ph .bm-ph-pop button,.bm-ph .bm-ph-pop a{padding:6px 9px}
+  .oe-cw .bm-ph-burger{width:28px;height:26px;margin-left:-2px}
+}
 /* small laptops and tablets on their side: the review buttons use the free end of the tab row, so the room strip keeps its width */
 @media(min-width:851px) and (max-width:1199px){
   .bm-headrow:not(.plain){position:relative}
@@ -697,7 +711,6 @@ html.bm-v2 .bm-ws.bm-assist-on .bm-assist-head{padding-left:12px}
   .bm-ph-prod{font-size:12px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
   .bm-ph-sep,.bm-ph .bm-ph-saved{display:none}
   .bm-ph .bm-ph-name{height:22px;max-width:100%}.bm-ph-name b{font-size:14px}
-  .bm-ph-burger{width:40px;height:40px;margin:0 6px 0 -6px}
   .bm-ph-acts{gap:2px}.bm-ph .bm-ph-ic{width:40px;height:40px}
   .bm-ph .bm-ph-acts .bm-ph-btn[aria-label=Save]{width:40px;height:40px;padding:0;justify-content:center;border:0}.bm-ph .bm-ph-btn[aria-label=Save] span{display:none}
   .bm-ph .bm-ph-acts .bm-pop{position:fixed;left:12px;right:12px;top:calc(var(--bm-bar) + 4px);width:auto}

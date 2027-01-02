@@ -37,16 +37,14 @@ export function useNarrow(px = 860) {
 
 // actions: what the open project offers { undo, redo, canUndo, canRedo, busy, excel, xml, xmlTitle, replace: [[name, run]] }; absent before a model exists
 export default function ProductHeader({ project, saved, onProjects, projectsOpen = false, user, signIn, save, actions }) {
-  const [row, setRow] = useState(null), narrow = useNarrow();
-  useEffect(() => { const find = () => { const r = document.querySelector('.oel-head .oel-row'); if (r) setRow(r); return !!r; }; if (find()) return; const t = setInterval(() => { if (find()) clearInterval(t); }, 100); return () => clearInterval(t); }, []);
+  const [row, setRow] = useState(null), [slot, setSlot] = useState(null), narrow = useNarrow();
+  useEffect(() => { const find = () => { const r = document.querySelector('.oel-head .oel-row'); if (r) { setRow(r); setSlot(document.querySelector('.oe-cw .cw-menu')); } return !!r; }; if (find()) return; const t = setInterval(() => { if (find()) clearInterval(t); }, 100); return () => clearInterval(t); }, []);
   if (!row) return null;
   const A = actions, item = (k, label, run, disabled, title) => <button key={k} type="button" disabled={disabled} title={title} onClick={run}>{label}</button>;
   const exports = A && [item('x', 'Building Excel', A.excel, A.busy), item('g', 'gbXML', A.xml, A.busy, A.xmlTitle)];
   const initials = (user?.email || '').split('@')[0].split(/[._-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || 'A';
-  // the menu button belongs to the whole tool, not to the open project: it stands first in the header, before the logo
-  return createPortal(<>
-  {onProjects && <button type="button" className="bm-ph-burger" aria-label="Projects, recent work and account" title="Projects, recent work and account" aria-haspopup="dialog" aria-expanded={projectsOpen} onClick={onProjects}><Icon n="menu" s={22} /></button>}
-  <div className="bm-ph">
+  // the menu button belongs to the whole tool, not to the open project: it stands before step 1 of the workflow bar
+  return <>{onProjects && slot && createPortal(<button type="button" className="bm-ph-burger" aria-label="Projects, recent work and account" title="Projects, recent work and account" aria-haspopup="dialog" aria-expanded={projectsOpen} onClick={onProjects}><Icon n="menu" s={18} /></button>, slot)}{createPortal(<div className="bm-ph">
     <div className="bm-ph-id">
       <span className="bm-ph-prod">{PRODUCT}</span>
       {(project || onProjects) && <span className="bm-ph-sep" aria-hidden="true">›</span>}
@@ -69,5 +67,5 @@ export default function ProductHeader({ project, saved, onProjects, projectsOpen
       {user ? <Menu label="Account" text={initials} className="bm-ph-av" title={user.email}><small className="who">{user.email}</small><a href="/account/">Account</a><button type="button" onClick={() => cloud.signOut()}>Sign out</button></Menu>
         : signIn || <a className="bm-ph-btn" href="/account/">Account</a>}
     </div>
-  </div></>, row);
+  </div>, row)}</>;
 }

@@ -46,6 +46,7 @@ export default function CoolingWorkflow({current='model', enabled=['model'], sta
     onKeyDown={e=>{if(open && e.key==='Escape'){e.preventDefault();e.stopPropagation();close()}}}
     onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setOpen(false)}}>
     <div className="cw-inner">
+      <span className="cw-menu" />{/* the projects menu button is drawn here (ProductHeader), before step 1 */}
       <div className="cw-desktop"><StepList {...list}/></div>
       <div className="cw-mobile">
         <button type="button" className="cw-trigger" ref={trigger} aria-expanded={open} onClick={()=>setOpen(!open)}>
