@@ -74,7 +74,7 @@ export default function PlanView({ project, floorId, selSpace, selSurface, onPic
   const k = Math.max(view[2] / box[0], view[3] / box[1]);
   const P = (p) => `${p[0]},${-p[1]}`;
   const ring = (r) => 'M' + r.map(P).join('L') + 'Z';
-  const sel = selSurface && selected?.surfaces.find(x=>x.id===selSurface);
+  const sels = selSurface ? (selected?.surfaces || []).filter(x=>Array.isArray(selSurface)?selSurface.includes(x.id):x.id===selSurface) : [];
   // At building scale several thousand labels and paths are illegible. Batch by
   // fill until zoomed in and hit-test with the original rings.
   const dense=spaces.length>750 && view[2]>(bb[2]-bb[0])/3 && (!tool||tool==='pan');
@@ -194,14 +194,14 @@ export default function PlanView({ project, floorId, selSpace, selSurface, onPic
         </g>
         {geoMark?.floorId===floorId&&geoMark.rings&&<g pointerEvents="none" className="bw-preview">{geoMark.gone?.length>0&&<path d={geoMark.gone.map(ring).join(' ')} fill={geoMark.rings.length?'none':'#c43210'} fillOpacity=".18" stroke="#c43210" strokeWidth={1.5*k} strokeDasharray={`${4*k} ${4*k}`}/>}<path d={geoMark.rings.map(ring).join(' ')} fill="#6d3fd6" fillOpacity=".22" stroke="#6d3fd6" strokeWidth={2.5*k} strokeDasharray={`${8*k} ${5*k}`}><title>{geoMark.label}</title></path></g>}
         {geoMark?.floorId===floorId&&geoMark.ring&&<path d={ring(geoMark.ring)} fill="#d9480f" fillOpacity="0.18" stroke="#d9480f" strokeWidth={2.5*k} strokeDasharray={`${8*k} ${5*k}`} pointerEvents="none"><title>{geoMark.label}</title></path>}
-        {sel && (sel.kind === 'wall'
+        {sels.map((sel) => <g key={sel.id}>{sel.kind === 'wall'
           ? <line x1={sel.vertices[0][0]} y1={-sel.vertices[0][1]} x2={sel.vertices[1][0]} y2={-sel.vertices[1][1]} stroke="#d9480f" strokeWidth={5 * k} strokeLinecap="round" />
-          : <path d={'M' + sel.vertices.map((v) => `${v[0]},${-v[1]}`).join('L') + 'Z'} fill="#d9480f" fillOpacity="0.25" stroke="#d9480f" strokeWidth={2 * k} />)}
-        {sel && sel.kind === 'wall' && sel.openings.map((o) => {
+          : <path d={'M' + sel.vertices.map((v) => `${v[0]},${-v[1]}`).join('L') + 'Z'} fill="#d9480f" fillOpacity="0.25" stroke="#d9480f" strokeWidth={2 * k} />}
+        {sel.kind === 'wall' && sel.openings.map((o) => {
           const v0 = sel.vertices[0], v1 = sel.vertices[1], L = Math.hypot(v1[0] - v0[0], v1[1] - v0[1]), u = [(v1[0] - v0[0]) / L, (v1[1] - v0[1]) / L];
           const a = o.t0 - sel.edge.t0, b = a + o.width;
           return <line key={o.id} x1={v0[0] + u[0] * a} y1={-(v0[1] + u[1] * a)} x2={v0[0] + u[0] * b} y2={-(v0[1] + u[1] * b)} stroke={o.type === 'window' ? '#1c7ed6' : o.type === 'door' ? '#5c940d' : '#868e96'} strokeWidth={7 * k} strokeDasharray={o.type === 'passage' ? `${14 * k} ${8 * k}` : undefined} />;
-        })}
+        })}</g>)}
         <g pointerEvents="none">
           {overlay&&geometry&&<>
             <path d={geometry.bodies.map(b=>ring(b.ring)).join(' ')} fill="#64748b" fillOpacity=".35"/>

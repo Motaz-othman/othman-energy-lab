@@ -16,7 +16,7 @@ import { emptyAnswers } from '../../lib/bm/build';
 import { DEFAULT_SETTINGS } from '../../lib/bm/types';
 import { INV_HEADINGS, mergeInventory } from '../../lib/bm/inventory';
 import { parseStated, applyStated, statedList } from '../../lib/bm/stated';
-import { buildingSummary, requirements, outstanding, register } from '../../lib/bm/schedule';
+import { buildingSummary, isOutsideWall, wallFacing, requirements, outstanding, register } from '../../lib/bm/schedule';
 import { exportGbxml, verifyRoundTrip } from '../../lib/bm/gbxml';
 import { checkGbxml } from '../../lib/bm/gbxml-check';
 import { Tip, plural, num, until, LookV2, COND_OPTS } from './bm-ui.jsx';
@@ -1193,6 +1193,14 @@ function Workspace({ talk, menu, head, revise,sources,canUndo,canRedo,partial,on
         out.push({ id: m.id + ':r' + k, title: 'Two readings of the drawing differ', text: g.label.split(' · ')[0], detail: g.reason, box: g.box, floorId: g.floorKey, options: [['Use AI-assisted', () => now.current.decideRegion(m, k, 'ai')], ['Keep drawing-only', () => now.current.decideRegion(m, k, 'baseline')]] });
       });
     }
+    const label = (x) => [x.number, x.rawName || (x.name || '').replace(/^Unidentified space.*/, '')].filter(Boolean).join(' ');
+    for (const x of p.building.spaces) {
+      if (x.maybeShower) { const b = p.building.spaces.find((y) => y.source.file + '|' + y.source.entity === x.maybeShower);
+        if (b) out.push({ id: 's:' + x.id, title: 'Join shower to ' + (label(b) || 'the bathroom'), text: `${label(x)} · ${x.floorArea.toFixed(1)} m²`, detail: 'Only a line (a screen or a tray edge) separates this small area from the bathroom. Dismiss it if it is a shaft or a room of its own.', rooms: [b.id, x.id],
+          apply: () => now.current.edit((a) => { (a.edits ||= []).push({ op: 'merge', rooms: [x.maybeShower, x.source.file + '|' + x.source.entity], t: Date.now() }); }, `${label(x)} joined with ${label(b)}.`, undefined, { sure: true }) }); }
+      if (x.maybeOutdoor) out.push({ id: 'o:' + x.id, title: 'Outdoor area?', text: `${label(x)} · ${x.floorArea.toFixed(1)} m²`, detail: `${x.maybeOutdoor[0].toUpperCase() + x.maybeOutdoor.slice(1)}. Apply makes it an outdoor area: the walls facing it become external walls. Dismiss it if it is a room.`, rooms: [x.id],
+        apply: () => now.current.edit((a) => { a.spaces[x.id] = { ...(a.spaces[x.id] || {}), type: 'none-outdoor', category: 'outdoor' }; }, `${label(x)} set as an outdoor area.`, undefined, { sure: true }) });
+    }
     for (const g of (geoNow?.findings || []).filter((x) => x.code === 'uncovered' && x.ring && x.floorId).sort((a, b) => b.value - a.value)) {
       if (added.some((r) => sameArea(r, g.ring))) continue;
       const at = nearestRoom(g.ring, onFloor(g.floorId, p.building.spaces));
@@ -1232,6 +1240,7 @@ function Workspace({ talk, menu, head, revise,sources,canUndo,canRedo,partial,on
   const banner = geoMark && v2 ? <div className={'bw-banner' + (shown ? ' pv' : '')} role="status"><b>{shown ? 'Preview' : 'Shown'}</b><span>{shown ? `${geoMark.title} · ${geoMark.note}` : geoMark.label}</span>{shown && !shown.options && <button type="button" className="go" disabled={!!busy} onClick={() => applyCard(shown)}>Apply</button>}<button type="button" onClick={endPreview}>Close</button></div> : null;
   const flr = p.building.floors.find((f) => f.id === floorId), here = onFloor(floorId, p.building.spaces), walls = !!p.architecture?.some((a) => a.floorKey === floorId);
   const flip = (k) => () => setShow((s) => ({ ...s, [k]: !s[k] }));
+  const surfs = (() => { const w = surf && space?.surfaces.find((x) => x.id === surf); if (!w || !isOutsideWall(w)) return surf; const f = wallFacing(space), d = f.get(w.id); return space.surfaces.filter((x) => x.boundary === w.boundary && f.get(x.id) === d).map((x) => x.id); })();   // an outside wall is shown whole
   const picked = space?.id || (sel.type === 'floor' ? hi : null);
   const viewer = v2 && <Viewer v2>{(controls) => <>
     <div className="bw-bar">
@@ -1247,8 +1256,8 @@ function Workspace({ talk, menu, head, revise,sources,canUndo,canRedo,partial,on
         : [['one', 'Selected floor only', { kind: 'check', on: oneFloor, disabled: p.building.floors.length < 2, run: () => setOneFloor(!oneFloor) }]]} />
       <span className="bw-vr" />{controls}
     </div>
-    {view === 'drawing' ? <PlanView v2 show={show} banner={banner} views={views} onCorrection={(op, label) => edit((a) => { (a.edits ||= []).push({ ...op, t: Date.now() }); }, label)} onNorth={(v) => edit((a) => { a.north = v; }, `True north ${v}° clockwise from plan up.`)} project={p} floorId={floorId} selSpace={picked} selSurface={surf} onPick={planPick} mark={geoMark} />
-      : <Suspense fallback={<p className="bm-note">Loading 3D view…</p>}><ModelView v2 project={p} camera={camera} onlyFloor={oneFloor ? floorId : ''} selSpace={picked} selSurface={surf} onPick={pickSurface} floorOnly={false} /></Suspense>}
+    {view === 'drawing' ? <PlanView v2 show={show} banner={banner} views={views} onCorrection={(op, label) => edit((a) => { (a.edits ||= []).push({ ...op, t: Date.now() }); }, label)} onNorth={(v) => edit((a) => { a.north = v; }, `True north ${v}° clockwise from plan up.`)} project={p} floorId={floorId} selSpace={picked} selSurface={surfs} onPick={planPick} mark={geoMark} />
+      : <Suspense fallback={<p className="bm-note">Loading 3D view…</p>}><ModelView v2 project={p} camera={camera} onlyFloor={oneFloor ? floorId : ''} selSpace={picked} selSurface={surfs} onPick={pickSurface} floorOnly={false} /></Suspense>}
     <StatusBar view={view} spaces={here} fills={show.fills && show.mode !== 'original'} hasLines={p.drawing.some((d) => d.floorKey === floorId)} />
   </>}</Viewer>;
   const unitsQ = v2 ? talk.questions.filter((q) => q.kind === 'units') : [];

@@ -122,7 +122,7 @@ export default function ModelView({ project, selSpace, selSurface, onPick, floor
     if (sp) {
       const tri2 = (p) => THREE.ShapeUtils.triangulateShape(p.map(([x, y]) => new THREE.Vector2(x, y)), []);
       for (const x of sp.surfaces) {
-        const isSel = x.id === selSurface;
+        const isSel = Array.isArray(selSurface) ? selSurface.includes(x.id) : x.id === selSurface;
         if (!isSel && !v2 && !isFaint(x)) continue;   // its envelope surfaces are already drawn opaque
         const pos = [];
         for (const t of triangulate3(x.vertices, tri2)) for (const k of t) pos.push(...x.vertices[k]);
@@ -135,7 +135,7 @@ export default function ModelView({ project, selSpace, selSurface, onPick, floor
       }
     }
     s.touch();
-  }, [ready, built, project, selSpace, selSurface]);
+  }, [ready, built, project, selSpace, String(selSurface)]);
 
   return <div className="bm-3d" ref={host}>
     {!ready && <p className="bm-note">Loading 3D view…</p>}

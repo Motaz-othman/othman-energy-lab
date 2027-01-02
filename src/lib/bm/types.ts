@@ -115,6 +115,8 @@ export interface Space {
   st: { name: Status; category: Status; conditioning: Status; clearHeight: Status; top: Status };
   rawName: string;      // the architectural name as drawn (the engineering category is kept apart)
   review?: string[];    // reasons to review the automatic classification or its defaults
+  maybeOutdoor?: string;  // why it may be an outdoor area (undecided)
+  maybeShower?: string;   // source key (file|entity) of the bathroom it may belong to (undecided)
   clearBasis: string;   // where the clear height comes from (room, category, floor, project, fallback)
   // reserved for later stages (occupancy, lighting, equipment, ventilation, constructions, loads): not used in Stage 1
   future?: Record<string, unknown>;
@@ -199,6 +201,8 @@ export interface RawRoom {
   labels?: RoomLabel[];  // texts found inside a detected room (names and size tags), used again after corrections
   nominal?: { area: number; text: string; ref: string };  // stated size tag (e.g. 16'-0" x 12'-0")
   virtual?: VirtualEdge[];  // parts of the outline that are inferred divisions, not drawn walls
+  maybeShower?: string;      // room key of the bathroom this small unnamed area lies open to (not joined: the evidence is not complete)
+  maybeOutdoor?: { why: string; indoorName: boolean };    // the area may be outdoors: kept as a space, not air-conditioned unless an indoor name says so; the engineer decides
 }
 export interface RoomLabel { text: string; at: P2; ref: string; kind: 'name' | 'size' }
 export interface RawOpening {
@@ -232,6 +236,8 @@ export interface ArchOpening {
   width: number; thickness: number; closed: boolean; symbols: string[]; basis: string;
 }
 export interface ArchRoom { id: string; ring: P2[]; holes: P2[][]; labels: RoomLabel[]; columns: P2[][]; virtual?: VirtualEdge[] }
+// what the space rules decided about an area (arch/spacerules.ts)
+export interface SpaceRule { kind: 'shower' | 'maybe-shower' | 'outdoor' | 'maybe-outdoor'; room: string; area: number; ring: P2[]; holes?: P2[][]; why?: string; share?: number }
 export interface ArchFloor {
   floorKey: string; file: string; units: string;
   layers: ArchLayer[]; thicknesses: { t: number; share: number }[];
@@ -240,6 +246,8 @@ export interface ArchFloor {
   tags?: RoomLabel[];     // room-number tags (one per room in a tagged drawing): used to check that every tagged room is enclosed on its own
   profile?: import('./topo/profile').DraftingProfile;   // how this drawing is drafted (no geometry): evidence, AI context, cache key
   evidence?: import('./interpret/types').FloorEvidence;   // v2: the shared evidence model the rooms were solved from (solved again for overrides)
+  fixtures?: P2[];      // where sanitary fixtures are drawn
+  rules?: SpaceRule[];  // showers joined with their bathroom, areas read as outdoors
   solution?: { decisions: { sep: string; active: boolean; margin: number }[]; alternatives: import('./topo/solve').Alternative[]; cost: number };
 }
 

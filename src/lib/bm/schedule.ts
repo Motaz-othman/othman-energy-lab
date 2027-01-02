@@ -102,7 +102,28 @@ export function isUnconditionedInterior(p: Project, s: Surface): boolean {
   return !!adj && FREE(spaceOf(p, s.spaceId).conditioning) && FREE(adj.conditioning);
 }
 // surfaces without thermal load: adiabatic, or partitions between rooms at the same kind of condition
-export const notApplicable = (p: Project, s: Surface) => s.boundary === 'adiabatic' || isConditionedInterior(p, s) || isUnconditionedInterior(p, s);
+// (an undrawn unconditioned area beside a space that is not conditioned either is at the same condition too)
+export const notApplicable = (p: Project, s: Surface) => s.boundary === 'adiabatic' || isConditionedInterior(p, s) || isUnconditionedInterior(p, s) || (s.boundary === 'unconditioned-external' && readV2(p) && FREE(spaceOf(p, s.spaceId).conditioning));
+// drawings read by engine v2
+export const readV2 = (p: Project) => !!p.architecture?.some((a) => a.rules);
+
+// The direction each outside wall of a space faces: one of eight, from its true azimuth (so it follows the north angle).
+// A short return of a wall (the side of a pier, a step in the face) belongs to the wall it is part of and makes no
+// direction of its own.
+export const WALL_DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+export const DIR_NAME: Record<string, string> = { N: 'North', NE: 'North-east', E: 'East', SE: 'South-east', S: 'South', SW: 'South-west', W: 'West', NW: 'North-west' };
+export const isOutsideWall = (s: Surface) => s.kind === 'wall' && (s.boundary === 'exterior' || s.boundary === 'ground');
+const facings = new WeakMap<Space, { key: string; map: Map<string, string> }>();
+export function wallFacing(sp: Space): Map<string, string> {
+  const walls = sp.surfaces.filter(isOutsideWall), key = walls.map((w) => w.id + w.azimuth + w.boundary).join(), had = facings.get(sp); if (had?.key === key) return had.map;
+  const out = new Map(walls.map((w) => [w.id, cardinal(w.azimuth)] as const)), sum = new Map<string, { a: number; l: number; glass: boolean }>();
+  const len = (w: Surface) => (w.edge ? w.edge.t1 - w.edge.t0 : 0);
+  for (const w of walls) { const d = out.get(w.id)!, x = sum.get(d) || { a: 0, l: 0, glass: false }; x.a += w.grossArea; x.l = Math.max(x.l, len(w)); x.glass ||= w.openings.length > 0; sum.set(d, x); }
+  const big = Math.max(0, ...[...sum.values()].map((x) => x.a)), small = (d: string) => { const x = sum.get(d)!; return !x.glass && x.l < 0.6 && x.a < 0.2 * big; };
+  const main = walls.filter((w) => !small(out.get(w.id)!)), gap = (a: Surface, b: Surface) => Math.min(...a.vertices.flatMap((p) => b.vertices.map((q) => Math.hypot(p[0] - q[0], p[1] - q[1]))));
+  if (main.length) for (const w of walls) if (small(cardinal(w.azimuth))) { const to = main.map((m) => ({ m, d: gap(w, m) })).sort((a, b) => a.d - b.d || b.m.grossArea - a.m.grossArea)[0]; out.set(w.id, cardinal(to.m.azimuth)); }
+  facings.set(sp, { key, map: out }); return out;
+}
 export function surfaceRow(p: Project, s: Surface) {
   const adj = s.adjacentSpaceId ? spaceOf(p,s.adjacentSpaceId!) : undefined;
   const sp = spaceOf(p, s.spaceId), fl = floorOf(p, sp);
@@ -157,8 +178,9 @@ export function buildingSummary(p: Project) {
   const condSt: Status = S.some((s) => s.st.conditioning === 'assumed') ? 'assumed' : 'calculated';
   const condWhy = condSt === 'assumed' ? 'conditioning from room names' : undefined;
   const extW = exp.filter((s) => s.kind === 'wall' && s.boundary === 'exterior');
+  const v2 = readV2(p);
   const byDir = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].map((d) => {
-    const l = extW.filter((s) => cardinal(s.azimuth) === d);
+    const l = extW.filter((s) => (v2 ? wallFacing(spaceOf(p, s.spaceId)).get(s.id) ?? cardinal(s.azimuth) : cardinal(s.azimuth)) === d);
     const g = gross(l), w = O(l, 'window');
     return { dir: d, n: l.length, gross: g, windows: w, doors: O(l, 'door'), passages: O(l, 'passage'), net: N(l), wwr: ratio(w, g) };
   }).filter((d) => d.n > 0);
@@ -195,7 +217,7 @@ export function buildingSummary(p: Project) {
     roof: sumQ([gross(roofs), ...pending((s) => s.kind === 'ceiling' || s.kind === 'roof', 'condition above the top floor')]),
     groundFloor: sumQ([gross(exp.filter((s) => s.kind === 'floor' && s.boundary === 'ground')), ...pending((s) => s.kind === 'floor', 'condition below the lowest floor')]),
     exposedFloor: sumQ([gross(exp.filter((s) => s.kind === 'floor' && s.boundary === 'exterior')), ...pending((s) => s.kind === 'floor', 'condition below the lowest floor')]),
-    partitions: gross(exp.filter((s) => s.kind === 'wall' && s.boundary !== 'exterior' && s.boundary !== 'ground')),
+    partitions: gross(exp.filter((s) => s.kind === 'wall' && s.boundary !== 'exterior' && s.boundary !== 'ground' && !(v2 && notApplicable(p, s)))), partitionsLoad: v2,
     undergroundWalls: gross(exp.filter((s) => s.kind === 'wall' && s.boundary === 'ground')),
     byDir, plan: p.basis.north === 'assumed', count, physicalSurfaces: exp.length, roomSideSurfaces: S.reduce((t, s) => t + s.surfaces.length, 0),
     errors: p.findings.filter((f) => f.severity === 'error').length, warnings: p.findings.filter((f) => f.severity === 'warning').length,

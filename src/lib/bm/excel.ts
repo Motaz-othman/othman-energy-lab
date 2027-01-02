@@ -79,7 +79,7 @@ export function buildWorkbook(ExcelJS: any, p: Project, extra?: { transfer?: { i
   put('External wall, gross', sm.extWallGross, 'm²'); put('Windows', sm.windows, 'm²'); put('External doors', sm.extDoors, 'm²'); put('External open passages', sm.extPassages, 'm²'); put('External wall, net', sm.extWallNet, 'm²');
   const wr = put('Window-to-wall ratio', sm.wwr, ''); if (typeof wr.getCell(2).value === 'number') wr.getCell(2).numFmt = '0.0%';
   put('Roof', sm.roof, 'm²'); put('Ground floor slab', sm.groundFloor, 'm²'); put('Exposed floor', sm.exposedFloor, 'm²'); put('Below-grade walls', sm.undergroundWalls, 'm²');
-  put('Internal partitions (each counted once)', sm.partitions, 'm²');
+  put(sm.partitionsLoad ? 'Partitions between conditioned and unconditioned spaces' : 'Internal partitions (each counted once)', sm.partitions, 'm²');
   put('Windows / doors / open passages (number)', `${sm.count.window} / ${sm.count.door} / ${sm.count.passage}`);
   ws.addRow([]);
   const t = ws.addRow([sm.plan ? 'Orientation (north assumed)' : 'Orientation', 'Gross wall m²', 'Windows m²', 'Net wall m²', 'WWR']); t.font = { bold: true };

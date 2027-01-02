@@ -14,6 +14,7 @@
 //      H boundary candidates with evidence costs (interpret/boundaries.ts); I topology solver (topo/solve.ts) choosing
 //      walls, partitions, openings and implied divisions together; J room polygons (interpret/rooms.ts).
 //      The evidence model is kept with the floor so overrides re-solve it (interpret/resolve.ts).
+import { applySpaceRules, sanitaryPoints } from './spacerules';
 import type { P2, ArchFloor, ArchBody, ArchRoom, RawImport, RawOpening, RawRoom, RoomLabel } from '../types';
 import * as G from '../geom';
 import { followLeaders, movedPositions, settleMoves } from './leaders';
@@ -146,7 +147,10 @@ function evidencePipeline(P: Prims, file: string, floorKey: string, o: DetectOpt
   const arch: ArchFloor = { floorKey, file, units: o.units, layers: conv.layers, thicknesses: conv.modes, bodies: A.bodies, openings: A.archOpenings, rooms: A.archRooms, outside: A.outside, tags: A.tags,
     evidence: ev, solution: { decisions: sol.decisions, alternatives: sol.alternatives, cost: sol.cost } };
   arch.profile = draftingProfile(P, arch);
-  return { rooms: A.rooms, openings: A.openings, arch, findings, maxWall: conv.tMax };
+  arch.fixtures = sanitaryPoints(P);
+  const ruled = applySpaceRules(A.rooms, A.openings, arch);
+  findings.push(...ruled.findings);
+  return { rooms: ruled.rooms, openings: ruled.openings, arch: ruled.arch, findings, maxWall: conv.tMax };
 }
 
 // ---------- v1 (and the v2-parity regression guard): rooms from the union of solids and closed openings ----------

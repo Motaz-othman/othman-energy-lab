@@ -263,7 +263,7 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
       // conditioning is resolved on its own, not taken blindly from the category: engineer, drawing, the engineer's rule for
       // the space type, an AI inference, a reused assumption, then the default (every enclosed space is air-conditioned
       // except stairs, lifts, shafts, voids, tanks, parking and outdoor areas)
-      const cond: Conditioning = ov.conditioning ?? fileCond ?? byType(ans.categories) ?? ai.conditioning ?? byType(ans.reused?.categories) ?? cat.conditioning;
+      const cond: Conditioning = ov.conditioning ?? fileCond ?? byType(ans.categories) ?? ai.conditioning ?? byType(ans.reused?.categories) ?? (r.maybeOutdoor && !r.maybeOutdoor.indoorName ? 'unconditioned' : cat.conditioning);
       const stCond: Status = ov.conditioning ? 'confirmed' : fileCond ? 'extracted' : byType(ans.categories) ? 'confirmed' : ai.conditioning ? 'ai-inferred' : 'assumed';
       const stTop: Status = r.top ? 'extracted' : derive(fl.st.floorToFloor);   // height of the space: the level datum does not change it
       const z0 = r.z0 ?? fl.elevation;
@@ -298,6 +298,7 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
         else stClear = 'conflict';
       }
       const review: string[] = [];
+      if (r.maybeOutdoor && !ov.category && !ov.type && !ov.conditioning) review.push(`may be an outdoor area: ${r.maybeOutdoor.why}`);
       if (type.id === 'tbc' && !ov.type && !ov.category) review.push('no space type from the name' + (near.length ? '; nearest: ' + near.map((t) => t.label).join(', ') : ''));
       if (cat.review && (stCond === 'assumed' || ['void', 'atrium', 'outdoor', 'kitchen', 'cold', 'storage', 'server', 'mechanical'].includes(category))) review.push(cat.review);
       if (cat.exceptional && stClear === 'assumed') review.push(`${cat.exceptional}: ordinary room heights not applied`);
@@ -311,6 +312,7 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
         st: { name: ov.name ? 'confirmed' : r.name?.trim() ? 'extracted' : ai.name ? 'ai-inferred' : 'missing', category: stCat, conditioning: stCond, clearHeight: stClear, top: stTop },
         rawName: r.name || '', review: review.length ? review : undefined, clearBasis: basis,
       };
+      if (!ov.category && !ov.type && !ov.conditioning) { if (r.maybeOutdoor) sp.maybeOutdoor = r.maybeOutdoor.why; if (r.maybeShower) sp.maybeShower = r.maybeShower; }
       { const st = category !== 'other' ? subtypeOf(sp.name, category) : undefined; if (st) sp.subtype = st; }
       // a label naming several uses: one room with a long name, or rooms drawn as one (checked as a possible merged space)
       { const mf = r.name && !ov.name ? multiFunction(r.name) : null;
@@ -404,14 +406,17 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
     });
   }
   // envelope per floor band: rooms (and rooms of lower floors reaching into the band) ∪ partition strips
-  const holeMin = Math.max(1.0, 2 * S.maxWall * S.maxWall);
+  const pockets = !!c.arch?.some((a) => a.rules);   // drawings read by engine v2
+  const wideHole = (h: P2[]) => !pockets || G.mpOffset(G.mpFromRings([h]), -0.3).length > 0;   // a long gap narrower than 0.6 m is no area
+  const openAir = (fid: string, p: P2) => pockets && !!c.arch?.some((a) => a.floorKey === fid && a.rules?.some((r) => r.kind === 'outdoor' && G.pointInRing(p, r.ring)));   // an area read as outdoors
+  const holeMin = Math.max(pockets ? 2 : 1.0, 2 * S.maxWall * S.maxWall);
   const env = new Map<string, { outer: P2[][]; holes: P2[][]; bigHoles: P2[][] }>();
   for (const bd of bands) {
     const U = ctx?.union?.get(bd.f.id) ?? envelopeUnion(spaces, strips.get(bd.f.id), bd);
     ctx?.out?.union?.set(bd.f.id, U);
     const polys = G.mpRings(U);
     const outer = polys.map((p) => p[0]), holes = polys.flatMap((p) => p.slice(1));
-    env.set(bd.f.id, { outer, holes, bigHoles: holes.filter((h) => Math.abs(G.signedArea(h)) >= holeMin) });
+    env.set(bd.f.id, { outer, holes, bigHoles: holes.filter((h) => Math.abs(G.signedArea(h)) >= holeMin && wideHole(h)) });
   }
   // the band containing z; in a gap between storey bands (a storey shorter than the step to the next one) the band below,
   // under the lowest band the lowest one
@@ -422,7 +427,7 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
     const bd = bandAt(z); if (!bd) return 'outside';
     const E = env.get(bd.f.id)!;
     if (!E.outer.some((r) => G.pointInRing(p, r))) return 'outside';
-    if (E.bigHoles.some((h) => G.pointInRing(p, h))) return 'void';
+    if (E.bigHoles.some((h) => G.pointInRing(p, h))) return openAir(bd.f.id, p) ? 'outside' : 'void';
     if (E.holes.some((h) => G.pointInRing(p, h))) return 'inside';
     return 'inside';
   };
@@ -435,6 +440,7 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
         : { boundary: 'unconditioned-external', note: `unidentified area unconditioned (${tagG})` };
 
   // ---------- walls: cells → surfaces ----------
+  const touches = (q: P2, r: P2[]) => r.some((a, i) => G.distToSeg(q, a, r[(i + 1) % r.length]) < 0.03);
   const voidAreas: { floor: string; ring: P2[] }[] = [];
   for (const [fidk, E] of env) for (const h of E.bigHoles) voidAreas.push({ floor: fidk, ring: h });
   for (const A of spaces) {
@@ -476,6 +482,11 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
           else if (cls === 'inside') cells.push({ t0, t1, key: 'J', boundary: 'unresolved', note: 'junction', matched: false });
           else cells.push({ t0, t1, key: fl.belowGrade ? 'X|ground' : 'X|exterior', boundary: fl.belowGrade ? 'ground' : 'exterior', matched: false });
         }
+        // the end of an internal wall where it meets the outside wall: a hand's width is no outside wall of its own
+        if (pockets) for (let i = 0; i < cells.length; i++) { const cl = cells[i]; if (cl.key !== 'X|exterior' || cl.t1 - cl.t0 > 0.2) continue;
+          if (cells[i - 1]?.key.startsWith('X|') || cells[i + 1]?.key.startsWith('X|')) continue;
+          const nb = [cells[i - 1], cells[i + 1]].filter((x) => x?.key.startsWith('I|') && x.t1 - x.t0 > cl.t1 - cl.t0).sort((p, q) => (q.t1 - q.t0) - (p.t1 - p.t0))[0];
+          if (nb) Object.assign(cl, { key: nb.key, boundary: nb.boundary, adj: nb.adj, adjEdge: nb.adjEdge, note: nb.note, matched: nb.matched }); }
         // junction pieces (wall ends inside the envelope, ≤ maxWall long) join the neighbouring partition; longer ones stay unresolved
         for (let i = 0; i < cells.length; i++) {
           const cl = cells[i];
@@ -483,7 +494,16 @@ export function buildProject(c: Coordinated, ans: Answers, settings: Settings = 
           const prev = cells[i - 1], next = cells[i + 1];
           const nb = [prev, next].filter((x) => x && x.key !== 'J' && x.t0 <= cl.t1 + 1e-6 && x.t1 >= cl.t0 - 1e-6).sort((p, q) => (q.t1 - q.t0) - (p.t1 - p.t0))[0];
           if (nb && cl.t1 - cl.t0 <= S.maxWall + S.snapTol) Object.assign(cl, { key: nb.key, boundary: nb.boundary, adj: nb.adj, adjEdge: nb.adjEdge, note: nb.note, matched: nb.matched });
-          else { const g = gapBoundary(); Object.assign(cl, { key: 'G|' + g.boundary, boundary: g.boundary, note: g.note }); }
+          else {
+            // a small pocket between rooms (a casing, a gap left in the drawing) is no space of its own: it is at the
+            // condition of the rooms around it, so it makes no partition unless one of them is not conditioned
+            const p = G.add(G.add(e.a, G.mul(e.u, (cl.t0 + cl.t1) / 2)), G.mul(e.n, 0.05)), hole = pockets && !ans.gaps ? env.get(bandAt(zm)?.f.id || '')?.holes.find((x) => G.pointInRing(p, x)) : undefined;
+            const touch = (B: Space) => !!hole && (hole.some((q) => touches(q, B.rings[0])) || B.rings[0].some((q) => touches(q, hole)));
+            const round = hole ? nearOf.get(A)!.filter((B) => B.z0 <= zm && zmax(B) >= zm && B.category !== 'outdoor' && touch(B)) : [];
+            const free = (x: Space) => x.conditioning === 'unconditioned' || x.conditioning === 'ventilated';
+            const g = pockets && !ans.gaps && (free(A) || !round.some(free)) ? { boundary: 'adiabatic' as Boundary, note: 'small pocket between rooms at the same condition' } : gapBoundary();
+            Object.assign(cl, { key: 'G|' + g.boundary, boundary: g.boundary, note: g.note });
+          }
         }
         // a short piece matched only by proximity (a wall end at a corner where the partition turns) is the end of the
         // partition run beside it towards the same space: join that run, so both sides pair by their edges

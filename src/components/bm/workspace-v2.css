@@ -244,3 +244,6 @@ html.bm-v2 .bm-ltree .bm-tree .t0{padding-left:4px;font-weight:700}html.bm-v2 .b
 html.eng.bm-v2 .bm-ltree .bm-tree :is(button,input){border-radius:5px!important}
 /* the north mark stays readable over dense drawings */
 html.bm-v2 .bm-north.v2{text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 4px #fff}html.bm-v2 .bm-north.v2::before,html.bm-v2 .bm-north.v2 .bm-north-v{background:rgba(255,255,255,.82);padding:1px 4px;border-radius:4px}
+html.eng.bm-v2 .bm-app .bm-pp-dh.on{background:#fdeee6}
+html.eng.bm-v2 .bm-app .bm-pp-dh{padding-left:10px}
+html.eng.bm-v2 .bm-pp-dh b{min-width:84px}

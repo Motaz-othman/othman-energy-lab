@@ -24,7 +24,8 @@
 //  virtualThin  a virtual boundary added by the engineer or an approved AI correction takes no floor area (2 mm band)
 //  fillFloor  every enclosed part of the floor belongs to a room: closures and loose lines that separate nothing are given
 //             back to the floor, small unnamed enclosures are kept as spaces, a column face and a wall face beside it are no wall
-export type GeomFlag = 'fillFloor' | 'leafOwn' | 'flushEnd' | 'facade' | 'reveal' | 'altPair' | 'boundaryCheck' | 'cutSwap' | 'furnWalls' | 'fixtureLayer' | 'divisionCheck' | 'virtualThin' | 'earlySection' | 'pdfFaces';
+//  spaceRules  a shower belongs to its bathroom, an outdoor area is no room (arch/spacerules.ts)
+export type GeomFlag = 'spaceRules' | 'fillFloor' | 'leafOwn' | 'flushEnd' | 'facade' | 'reveal' | 'altPair' | 'boundaryCheck' | 'cutSwap' | 'furnWalls' | 'fixtureLayer' | 'divisionCheck' | 'virtualThin' | 'earlySection' | 'pdfFaces';
 export function geomOn(f: GeomFlag): boolean {
   const off = (globalThis as { __BM_GEOM_OFF__?: string }).__BM_GEOM_OFF__ ?? (typeof process !== 'undefined' ? process.env?.BM_GEOM_OFF : undefined);
   if (!off) return true;

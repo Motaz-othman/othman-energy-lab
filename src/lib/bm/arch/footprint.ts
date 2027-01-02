@@ -80,7 +80,9 @@ export function floorCoverage(arch: ArchFloor, spaces: CoverageSpace[], o: Cover
     const names = inside.map((l) => l.text).join(' ');
     const at = G.ringsCentroid(rs);
     let kind: PieceKind = 'uncovered', why = 'no room covers it';
-    if (OPEN.test(names)) { kind = 'courtyard'; why = `labelled "${inside.find((l) => OPEN.test(l.text))!.text}" (open area, not a room)`; }
+    const air = (arch.rules || []).find((r) => r.kind === 'outdoor' && G.mpArea(G.mpIntersect(mp, G.mpFromRings([r.ring]))) > 0.5 * area);
+    if (air) { kind = 'courtyard'; why = 'read as an outdoor area (an open side without a wall)'; }
+    else if (OPEN.test(names)) { kind = 'courtyard'; why = `labelled "${inside.find((l) => OPEN.test(l.text))!.text}" (open area, not a room)`; }
     else if (SHAFT.test(names)) { kind = 'shaft'; why = `labelled "${inside.find((l) => SHAFT.test(l.text))!.text}" (shaft or void)`; }
     else if (!inside.length && area < voidArea) { kind = 'void'; why = `unlabelled enclosed space of ${area.toFixed(1)} m² (too small for a room: shaft or void)`; }
     else if (area < minArea) continue;

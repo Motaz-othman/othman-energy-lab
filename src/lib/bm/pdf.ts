@@ -1,5 +1,6 @@
 // Parse in the existing import worker. PDF instructions are data only. No embedded
 // scripts, remote resources, attachments, image tracing or guessed scale.
+import { applySpaceRules } from './arch/spacerules';
 import { detectRooms, parseLength, type Prims } from './arch/detect';
 import { DEFAULT_SETTINGS, type ArchFloor, type P2, type RawImport, type RawRoom } from './types';
 import { classifySpace } from './classify';
@@ -287,7 +288,8 @@ export async function readPdf(buf:ArrayBuffer, filename:string, calibrate:(x:any
             if(!best||fit>best.fit+1e-9) best={r,set,fit};
           }
           if(face && (!best || faceScore>1.1*better(best.r.rooms))) best=face;
-          const {r,set}=best!;
+          const {set}=best!; let r=best!.r;
+          if(engine==='v2'){ const q=applySpaceRules(r.rooms,r.openings,r.arch,v.segs.map((i)=>({a:xy(lines[i][0]),b:xy(lines[i][1])}))); r={...r,rooms:q.rooms,openings:q.openings,arch:q.arch,findings:[...r.findings,...q.findings]}; }
           if(set.basis) r.findings.push({severity:'info',code:'pdf-linework',message:`${pageKey}: ${set.basis}`,source:{file:pageKey,entity:'linework'}} as any);
           return {v,k,primitives:prims(v.segs),r,score:planViewScore(r.rooms),fit:best!.fit};
         });

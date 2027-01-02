@@ -5,7 +5,7 @@
 // All quantities come from the schedule layer (src/lib/bm/schedule.ts), the single source also used by Excel and gbXML.
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { CONDITIONING_LABEL, STATUS_LABEL, OPENING_LABEL } from '../../lib/bm/types';
-import { roomHeader, surfaceRow, notApplicable, openingArea, floorSummary, categorySummary, register, confirmItem } from '../../lib/bm/schedule';
+import { isOutsideWall, wallFacing, WALL_DIRS, DIR_NAME, roomHeader, surfaceRow, notApplicable, openingArea, floorSummary, categorySummary, register, confirmItem } from '../../lib/bm/schedule';
 import { exportedSurfaces } from '../../lib/bm/gbxml';
 import { heightRange } from '../../lib/bm/range';
 import { typeDef } from '../../lib/bm/classify';
@@ -428,7 +428,7 @@ export function SpacePanel({ p, s, answers, edit, surf, setSurf, win: props, set
 }
 
 function RoomProperties({ p, s, h, answers, edit, setSp, surf, setSurf }) {
-  const fl = p.building.floors.find((f) => f.id === s.floorId);
+  const fl = p.building.floors.find((f) => f.id === s.floorId), v2 = useContext(LookV2);
   const [open, setOpen] = useStored('bm-props-open', ['geometry']);
   const [openDir, setOpenDir] = useState(() => new Set());
   const [openWall, setOpenWall] = useState(() => new Set());
@@ -441,13 +441,21 @@ function RoomProperties({ p, s, h, answers, edit, setSp, surf, setSurf }) {
       return { ...r, g, sid: pre + ++n[g], surface: x };
     }));
   }, [p, s]);
+  // the outside walls of the room, one per direction (eight, turning with the north angle); walls towards other spaces
+  // are partitions and have no direction
+  const [out, parts] = useMemo(() => {
+    const W = rows.filter((r) => r.g === 'wall'), face = wallFacing(s), m = new Map();
+    for (const r of W) if (isOutsideWall(r.surface)) { const d = face.get(r.id), k = d + (r.surface.boundary === 'ground' ? ' g' : ''); if (!m.has(k)) m.set(k, { id: k, d, ground: r.surface.boundary === 'ground', l: [] }); m.get(k).l.push(r); }
+    return [[...m.values()].sort((a, b) => WALL_DIRS.indexOf(a.d) - WALL_DIRS.indexOf(b.d)), W.filter((r) => !isOutsideWall(r.surface))];
+  }, [rows, s]);
   // a surface picked in the drawing or the 3D view opens its group and direction
   useEffect(() => {
     const r = surf && rows.find((x) => x.id === surf); if (!r) return;
-    const sec = r.g === 'wall' ? 'walls' : r.g === 'floor' ? 'floor' : 'roof';
+    const side = v2 && r.g === 'wall' && isOutsideWall(r.surface) ? out.find((w) => w.l.includes(r)) : null;
+    const sec = v2 && r.g === 'wall' && !side ? 'parts' : r.g === 'wall' ? 'walls' : r.g === 'floor' ? 'floor' : 'roof';
     if (!open.includes(sec)) setOpen([...open, sec]);
-    if (r.g === 'wall') setOpenDir((o) => new Set([...o, dirOf(r)]));
-    setTimeout(() => box.current?.querySelector(`[data-id="${surf}"]`)?.scrollIntoView({ block: 'nearest' }), 0);
+    if (r.g === 'wall' && !v2) setOpenDir((o) => new Set([...o, dirOf(r)]));
+    setTimeout(() => box.current?.querySelector(`[data-id="${side ? side.id : surf}"]`)?.scrollIntoView({ block: 'nearest' }), 0);
   }, [surf]);
   const isOpen = (k) => open.includes(k);
   const flip = (k) => setOpen(isOpen(k) ? open.filter((x) => x !== k) : [...open, k]);
@@ -461,9 +469,9 @@ function RoomProperties({ p, s, h, answers, edit, setSp, surf, setSurf }) {
   const Row = ({ label, tip, children }) => <div className="bm-pp-r"><span className="bm-pp-l">{label}{tip && <> <Tip text={tip} /></>}</span><span className="bm-pp-v">{children}</span></div>;
   const glass = (l) => sumL(l.map((r) => r.windows));
   const adj = (r) => (r.boundarySt === 'missing' ? <span className="bm-v missing" title={'Missing: ' + r.boundaryWhy}>boundary missing</span> : <>{r.adjacentRoom ? <>{r.adjacentRoom}<span className={'bm-ctag c-' + r.adjacentShort}>{r.adjacentShort}</span></> : r.boundary}{r.boundarySt === 'assumed' && <em className="bm-asm" title={'Assumed: ' + r.boundaryWhy}>assumed</em>}</>);
-  const Openings = ({ r }) => r.surface.openings.map((o, i) => (
+  const Openings = ({ r, from = 0 }) => r.surface.openings.map((o, i) => (
     <div key={o.id} className="bm-pp-op">
-      <span className="bm-pp-id">{r.sid}.{i + 1}</span>
+      <span className="bm-pp-id">{r.sid}.{from + i + 1}</span>
       <select aria-label={'Opening type ' + o.id} value={o.type} onChange={(e) => { const next = e.target.value; if (window.confirm('Update this opening on all shared surfaces? Verify sill and height afterwards.')) edit((a) => { (a.openingTypes ||= {})[o.source.file + '|' + o.source.entity] = next; }, 'Updated opening type'); }}>{Object.entries(OPENING_LABEL).map(([type, label]) => <option key={type} value={type}>{label}</option>)}</select>
       <span title={`${o.source.file} · ${o.source.entity}`}>{o.width.toFixed(2)} × {o.height.toFixed(2)} m{o.type === 'window' ? `, sill ${o.sill.toFixed(2)}` : ''}{o.conflict ? <em className="bm-asm c" title={'Conflict: ' + o.conflict}>conflict</em> : o.heightSource === 'default' && <em className="bm-asm" title="Height and sill not on the drawings: default values">assumed</em>}</span>
       <span className="n"><V q={openingArea(o)} unit="m²" /></span>
@@ -503,7 +511,28 @@ function RoomProperties({ p, s, h, answers, edit, setSp, surf, setSurf }) {
           <Row label="Total volume" tip="Floor to the analytical top."><Qv q={h.shellVolume} unit="m³" /></Row>
           {h.shaft ? <Row label="Vertical shaft">{h.shaft}</Row> : null}
         </Sec>
-        <Sec k="walls" title="Walls" sum={<>{dirs.map(([d]) => d === 'Plan' ? 'plan' : d[0]).join(' · ')} · <V q={sumL(walls.map((r) => r.gross))} unit="m²" /></>}>
+        {v2 && <Sec k="walls" title="External walls" sum={out.length ? <>{[...new Set(out.map((w) => w.d))].join(' · ')} · <V q={sumL(out.flatMap((w) => w.l).map((r) => r.gross))} unit="m²" /></> : 'none'}>
+          {plan && out.length > 0 && <p className="bm-pp-note">True north {plan === 'conflict' ? 'conflicts between drawings' : 'is not on the drawings'}: directions assume plan up is north.</p>}
+          {!out.length && <p className="bm-pp-note">No wall of this room faces outdoors.</p>}
+          {out.map((w) => { const ops = w.l.flatMap((r) => r.surface.openings), ex = openDir.has(w.id), on = w.l.some((r) => r.id === surf), last = w.l.reduce((a, r) => (r.surface.grossArea > a.surface.grossArea ? r : a)); return (
+            <div key={w.id} className="bm-pp-dir" data-id={w.id}>
+              <div className={'bm-pp-dh' + (on ? ' on' : '')} onClick={() => setSurf(on ? null : last.id)} title="Highlight in the drawing">
+                {ops.length ? <button type="button" className="bm-exp" aria-expanded={ex} aria-label={(ex ? 'Hide' : 'Show') + ' openings of the ' + DIR_NAME[w.d] + ' wall'} onClick={(e) => { e.stopPropagation(); tog(setOpenDir, w.id); }}>{ex ? '▾' : '▸'}</button> : <span className="bm-exp" />}
+                <b>{DIR_NAME[w.d]}{w.ground ? ' (below ground)' : ''}</b>{plan && <em className="bm-asm">assumed</em>}
+                <span className="bm-pp-dv">wall <V q={sumL(w.l.map((r) => r.gross))} unit="m²" /></span>
+                <span className="bm-pp-dv g">glass {glass(w.l).v > 0 ? <V q={glass(w.l)} unit="m²" /> : '0'}</span>
+              </div>
+              {ex && ops.length > 0 && <div className="bm-pp-list">{(() => { let n = 0; return w.l.map((r) => { const at = n; n += r.surface.openings.length; return <Openings key={r.id} r={{ ...r, sid: w.d }} from={at} />; }); })()}</div>}
+            </div>); })}
+        </Sec>}
+        {v2 && parts.length > 0 && <Sec k="parts" title="Partitions" sum={<V q={sumL(parts.map((r) => r.gross))} unit="m²" />}>
+          <div className="bm-pp-list"><div className="bm-pp-s hd"><span className="bm-exp" /><span className="bm-pp-nm">Adjacent space</span><span className="n">Area</span></div>
+            {[...parts.reduce((m, r) => { const k = r.surface.adjacentSpaceId || r.boundary; (m.get(k) || m.set(k, []).get(k)).push(r); return m; }, new Map())].map(([k, l]) => { const on = l.some((r) => r.id === surf); return (
+              <div key={k} data-id={l.find((r) => r.id === surf)?.id || l[0].id} className={'bm-pp-s' + (on ? ' on' : '')} onClick={() => setSurf(on ? null : l.reduce((a, r) => (r.surface.grossArea > a.surface.grossArea ? r : a)).id)} title="Highlight in the drawing">
+                <span className="bm-exp" /><span className="bm-pp-nm">{adj(l[0])}</span><span className="n"><V q={sumL(l.map((r) => r.gross))} unit="m²" /></span>
+              </div>); })}</div>
+        </Sec>}
+        {!v2 && <Sec k="walls" title="Walls" sum={<>{dirs.map(([d]) => d === 'Plan' ? 'plan' : d[0]).join(' · ')} · <V q={sumL(walls.map((r) => r.gross))} unit="m²" /></>}>
           {plan && <p className="bm-pp-note">True north {plan === 'conflict' ? 'conflicts between drawings' : 'is not on the drawings'}: directions assume plan up is north.</p>}
           {!dirs.length && <p className="bm-pp-note">No walls in this room.</p>}
           {dirs.map(([d, l]) => { const ex = openDir.has(d); return (
@@ -515,7 +544,7 @@ function RoomProperties({ p, s, h, answers, edit, setSp, surf, setSurf }) {
               </button>
               {ex && <List l={l} />}
             </div>); })}
-        </Sec>
+        </Sec>}
         <Sec k="roof" title="Roof / ceiling" sum={tops.length ? <V q={sumL(tops.map((r) => r.gross))} unit="m²" /> : 'none'}>
           {tops.length ? <><Tot l={tops} /><List l={tops} /></> : <p className="bm-pp-note">No roof or ceiling surface listed (the room above is at the same condition).</p>}
         </Sec>

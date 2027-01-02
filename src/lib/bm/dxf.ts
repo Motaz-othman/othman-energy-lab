@@ -4,7 +4,7 @@
 // height/sill from attributes when present) or closed rectangles on window/door layers. North: a north-arrow block's rotation.
 // Level marks (FFL +3.500 etc.) from sections and elevations. Units: $INSUNITS.
 import type { P2, RawImport, RawOpening, RawRoom, SourceRef, LevelMark, DrawingLayer } from './types';
-import { bulgePoints, arcPoints, cleanRing, pointInRing, signedArea, selfIntersects } from './geom';
+import { bulgePoints, arcPoints, cleanRing, pointInRing, signedArea, selfIntersects, distToSeg } from './geom';
 import { parseLabel, isRoomNo } from './classify';
 import { detectRooms, type PArc, type PIns } from './arch/detect';
 import { extractSchedule } from './interpret/schedules';
@@ -395,7 +395,10 @@ export function readDxf(text: string | Uint8Array, file: string, floorKey: strin
   if (detected) {
     const det = detected.openings;
     const keep = openings.filter((op) => !det.some((d) => Math.hypot(d.at[0] - op.at[0], d.at[1] - op.at[1]) < Math.max(0.4, d.width / 2)));
-    openings.length = 0; openings.push(...det, ...keep);
+    // a door or screen inside a shower that is part of its bathroom is in no boundary
+    const inner = (detected.arch.rules || []).filter((r) => r.kind === 'shower').map((r) => r.ring), rs = detected.rooms;
+    const loose = (p: P2) => inner.some((g) => pointInRing(p, g) || g.some((q, i) => distToSeg(p, q, g[(i + 1) % g.length]) < 0.15)) && rs.some((r) => pointInRing(p, r.ring) && !r.ring.some((q, i) => distToSeg(p, q, r.ring[(i + 1) % r.ring.length]) < 0.1));
+    openings.length = 0; openings.push(...det, ...keep.filter((o) => !loose(o.at)));
   }
 
   // ---- north ----
