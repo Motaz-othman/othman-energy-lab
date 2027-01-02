@@ -624,17 +624,23 @@ html.bm-v2{--bm-bar:58px;--bm-head:59px}
 html.bm-v2 .oel-tool .oel-row{height:var(--bm-bar);padding:0 20px;gap:0}
 html.bm-v2 .oel-tool .oel-brand{gap:11px}
 html.bm-v2 .oel-head .oel-crumbs,html.bm-v2 .oel-head .oel-nav,html.bm-v2 .oel-head .oel-row>.oel-search,html.bm-v2 .oel-head .oel-row>.oel-acct,html.bm-v2 .oel-head .oel-row>.oel-menu{display:none}
-html.bm-v2 .oel-tool .oel-brand{font-size:18px}
-html.bm-v2 .oel-tool .oel-brand img{width:30px;height:30px}
-.bm-ph{flex:1;min-width:0;display:flex;align-items:center;gap:16px;margin-left:20px;padding-left:20px;border-left:1px solid #ffffff33;font-size:13.5px;height:28px}
+html.bm-v2 .oel-tool .oel-brand{font-size:16px}
+html.bm-v2 .oel-tool .oel-brand img{width:28px;height:28px}
+.bm-ph{flex:1;min-width:0;display:flex;align-items:center;gap:16px;margin-left:20px;padding-left:20px;border-left:1px solid #ffffff33;font-size:13px;height:28px}
+/* projects, recent work and account: first in the header, outside the project */
+.bm-ph-burger{order:-1;flex:none;display:inline-grid;place-items:center;width:36px;height:36px;margin:0 10px 0 -8px;padding:0;border:0;background:#ffffff14;color:#8fc1ff;cursor:pointer}
+.bm-ph-burger:hover{background:#ffffff26;color:#fff}.bm-ph-burger[aria-expanded=true]{background:#2563eb;color:#fff}
+.bm-ph-burger:focus-visible{outline:2px solid #8fc1ff;outline-offset:2px}
+html.eng .bm-ph-burger{border-radius:6px!important}
+html.bm-v2 .bm-me-wrap{top:var(--bm-head)}html.bm-v2 .bm-me{font-size:13.5px;padding:14px 16px}
 .bm-ph-id{flex:1;min-width:0;display:flex;align-items:center;gap:16px;white-space:nowrap}
 .bm-ph-prod{color:#c5d4df}
 .bm-ph-sep{color:#ffffff8c;font-size:22px;margin-top:-4px;line-height:1}
 .bm-ph button,.bm-ph a{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;min-height:0}
 .bm-ph svg{flex:none;display:block}
 .bm-ph .bm-ph-name{display:inline-flex;align-items:center;gap:10px;min-width:0;height:34px}
-.bm-ph-name b{font-weight:700;font-size:15px;overflow:hidden;text-overflow:ellipsis;max-width:280px}
-.bm-ph-saved{display:inline-flex;align-items:center;gap:6px;color:#b5c9d6;font-size:13px;margin-left:4px}
+.bm-ph-name b{font-weight:700;font-size:14px;overflow:hidden;text-overflow:ellipsis;max-width:280px}
+.bm-ph-saved{display:inline-flex;align-items:center;gap:6px;color:#b5c9d6;font-size:12.5px;margin-left:4px}
 .bm-ph-acts{display:flex;align-items:center;gap:10px;flex:none}
 .bm-ph .bm-ph-ic{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px}
 .bm-ph .bm-ph-btn{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 12px;border:1px solid #ffffff47;white-space:nowrap;text-decoration:none}
@@ -691,6 +697,7 @@ html.bm-v2 .bm-ws.bm-assist-on .bm-assist-head{padding-left:12px}
   .bm-ph-prod{font-size:12px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
   .bm-ph-sep,.bm-ph .bm-ph-saved{display:none}
   .bm-ph .bm-ph-name{height:22px;max-width:100%}.bm-ph-name b{font-size:14px}
+  .bm-ph-burger{width:40px;height:40px;margin:0 6px 0 -6px}
   .bm-ph-acts{gap:2px}.bm-ph .bm-ph-ic{width:40px;height:40px}
   .bm-ph .bm-ph-acts .bm-ph-btn[aria-label=Save]{width:40px;height:40px;padding:0;justify-content:center;border:0}.bm-ph .bm-ph-btn[aria-label=Save] span{display:none}
   .bm-ph .bm-ph-acts .bm-pop{position:fixed;left:12px;right:12px;top:calc(var(--bm-bar) + 4px);width:auto}
@@ -711,4 +718,4 @@ html.bm-v2 .bm-ws.bm-assist-on .bm-assist-head{padding-left:12px}
   html.bm-v2 .bm-tabs>button{white-space:nowrap}
   html.bm-v2 .bm-tabs .bm-floorname{display:none}
 }
-@media print{.bm-ph{display:none}}
+@media print{.bm-ph,.bm-ph-burger{display:none}}

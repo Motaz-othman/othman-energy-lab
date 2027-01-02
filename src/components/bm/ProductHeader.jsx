@@ -10,6 +10,7 @@ const P = { stroke: 'currentColor', fill: 'none', strokeWidth: 1.6, strokeLineca
 const ICON = {
   down: <path d="m6 9 6 6 6-6" />, undo: <path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" />, redo: <path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3" />,
   save: <path d="M5 3h11l4 4v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM7 3v5h8V3M7 21v-7h10v7" />, out: <path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />,
+  menu: <path d="M4 6.5h16M4 12h16M4 17.5h16" strokeWidth="2" />,
   more: <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth="2.6" />, cloud: <path d="M7 19a5 5 0 0 1-.6-9.96A6 6 0 0 1 18 10.5a4.3 4.3 0 0 1-.5 8.5z" />,
 };
 export const Icon = ({ n, s = 18 }) => <svg viewBox="0 0 24 24" width={s} height={s} aria-hidden="true" {...P}>{ICON[n]}</svg>;
@@ -35,14 +36,17 @@ export function useNarrow(px = 860) {
 }
 
 // actions: what the open project offers { undo, redo, canUndo, canRedo, busy, excel, xml, xmlTitle, replace: [[name, run]] }; absent before a model exists
-export default function ProductHeader({ project, saved, onProjects, user, signIn, save, actions }) {
+export default function ProductHeader({ project, saved, onProjects, projectsOpen = false, user, signIn, save, actions }) {
   const [row, setRow] = useState(null), narrow = useNarrow();
   useEffect(() => { const find = () => { const r = document.querySelector('.oel-head .oel-row'); if (r) setRow(r); return !!r; }; if (find()) return; const t = setInterval(() => { if (find()) clearInterval(t); }, 100); return () => clearInterval(t); }, []);
   if (!row) return null;
   const A = actions, item = (k, label, run, disabled, title) => <button key={k} type="button" disabled={disabled} title={title} onClick={run}>{label}</button>;
   const exports = A && [item('x', 'Building Excel', A.excel, A.busy), item('g', 'gbXML', A.xml, A.busy, A.xmlTitle)];
   const initials = (user?.email || '').split('@')[0].split(/[._-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || 'A';
-  return createPortal(<div className="bm-ph">
+  // the menu button belongs to the whole tool, not to the open project: it stands first in the header, before the logo
+  return createPortal(<>
+  {onProjects && <button type="button" className="bm-ph-burger" aria-label="Projects, recent work and account" title="Projects, recent work and account" aria-haspopup="dialog" aria-expanded={projectsOpen} onClick={onProjects}><Icon n="menu" s={22} /></button>}
+  <div className="bm-ph">
     <div className="bm-ph-id">
       <span className="bm-ph-prod">{PRODUCT}</span>
       {(project || onProjects) && <span className="bm-ph-sep" aria-hidden="true">›</span>}
@@ -65,5 +69,5 @@ export default function ProductHeader({ project, saved, onProjects, user, signIn
       {user ? <Menu label="Account" text={initials} className="bm-ph-av" title={user.email}><small className="who">{user.email}</small><a href="/account/">Account</a><button type="button" onClick={() => cloud.signOut()}>Sign out</button></Menu>
         : signIn || <a className="bm-ph-btn" href="/account/">Account</a>}
     </div>
-  </div>, row);
+  </div></>, row);
 }

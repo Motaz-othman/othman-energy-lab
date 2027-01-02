@@ -1,6 +1,6 @@
 /* Engineering workspace of the V2 page (approved Fix 02 design): room strip, viewer toolbar, drawing tools, status bar and
    assistant sidebar. Loaded for the page, but every rule needs html.bm-v2, so the default engine keeps its look. */
-html.bm-v2 .bm-app{--ink:#0c1b33;--ink2:#465a75;--mut:#56667d;--rule:#d5ddea;--rule2:#e3e9f1;--acc:#1f56cf;--acc2:#1947b4;--sel:#eff4ff;--amb:#e59a1c;--bw-strip:68px;--bw-bar:50px;--bw-st:33px;--bw-t:14px;font-family:Manrope,"Segoe UI",Arial,sans-serif}
+html.bm-v2 .bm-app{--ink:#0c1b33;--ink2:#465a75;--mut:#56667d;--rule:#d5ddea;--rule2:#e3e9f1;--acc:#1f56cf;--acc2:#1947b4;--sel:#eff4ff;--amb:#e59a1c;--bw-strip:56px;--bw-bar:42px;--bw-st:30px;--bw-t:13px;font-family:Manrope,"Segoe UI",Arial,sans-serif}
 html:not(.bm-v2) .bm-strip-btn .bw-ico{display:none}
 html.bm-v2 .bw-ico{flex:none;display:block}
 html.bm-v2 .bw-dot{display:inline-block;flex:none;width:8px;height:8px;background:var(--amb)}
@@ -18,8 +18,8 @@ html.bm-v2 .bm-strip{height:var(--bw-strip);background:#fff;border:0;box-shadow:
 html.bm-v2 .bm-cell{flex:0 1 auto;border:0;padding:0 clamp(7px,1.1cqw,14px);gap:3px;min-width:0;overflow:visible;position:relative}
 html.bm-v2 .bm-cell.name{flex:0 2 auto;min-width:96px;padding-left:10px;padding-right:clamp(12px,1.8cqw,24px)}
 html.bm-v2 .bm-cell.name::after{content:"";position:absolute;right:0;top:4px;bottom:4px;width:1px;background:var(--rule)}
-html.bm-v2 .bm-cell-l{font-size:12px;line-height:1.35;font-weight:500;color:var(--ink2);text-transform:none;letter-spacing:0}
-html.bm-v2 .bm-cell-v{height:24px;gap:6px;color:var(--ink);font-weight:500;font-size:15px}
+html.bm-v2 .bm-cell-l{font-size:11.5px;line-height:1.35;font-weight:500;color:var(--ink2);text-transform:none;letter-spacing:0}
+html.bm-v2 .bm-cell-v{height:22px;gap:6px;color:var(--ink);font-weight:500;font-size:13.5px}
 html.bm-v2 .bm-cell.name .bm-cell-v{display:flex;line-height:24px;overflow:hidden}
 html.bm-v2 .bm-cell.name b{overflow:hidden;text-overflow:ellipsis}
 html.bm-v2 .bm-cell .bm-v{font-weight:700;border:0}
@@ -31,17 +31,17 @@ html.bm-v2 .bm-strip .bm-cell .bm-v{background:none;padding:0;color:var(--ink)}h
 html.bm-v2 .bm-cell-u label{font:inherit;color:inherit;margin:0;display:inline-flex;align-items:center;gap:7px;cursor:pointer}
 html.bm-v2 .bm-cell-v:has(>.st-assumed,>.st-missing,>.st-conflict,>.st-ai-inferred,>.st-unresolved,>.bm-v.conflict,>.bm-v.missing)::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--amb);margin-right:1px}
 html.bm-v2 .bm-cell-v:has(>.st-missing,>.st-conflict,>.bm-v.conflict,>.bm-v.missing)::before{background:#c8321f}html.bm-v2 .bm-cell-v:has(>.st-ai-inferred)::before{background:#7a55d8}
-html.bm-v2 .bm-app .bm-strip :is(.bm-csel,.bm-cin){background:transparent;border:1px solid transparent;height:26px;font-size:15px;font-weight:500;color:var(--ink);padding:0 4px;margin:0 -3px;width:auto;max-width:210px;min-width:0}
+html.bm-v2 .bm-app .bm-strip :is(.bm-csel,.bm-cin){background:transparent;border:1px solid transparent;height:24px;font-size:13.5px;font-weight:500;color:var(--ink);padding:0 4px;margin:0 -3px;width:auto;max-width:210px;min-width:0}
 html.bm-v2 .bm-app .bm-strip :is(.bm-csel,.bm-cin):hover{border-color:#b9c7da;background:#f6f9fd}
 html.bm-v2 .bm-app .bm-strip .bm-cin{width:auto;text-align:left;field-sizing:content;min-width:2.2ch;max-width:9ch}
 @supports not (field-sizing:content){html.bm-v2 .bm-app .bm-strip .bm-cin{width:5.2ch}}
 html.bm-v2 .bm-cell.area{margin-left:6px;padding-left:clamp(14px,1.8cqw,24px)}html.bm-v2 .bm-cell.area::before{content:"";position:absolute;left:0;top:4px;bottom:4px;width:1px;background:var(--rule)}
 html.bm-v2 .bm-cell-v:has(>.st-assumed,>.st-missing,>.st-conflict,>.st-ai-inferred) .bm-rv{display:none}
 html.bm-v2 .bm-app .bm-strip :is(select.bm-csel,.bm-tp){appearance:none;padding-right:21px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23334a68' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 2px center;background-size:15px;text-overflow:ellipsis;field-sizing:content;cursor:pointer}
-html.bm-v2 .bm-app .bm-et{background:none;border:1px solid transparent;padding:0 3px;margin:0 -2px;height:26px;min-height:0;min-width:0;font-size:15px;font-weight:500;color:var(--ink);cursor:text;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
-html.bm-v2 .bm-app .bm-et.num{color:var(--acc);font-weight:700;flex:none;max-width:45%}
+html.bm-v2 .bm-app .bm-et{background:none;border:1px solid transparent;padding:0 3px;margin:0 -2px;height:24px;min-height:0;min-width:0;font-size:13.5px;font-weight:500;color:var(--ink);cursor:text;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+html.bm-v2 .bm-app .bm-et.num{color:var(--acc);font-weight:700;flex:none;max-width:70%}
 html.bm-v2 .bm-app .bm-et:hover{border-color:#b9c7da;background-color:#f6f9fd}html.bm-v2 .bm-app input.bm-et{border-color:var(--acc);background:#fff}
-html.bm-v2 .bm-app .bm-strip-btn,html.bm-v2 .bm-app .bm-strip-btn.on{display:inline-flex;align-items:center;gap:8px;margin-left:auto;height:33px;padding:0 12px;font-size:var(--bw-t);font-weight:600;background:#fff;color:#1c3354;border:1px solid #cbd6e5}
+html.bm-v2 .bm-app .bm-strip-btn,html.bm-v2 .bm-app .bm-strip-btn.on{display:inline-flex;align-items:center;gap:8px;margin-left:auto;height:30px;padding:0 12px;font-size:var(--bw-t);font-weight:600;background:#fff;color:#1c3354;border:1px solid #cbd6e5}
 html.bm-v2 .bm-app .bm-strip-btn:hover{border-color:var(--acc);color:var(--acc);background:#fff}html.bm-v2 .bm-app .bm-strip-btn.on{background:var(--sel);border-color:#9db8ef;color:var(--acc2)}
 html.eng.bm-v2 .bm-app :is(.bm-strip-btn,.bm-et,.bm-strip .bm-csel,.bm-strip .bm-cin){border-radius:6px!important}
 html.bm-v2 .bm-app .bm-back{width:34px;height:auto;margin:0;border:0;border-right:1px solid var(--rule2);display:inline-flex;align-items:center;justify-content:center;color:var(--ink2)}
@@ -169,8 +169,8 @@ html.bm-v2 .bw-side .bm-tip{color:#7f90a6}html.bm-v2 .bw-card .bm-tip>span,html.
 html.bm-v2 .bm-ltree .bm-tree{padding:10px 8px;font-size:13.5px;background:#fff}html.bm-v2 .bm-ltree .bm-tree>select{display:none}html.bm-v2 .bm-ltree .bm-tree>input{height:34px;margin-bottom:8px;border-color:#cbd6e5}
 
 /* ---- laptops: lower bars, so the drawing keeps the height ---- */
-@media(max-width:1439px),(max-height:820px){html.bm-v2 .bm-app{--bw-strip:54px;--bw-bar:42px;--bw-st:28px;--bw-t:13.5px}
-  html.bm-v2 .bm-cell{gap:0}html.bm-v2 .bm-cell-l{font-size:11.5px}html.bm-v2 .bm-cell-v,html.bm-v2 .bm-app .bm-et,html.bm-v2 .bm-app .bm-strip :is(.bm-csel,.bm-cin){font-size:14px}
+@media(max-width:1439px),(max-height:820px){html.bm-v2 .bm-app{--bw-strip:50px;--bw-bar:38px;--bw-st:28px;--bw-t:12.5px}
+  html.bm-v2 .bm-cell{gap:0}html.bm-v2 .bm-cell-l{font-size:11px}html.bm-v2 .bm-cell-v,html.bm-v2 .bm-app .bm-et,html.bm-v2 .bm-app .bm-strip :is(.bm-csel,.bm-cin){font-size:13px}
   html.bm-v2 .bw-side-h{height:42px}html.bm-v2 .bw-scroll section{padding:12px 0}html.bm-v2 .bw-row{height:36px}html.bm-v2 .bw-bar,html.bm-v2 .bw-status{padding:0 14px}
   html.bm-v2 .bw-tools{left:12px;top:12px}html.bm-v2 .bm-north.v2{right:14px;top:12px}html.bm-v2 .bw-zoom{right:12px;bottom:12px}html.bm-v2 .bw-ai{padding:8px 16px}}
 @media(max-height:640px) and (min-width:851px){html.bm-v2 .bw-tools{gap:1px;padding:4px}html.bm-v2 .bw-tool>button{height:30px}html.bm-v2 .bw-tools hr{margin:1px auto}}

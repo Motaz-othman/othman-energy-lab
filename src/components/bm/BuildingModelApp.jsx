@@ -820,9 +820,10 @@ function BuildingModelContent({ v2 }) {
   }, [user?.id]);
   // personal sidebar: projects, recent work, usage and account; overlays the page so the workspace keeps its space
   const [me, setMe] = useState(false);
+  useEffect(() => { if (!me || !v2) return; const k = (e) => { if (e.key === 'Escape') { setMe(false); document.querySelector('.bm-ph-burger')?.focus(); } }; document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k); }, [me, v2]);
   const meDrawer = me && <div className="bm-me-wrap" onClick={(e) => { if (e.target === e.currentTarget) setMe(false); }}>
     <aside className="bm-me" aria-label="Your account">
-      <div className="bm-me-head"><b>Your account</b><button type="button" className="bm-link" onClick={() => setMe(false)}>Close</button></div>
+      <div className="bm-me-head"><b>{v2 ? 'Projects and account' : 'Your account'}</b><button type="button" className="bm-link" onClick={() => setMe(false)}>Close</button></div>
       <AccountPanel compact current={cloudRow} onOpen={async (row) => { setMe(false); try { const o = await cloudApi.openProject(row.id); openProjectText(o.text, o.row.name + PROJECT_EXT, false, o.row); } catch (e) { say({ role: 'checker', text: e.message, error: true }); } }} />
       <div className="bm-me-full"><a href="/account/">Open the account page</a> · <a href="/hvac/building-model/samples/ATTRIBUTION.txt" target="_blank" rel="noopener">Sample credits</a></div>
     </aside></div>;
@@ -835,7 +836,7 @@ function BuildingModelContent({ v2 }) {
   const toggleConsent = () => { const v = ai.consent !== true; setConsent(v); if (!v) { wf.current?.halt('declined'); runSeq.current++; setAnalysing(false); say({ role: 'checker', text: 'AI turned off for this project. Nothing more is sent; results already applied stay (Undo reverses them). Standard modelling continues.', aiStatus: v2 }); } else { if (wf.current?.stop === 'declined') wf.current.stop = null; say({ role: 'checker', text: 'AI allowed for this project. It is used for your questions and the next Generate model or check.', aiStatus: v2 }); } };
   const open = phase === 'workspace' && project;
   const isSaved = open && cloudRow && savedAs && savedAs.raw === raw && savedAs.answers === answers && savedAs.settings === settings && savedAs.consent === ai.consent;
-  const head = { project: open ? cloudRow?.name || project.building.name : '', saved: isSaved ? 'Saved' : open && cloudRow ? 'Unsaved changes' : '', onProjects: cloudApi.cloudConfigured() ? () => setMe(true) : null, user, signIn: cloudApi.cloudConfigured() ? <SignIn /> : null };
+  const head = { project: open ? cloudRow?.name || project.building.name : '', saved: isSaved ? 'Saved' : open && cloudRow ? 'Unsaved changes' : '', onProjects: cloudApi.cloudConfigured() ? () => setMe(!me) : null, projectsOpen: me, user, signIn: cloudApi.cloudConfigured() ? <SignIn /> : null };
   const header = v2 && <ProductHeader {...head} />;
   if(sheet) return <>{header}{meDrawer}<Calibration sheet={sheet} finish={v=>{call.signal('scale',v);setSheet(null);}}/></>;
   const stopRun = busy.startsWith('Reading drawing') ? () => { if (stopping) call.stopNow(); else { setStopping(true); call.cancel(); } } : null;
