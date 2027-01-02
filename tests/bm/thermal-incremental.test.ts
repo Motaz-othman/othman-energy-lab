@@ -52,6 +52,18 @@ describe('incremental thermal recalculation', () => {
     expect(local).toBeGreaterThan(30);   // the edits were recalculated locally, not by falling back to a full build
   }, 120000);
 
+  it('reports the corrections as a full build does: applied by count, one that cannot be applied with its reason', () => {
+    const { c, ans } = building(3, 8), st = buildFull(c, ans), t = st.project.building.spaces.find((s) => s.floorArea > 15)!, room = t.source.file + '|' + t.source.entity;
+    const [x, y] = t.rings[0].reduce((m, p) => [Math.min(m[0], p[0]), Math.min(m[1], p[1])], [Infinity, Infinity]);
+    const a: Answers = structuredClone(ans); a.edits = [{ op: 'split', room, a: [x + 2, y], b: [x + 2, y + 4], t: 5 }];
+    const r = rebuild(st, c, a);
+    expect(r.reason).toBeUndefined(); expect(r.state.project.corrections).toEqual({ count: 1, firstAt: 5, lastAt: 5 });
+    const b: Answers = structuredClone(a); b.edits!.push({ op: 'delete', room: 'syn|none', t: 6 });
+    const q = rebuild(r.state, c, b);
+    expect(q.state.project.corrections?.count).toBe(1); expect(q.state.project.findings.some((f) => f.code === 'edit-skipped')).toBe(true);
+    const back = rebuild(r.state, c, ans);
+    expect(back.state.project.corrections).toBeUndefined();
+  });
   it('a build leaves the imported rooms as they were (vertex snapping works on copies)', () => {
     const { c, ans } = building(1, 3);
     c.rooms[1].ring[0] = [c.rooms[1].ring[0][0] + 0.005, c.rooms[1].ring[0][1]];   // within the snap tolerance of a neighbour's vertex

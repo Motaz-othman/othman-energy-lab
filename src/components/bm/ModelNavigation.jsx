@@ -1,5 +1,6 @@
 import {useState,useMemo,useEffect,useRef} from 'react';
 import {createPortal} from 'react-dom';
+import {Ico} from './WorkspaceUi.jsx';
 
 export function ModelNavigation({p,space,open,toggle,pickSpace,openFloor,sel,home}){
   const [q,search]=useState('');
@@ -60,7 +61,7 @@ export function ModelNavigation({p,space,open,toggle,pickSpace,openFloor,sel,hom
 // The viewer can be maximised over the workspace (Esc restores) or moved to a separate window (Dock brings it back);
 // zoom, camera and selection are kept because the same components move, they are never rebuilt.
 export const VIEWER_RESIZE='bm-viewer-resize';
-export function Viewer({children}){
+export function Viewer({children,v2}){
   const dock=useRef(null), popup=useRef(null);
   const [host]=useState(()=>document.createElement('div'));
   const [out,setOut]=useState(false),[max,setMax]=useState(false);
@@ -80,8 +81,10 @@ export function Viewer({children}){
     const w=window.open('','_blank','popup,width=1120,height=780');
     if(!w)return window.alert('Allow pop-ups for this site to open the viewer in its own window.');
     popup.current=w;
+    if(v2){w.document.open();w.document.write('<!doctype html><html lang="en"><head></head><body></body></html>');w.document.close();}   // standards mode, as the page
     w.document.title='Drawing and model · OEnergy Lab';
     for(const el of document.querySelectorAll('link[rel=stylesheet],style'))w.document.head.append(el.cloneNode(true));
+    if(v2)w.document.documentElement.className=document.documentElement.className;
     w.document.body.className='bm-app bm-viewer-window';
     w.document.body.style.cssText='margin:0;height:100vh;min-height:0;display:flex;flex-direction:column';
     w.document.body.append(host);
@@ -89,7 +92,10 @@ export function Viewer({children}){
     w.addEventListener('resize',resized);
     w.addEventListener('pagehide',()=>{dock.current?.append(host);popup.current=null;setOut(false);resized();},{once:true});
   }
-  const controls=<span className="bm-viewctl">
+  const controls=v2?<span className="bw-ctl">
+    <button type="button" aria-label={out?'Dock':'Pop out'} title={out?'Bring the viewer back into the workspace':'Open in a separate window'} onClick={move}><Ico n={out?'dock':'popout'}/></button>
+    {!out&&<button type="button" aria-label={max?'Restore':'Maximise'} title={max?'Restore (Esc)':'Maximise'} aria-pressed={max} onClick={()=>setMax(!max)}><Ico n={max?'min':'max'}/></button>}
+  </span>:<span className="bm-viewctl">
     {!out&&<button type="button" onClick={()=>setMax(!max)} aria-pressed={max} title={max?'Restore the viewer to its place (Esc)':'Enlarge the viewer over the workspace'}>{max?'Restore':'Maximise'}</button>}
     <button type="button" onClick={move} title={out?'Bring the viewer back into the workspace':'Open the viewer in a separate window (for a second screen); selection stays linked'}>{out?'Dock':'Pop out ↗'}</button>
   </span>;

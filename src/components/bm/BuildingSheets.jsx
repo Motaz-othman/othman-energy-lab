@@ -3,7 +3,7 @@
 //   Floor    → editable room schedule (selection, bulk edit, sort, filter, subtotals, copy and paste)
 //   Room     → surface schedule (expandable openings, envelope totals)
 // All quantities come from the schedule layer (src/lib/bm/schedule.ts), the single source also used by Excel and gbXML.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { CONDITIONING_LABEL, STATUS_LABEL, OPENING_LABEL } from '../../lib/bm/types';
 import { roomHeader, surfaceRow, notApplicable, openingArea, floorSummary, categorySummary, register, confirmItem } from '../../lib/bm/schedule';
 import { exportedSurfaces } from '../../lib/bm/gbxml';
@@ -11,7 +11,8 @@ import { heightRange } from '../../lib/bm/range';
 import { typeDef } from '../../lib/bm/classify';
 import { typeLabel, USE_LABEL } from '../../lib/bm/spacetypes';
 import { TypePick, projectTypes, typePatch } from './TypePick.jsx';
-import { V, St, Tip, Field, NumIn, TextIn, CellNum, CellSel, ColMenu, Th, useStored, FloatWin, Cell, sumL, ratioQ, plural, condOptions, BELOW_OPTS, ABOVE_OPTS, GAPS_OPTS } from './bm-ui.jsx';
+import { V, St, Tip, Field, NumIn, TextIn, CellNum, CellSel, ColMenu, Th, useStored, FloatWin, Cell, LookV2, EditText, sumL, ratioQ, plural, condOptions, BELOW_OPTS, ABOVE_OPTS, GAPS_OPTS } from './bm-ui.jsx';
+import { Ico } from './WorkspaceUi.jsx';
 
 const issuesOf = (p, ids) => p.findings.filter((f) => f.severity !== 'info' && (f.spaceIds?.some((i) => ids.includes(i))));
 
@@ -21,6 +22,7 @@ export function BuildingPanel({ p, answers, settings, edit, tab, setTab, openFlo
   const nOut = reg.filter((r) => r.st !== 'assumed').length, nAsm = reg.length - nOut;
   const tabs = [['floors', 'Floors'], ['categories', 'Space types'], ['assumptions', `Assumptions${reg.length ? ` (${reg.length})` : ''}`], ['basis', 'Model basis'], ['findings', 'Findings']];
   void nAsm;
+  const v2 = useContext(LookV2);
   const sp = p.building.spaces;
   const tot = (k) => ({ v: sp.reduce((t, x) => t + (x[k] || 0), 0), st: 'calculated' });
   return (
@@ -29,10 +31,10 @@ export function BuildingPanel({ p, answers, settings, edit, tab, setTab, openFlo
         <Cell label="Building" w={200} className="name" title={p.building.name}><b>{p.building.name}</b></Cell>
         <Cell label="Floors" w={52}>{p.building.floors.length}</Cell>
         <Cell label="Rooms" w={52}>{sp.length}</Cell>
-        <Cell label="Room area m²" w={88}><V q={tot('floorArea')} /></Cell>
-        <Cell label="Volume m³" w={84}><V q={tot('airVolume')} /></Cell>
-        <Cell label="Open items" w={72}>{reg.length ? <button type="button" className="bm-link" onClick={() => { setTab('assumptions'); setWin(true); }}>{reg.length}</button> : '–'}</Cell>
-        <button type="button" className={'bm-tool bm-strip-btn' + (win ? ' on' : '')} aria-expanded={win} aria-haspopup="dialog" onClick={() => setWin(!win)}>Properties</button>
+        <Cell label="Room area" unit="m²" w={88}><V q={tot('floorArea')} /></Cell>
+        <Cell label="Volume" unit="m³" w={84}><V q={tot('airVolume')} /></Cell>
+        {!v2 && <Cell label="Open items" w={72}>{reg.length ? <button type="button" className="bm-link" onClick={() => { setTab('assumptions'); setWin(true); }}>{reg.length}</button> : '–'}</Cell>}
+        <button type="button" className={'bm-tool bm-strip-btn' + (win ? ' on' : '')} aria-expanded={win} aria-haspopup="dialog" onClick={() => setWin(!win)}><Ico n="props" />Properties</button>
       </div>
       {win && <FloatWin id="building" title="Building properties" sub={p.building.name} w={Math.min(980, window.innerWidth - 60)} h={Math.min(560, window.innerHeight - 220)} onClose={() => setWin(false)}>
       <div className="bm-room">
@@ -338,14 +340,14 @@ export function FloorPanel({ p, answers, floorId, edit, onPick, onOpen, hi, win,
     <div className="bm-room" ref={wrap}>
       <div className="bm-strip">
         <Cell label="Floor" w={200} className="name" title={f.name}><b>{f.name}</b></Cell>
-        <Cell label="Level m" w={66}><CellNum q={{ v: f.elevation, st: f.st.elevation, why: f.heightSource.elevation }} d={3} onCommit={(v) => edit((a) => { a.floors[f.id] = { ...(a.floors[f.id] || {}), elevation: v }; }, `${f.name}: level ${v} m.`)} /></Cell>
-        <Cell label="Floor height m" w={88}><CellNum q={{ v: f.floorToFloor, st: f.st.floorToFloor, why: f.heightSource.floorToFloor }} onCommit={(v) => edit((a) => { a.floors[f.id] = { ...(a.floors[f.id] || {}), floorToFloor: v }; }, `${f.name}: floor-to-floor ${v} m.`)} /></Cell>
-        <Cell label="Clear ceiling m" w={92} title="Floor default for rooms without their own or a space type height stated by you. Changing it keeps room overrides."><CellNum q={{ v: f.ceilingHeight, st: f.st.ceilingHeight, why: f.heightSource.ceilingHeight }} onCommit={(v) => edit((a) => { a.floors[f.id] = { ...(a.floors[f.id] || {}), ceilingHeight: v }; }, `${f.name}: clear ceiling ${v} m (rooms with a space type or own value keep it).`)} /></Cell>
+        <Cell label="Level" unit="m" w={66}><CellNum q={{ v: f.elevation, st: f.st.elevation, why: f.heightSource.elevation }} d={3} onCommit={(v) => edit((a) => { a.floors[f.id] = { ...(a.floors[f.id] || {}), elevation: v }; }, `${f.name}: level ${v} m.`)} /></Cell>
+        <Cell label="Floor height" unit="m" w={88}><CellNum q={{ v: f.floorToFloor, st: f.st.floorToFloor, why: f.heightSource.floorToFloor }} onCommit={(v) => edit((a) => { a.floors[f.id] = { ...(a.floors[f.id] || {}), floorToFloor: v }; }, `${f.name}: floor-to-floor ${v} m.`)} /></Cell>
+        <Cell label="Clear ceiling" unit="m" w={92} title="Floor default for rooms without their own or a space type height stated by you. Changing it keeps room overrides."><CellNum q={{ v: f.ceilingHeight, st: f.st.ceilingHeight, why: f.heightSource.ceilingHeight }} onCommit={(v) => edit((a) => { a.floors[f.id] = { ...(a.floors[f.id] || {}), ceilingHeight: v }; }, `${f.name}: clear ceiling ${v} m (rooms with a space type or own value keep it).`)} /></Cell>
         <Cell label="Below grade" w={72}><label className="bm-cell-ck"><input type="checkbox" checked={f.belowGrade} onChange={(e) => edit((a) => { a.floors[f.id] = { ...(a.floors[f.id] || {}), belowGrade: e.target.checked }; }, `${f.name}: ${e.target.checked ? 'below grade' : 'above grade'}.`)} /></label></Cell>
         <Cell label="Rooms" w={52}>{rooms.length}</Cell>
-        <Cell label="Area m²" w={76}><V q={sumL(rooms.map((r) => r.h.area))} /></Cell>
-        <Cell label="Volume m³" w={84}><V q={sumL(rooms.map((r) => r.h.airVolume))} /></Cell>
-        <button type="button" className={'bm-tool bm-strip-btn' + (win ? ' on' : '')} aria-expanded={win} aria-haspopup="dialog" onClick={() => setWin(!win)}>Properties</button>
+        <Cell label="Area" long="Floor area" unit="m²" w={76}><V q={sumL(rooms.map((r) => r.h.area))} /></Cell>
+        <Cell label="Volume" unit="m³" w={84}><V q={sumL(rooms.map((r) => r.h.airVolume))} /></Cell>
+        <button type="button" className={'bm-tool bm-strip-btn' + (win ? ' on' : '')} aria-expanded={win} aria-haspopup="dialog" onClick={() => setWin(!win)}><Ico n="props" />Properties</button>
       </div>
       {win && <FloatWin id="floor" title="Floor properties" sub={f.name} w={Math.min(1040, window.innerWidth - 60)} h={Math.min(560, window.innerHeight - 220)} onClose={() => setWin(false)}>
       <div className="bm-room" onKeyDown={onKey} tabIndex={-1}>
@@ -404,18 +406,21 @@ function Qv({ q, unit, d = 2 }) {
   return <><V q={q} unit={unit} d={d} />{q.st === 'assumed' && <em className="bm-asm" title={q.why ? 'Assumed: ' + q.why : 'Assumed'}>assumed</em>}</>;
 }
 export function SpacePanel({ p, s, answers, edit, surf, setSurf, win: props, setWin: setProps }) {
+  const v2 = useContext(LookV2);
   const h = roomHeader(p, s);
   const setSp = (k, label) => (v) => edit((a) => { a.spaces[s.id] = { ...(a.spaces[s.id] || {}), [k]: v }; }, `${s.number}: ${label} ${k === 'conditioning' ? CONDITIONING_LABEL[v].toLowerCase() : v}${k === 'clearHeight' ? ' m' : ''}.`);
+  const clear = <Cell label="Clear h" long="Clear height" unit={v2 ? <label htmlFor="bw-clear">m<Ico n="pen" s={15} /></label> : 'm'} w={62}><CellNum q={h.clearHeight} id={v2 ? 'bw-clear' : undefined} onCommit={setSp('clearHeight', 'clear height')} /></Cell>;
   return (
     <div className="bm-room">
       <div className="bm-strip">
-        <Cell label="Room" w={200} className="name" title={s.number + ' ' + s.name}><b>{s.number}</b> {s.name}</Cell>
-        <Cell label="Space type" w={210}><TypePick p={p} value={s.spaceType} st={s.st.category} name={s.rawName || s.name} label="Space type" onChange={(v) => edit((a) => { a.spaces[s.id] = { ...(a.spaces[s.id] || {}), ...typePatch(v) }; }, `${s.number}: ${typeLabel(v)}.`)} />{s.review?.length ? <span className="bm-rv" title={'Review: ' + s.review.join('; ')}>?</span> : null}</Cell>
+        <Cell label="Room" long="Selected room" w={200} className="name" title={s.number + ' ' + s.name}>{v2 ? <><EditText className="num" label="Room number" value={s.number} onCommit={setSp('number', 'number')} /><EditText label="Room name" value={s.name} empty="Name…" onCommit={setSp('name', 'name')} /></> : <><b>{s.number}</b> {s.name}</>}</Cell>
+        <Cell label="Space type" long="Category" w={210} title={v2 && s.review?.length ? 'To review: ' + s.review.join('; ') : undefined}><TypePick p={p} value={s.spaceType} st={s.st.category} name={s.rawName || s.name} label="Space type" onChange={(v) => edit((a) => { a.spaces[s.id] = { ...(a.spaces[s.id] || {}), ...typePatch(v) }; }, `${s.number}: ${typeLabel(v)}.`)} />{s.review?.length ? <span className="bm-rv" title={'Review: ' + s.review.join('; ')}>?</span> : null}</Cell>
         <Cell label="Conditioning" w={132}><CellSel value={s.conditioning} st={s.st.conditioning} options={condOptions} label="Conditioning" onChange={setSp('conditioning', 'conditioning')} /></Cell>
-        <Cell label="Area m²" w={72}><V q={h.area} /></Cell>
-        <Cell label="Volume m³" w={80}><V q={h.airVolume} /></Cell>
-        <Cell label="Clear h m" w={62}><CellNum q={h.clearHeight} onCommit={setSp('clearHeight', 'clear height')} /></Cell>
-        <button type="button" className={'bm-tool bm-strip-btn' + (props ? ' on' : '')} aria-expanded={props} aria-haspopup="dialog" onClick={() => setProps(!props)}>Properties</button>
+        {v2 && clear}
+        <Cell label="Area" long="Floor area" unit="m²" w={72} className="area"><V q={h.area} /></Cell>
+        <Cell label="Volume" unit="m³" w={80}><V q={h.airVolume} /></Cell>
+        {!v2 && clear}
+        <button type="button" className={'bm-tool bm-strip-btn' + (props ? ' on' : '')} aria-expanded={props} aria-haspopup="dialog" onClick={() => setProps(!props)}><Ico n="props" />Properties</button>
       </div>
       {props && <FloatWin id="room" title="Room properties" sub={s.number + ' ' + s.name} onClose={() => setProps(false)}><RoomProperties {...{ p, s, h, answers, edit, setSp, surf, setSurf }} /></FloatWin>}
     </div>

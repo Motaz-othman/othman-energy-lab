@@ -30,8 +30,8 @@ function signatures(c: Coordinated, ans: Answers, maxWall: number) {
   const ed = applyEdits(withOverrides(c, ans.overrides).rooms, ans.edits, maxWall);
   const sig = new Map<string, string>(), room = new Map<string, (typeof ed.rooms)[number]>(), sid = spaceIds(ed.rooms);
   for (const r of ed.rooms) { const id = sid.of(r); room.set(id, r);
-    sig.set(id, JSON.stringify([r.floorKey, r.ring, r.holes, r.z0, r.top, r.clearHeight, r.suspendedCeiling, r.undersideHeight, r.conditioning, r.number, r.name, ans.spaces[id], ans.ai?.[id]])); }
-  return { sig, room, rooms: ed.rooms, sid };
+    sig.set(id, JSON.stringify([r.floorKey, r.ring, r.holes || [], r.z0, r.top, r.clearHeight, r.suspendedCeiling, r.undersideHeight, r.conditioning, r.number, r.name, ans.spaces[id], ans.ai?.[id]])); }
+  return { sig, room, rooms: ed.rooms, sid, ed };
 }
 
 export function buildFull(c: Coordinated, ans: Answers, settings: Settings = DEFAULT_SETTINGS, name = 'Building 01'): ThermalState {
@@ -56,7 +56,10 @@ export function rebuild(st: ThermalState, c: Coordinated, ans: Answers, settings
   const changed = new Set<string>();
   for (const [id, s] of now.sig) if (st.sig.get(id) !== s) changed.add(id);
   for (const id of st.sig.keys()) if (!now.sig.has(id)) changed.add(id);
-  if (!changed.size) return { state: { ...st, ans }, full: false, changed: [], rebuilt: 0, ms: Date.now() - t0, staleFindings: false };
+  // what the corrections did is a property of the whole list: an edit that could not be applied is reported as in a full build
+  const E = ans.edits, corrections = E?.length ? { count: now.ed.applied, firstAt: E[0].t, lastAt: E[E.length - 1].t } : undefined;
+  if (now.ed.skipped.length || st.project.findings.some((f) => f.code === 'edit-skipped')) return full('a correction could not be applied');
+  if (!changed.size) return { state: { ...st, ans, project: { ...st.project, corrections } }, full: false, changed: [], rebuilt: 0, ms: Date.now() - t0, staleFindings: false };
   if (changed.size > maxShare * now.sig.size) return full('large edit');
   // a storey's height can depend on the share of its rooms in a category (floor-to-floor hint): a changed category is a full build
   const prevById = new Map(st.project.building.spaces.map((s) => [s.id, s] as const));
@@ -152,7 +155,7 @@ export function rebuild(st: ThermalState, c: Coordinated, ans: Answers, settings
   const keep = st.project.findings.filter((f) => !f.spaceIds?.some((id) => touched.has(id)));
   const fresh = part.findings.filter((f) => f.spaceIds?.some((id) => K.has(id)));
   const findings = [...keep, ...fresh].map((f, i) => ({ ...f, id: 'F' + String(i + 1).padStart(3, '0') }));
-  const project: Project = { ...st.project, building: { ...st.project.building, spaces }, findings };
+  const project: Project = { ...st.project, building: { ...st.project.building, spaces }, findings, corrections };
   for (const s of spaces) s.findings = findings.filter((f) => f.spaceIds?.includes(s.id)).map((f) => f.id);
   return { state: { ...st, ans, settings, project, union, strips, sig: now.sig }, full: false, changed: [...changed], rebuilt: K.size, ms: Date.now() - t0, staleFindings: true };
 }

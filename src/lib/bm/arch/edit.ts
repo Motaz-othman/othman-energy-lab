@@ -132,7 +132,7 @@ export function splitRoom(r: RawRoom, a: P2, b: P2): P2[][][] {
   const room = G.mpFromRings(rs);
   const A = G.mpRings(G.mpIntersect(room, G.mpFromRings([left]))), B = G.mpRings(G.mpDiff(room, G.mpFromRings([left])));
   if (A.length !== 1 || B.length !== 1 || [A[0], B[0]].some(part => G.ringsArea(part) <= .05)) return [];
-  const cuts = A[0].flat().filter(p => Math.abs((p[0]-a[0])*n[0] + (p[1]-a[1])*n[1]) < 1e-6);
+  const cuts = A[0].flat().filter(p => Math.abs((p[0]-a[0])*n[0] + (p[1]-a[1])*n[1]) < 1e-5);
   if (cuts.length < 2 || cuts.some(p => along(p) < -ext || along(p) > L+ext)) return [];
   const keep = [...A, ...B].map((p) => [G.cleanRing(p[0], 1e-4), ...p.slice(1).map((h) => G.cleanRing(h, 1e-4, false))]);
   return keep;

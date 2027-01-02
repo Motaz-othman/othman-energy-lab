@@ -16,3 +16,7 @@ it('rejects a short interior stroke, a tiny leftover and a cut across two arms',
   const u:RawRoom={...room,ring:[[0,0],[6,0],[6,4],[4,4],[4,2],[2,2],[2,4],[0,4]]};
   expect(splitRoom(u,[0,3],[6,3])).toEqual([]);
 });
+it('cuts along a hand-drawn line whose crossing points fall between grid steps',()=>{
+  const r:RawRoom={...room,ring:[[9.5,5.029],[2.184,5.029],[2.184,0.152],[9.5,0.152]]};
+  for(const [a,b] of [[5.842,5.8493],[5.1836,5.6225],[3.1,8.77]]) expect(splitRoom(r,[a,5.009],[b,0.172])).toHaveLength(2);
+});

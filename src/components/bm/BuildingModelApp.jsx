@@ -9,14 +9,17 @@
 import { useMemo, useEffect, useRef, useState, lazy, Suspense } from 'react';
 import CoolingWorkflow from './CoolingWorkflow.jsx';
 import ProductHeader, { Icon } from './ProductHeader.jsx';
+import AssistantPanel, { PanelRail } from './AssistantPanel.jsx';
+import { Drop, Ico, StatusBar } from './WorkspaceUi.jsx';
+import { affectedRooms, describeGeometry, describeValues, geometryApplied, nearestRoom, sameArea, valuesApplied } from '../../lib/bm/corrections';
 import { emptyAnswers } from '../../lib/bm/build';
 import { DEFAULT_SETTINGS } from '../../lib/bm/types';
 import { INV_HEADINGS, mergeInventory } from '../../lib/bm/inventory';
 import { parseStated, applyStated, statedList } from '../../lib/bm/stated';
-import { buildingSummary, requirements, outstanding } from '../../lib/bm/schedule';
+import { buildingSummary, requirements, outstanding, register } from '../../lib/bm/schedule';
 import { exportGbxml, verifyRoundTrip } from '../../lib/bm/gbxml';
 import { checkGbxml } from '../../lib/bm/gbxml-check';
-import { Tip, plural, num, COND_OPTS } from './bm-ui.jsx';
+import { Tip, plural, num, until, LookV2, COND_OPTS } from './bm-ui.jsx';
 import {changes} from '../../lib/bm/revision';
 import Revision from './Revision.jsx';
 import Calibration from "./Calibration.jsx";
@@ -171,7 +174,7 @@ function BuildingModelContent({ v2 }) {
   function reconcileSay(rep) {
     const esc = rep.regions.filter((g) => g.verdict === 'escalated' && (g.decidedBy !== 'engineer' || !g.satisfied));
     const label = (g) => (g.rooms.baseline.length || g.rooms.ai.length ? `${g.rooms.baseline.join(', ') || 'no room'} (drawing) / ${g.rooms.ai.join(', ') || 'no room'} (AI-assisted)` : `${g.openings.changed.length} opening(s) near ${g.box.slice(0, 2).join(', ')}`) + ` · model shows: ${(g.satisfied ? g.take : g.take === 'ai' ? 'baseline' : 'ai') === 'ai' ? 'AI-assisted' : 'drawing-only'}${g.satisfied ? '' : ' (the decided reading could not be applied here)'}`;
-    say({ hidden: !esc.length, role: 'checker', text: reconciliationText(rep) + (rep.validation.length ? ' ' + rep.validation.join('; ') + '.' : '') + (rep.preserved ? '' : ' Some geometry outside the compared regions changed in the rebuild: check the model.'), ...(esc.length ? { reconcile: esc.map((g) => ({ id: g.id, label: label(g), reason: g.reason })) } : {}) });
+    say({ hidden: !esc.length, role: 'checker', text: reconciliationText(rep) + (rep.validation.length ? ' ' + rep.validation.join('; ') + '.' : '') + (rep.preserved ? '' : ' Some geometry outside the compared regions changed in the rebuild: check the model.'), ...(esc.length ? { reconcile: esc.map((g) => ({ id: g.id, label: label(g), reason: g.reason, box: g.box, floorKey: g.floorKey })) } : {}) });
   }
   // the engineer's choice for an escalated region: the reconciliation runs again with it (the same rebuild, one model)
   async function decideRegion(m, k, side) {
@@ -284,7 +287,7 @@ function BuildingModelContent({ v2 }) {
     if (k !== 'exhausted' && k !== 'unavailable') return k;
     const first = !trace?.stop; trace?.halt(k);
     setAi((a) => ({ ...a, ...(k === 'exhausted' ? { out: true } : { down: true }) }));
-    if (first) { say({ role: 'checker', text: k === 'exhausted' ? exhaustedText(ai.allow) : unavailableText, error: k === 'unavailable' }); loadAi(); }
+    if (first) { say({ role: 'checker', text: k === 'exhausted' ? exhaustedText(ai.allow) : unavailableText, error: k === 'unavailable', aiStatus: v2 }); loadAi(); }
     return k;
   }
   const stopWhy = (t) => stopText(t?.stop || null);
@@ -583,18 +586,27 @@ function BuildingModelContent({ v2 }) {
     } catch { trace?.set('investigate', 'failed', 'the AI investigation could not run'); say({ role: 'checker', text: 'The AI investigation could not run. The model is unchanged.', error: true }); }
     finally { setBusy(''); }
   }
-  async function applyGeometry(m, k) {
+  // the model a proposal would give, built beside the open one for the preview: nothing is changed
+  async function simulate(c) {
+    const a = structuredClone(answers), t = Date.now();
+    if (c.edits?.length) a.edits = [...(a.edits || []), ...c.edits.map((e, i) => ({ ...e, t: t + i }))];
+    if (c.alignment) a.alignment = { ...(a.alignment || {}), ...c.alignment };
+    if (c.overrides?.length) a.overrides = [...(a.overrides || []), ...c.overrides];
+    return (await call({ type: 'build', coordinated: raw, answers: a, settings, name: project.building.name })).project;
+  }
+  async function applyGeometry(m, k, x) {
     const g = m.geometry[k];
     if (!project || revisionOf(project) !== m.revision) { setMsgs((l) => l.map((x) => (x.id === m.id ? { ...x, stale: true } : x))); say({ role: 'checker', text: 'The model has changed since this proposal; it was not applied. The next import or check proposes again.' }); return; }
-    if (g.change.alignment && !g.change.edits?.length && !g.change.overrides?.length && !window.confirm(`${g.label}\n${g.summary}`)) return;
+    if (g.change.alignment && !g.change.edits?.length && !g.change.overrides?.length && !x?.sure && !window.confirm(`${g.label}\n${g.summary}`)) return;
     const t = Date.now(), why = { by: g.by, issue: g.issue, candidate: g.candidate, reason: g.reason, confidence: g.confidence, confirmed: true };
     const ok = await edit((a) => {
       if (g.change.edits?.length) a.edits = [...(a.edits || []), ...g.change.edits.map((e) => ({ ...e, t, why }))];
       if (g.change.alignment) a.alignment = { ...(a.alignment || {}), ...g.change.alignment };
       // candidate decisions: the floor's topology is solved again from its evidence with them (part of the one model)
       if (g.change.overrides?.length) a.overrides = [...(a.overrides || []), ...g.change.overrides.map((o) => ({ ...o, by: g.by === 'ai' ? 'ai' : 'engineer', reason: o.reason || g.reason }))];
-    }, `Geometry correction: ${g.label}.`);
+    }, `Geometry correction: ${g.label}.`, undefined, x);
     if (ok) setMsgs((l) => l.map((x) => (x.id === m.id ? { ...x, applied: { ...(x.applied || {}), [k]: true }, stale: true } : x)));
+    return ok;
   }
   const verifyRun = useRef(null), dcache = useRef(null);
   // decisions are cached per signed-in owner and project; switching either opens another store
@@ -625,6 +637,16 @@ function BuildingModelContent({ v2 }) {
     loadAi();
     trace?.set('look', r.decisions?.length ? 'ran' : wf.current?.stop ? 'skipped' : 'failed', r.decisions?.length ? `${plural(views.length, 'room')} looked at on the drawing, ${r.decisions.length} decided` : wf.current?.stop ? stopWhy(wf.current) : r.report.failed || 'no decision came back', r.report.batches?.length || 0, r.report.usd || 0);
     setVerify({ plan: planDecisions(r.decisions, run.review, new Map(project.building.spaces.map((x) => [x.id, x])), undefined, calibration(), blockedOf(project)), revision: run.revision, usd: r.report.usd, failed: r.report.failed || '', count: views.length, report: r.report, looked: true });
+  }
+  // one suggestion of a set (V2 cards): the others stay open and remain valid for the model this change gives
+  async function applyOne(m, id) {
+    const v = viewOf(project, m.entities), q = m.proposals.find((y) => y.id === id), merges = m.verify && q.kind === 'merge' ? new Set([q.merge]) : null;
+    const r = merges ? null : applyApproved(answers, [m.verify || m.carry?.includes(v.revision) ? { ...q, revision: v.revision } : q], new Set([id]), v);
+    if (r && !r.applied.length) { say({ role: 'checker', text: 'Not applied: ' + r.skipped.map((y) => y.why).join('; ') + '.', error: true }); return false; }
+    const merged = merges ? applyPlan({ spaces: {}, edits: [] }, { ...m.verify, auto: [] }, merges).edits : [];
+    const ok = await edit((a) => { if (r) a.spaces = r.answers.spaces; if (merged.length) a.edits = [...(a.edits || []), ...merged]; }, 'AI suggestion applied.', undefined, { sure: true });
+    if (ok === true) setMsgs((l) => l.map((y) => (y.id === m.id ? { ...y, carry: [...(y.carry || []), revisionOf(built.current)] } : y)));
+    return ok;
   }
   async function applyAi(m, picked) {
     const done = (t, extra) => setMsgs((l) => l.map((x) => (x.id === m.id ? { ...x, done: t, ...extra } : x)));
@@ -686,7 +708,8 @@ function BuildingModelContent({ v2 }) {
     }
     setProposal(null);
   }
-  async function edit(fn,label,direction){
+  const built=useRef(null), stamp=useRef(0);   // the model just built, and a number that changes with every change of the model
+  async function edit(fn,label,direction,opt){
     // another change is being calculated (or a drawing revision awaits a decision): nothing is done, and the caller is told
     if(changing.current||busy||proposal) return 'busy';
     const h=history.current;
@@ -700,16 +723,16 @@ function BuildingModelContent({ v2 }) {
     try {
       const r=await call({type:'build',coordinated:state.raw||raw,answers:a,settings:s,name:project.building.name});
       if(!direction && a.edits?.length> (answers.edits?.length||0)){
-        if(r.project.corrections?.count!==a.edits.length || !r.project.building.spaces.length) throw Error('Correction rejected. Check the boundary and choose a valid outline.');
+        if(r.project.corrections?.count!==a.edits.length || !r.project.building.spaces.length) { const why=v2&&r.project.findings.findLast?.(f=>f.code==='edit-skipped')?.message.split('applied: ')[1]; throw Error(why?'Not changed: '+why.replace(/^.*; /,'').replace(/^[a-z]+: /,''):'Correction rejected. Check the boundary and choose a valid outline.'); }
         const area=b=>b.spaces.reduce((sum,x)=>sum+x.floorArea,0).toFixed(2);
-        if(!window.confirm(label+'\nRooms '+project.building.spaces.length+' → '+r.project.building.spaces.length+
+        if(!opt?.sure&&!window.confirm(label+'\nRooms '+project.building.spaces.length+' → '+r.project.building.spaces.length+
           '\nArea '+area(project.building)+' → '+area(r.project.building)+' m². Check adjoining rooms after applying.'))return 'cancelled';
       }
       if(direction)from.pop();else h.future.length=0;
       const dest=direction==='undo'?h.future:h.past;
       dest.push({a:answers,s:settings,raw,files:bufs.current});if(dest.length>20)dest.shift();
       if(state.raw&&state.raw!==raw){setRaw(state.raw);bufs.current=state.files;setAi0(current=>({...current,consent:false}));}
-      setAnswers(a);setSettings(s);setProject(r.project);setQuestions(r.questions);
+      setAnswers(a);setSettings(s);setProject(r.project);setQuestions(r.questions);built.current=r.project;stamp.current++;
       if(label) say({role:'checker',text:label+' '+recalcText(outstanding(project),outstanding(r.project),r.project)});
       return true;
     } catch(err){say({role:'checker',text:err.message,error:true});window.alert(err.message);}
@@ -722,7 +745,7 @@ function BuildingModelContent({ v2 }) {
     const v = geomAuto; setGeomAuto(null);
     if (revisionOf(project) !== v.revision) return;
     const ok = await edit((a) => { a.overrides = [...(a.overrides || []), ...v.proposals.flatMap((g) => (g.change.overrides || []).map((o) => ({ ...o, by: 'ai', reason: o.reason || g.reason })))]; }, '');
-    if (ok === true) say({ role: 'checker', text: `Geometry check: ${v.proposals.length} boundary correction${v.proposals.length > 1 ? 's' : ''} applied automatically (each the only alternative the solver had that resolves the issue without changing another named room).`, tip: v.proposals.map((g) => `${g.message} → ${g.label}: ${g.summary}`).join('\n'), proposals: [], done: 'Applied; the model was recalculated. Undo restores the previous boundaries.', undoAt: history.current.past.length });
+    if (ok === true) say({ role: 'checker', short: `${v.proposals.length} ${v.proposals.length > 1 ? 'boundaries' : 'boundary'} corrected from the drawing.`, text: `Geometry check: ${v.proposals.length} boundary correction${v.proposals.length > 1 ? 's' : ''} applied automatically (each the only alternative the solver had that resolves the issue without changing another named room).`, tip: v.proposals.map((g) => `${g.message} → ${g.label}: ${g.summary}`).join('\n'), proposals: [], done: v2 ? 'Undo restores the previous boundaries.' : 'Applied; the model was recalculated. Undo restores the previous boundaries.', undoAt: history.current.past.length });
   })(); }, [geomAuto, busy, proposal, project]);
   // the automatic investigation waits until the page is idle (no other change being calculated)
   useEffect(() => { if (!autoInvestigate || busy || proposal || changing.current || !project) return;
@@ -743,7 +766,7 @@ function BuildingModelContent({ v2 }) {
     if (auto.length) {
       // judged by the result of the edit (the undo history keeps 20 steps, so its length stops growing in a long session)
       const ok = await edit((a) => { a.ai = applyPlan(a, { ...v.plan, merges: [] }).ai; }, '');
-      if (ok === true) say({ role: 'ai', text: `${v.looked ? `AI looked at the drawing for ${v.count} rooms` : `AI checked ${v.count} rooms`}.`, proposals: [], done: `Applied ${auto.length} names and categories as AI-inferred values (shown as AI inferred until you accept or change them); the model was recalculated.`, undoAt: history.current.past.length });
+      if (ok === true) say({ role: 'ai', text: `${v.looked ? `AI looked at the drawing for ${v.count} rooms` : `AI checked ${v.count} rooms`}.`, proposals: [], short: `${plural(auto.length, 'room value')} filled in by AI.`, done: v2 ? 'Shown as AI inferred until you accept or change them.' : `Applied ${auto.length} names and categories as AI-inferred values (shown as AI inferred until you accept or change them); the model was recalculated.`, undoAt: history.current.past.length });
     }
     // unsure names and categories, and every merge (it changes room geometry), wait for the engineer
     const props = [
@@ -809,14 +832,16 @@ function BuildingModelContent({ v2 }) {
   const shell = (x, float = true) => <div className="bm-shell">{float && rail}<div className="bm-shell-main">{x}</div></div>;
   const indicator = aiIndicator({ enabled: ai.enabled, allow: ai.allow, consent: phase === 'upload' ? true : ai.consent ?? false, analysing: analysing || /^AI /.test(busy), unavailable: ai.down, exhausted: ai.out, signedIn: !!user?.token });
   // withdrawing stops what is pending (the next AI call is not made) and nothing further is sent for the project
-  const toggleConsent = () => { const v = ai.consent !== true; setConsent(v); if (!v) { wf.current?.halt('declined'); runSeq.current++; setAnalysing(false); say({ role: 'checker', text: 'AI turned off for this project. Nothing more is sent; results already applied stay (Undo reverses them). Standard modelling continues.' }); } else { if (wf.current?.stop === 'declined') wf.current.stop = null; say({ role: 'checker', text: 'AI allowed for this project. It is used for your questions and the next Generate model or check.' }); } };
+  const toggleConsent = () => { const v = ai.consent !== true; setConsent(v); if (!v) { wf.current?.halt('declined'); runSeq.current++; setAnalysing(false); say({ role: 'checker', text: 'AI turned off for this project. Nothing more is sent; results already applied stay (Undo reverses them). Standard modelling continues.', aiStatus: v2 }); } else { if (wf.current?.stop === 'declined') wf.current.stop = null; say({ role: 'checker', text: 'AI allowed for this project. It is used for your questions and the next Generate model or check.', aiStatus: v2 }); } };
   const open = phase === 'workspace' && project;
   const isSaved = open && cloudRow && savedAs && savedAs.raw === raw && savedAs.answers === answers && savedAs.settings === settings && savedAs.consent === ai.consent;
   const head = { project: open ? cloudRow?.name || project.building.name : '', saved: isSaved ? 'Saved' : open && cloudRow ? 'Unsaved changes' : '', onProjects: cloudApi.cloudConfigured() ? () => setMe(true) : null, user, signIn: cloudApi.cloudConfigured() ? <SignIn /> : null };
   const header = v2 && <ProductHeader {...head} />;
   if(sheet) return <>{header}{meDrawer}<Calibration sheet={sheet} finish={v=>{call.signal('scale',v);setSheet(null);}}/></>;
+  const stopRun = busy.startsWith('Reading drawing') ? () => { if (stopping) call.stopNow(); else { setStopping(true); call.cancel(); } } : null;
+  const recheck = () => { if (project && raw) void checkGeometry(project, answers, raw, projectIdOf(raw, cloudRow)).catch(() => say({ role: 'checker', text: 'The geometry check could not run. The model is unchanged.' })); };
   const chat = (
-    <Chat onCta={phase !== 'workspace' ? () => generate('', []) : null} msgs={msgs} busy={busy} rooms={project ? new Map(project.building.spaces.map((x) => [x.id, x])) : new Map()} onApply={applyAi} onUndo={undoAi} onResume={resumeAi} onGeometry={applyGeometry} onReconcile={decideRegion} onGeometryAgain={() => { if (project && raw) void checkGeometry(project, answers, raw, projectIdOf(raw, cloudRow)).catch(() => say({ role: 'checker', text: 'The geometry check could not run. The model is unchanged.' })); }} stopping={stopping} onStop={busy.startsWith('Reading drawing') ? () => { if (stopping) call.stopNow(); else { setStopping(true); call.cancel(); } } : null}>
+    <Chat onCta={phase !== 'workspace' ? () => generate('', []) : null} msgs={msgs} busy={busy} rooms={project ? new Map(project.building.spaces.map((x) => [x.id, x])) : new Map()} onApply={applyAi} onUndo={undoAi} onResume={resumeAi} onGeometry={applyGeometry} onReconcile={decideRegion} onGeometryAgain={recheck} stopping={stopping} onStop={stopRun}>
       {phase === 'workspace' && project && <OpenItems questions={questions} edit={edit} setUnits={setUnits} disabled={!!busy} onReview={() => setNav({ t: Date.now(), tab: 'assumptions' })} />}
     </Chat>
   );
@@ -826,7 +851,8 @@ function BuildingModelContent({ v2 }) {
     sample={async (name) => { try { const r = await fetch('/hvac/building-model/samples/' + name); if (!r.ok) throw Error('Sample unavailable'); await sendChat('', [new File([await r.blob()], name)]); } catch (e) { window.alert(e.message); } }} />, !v2)}</>;
   if(proposal)return <>{header}{meDrawer}<Revision proposal={proposal} finish={finishRevision}/></>;
   const cloudProjects = (more) => <CloudProjects user={user} current={cloudRow} getText={() => { snap.current = { raw, answers, settings, consent: ai.consent }; return projectText(); }} originals={bufs.current} onSaved={(row) => { setCloudRow(row); setSavedAs(row ? snap.current : null); if (row) remember({ id: row.id, name: row.name, kind: 'Cloud project' }); }} onOpen={(t, row) => openProjectText(t, row.name + PROJECT_EXT, false, row)} busy={busy} say={say} {...more} />;
-  return <>{meDrawer}{shell(<Workspace revise={revise} sources={bufs.current.filter(f=>/\.(dxf|dwg|ifc|gbxml|xml)$/i.test(f.name)&&!bufs.current.some(g=>/\.pdf$/i.test(g.name)))} canUndo={!!history.current.past.length} canRedo={!!history.current.future.length} partial={raw.errors||[]} onSave={saveProject} user={user} head={v2 ? head : null} account={v2 ? (user ? cloudProjects({ trigger: <><Icon n="save" /><span>Save</span></>, toDevice: saveProject }) : null) : user ? cloudProjects() : <SignIn compact />} project={project} chat={chat} msgCount={msgs.length} ai={ai} indicator={indicator} toggleConsent={toggleConsent} onSend={workspaceMessage} edit={edit} answers={answers} settings={settings} say={say} busy={busy} nav={nav} excelInWorker={() => call({ type: 'excel', coordinated: raw, answers, settings, name: project.building.name })} menu={v2 ? null : rail} />, false)}</>;
+  const talk = { msgs, busy, stopping, onStop: stopRun, onUndo: undoAi, onResume: resumeAi, applyGeometry, applyOne, decideRegion, recheck, simulate, stamp: stamp.current, questions, setUnits, uid: raw.uid || cloudRow?.id || '' };
+  return <>{meDrawer}{shell(<LookV2.Provider value={v2}><Workspace talk={talk} revise={revise} sources={bufs.current.filter(f=>/\.(dxf|dwg|ifc|gbxml|xml)$/i.test(f.name)&&!bufs.current.some(g=>/\.pdf$/i.test(g.name)))} canUndo={!!history.current.past.length} canRedo={!!history.current.future.length} partial={raw.errors||[]} onSave={saveProject} user={user} head={v2 ? head : null} account={v2 ? (user ? cloudProjects({ trigger: <><Icon n="save" /><span>Save</span></>, toDevice: saveProject }) : null) : user ? cloudProjects() : <SignIn compact />} project={project} chat={chat} msgCount={msgs.length} ai={ai} indicator={indicator} toggleConsent={toggleConsent} onSend={workspaceMessage} edit={edit} answers={answers} settings={settings} say={say} busy={busy} nav={nav} excelInWorker={() => call({ type: 'excel', coordinated: raw, answers, settings, name: project.building.name })} menu={v2 ? null : rail} /></LookV2.Provider>, false)}</>;
 }
 
 function interpretation(c, p) {
@@ -998,7 +1024,6 @@ function OpenItems({ questions, edit, setUnits, disabled, onReview }) {
 // ---------------- AI allowance ----------------
 // The user's own allowance, shown quietly; a discreet warning when low and a clear message when used up.
 // Deterministic work (reading, schedules, checks, edits, exports) never depends on it.
-const until = (iso) => { const ms = new Date(iso) - Date.now(), h = Math.floor(ms / 3.6e6), m = Math.max(1, Math.round((ms % 3.6e6) / 6e4)); return h >= 24 ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : h ? `${h} h ${m} min` : `${m} min`; };
 export function Allowance({ a, signedIn }) {
   const q = Math.max(0, a.quick.limit - a.quick.used), adv = Math.max(0, a.advanced.limit - a.advanced.used);
   const tip = `Questions renew daily at 00:00 UTC (in ${until(a.resets?.daily)}); the monthly allowance renews on ${new Date(a.resets?.monthly).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}. Reading drawings, schedules, checks, edits and exports never use it.`;
@@ -1010,14 +1035,14 @@ export function Allowance({ a, signedIn }) {
 }
 
 // ---------------- workspace ----------------
-function Workspace({ menu, head, revise,sources,canUndo,canRedo,partial,onSave,user,account, project, chat, msgCount = 0, ai, indicator, toggleConsent, onSend, edit, answers, settings, say, busy, nav, excelInWorker }) {
+function Workspace({ talk, menu, head, revise,sources,canUndo,canRedo,partial,onSave,user,account, project, chat, msgCount = 0, ai, indicator, toggleConsent, onSend, edit, answers, settings, say, busy, nav, excelInWorker }) {
   const p = project;
   const [sel, setSel] = useState({ type: 'building' });
   const [visited,setVisited]=useState(null);
   const replaceInput=useRef(null), replaceName=useRef('');
   const [assistant,setAssistant]=useState(()=>localStorage.getItem('bm-assist-open')!=='0');
   const [leftTab,setLeftTab]=useState('chat');
-  const [assistW,setAssistW]=useState(()=>{const w=+localStorage.getItem('bm-assist-w');return w>=260&&w<=900?w:360;});
+  const [assistW,setAssistW]=useState(()=>{const w=+localStorage.getItem('bm-assist-w');return w>=260&&w<=900?w:head?300:360;});
   const seen=useRef(msgCount);
   if(assistant) seen.current=msgCount;
   const unread=Math.max(0,msgCount-seen.current);
@@ -1042,9 +1067,13 @@ function Workspace({ menu, head, revise,sources,canUndo,canRedo,partial,onSave,u
   // computed when Model Check is opened
   // independent checks: geometry (storeys, coverage, shafts) and the thermal model invariants (closure, both sides of each
   // partition, floor/top/wall conservation, openings, shell volume, orientation, exterior walls, slab registration)
-  const geo=useMemo(()=>{if(!checks)return null;try{const g=geometryChecks(p);let t=[];try{t=thermalFindings(p);}catch{}return {...g,findings:[...g.findings,...t]};}catch{return null;}},[p,checks]);
+  const v2=!!head, [page,setPage]=useState(''), [idle,setIdle]=useState(null);
+  useEffect(()=>{if(!v2||p.building.spaces.length>1500)return;const t=setTimeout(()=>setIdle(p),250);return()=>clearTimeout(t);},[p]);
+  const wantGeo=v2?page==='checks'||idle===p:checks;
+  const geo=useMemo(()=>{if(!wantGeo)return null;try{const g=geometryChecks(p);let t=[];try{t=thermalFindings(p);}catch{}return {...g,findings:[...g.findings,...t]};}catch{return null;}},[p,wantGeo]);
+  const geoSeen=useRef(null);if(geo)geoSeen.current=geo;const geoNow=geo||(v2?geoSeen.current:null);   // the last result stays on screen while the next is calculated
   const GEO_TITLE={'floor-alignment':'Storeys not lined up',uncovered:'Area in no room','vertical-continuity':'Shaft or stair not continuous','adjacency-reciprocity':'Wall seen from one side only','exterior-faces-room':'External wall facing a room','roof-covered':'Roof over a room below a storey',...Object.fromEntries(Object.entries(THERMAL_TITLE).map(([k,v])=>['thermal-'+k,'Thermal model: '+v]))};
-  const geoGroups=new Map();for(const g of geo?.findings||[]){if(g.severity==='info'&&g.code==='adjacency-reciprocity')continue;if(!geoGroups.has(g.code))geoGroups.set(g.code,[]);geoGroups.get(g.code).push(g);}
+  const geoGroups=new Map();for(const g of geoNow?.findings||[]){if(g.severity==='info'&&g.code==='adjacency-reciprocity')continue;if(!geoGroups.has(g.code))geoGroups.set(g.code,[]);geoGroups.get(g.code).push(g);}
   const floorIdOf=(name)=>p.building.floors.find(f=>f.name===name)?.id;
   const showGeo=(g)=>{setGeoMark({floorId:g.floorId,ring:g.ring,label:g.text});openFloor(g.floorId);setView('drawing');};
   const addUncovered=(g)=>{setGeoMark(null);edit(a=>{(a.edits||=[]).push({op:'add',room:g.floorId+'|added-'+Date.now().toString(36),floorKey:g.floorId,ring:g.ring,t:Date.now()});},'Room added over '+g.value+' m² no room covered on '+g.floor+'.');};
@@ -1085,7 +1114,7 @@ function Workspace({ menu, head, revise,sources,canUndo,canRedo,partial,onSave,u
   };
   const send = (q, role) => onSend(q, role, focus());
   // in the floor schedule a click in the drawing highlights the row; elsewhere it opens the room
-  const planPick = (id) => (sel.type === 'floor' ? setHi(id) : pickSpace(id));
+  const planPick = (id) => (sel.type === 'floor' && (!v2 || wins.floor) ? setHi(id) : pickSpace(id));
 
   async function exportExcel() {
     if(incomplete())return;
@@ -1127,6 +1156,111 @@ function Workspace({ menu, head, revise,sources,canUndo,canRedo,partial,onSave,u
             {[cnt('missing') && `${cnt('missing')} missing`, cnt('conflict') && `${cnt('conflict')} conflict${cnt('conflict') > 1 ? 's' : ''}`, cnt('assumed') && `${cnt('assumed')} assumed`].filter(Boolean).join(' · ')}</button>;
   const replaceFile = <input hidden ref={replaceInput} type="file" onChange={e=>{const file=e.target.files[0];e.target.value='';revise(replaceName.current,file);}}/>;
   const gbTitle = gb.ready ? '' : 'Needs: ' + gb.blockers.join(' ');
+  const findings = <>
+          {issues.size===0 && geoGroups.size===0 && <span>No open findings</span>}
+          {[...issues].map(([code,list])=><details key={code} open={code==='plans-aligned-by-cores'}><summary>{code==='plans-aligned-by-cores'?'Storeys moved onto a shared origin':code.replaceAll('-',' ')} ({list.length})</summary>
+          {list.map(x=><div key={x.id}>{x.message} {code==='plans-aligned-by-cores'&&x.floorKeys?.length>0&&<span className="bm-geo-act"><button className="bm-link" onClick={()=>{openFloor(x.floorKeys[0]);setView('drawing');}}>Show</button><button className="bm-link" disabled={!!busy} onClick={()=>decideAlign(x.floorKeys,'confirmed')}>Confirm alignment</button><button className="bm-link" disabled={!!busy} onClick={()=>decideAlign(x.floorKeys,'as-drawn')}>Keep as drawn</button><Tip text="Confirm keeps the storey moved so its stairs, lifts and shafts sit above the ones below. Keep as drawn puts it back where the drawing has it. Either choice can be undone with Undo."/></span>} {x.spaceIds?.map(id=><button className="bm-link" key={id} onClick={()=>{pickSpace(id);setSurf(x.surfaceIds?.[0]);setView('drawing');if(!v2)setChecks(false);}}>Locate {p.building.spaces.find(s=>s.id===id)?.number}</button>)}</div>)}</details>)}
+          {[...geoGroups].map(([code,list])=><details key={'g-'+code}><summary>{GEO_TITLE[code]||code} ({list.length}) <Tip text="Independent geometry check, separate from how rooms were classified. Nothing is changed until you act."/></summary>
+          {list.slice(0,40).map((g,i)=><div key={i}>{g.text} {g.ring&&g.floorId?<span className="bm-geo-act"><button className="bm-link" onClick={()=>showGeo(g)}>Show</button><button className="bm-link" disabled={!!busy} onClick={()=>addUncovered(g)}>Add as room</button><Tip text="Show outlines the area on the plan. Add as room makes it a room (unnamed, to be identified); Undo removes it again. If the area is a wall, void or courtyard, leave it."/></span>:g.spaceIds?.length?g.spaceIds.slice(0,4).map(id=><button className="bm-link" key={id} onClick={()=>{pickSpace(id);setView('drawing');if(!v2)setChecks(false);}}>Locate {p.building.spaces.find(s=>s.id===id)?.number||'room'}</button>):g.floor&&floorIdOf(g.floor)&&<button className="bm-link" onClick={()=>{openFloor(floorIdOf(g.floor));setView('drawing');if(!v2)setChecks(false);}}>Show floor</button>}</div>)}</details>)}
+  </>;
+  // ---- V2 workspace: correction cards, preview on the plan, toolbar and sidebar ----
+  const reg = useMemo(() => (v2 ? register(p) : []), [p]), rev = useMemo(() => (v2 ? revisionOf(p) : ''), [p]);
+  const byRoom = useMemo(() => new Map(p.building.spaces.map((x) => [x.id, x])), [p]);
+  const [show, setShow] = useState({ mode: 'both', fills: true, labels: true, walls: false }), [oneFloor, setOneFloor] = useState(false);
+  const [last, setLast] = useState(null), want = useRef(''), now = useRef(null);
+  now.current = { ...talk, edit };   // the cards are kept between renders; what they run is always the present handler
+  const nChecks = [...issues.values(), ...geoGroups.values()].reduce((n, l) => n + l.length, 0) + partial.length;
+  const onFloor = (fl, rooms) => rooms.filter((s) => s.floorId === fl);
+  const cards = useMemo(() => {
+    if (!v2) return [];
+    const out = [], added = [];
+    for (const m of talk.msgs) {
+      (m.geometry || []).forEach((g, k) => {
+        if (m.revision !== rev || geometryApplied(g, answers)) return;
+        const add = g.change.edits?.find((e) => e.op === 'add'); if (add) added.push(add.ring);
+        out.push({ id: m.id + ':' + k, ...describeGeometry(g, add ? nearestRoom(add.ring, onFloor(add.floorKey, p.building.spaces)) : ''), change: g.change, apply: () => now.current.applyGeometry(m, k, { sure: true }),
+          detail: `${g.message} Effect: ${g.summary}.${g.by === 'ai' ? ` AI: ${g.reason} (confidence ${Math.round(g.confidence * 100)}%).` : ''}` });
+      });
+      if (!m.done) (m.proposals || []).forEach((q) => {
+        const merge = m.verify && q.kind === 'merge' ? m.verify.merges[q.merge] : null;
+        if (merge ? answers.edits?.some((e) => e.op === 'merge' && merge.rooms.every((r) => e.rooms.includes(r))) : valuesApplied(q, byRoom)) return;
+        if (!q.targets.some((id) => byRoom.has(id)) || (!m.verify && q.revision !== rev && !m.carry?.includes(rev))) return;
+        out.push({ id: m.id + ':' + q.id, ...describeValues(q, byRoom), detail: q.reason, rooms: q.targets, keys: merge?.rooms, apply: () => now.current.applyOne(m, q.id) });
+      });
+      (m.reconcile || []).forEach((g, k) => {
+        if (m.decided?.[k]) return;
+        out.push({ id: m.id + ':r' + k, title: 'Two readings of the drawing differ', text: g.label.split(' · ')[0], detail: g.reason, box: g.box, floorId: g.floorKey, options: [['Use AI-assisted', () => now.current.decideRegion(m, k, 'ai')], ['Keep drawing-only', () => now.current.decideRegion(m, k, 'baseline')]] });
+      });
+    }
+    for (const g of (geoNow?.findings || []).filter((x) => x.code === 'uncovered' && x.ring && x.floorId).sort((a, b) => b.value - a.value)) {
+      if (added.some((r) => sameArea(r, g.ring))) continue;
+      const at = nearestRoom(g.ring, onFloor(g.floorId, p.building.spaces));
+      out.push({ id: 'u:' + g.floorId + g.ring[0].map((x) => x.toFixed(1)).join(','), title: 'Add missing room', text: `Uncovered area${at ? ' at ' + at : ''} · ${g.value} m²`, detail: 'Enclosed by rooms but belongs to none. Dismiss it if it is a wall, void or courtyard.', ring: g.ring, floorId: g.floorId, wait: !geo,
+        apply: () => now.current.edit((a) => { (a.edits ||= []).push({ op: 'add', room: g.floorId + '|added-' + Date.now().toString(36), floorKey: g.floorId, ring: g.ring, t: Date.now() }); }, `Room added over ${g.value} m² on ${g.floor}.`, undefined, { sure: true }) });
+    }
+    return out;
+  }, [v2, talk.msgs, p, answers, geoNow, geo, rev]);
+  const openOld = (m) => m.geometry && m.revision !== rev && m.geometry.some((g) => !geometryApplied(g, answers));
+  const staleCards = v2 && talk.msgs.some(openOld) && !talk.msgs.some((m) => m.geometry && m.revision === rev);
+  const preview = geoMark?.card || '';
+  const endPreview = () => { want.current = ''; setGeoMark(null); };
+  useEffect(() => { if (v2) endPreview(); }, [p]);   // a change of the model ends the preview made for the earlier one
+  // the "applied" row stays while that change is the latest one (the parent's change number tells)
+  const applyCard = async (c) => { endPreview(); const ok = await c.apply(); if (ok === true) setLast({ title: c.title }); };
+  useEffect(() => { if (last && last.stamp === undefined) setLast({ title: last.title, stamp: talk.stamp }); }, [last]);
+  const applied = last && last.stamp === talk.stamp && canUndo ? last : null;
+  const previewCard = async (c) => {
+    if (preview === c.id || want.current === c.id) { endPreview(); return; }
+    want.current = c.id; let mark = null, note = c.text;
+    const named = (c.rooms || []).map((id) => byRoom.get(id)).filter(Boolean);
+    if (c.keys) for (const x of p.building.spaces) if (c.keys.includes(x.source.file + '|' + x.source.entity) && !named.includes(x)) named.push(x);
+    if (named.length) mark = { floorId: named[0].floorId, rings: onFloor(named[0].floorId, named).map((x) => x.rings[0]) };
+    else if (c.box) { const [x0, y0, x1, y1] = c.box; mark = { floorId: c.floorId, rings: [[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]] }; }
+    else if (c.ring) mark = { floorId: c.floorId, rings: [c.ring] };
+    else {
+      const d = await talk.simulate(c.change).then((q) => affectedRooms(p, q)).catch(() => null);
+      if (want.current !== c.id) return;
+      if (!d) { want.current = ''; say({ role: 'checker', text: `${c.title}: this change does not alter a room outline, so there is nothing to show on the plan.`, error: true }); return; }
+      const da = d.area[1] - d.area[0]; mark = { floorId: d.floorId, rings: d.rings, gone: d.gone };
+      note = `${d.rooms[0]} → ${d.rooms[1]} rooms${Math.abs(da) >= 0.05 ? `, ${da > 0 ? '+' : '−'}${Math.abs(da).toFixed(1)} m²` : ''}`;
+    }
+    if (floorId !== mark.floorId) openFloor(mark.floorId);
+    setView('drawing'); setGeoMark({ ...mark, card: c.id, title: c.title, note, label: c.title });
+  };
+  const shown = cards.find((c) => c.id === preview);
+  const banner = geoMark && v2 ? <div className={'bw-banner' + (shown ? ' pv' : '')} role="status"><b>{shown ? 'Preview' : 'Shown'}</b><span>{shown ? `${geoMark.title} · ${geoMark.note}` : geoMark.label}</span>{shown && !shown.options && <button type="button" className="go" disabled={!!busy} onClick={() => applyCard(shown)}>Apply</button>}<button type="button" onClick={endPreview}>Close</button></div> : null;
+  const flr = p.building.floors.find((f) => f.id === floorId), here = onFloor(floorId, p.building.spaces), walls = !!p.architecture?.some((a) => a.floorKey === floorId);
+  const flip = (k) => () => setShow((s) => ({ ...s, [k]: !s[k] }));
+  const picked = space?.id || (sel.type === 'floor' ? hi : null);
+  const viewer = v2 && <Viewer v2>{(controls) => <>
+    <div className="bw-bar">
+      <span className="bw-segm" role="tablist" aria-label="View">{[['drawing', 'Plan', 'plan'], ['model', '3D model', 'cube']].map(([v, l, i]) => <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)}><Ico n={i} />{l}</button>)}</span>
+      <span className="bw-vr" />
+      <Drop icon="floors" text={flr?.name || 'Floor'} label="Floor" title="Floor shown" items={[...p.building.floors.map((f) => [f.id, f.name, { on: f.id === floorId && sel.type !== 'building', run: () => openFloor(f.id) }]),
+        ['B', 'Whole building summary', { sep: true, on: sel.type === 'building', run: () => { setSel({ type: 'building' }); setSurf(null); setHi(null); } }]]} />
+      <span className="bm-sp" />
+      {view === 'drawing' && <Drop icon="overlay" text="Overlay" label="Overlay" title="Drawing and extracted rooms" right items={[['both', 'Both'], ['original', 'Original drawing'], ['extracted', 'Extracted rooms']].map(([k, l]) => [k, l, { on: show.mode === k, run: () => setShow((s) => ({ ...s, mode: k })) }])} />}
+      <Drop icon="layers" text="Layers" label="Layers" title="What is shown" right items={view === 'drawing' ? [['fills', 'Conditioning colours', { kind: 'check', on: show.fills, disabled: show.mode === 'original', run: flip('fills') }],
+        ['labels', 'Room labels', { kind: 'check', on: show.labels, disabled: show.mode === 'original', run: flip('labels') }],
+        ['walls', 'Walls and openings', { kind: 'check', on: show.walls && walls, disabled: !walls, title: walls ? undefined : 'Not available for this drawing', run: flip('walls') }]]
+        : [['one', 'Selected floor only', { kind: 'check', on: oneFloor, disabled: p.building.floors.length < 2, run: () => setOneFloor(!oneFloor) }]]} />
+      <span className="bw-vr" />{controls}
+    </div>
+    {view === 'drawing' ? <PlanView v2 show={show} banner={banner} views={views} onCorrection={(op, label) => edit((a) => { (a.edits ||= []).push({ ...op, t: Date.now() }); }, label)} onNorth={(v) => edit((a) => { a.north = v; }, `True north ${v}° clockwise from plan up.`)} project={p} floorId={floorId} selSpace={picked} selSurface={surf} onPick={planPick} mark={geoMark} />
+      : <Suspense fallback={<p className="bm-note">Loading 3D view…</p>}><ModelView v2 project={p} camera={camera} onlyFloor={oneFloor ? floorId : ''} selSpace={picked} selSurface={surf} onPick={pickSurface} floorOnly={false} /></Suspense>}
+    <StatusBar view={view} spaces={here} fills={show.fills && show.mode !== 'original'} hasLines={p.drawing.some((d) => d.floorKey === floorId)} />
+  </>}</Viewer>;
+  const unitsQ = v2 ? talk.questions.filter((q) => q.kind === 'units') : [];
+  const side = v2 && (assistant ? <AssistantPanel tab={leftTab} setTab={setLeftTab} collapse={() => setAssistant(false)}
+    grip={<div className="bm-assist-grip" role="separator" aria-orientation="vertical" aria-label="Resize the assistant" tabIndex={0} onPointerDown={gripAssist} onKeyDown={(e) => { if (e.key === 'ArrowRight') setAssistW((w) => Math.min(900, w + 20)); if (e.key === 'ArrowLeft') setAssistW((w) => Math.max(260, w - 20)); }} />}
+    tree={{ p, space, open, toggle, pickSpace, openFloor, sel, home: () => setSel({ type: 'building' }) }} scope={talk.uid}
+    summary={`${flr?.name || p.building.name} · ${here.reduce((t, s) => t + s.floorArea, 0).toFixed(1)} m²`} partial={partial} checks={findings} nChecks={nChecks} checksReady={!!geoNow || p.building.spaces.length > 1500}
+    register={reg} onRegister={() => { setSel({ type: 'building' }); setBTab('assumptions'); setWin('building')(true); }} page={page} setPage={setPage}
+    units={unitsQ.length > 0 && <OpenItems questions={unitsQ} edit={edit} setUnits={talk.setUnits} disabled={!!busy} />}
+    cards={cards} preview={preview} onPreview={previewCard} onApply={applyCard} stale={staleCards} onRefresh={talk.recheck} applied={applied} onUndoApplied={() => edit(null, 'Undo', 'undo')}
+    talk={talk} ai={ai} indicator={indicator} toggleConsent={toggleConsent} canAsk={canAsk} user={user} onSend={send}
+    chips={[...(space ? [[`Explain ${space.number || 'this room'}`, `Explain the areas, volume and envelope quantities of room ${space.number} ${space.name || ''}.`]] : []), ['What is open?', 'Summarise the open items and assumptions in this model and what each affects.'], ...(user ? [['Check labels', 'Check room labels and categories.', 'architect']] : [])]} />
+    : <PanelRail unread={unread} onOpen={(t) => { setLeftTab(t); setAssistant(true); }} />);
   return (
     <div className={'bm-ws'+(assistant?' bm-assist-on':' bm-wide')} style={{'--tree':treeWidth+'%','--assist':assistW+'px'}}>
       {menu}
@@ -1153,27 +1287,20 @@ function Workspace({ menu, head, revise,sources,canUndo,canRedo,partial,onSave,u
           <button type="button" className="bm-primary" disabled={!!busy} onClick={exportExcel}>Export Building Excel</button>
           <button type="button" className={'bm-primary' + (gb.ready ? '' : ' wait')} disabled={!!busy} onClick={exportXml} title={gbTitle}>Export gbXML</button>
         </div>}
-        {checks&&<div className="bm-findings">
-          {issues.size===0 && geoGroups.size===0 && <span>No open findings</span>}
-          {[...issues].map(([code,list])=><details key={code} open={code==='plans-aligned-by-cores'}><summary>{code==='plans-aligned-by-cores'?'Storeys moved onto a shared origin':code.replaceAll('-',' ')} ({list.length})</summary>
-          {list.map(x=><div key={x.id}>{x.message} {code==='plans-aligned-by-cores'&&x.floorKeys?.length>0&&<span className="bm-geo-act"><button className="bm-link" onClick={()=>{openFloor(x.floorKeys[0]);setView('drawing');}}>Show</button><button className="bm-link" disabled={!!busy} onClick={()=>decideAlign(x.floorKeys,'confirmed')}>Confirm alignment</button><button className="bm-link" disabled={!!busy} onClick={()=>decideAlign(x.floorKeys,'as-drawn')}>Keep as drawn</button><Tip text="Confirm keeps the storey moved so its stairs, lifts and shafts sit above the ones below. Keep as drawn puts it back where the drawing has it. Either choice can be undone with Undo."/></span>} {x.spaceIds?.map(id=><button className="bm-link" key={id} onClick={()=>{pickSpace(id);setSurf(x.surfaceIds?.[0]);setView('drawing');setChecks(false);}}>Locate {p.building.spaces.find(s=>s.id===id)?.number}</button>)}</div>)}</details>)}
-          {[...geoGroups].map(([code,list])=><details key={'g-'+code}><summary>{GEO_TITLE[code]||code} ({list.length}) <Tip text="Independent geometry check, separate from how rooms were classified. Nothing is changed until you act."/></summary>
-          {list.slice(0,40).map((g,i)=><div key={i}>{g.text} {g.ring&&g.floorId?<span className="bm-geo-act"><button className="bm-link" onClick={()=>showGeo(g)}>Show</button><button className="bm-link" disabled={!!busy} onClick={()=>addUncovered(g)}>Add as room</button><Tip text="Show outlines the area on the plan. Add as room makes it a room (unnamed, to be identified); Undo removes it again. If the area is a wall, void or courtyard, leave it."/></span>:g.spaceIds?.length?g.spaceIds.slice(0,4).map(id=><button className="bm-link" key={id} onClick={()=>{pickSpace(id);setView('drawing');setChecks(false);}}>Locate {p.building.spaces.find(s=>s.id===id)?.number||'room'}</button>):g.floor&&floorIdOf(g.floor)&&<button className="bm-link" onClick={()=>{openFloor(floorIdOf(g.floor));setView('drawing');setChecks(false);}}>Show floor</button>}</div>)}</details>)}
-        </div>}
-        <div className={'bm-body'+(assistant?' notree':'')}>
-          {!assistant&&<ModelNavigation {...{p,space,open,toggle,pickSpace,openFloor,sel}} home={()=>setSel({type:'building'})}/>}
-          {!assistant&&<input className="bm-tree-size" title="Navigation width" aria-label="Navigation width" type="range" min="14" max="35" value={treeWidth} onChange={e=>setTreeWidth(+e.target.value)}/>}
+        {checks&&!v2&&<div className="bm-findings">{findings}</div>}
+        <div className={'bm-body'+(assistant||v2?' notree':'')}>
+          {!assistant&&!v2&&<ModelNavigation {...{p,space,open,toggle,pickSpace,openFloor,sel}} home={()=>setSel({type:'building'})}/>}
+          {!assistant&&!v2&&<input className="bm-tree-size" title="Navigation width" aria-label="Navigation width" type="range" min="14" max="35" value={treeWidth} onChange={e=>setTreeWidth(+e.target.value)}/>}
           <div className="bm-main" ref={main}>
             <div className={head?'bm-headrow':'bm-headrow plain'}>
-            {head && space && <button type="button" className="bm-back" aria-label="Back to the floor" title="Back to the floor" onClick={()=>openFloor(space.floorId)}>←</button>}
+            {head && space && <button type="button" className="bm-back" aria-label="Back to the floor" title="Back to the floor" onClick={()=>openFloor(space.floorId)}><Ico n="left"/></button>}
             <div className="bm-sched room head">
               {sel.type === 'building' && <BuildingPanel p={p} answers={answers} settings={settings} edit={edit} tab={bTab} setTab={setBTab} openFloor={openFloor} pickFloor={setPlanFloor} openSpace={pickSpace} win={!!wins.building} setWin={setWin('building')} />}
               {(sel.type === 'floor'||(space&&visited===floorId)) && <div style={{display:space?'none':'contents'}}><FloorPanel p={p} answers={answers} floorId={floorId} edit={edit} onPick={setHi} onOpen={pickSpace} hi={hi} win={!!wins.floor} setWin={setWin('floor')} /></div>}
               {space && <SpacePanel key={space.id} p={p} answers={answers} s={space} edit={edit} surf={surf} setSurf={setSurf} win={!!wins.room} setWin={setWin('room')} />}
             </div>
-            {head && <div className="bm-review">{review}{openItems}</div>}
             </div>
-                        <Viewer>{(controls) => <>
+            {v2 ? viewer : <Viewer>{(controls) => <>
               <div className="bm-tabs" role="tablist">
                 {[['drawing', 'Drawing'], ['model', '3D model']].map(([v, l]) => <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}>{l}</button>)}
                 <span className="bm-floorname">{p.building.floors.find((f) => f.id === floorId)?.name}</span>
@@ -1181,11 +1308,11 @@ function Workspace({ menu, head, revise,sources,canUndo,canRedo,partial,onSave,u
               </div>
               {view === 'drawing' && <PlanView views={views} onCorrection={(op,label)=>edit(a=>{(a.edits||=[]).push({...op,t:Date.now()});},label)} onNorth={(v) => edit((a) => { a.north = v; }, `True north ${v}° clockwise from plan up.`)} project={p} floorId={floorId} selSpace={space?.id || (sel.type === 'floor' ? hi : null)} selSurface={surf} onPick={planPick} mark={geoMark} />}
               {view === 'model' && <Suspense fallback={<p className="bm-note">Loading 3D view…</p>}><ModelView project={p} camera={camera} selSpace={space?.id || (sel.type === 'floor' ? hi : null)} selSurface={surf} onPick={pickSurface} floorOnly={false} /></Suspense>}
-            </>}</Viewer>
+            </>}</Viewer>}
           </div>
         </div>
       </section>
-      <aside className="bm-left bm-assist" hidden={!assistant} aria-label="Assistant">
+      {v2 ? side : <><aside className="bm-left bm-assist" hidden={!assistant} aria-label="Assistant">
         <div className="bm-assist-grip" role="separator" aria-orientation="vertical" aria-label="Resize the assistant" tabIndex={0} onPointerDown={gripAssist} onKeyDown={(e)=>{if(e.key==='ArrowRight')setAssistW((w)=>Math.min(900,w+20));if(e.key==='ArrowLeft')setAssistW((w)=>Math.max(260,w-20));}}/>
         <div className="bm-assist-head">
           <div className="bm-ltabs" role="tablist" aria-label="Left panel">
@@ -1210,7 +1337,7 @@ function Workspace({ menu, head, revise,sources,canUndo,canRedo,partial,onSave,u
         </form>
         </div>
       </aside>
-      {!assistant && <button type="button" className="bm-fab" onClick={()=>setAssistant(true)} aria-label={'Open the assistant'+(unread?`, ${unread} new`:'')} title={aiState[1]}><span className={'bm-dot '+aiState[0]} aria-hidden="true"/>Assistant · Rooms{unread>0&&<span className="bm-badge">{unread}</span>}</button>}
+      {!assistant && <button type="button" className="bm-fab" onClick={()=>setAssistant(true)} aria-label={'Open the assistant'+(unread?`, ${unread} new`:'')} title={aiState[1]}><span className={'bm-dot '+aiState[0]} aria-hidden="true"/>Assistant · Rooms{unread>0&&<span className="bm-badge">{unread}</span>}</button>}</>}
     </div>
   );
 }

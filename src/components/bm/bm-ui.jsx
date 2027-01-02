@@ -1,6 +1,6 @@
 // Shared spreadsheet cells and controls of the Building Model workspace. Every value shows its status: missing is the
 // word "missing" (never a number); assumed, conflict and confirmed values are marked by a subtle cell tint with a tooltip.
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { STATUS_LABEL, CONDITIONING_LABEL } from '../../lib/bm/types';
 
 export const COND_OPTS = ['ac', 'cooling', 'special', 'ventilated', 'unconditioned', 'excluded'];
@@ -17,6 +17,7 @@ export const STATUS_TIP = {
   'ai-inferred': 'Suggested by the AI check. Not confirmed until you accept or change it.',
   unresolved: 'The drawing does not decide it. A provisional value is used and reported.',
 };
+export const until = (iso) => { const ms = new Date(iso) - Date.now(), h = Math.floor(ms / 3.6e6), m = Math.max(1, Math.round((ms % 3.6e6) / 6e4)); return h >= 24 ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : h ? `${h} h ${m} min` : `${m} min`; };
 export const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 export const num = (v) => { if (v === '' || v === undefined || v === null) return undefined; const x = parseFloat(String(v).replace(',', '.')); return Number.isFinite(x) ? x : undefined; };
 // sum of quantities: missing if any is missing, otherwise the worst status of its parts
@@ -52,9 +53,16 @@ export function TextIn({ value, onCommit, className, onPasteMany }) {
     onPaste={(e) => { const t = e.clipboardData.getData('text'); if (onPasteMany && /[\r\n]/.test(t.trim())) { e.preventDefault(); onPasteMany(t.trim().split(/\r?\n/).map((l) => l.split('\t')[0].trim())); } }}
     onBlur={() => { if (v !== value) onCommit(v); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setV(value ?? ''); e.currentTarget.blur(); } }} />;
 }
+// a value shown as text that becomes a field when clicked
+export function EditText({ value, label, empty, className = '', onCommit }) {
+  const [v, setV] = useState(null), skip = useRef(false);
+  if (v === null) return <button type="button" className={'bm-et ' + className} aria-label={`${label}: ${value || 'not set'}. Edit`} title={`${value || label} · click to edit`} onClick={() => { skip.current = false; setV(value || ''); }}>{value || empty || '–'}</button>;
+  const done = () => { if (skip.current) return; skip.current = true; const t = v.trim(); setV(null); if (t && t !== value) onCommit(t); };
+  return <input autoFocus className={'bm-et ' + className} aria-label={label} value={v} size={Math.max(4, v.length + 1)} onFocus={(e) => e.target.select()} onChange={(e) => setV(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === 'Enter') done(); if (e.key === 'Escape') { skip.current = true; setV(null); } }} />;
+}
 // status-tinted editable cells
-export function CellNum({ q, onCommit, onPasteMany, d = 2 }) {
-  return <NumIn className={'bm-cin n st-' + q.st} title={tipOf(q)} value={q.v === null ? undefined : +q.v.toFixed(d)} onCommit={onCommit} onPasteMany={onPasteMany} />;
+export function CellNum({ q, onCommit, onPasteMany, d = 2, id }) {
+  return <NumIn id={id} className={'bm-cin n st-' + q.st} title={tipOf(q)} value={q.v === null ? undefined : +q.v.toFixed(d)} onCommit={onCommit} onPasteMany={onPasteMany} />;
 }
 export function CellSel({ value, st, options, onChange, title, label }) {
   return <select className={'bm-csel st-' + st} value={value} title={title || STATUS_LABEL[st]} aria-label={label} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onChange={(e) => onChange(e.target.value)}>
@@ -89,9 +97,11 @@ const clampWin = (r) => {
 };
 export function FloatWin({ id, title, sub, onClose, w = 440, h = 560, children }) {
   const key = 'bm-win-' + id;
+  // V2: the window opens over the drawing, below the toolbar, so the button that opened it stays in reach
+  const first = () => { const bar = innerWidth > 850 && document.querySelector('.bm-v2 .bw-bar')?.getBoundingClientRect().bottom; const y = bar ? Math.round(bar) + 8 : 140; return clampWin({ w, h: Math.min(h, window.innerHeight - y - (bar ? 84 : 12)), x: window.innerWidth - w - 24, y }); };
   const [r, setR] = useState(() => {
     let s = null; try { s = JSON.parse(localStorage.getItem(key)); } catch { /* private mode */ }
-    return (s && s.w ? clampWin(s) : clampWin({ w, h: Math.min(h, window.innerHeight - 140 - 12), x: window.innerWidth - w - 24, y: 140 }));
+    return (s && s.w ? clampWin(s) : first());
   });
   const box = useRef(null), cur = useRef(r);
   cur.current = r;
@@ -107,7 +117,7 @@ export function FloatWin({ id, title, sub, onClose, w = 440, h = 560, children }
   };
   const drag = (e) => { if (e.target.closest('button')) return; track(e, (r0, dx, dy) => ({ ...r0, x: r0.x + dx, y: r0.y + dy })); };
   const size = (e) => track(e, (r0, dx, dy) => ({ ...r0, w: r0.w + dx, h: r0.h + dy }));
-  const reset = () => { const n = clampWin({ w, h: Math.min(h, window.innerHeight - 140 - 12), x: window.innerWidth - w - 24, y: 140 }); setR(n); save(n); };
+  const reset = () => { const n = first(); setR(n); save(n); };
   return (
     <div className="bm-fw" role="dialog" aria-label={title + (sub ? ' ' + sub : '')} ref={box} style={{ left: r.x, top: r.y, width: r.w, height: r.h }}
       onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) onClose(); }}>
@@ -121,6 +131,10 @@ export function FloatWin({ id, title, sub, onClose, w = 440, h = 560, children }
   );
 }
 // fixed-column strip above the drawing: label over value, same place for every room / floor
-export function Cell({ label, w, children, title, className = '' }) {
+// (V2: natural widths, and the unit beside the value instead of in the label)
+export const LookV2 = createContext(false);
+export function Cell({ label, unit, long, w, children, title, className = '' }) {
+  if (useContext(LookV2)) return <div className={'bm-cell ' + className} title={title}><span className="bm-cell-l">{long || label}</span><span className="bm-cell-v">{children}{unit && <span className="bm-cell-u">{unit}</span>}</span></div>;
+  if (unit) label += ' ' + unit;
   return <div className={'bm-cell ' + className} style={w ? { flexBasis: w, width: w } : undefined} title={title}><span className="bm-cell-l">{label}</span><span className="bm-cell-v">{children}</span></div>;
 }
