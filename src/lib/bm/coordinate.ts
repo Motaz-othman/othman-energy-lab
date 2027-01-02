@@ -135,6 +135,7 @@ export function translateFloor(out: Coordinated, key: string, dx: number, dy: nu
     a.rooms = a.rooms.map((r) => ({ ...r, ring: mr(r.ring as XY[]), holes: r.holes.map((h) => mr(h as XY[])), columns: r.columns.map((c) => mr(c as XY[])), labels: r.labels.map((l) => ({ ...l, at: m(l.at as XY) })), ...(r.virtual ? { virtual: r.virtual.map((v) => ({ ...v, a: m(v.a as XY), b: m(v.b as XY) })) } : {}) }));
     a.outside = a.outside.map((l) => ({ ...l, at: m(l.at as XY) })); if (a.tags) a.tags = a.tags.map((l) => ({ ...l, at: m(l.at as XY) }));
     for (const p of out.prep || []) if (p.floorKey === key) { p.labels = p.labels.map((l) => ({ ...l, at: m(l.at as XY) })); p.extent = [p.extent[0] + dx, p.extent[1] + dy, p.extent[2] + dx, p.extent[3] + dy]; }
+    if (a.crosses) a.crosses = a.crosses.map((p) => m(p as XY));
     if (a.fixtures) a.fixtures = a.fixtures.map((p) => m(p as XY)); if (a.rules) a.rules = a.rules.map((r) => ({ ...r, ring: mr(r.ring as XY[]), ...(r.holes ? { holes: r.holes.map((h) => mr(h as XY[])) } : {}) }));
     // the evidence model moves with its floor (re-solving it must give rooms where the floor now stands)
     if (a.evidence) { const e = a.evidence;

@@ -2,6 +2,7 @@
 //  1. A shower, a tub niche or a cubicle belongs to its bathroom. Glass screens, door swings and tray edges are no walls:
 //     the bathroom is filled up to the real walls and takes the slivers those lines had cut off. Shafts stay (solid
 //     walls on every side, or a label), and so does a space with a name or a room number of its own.
+//  (Then no white area is left inside a room: arch/fillspace.ts.)
 //  2. An outdoor area is no room. Only walls make a room: an area whose long side is a loose line (paving, landscape,
 //     floor outline) with nothing beyond it is outdoors. It is taken out only when several signs agree; otherwise it
 //     stays, is marked, and the engineer decides.
@@ -12,12 +13,13 @@ import { classifySpace } from '../classify';
 import { nameRoom } from './naming';
 import { wallBetween } from './edit';
 import { geomOn } from './geomflags';
+import { fillRooms } from './fillspace';
 
 const CELL = 0.04, POCKET = 3.3, WITH_COUNTER = 5.5, MIN_WALL = 0.06;
 const SANITARY = /san(r|it)|plumb.*fix|\bp-?fixt|fixt.*plumb|toilet|lavator|\bwc\b|water.?closet|wash.?basin|bidet|urinal/i;
 const GLASS = /glaz|glass|curtain|\(boundary\)|\(glazed|\(door across\)/i;
 const SCREEN = /shower|enclosure|cubicle|screen/i;
-const SHAFT = /\b(shaft|riser|duct|void|lift|elevator|chute|flue|ahu|fcu)\b/i;
+export const SHAFT = /\b(shaft|riser|duct|void|lift|elevator|chute|flue|ahu|fcu)\b/i;
 
 type Prims = { segs?: { a: P2; b: P2; layer: string }[]; polys?: { pts: P2[]; layer: string }[]; inserts?: { name: string; layer: string; box?: P2[] }[] };
 // where sanitary fixtures are drawn (by layer or block name), one point per 0.4 m: all the rules keep of the linework
@@ -30,14 +32,14 @@ export function sanitaryPoints(P: Prims): P2[] {
   return [...seen.values()];
 }
 
-type Box = [number, number, number, number];
-const boxOf = (r: P2[]): Box => { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const p of r) { a = Math.min(a, p[0]); b = Math.min(b, p[1]); c = Math.max(c, p[0]); d = Math.max(d, p[1]); } return [a, b, c, d]; };
-const hit = (a: Box, b: Box, m = 0) => a[0] <= b[2] + m && b[0] <= a[2] + m && a[1] <= b[3] + m && b[1] <= a[3] + m;
-const rings = (r: { ring: P2[]; holes?: P2[][] }) => [r.ring, ...(r.holes || [])];
+export type Box = [number, number, number, number];
+export const boxOf = (r: P2[]): Box => { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const p of r) { a = Math.min(a, p[0]); b = Math.min(b, p[1]); c = Math.max(c, p[0]); d = Math.max(d, p[1]); } return [a, b, c, d]; };
+export const hit = (a: Box, b: Box, m = 0) => a[0] <= b[2] + m && b[0] <= a[2] + m && a[1] <= b[3] + m && b[1] <= a[3] + m;
+export const rings = (r: { ring: P2[]; holes?: P2[][] }) => [r.ring, ...(r.holes || [])];
 const thick = (b: ArchBody) => b.thickness ?? (2 * Math.abs(G.signedArea(b.ring))) / Math.max(G.perimeter(b.ring), 1e-6);
 
-interface Ctx { rooms: RawRoom[]; box: Map<RawRoom, Box>; walls: { ring: P2[]; box: Box }[]; openings: ArchOpening[]; roomAt: (p: P2) => RawRoom | undefined }
-function context(rooms: RawRoom[], arch: ArchFloor): Ctx {
+export interface Ctx { rooms: RawRoom[]; box: Map<RawRoom, Box>; walls: { ring: P2[]; box: Box }[]; openings: ArchOpening[]; roomAt: (p: P2) => RawRoom | undefined }
+export function context(rooms: RawRoom[], arch: ArchFloor): Ctx {
   const box = new Map(rooms.map((r) => [r, boxOf(r.ring)] as const));
   const walls = arch.bodies.filter((b) => b.kind !== 'closure' && b.ring.length >= 3 && !GLASS.test(b.layer) && thick(b) >= MIN_WALL).map((b) => ({ ring: b.ring, box: boxOf(b.ring) }));
   const roomAt = (p: P2) => rooms.find((r) => { const b = box.get(r)!; return p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3] && G.pointInRings(p, rings(r)); });
@@ -50,12 +52,12 @@ function sides(c: Ctx, o: ArchOpening): [RawRoom | undefined, RawRoom | undefine
   return [look(1), look(-1)];
 }
 
-const pattern = (s?: string) => (s || '').replace(/\d+/g, '9').replace(/[A-Z]+/gi, 'A');
-const isNamed = (r: RawRoom) => !!r.name && /[A-Za-z؀-ۿ]{3}/.test(r.name);
-const names = (r: RawRoom) => (r.labels || []).filter((l) => l.kind === 'name').map((l) => l.text).join(' ') || r.name || '';
+export const pattern = (s?: string) => (s || '').replace(/\d+/g, '9').replace(/[A-Z]+/gi, 'A');
+export const isNamed = (r: RawRoom) => !!r.name && /[A-Za-z؀-ۿ]{3}/.test(r.name);
+export const names = (r: RawRoom) => (r.labels || []).filter((l) => l.kind === 'name').map((l) => l.text).join(' ') || r.name || '';
 
 // how a drawing numbers its rooms: the usual form of the numbers of its named rooms (door and finish tags look different)
-function numberForm(rooms: RawRoom[]): string | undefined {
+export function numberForm(rooms: RawRoom[]): string | undefined {
   const forms = new Map<string, number>(), n = new Map<string, number>(); for (const r of rooms) if (r.number) n.set(r.number, (n.get(r.number) || 0) + 1);
   for (const r of rooms) if (isNamed(r) && r.number && n.get(r.number) === 1) { const p = pattern(r.number).replace(/A$/, ''); forms.set(p, (forms.get(p) || 0) + 1); }
   return [...forms].sort((a, b) => b[1] - a[1])[0]?.[0];
@@ -70,14 +72,18 @@ export function applySpaceRules(rooms0: RawRoom[], openings: RawOpening[], arch0
   const a = joinShowers(rooms0, arch0, rules);
   // taking one area out can show that the one behind it lies open too
   let b = a; for (let n = -1, i = 0; n !== b.length && i < 4; i++) { n = b.length; for (let k = rules.length - 1; k >= 0; k--) if (rules[k].kind === 'maybe-outdoor') rules.splice(k, 1); b = outdoorAreas(b, arch0, segs, rules, findings); }
+  if (geomOn('fillWhite')) b = fillRooms(b, arch0, segs, rules);
   if (!rules.length) return same;
   const joined = rules.filter((r) => r.kind === 'shower');
   if (joined.length) findings.push({ severity: 'info', code: 'shower-joined', message: `${joined.length} shower area${joined.length > 1 ? 's' : ''} joined with the bathroom (glass screens and door swings are not walls).`, source: { file: arch0.file, entity: '-' }, resolved: 'auto' });
+  const filled = rules.filter((r) => r.kind === 'filled');
+  if (filled.length) findings.push({ severity: 'info', code: 'white-filled', message: `${filled.length} column${filled.length > 1 ? 's' : ''}, boxed corners or small unnamed recesses (${filled.reduce((t, r) => t + r.area, 0).toFixed(1)} m²) are counted in their rooms: room areas are gross of them.`, source: { file: arch0.file, entity: '-' }, resolved: 'auto' });
   // openings that no longer stand in a boundary (the shower door) go; so do those of an area that is no room
   const changed = b.filter((r) => !rooms0.includes(r)), deep = (p: P2) => changed.some((r) => G.pointInRings(p, rings(r)) && !rings(r).some((g) => g.some((q, i) => G.distToSeg(p, q, g[(i + 1) % g.length]) < 0.05)));
   const keepO = arch0.openings.filter((o) => !deep([(o.a[0] + o.b[0]) / 2, (o.a[1] + o.b[1]) / 2]));
   const byRef = new Map(b.map((r) => [r.ref.entity, r] as const));
   const archRooms = arch0.rooms.filter((r) => byRef.has('arch:' + r.id)).map((r) => { const q = byRef.get('arch:' + r.id)!; return rooms0.includes(q) ? r : { ...r, ring: q.ring, holes: q.holes || [], labels: q.labels || [] }; });
+  for (const r of b) if (rules.some((x) => x.kind === 'shaft' && x.room === r.ref.entity)) archRooms.push({ id: r.ref.entity.slice(5), ring: r.ring, holes: [], labels: [], columns: [] });
   return { rooms: b, openings: openings.filter((o) => !deep(o.at)), arch: { ...arch0, openings: keepO, rooms: archRooms, rules }, findings };
 }
 

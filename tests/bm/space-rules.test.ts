@@ -1,6 +1,7 @@
 // What a detected area is: a shower belongs to its bathroom, an outdoor area is no room, a small pocket between rooms
 // makes no partition; outside walls follow the north angle in eight directions.
 import { describe, it, expect } from 'vitest';
+import { crossMarks } from '../../src/lib/bm/arch/fillspace';
 import { applySpaceRules } from '../../src/lib/bm/arch/spacerules';
 import { applyEdits } from '../../src/lib/bm/arch/edit';
 import { coordinate } from '../../src/lib/bm/coordinate';
@@ -108,4 +109,40 @@ describe('outside wall directions', () => {
 it('a merged card joins what the rule left open', () => {
   const r = applyEdits([room('b', box(0, 0, 2, 2), 'BATH', '1'), room('s', box(0, 2.03, 2, 3))], [{ op: 'merge', rooms: ['f|arch:b', 'f|arch:s'], t: 1 }]);
   expect(r.rooms).toHaveLength(1); expect(G.ringsArea([r.rooms[0].ring])).toBeCloseTo(6, 3);
+});
+
+describe('no white area inside an enclosed room', () => {
+  // two rooms of 5 x 4 m with a 0.2 m wall between them
+  const walls = [box(-0.3, -0.3, 10.5, 0), box(-0.3, 4, 10.5, 4.3), box(-0.3, 0, 0, 4), box(5, 0, 5.2, 4), box(10.2, 0, 10.5, 4)];
+  const right = room('r', box(5.2, 0, 10.2, 4), 'OFFICE', '102');
+  const left = (ring: P2[]) => room('l', ring, 'MEETING', '101');
+  const notch: P2[] = [[0, 0], [5, 0], [5, 3.4], [4.4, 3.4], [4.4, 4], [0, 4]];
+  it('a column in a corner and a column against an outside wall are counted in the room, up to the wall face', () => {
+    const r = run([left([[0, 0], [2, 0], [2, 0.5], [2.6, 0.5], [2.6, 0], [5, 0], [5, 3.4], [4.4, 3.4], [4.4, 4], [0, 4]]), right], [...walls, box(2, 0, 2.6, 0.5), box(4.4, 3.4, 5, 4)]);
+    expect(area(r.rooms, 'MEETING')).toBeCloseTo(20, 6); expect(r.rooms[0].ring).toHaveLength(4); expect(area(r.rooms, 'OFFICE')).toBeCloseTo(20, 6);
+    expect(r.arch.rooms[0].ring).toEqual(r.rooms[0].ring); expect(r.findings.some((f) => f.code === 'white-filled')).toBe(true);
+  });
+  it('a small unnamed box in the corner joins the room; a shaft, a named or a numbered space does not', () => {
+    const b = box(4.45, 3.45, 5, 4), box1 = [box(4.4, 3.4, 5, 3.45), box(4.4, 3.45, 4.45, 4)];
+    expect(run([left(notch), right, room('b', b)], [...walls, ...box1]).rooms).toHaveLength(2);
+    for (const [name, number] of [['SHAFT', undefined], ['STORE', undefined], [undefined, '103']] as const) { const r = run([left(notch), right, room('b', b, name, number)], [...walls, ...box1]); expect(r.rooms, String(name ?? number)).toHaveLength(3); expect(area(r.rooms, 'MEETING')).toBeCloseTo(20 - 0.36, 6); }
+  });
+  it('a crossed box is a shaft: a space of its own, also when it was read as a solid', () => {
+    const c = box(4.4, 3.4, 5, 4), x = crossMarks([{ a: c[0], b: c[2] }, { a: c[1], b: c[3] }, { a: [0, 2], b: [1, 2] }, { a: [0.5, 1.5], b: [0.5, 2.5] }]);
+    expect(x).toHaveLength(1);   // the axes of a round symbol are no box
+    const rooms = [left(notch), right], f = { ...floor(rooms, walls), crosses: x }; f.bodies.push({ ...wall(c, 99), kind: 'column', layer: 'column (lines)' });
+    const r = applySpaceRules(rooms, [], f); expect(r.rooms).toHaveLength(3); expect(area(r.rooms, 'MEETING')).toBeCloseTo(19.64, 6); expect(r.arch.rooms).toHaveLength(3);
+  });
+  it('an L-shaped room around another room, a recess to the outdoors and a length of wall stay', () => {
+    const other = room('o', box(4, 3, 5, 4), 'TOILET', '105'), L: P2[] = [[0, 0], [5, 0], [5, 2.9], [3.9, 2.9], [3.9, 4], [0, 4]];
+    expect(area(run([left(L), right, other], [...walls, box(3.9, 2.9, 5, 3), box(3.9, 3, 4, 4)]).rooms, 'MEETING')).toBeCloseTo(20 - 1.21, 6);
+    const out = [box(-0.3, -0.3, 5.3, 0), box(-0.3, 0, 0, 4.3), box(5, 0, 5.3, 3), box(4, 3, 5.3, 3.3), box(4, 3.3, 4.3, 4.3), box(0, 4, 4, 4.3)];
+    expect(area(run([left([[0, 0], [5, 0], [5, 3], [4, 3], [4, 4], [0, 4]])], out).rooms, 'MEETING')).toBeCloseTo(19, 6);
+    expect(area(run([left([[0, 0], [5, 0], [5, 3.8], [3, 3.8], [3, 4], [0, 4]]), right], [...walls, box(3, 3.8, 5, 4)]).rooms, 'MEETING')).toBeCloseTo(19.6, 6);
+  });
+  it('a thin tongue of the room in the wall goes back to the wall, unless a window stands in it', () => {
+    const t: P2[] = [[0, 0], [5, 0], [5, 4], [3, 4], [3, 4.15], [2, 4.15], [2, 4], [0, 4]];
+    expect(area(run([left(t), right], walls).rooms, 'MEETING')).toBeCloseTo(20, 6);
+    expect(area(run([left(t), right], walls, [op('window', [2, 4.2], [3, 4.2], 0.1)]).rooms, 'MEETING')).toBeCloseTo(20.15, 6);
+  });
 });

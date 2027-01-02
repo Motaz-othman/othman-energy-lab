@@ -237,7 +237,7 @@ export interface ArchOpening {
 }
 export interface ArchRoom { id: string; ring: P2[]; holes: P2[][]; labels: RoomLabel[]; columns: P2[][]; virtual?: VirtualEdge[] }
 // what the space rules decided about an area (arch/spacerules.ts)
-export interface SpaceRule { kind: 'shower' | 'maybe-shower' | 'outdoor' | 'maybe-outdoor'; room: string; area: number; ring: P2[]; holes?: P2[][]; why?: string; share?: number }
+export interface SpaceRule { kind: 'shower' | 'maybe-shower' | 'outdoor' | 'maybe-outdoor' | 'filled' | 'trimmed' | 'shaft'; room: string; area: number; ring: P2[]; holes?: P2[][]; why?: string; share?: number }
 export interface ArchFloor {
   floorKey: string; file: string; units: string;
   layers: ArchLayer[]; thicknesses: { t: number; share: number }[];
@@ -247,6 +247,7 @@ export interface ArchFloor {
   profile?: import('./topo/profile').DraftingProfile;   // how this drawing is drafted (no geometry): evidence, AI context, cache key
   evidence?: import('./interpret/types').FloorEvidence;   // v2: the shared evidence model the rooms were solved from (solved again for overrides)
   fixtures?: P2[];      // where sanitary fixtures are drawn
+  crosses?: P2[];       // centres of crossed boxes (shaft and duct signs)
   rules?: SpaceRule[];  // showers joined with their bathroom, areas read as outdoors
   solution?: { decisions: { sep: string; active: boolean; margin: number }[]; alternatives: import('./topo/solve').Alternative[]; cost: number };
 }

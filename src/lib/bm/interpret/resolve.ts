@@ -47,7 +47,7 @@ export function applyScheduleEvidence(c: Coordinated, entries: ScheduleEntry[]):
 
 // finding codes produced by room assembly (replaced when a floor is solved again); conventions, wall and glazing findings
 // come from the drawing primitives and stay
-const ASSEMBLY = new Set(['slivers', 'merged-rooms', 'unnamed', 'size-tag', 'rooms-undivided', 'columns-in-room', 'open-gap', 'external-gap', 'doorway-no-symbol', 'wide-glazing', 'label-outside', 'no-rooms', 'topology-decisions', 'leader-labels', 'shower-joined', 'outdoor-area']);
+const ASSEMBLY = new Set(['slivers', 'merged-rooms', 'unnamed', 'size-tag', 'rooms-undivided', 'columns-in-room', 'open-gap', 'external-gap', 'doorway-no-symbol', 'wide-glazing', 'label-outside', 'no-rooms', 'topology-decisions', 'leader-labels', 'shower-joined', 'outdoor-area', 'white-filled']);
 const memo = new WeakMap<Coordinated, { key: string; out: Coordinated }>();
 
 // the coordinated import with the floors that have overrides solved again (a new object; the import stays as read)
